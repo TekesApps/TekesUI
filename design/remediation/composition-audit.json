@@ -1,6 +1,6 @@
 {
   "format": "tekesui-composition-audit/1",
-  "head": "19c36843af2f55fbc0fe5b9f63893dc061ca46df",
+  "head": "32bab035cd2c1bbf4cd4e2b9bd698626b68e46e3",
   "source": "Incremental #294 source review on fedb69b6: affected original Gallery fixtures and AppHost/Controls integration; scoped CPU checks through Check380 and release build Check381 passed. Original programs and failed checks retain identity; r3 native acceptance and public delivery remain separate.",
   "audited_at": "2026-11-23",
   "issue14_updated_at": "2026-10-17T08:15:16Z",
@@ -2078,7 +2078,7 @@
     "tui.data-table"
   ],
   "source_sha256": {
-    "DESIGN.md": "b80729fb5e76ff5e52ff17f02b46f0a269762e7551c2130aa6725c2d4c1b2bce",
+    "DESIGN.md": "1862fc93c4cd92e74f9724f1ef51919d1021bd14c62fd9bb87bc6cd6f464e88b",
     "crates/tekes-ui-app-host/src/lib.rs": "8660053aadd0b687350f54d86a853b5b5b21b94212b0ad52ccd13c27f5c2aef0",
     "crates/tekes-ui-app-host/src/window.rs": "214c95e9d2f4ec665ea1cff192ea5b34e66536bdceb9934482c7e42497ee6b22",
     "crates/tekes-ui-app-host/src/window_toolbar.rs": "a0551811b60d9456395ec9e07d5d90be0258ef77e029a47a8f2b872a3f1a2b6f",
