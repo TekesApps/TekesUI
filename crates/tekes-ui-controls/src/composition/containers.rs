@@ -947,7 +947,10 @@ impl Component for ScrollContent {
                 text.request_animation_frame();
             }
         }
-        let reading_anchor = self.reading.as_ref().and_then(|s| s.capture(&self.scroll));
+        let reading_anchor = self
+            .reading
+            .as_ref()
+            .and_then(|s| s.capture_with_children(&self.scroll, Some(&self.children)));
         self.viewport = frame;
         self.clip = frame.intersection(&clip).unwrap_or_default();
         // Scroll is a viewport: reserve the existing ControlFrame focus bleed

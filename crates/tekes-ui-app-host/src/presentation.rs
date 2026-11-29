@@ -76,6 +76,10 @@ pub struct PresentationOptions {
     pub navigation_toolbar_follows_focus: bool,
     /// One Workspace-owned exchange action, presented in its secondary menu.
     pub workspace_switch: bool,
+    /// Explicit opt-in allowing Focus <-> Others swaps while a visible local
+    /// container owns active IME marked text, provided every composing container
+    /// stays visible after the swap. Default `false` preserves existing guards.
+    pub carry_composition_across_visible_swap: bool,
 }
 impl PresentationOptions {
     pub fn new(focus: impl Into<String>) -> Self {
@@ -90,10 +94,15 @@ impl PresentationOptions {
             navigation_toolbar: None,
             navigation_toolbar_follows_focus: false,
             workspace_switch: false,
+            carry_composition_across_visible_swap: false,
         }
     }
     pub fn workspace_switch(mut self, enabled: bool) -> Self {
         self.workspace_switch = enabled;
+        self
+    }
+    pub fn carry_composition_across_visible_swap(mut self, enabled: bool) -> Self {
+        self.carry_composition_across_visible_swap = enabled;
         self
     }
     pub fn nav_bar(mut self, id: impl Into<String>) -> Self {
@@ -361,6 +370,9 @@ impl PresentationState {
     }
     pub fn focus_id(&self) -> &str {
         &self.options.focus
+    }
+    pub fn carries_composition_across_visible_swap(&self) -> bool {
+        self.options.carry_composition_across_visible_swap
     }
     pub fn nav_bar_id(&self) -> Option<&str> {
         self.options.nav_bar.as_deref()

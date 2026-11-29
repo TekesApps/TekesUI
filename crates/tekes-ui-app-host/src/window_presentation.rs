@@ -1458,20 +1458,32 @@ impl Host {
         }
     }
     pub(super) fn switch_container_focus(&mut self, index: usize) -> Result<bool> {
-        if self.composition_in_progress() {
-            host_diag!("PRESENTATION_REJECTED composition-in-progress");
-            return Ok(false);
-        }
-        let owner = &self.panel_mgr.panels[index].module_id;
+        let owner = self.panel_mgr.panels[index].module_id.clone();
         let Some(target) = self
             .layout
             .presentation
             .as_ref()
-            .and_then(|state| state.focus_switch_target(owner))
+            .and_then(|state| state.focus_switch_target(&owner))
             .map(str::to_owned)
         else {
             return Ok(false);
         };
+        if self.composition_in_progress() {
+            let Some(mut candidate) = self.layout.presentation.clone() else {
+                return Ok(false);
+            };
+            if candidate.promote(&target).is_err() || !self.can_carry_composition_to(&candidate) {
+                host_diag!("PRESENTATION_REJECTED composition-in-progress");
+                return Ok(false);
+            }
+            *self.layout.presentation.as_mut().unwrap() = candidate;
+            host_diag!(
+                "PRESENTATION_SWITCH owner={owner} target={target} focus={}",
+                self.layout.presentation.as_ref().unwrap().focus_id()
+            );
+            self.cancel_toolbar_input();
+            return Ok(true);
+        }
         self.layout
             .presentation
             .as_mut()
@@ -1534,6 +1546,81 @@ impl Host {
             marked
         })
     }
+    fn composing_local_containers(&mut self) -> Option<Vec<String>> {
+        if self.layout.presentation_tabs.as_ref().is_some_and(|tabs| {
+            tabs.content_host()
+                .focused_text()
+                .is_some_and(|s| s.marked().is_some())
+        }) || self
+            .layout
+            .presentation_creation_grid
+            .as_ref()
+            .is_some_and(|grid| {
+                grid.host
+                    .focused_text()
+                    .is_some_and(|s| s.marked().is_some())
+            })
+        {
+            return None;
+        }
+        let mut ids = Vec::new();
+        for panel in &mut self.panel_mgr.panels {
+            if panel
+                .mounted_toolbar
+                .host
+                .content_host()
+                .focused_text()
+                .is_some_and(|surface| surface.marked().is_some())
+            {
+                return None;
+            }
+            let mut local_marked = false;
+            if let Some(local) = &mut panel.local {
+                local.with_host(&mut |host| {
+                    local_marked = host
+                        .focused_text()
+                        .is_some_and(|surface| surface.marked().is_some());
+                });
+            }
+            if local_marked {
+                ids.push(panel.module_id.clone());
+            }
+        }
+        Some(ids)
+    }
+    fn container_visible_in(state: &PresentationState, id: &str) -> bool {
+        if !state.others_expanded() && state.focus_id() == id {
+            return true;
+        }
+        if state.visible_nav_bar_id() == Some(id) {
+            return true;
+        }
+        if state.others_visible()
+            && matches!(state.selected_tab(), Some(OthersTab::Container(selected)) if selected == id)
+        {
+            return true;
+        }
+        false
+    }
+    fn can_carry_composition_to(&mut self, proposed: &PresentationState) -> bool {
+        if !self
+            .layout
+            .presentation
+            .as_ref()
+            .is_some_and(PresentationState::carries_composition_across_visible_swap)
+            || self.open_toolbar().is_some()
+            || self.local_overlay_panel().is_some()
+        {
+            return false;
+        }
+        let Some(composing) = self.composing_local_containers() else {
+            return false;
+        };
+        !composing.is_empty()
+            && composing
+                .iter()
+                .all(|id| Self::container_visible_in(proposed, id))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1590,13 +1677,14 @@ impl Host {
             && *command >= COMMAND_BASE - 2
             && *command <= COMMAND_BASE + self.panel_mgr.module_ids.len() as u32 * 6
         {
-            if self.composition_in_progress() {
-                host_diag!("PRESENTATION_REJECTED composition-in-progress");
-                return Ok(true);
-            }
+            let composing = self.composition_in_progress();
             if *command > COMMAND_BASE {
                 let value = (*command - COMMAND_BASE - 1) as usize;
                 if value % 6 == 3 {
+                    if composing {
+                        host_diag!("PRESENTATION_REJECTED composition-in-progress");
+                        return Ok(true);
+                    }
                     let id = self.panel_mgr.module_ids[value / 6].clone();
                     if let Err(error) = self.close_container(&id) {
                         host_diag!("PRESENTATION_REJECTED {error:#}");
@@ -1604,43 +1692,67 @@ impl Host {
                     return Ok(true);
                 }
             }
-            let state = self.layout.presentation.as_mut().unwrap();
-            let result = if *command == COMMAND_BASE - 2 {
-                state.toggle_nav_bar()
-            } else if *command == COMMAND_BASE {
-                state.toggle_others()
-            } else if *command == COMMAND_BASE - 1 {
-                state.select_tab(OthersTab::List)
-            } else {
-                let value = (*command - COMMAND_BASE - 1) as usize;
-                let index = value / 6;
-                let id = &self.panel_mgr.module_ids[index];
-                match value % 6 {
-                    0 => state.select_tab(if state.list_ids().contains(&id.as_str()) {
-                        OthersTab::List
-                    } else {
-                        OthersTab::Container(id.clone())
-                    }),
-                    1 => state.promote(id),
-                    2 => state.open(id),
-                    3 => unreachable!("close handled through Host lifecycle"),
-                    direction => {
-                        let items = state.list_ids();
-                        let position = items.iter().position(|candidate| *candidate == id);
-                        let next = position.map(|position| {
-                            if direction == 4 {
-                                position.saturating_sub(1)
-                            } else {
-                                (position + 1).min(items.len().saturating_sub(1))
-                            }
-                        });
-                        next.map_or_else(
-                            || Err(anyhow::anyhow!("container is not a List item")),
-                            |next| state.reorder_list(id, next),
-                        )
+            let apply_command = |state: &mut PresentationState| -> Result<()> {
+                if *command == COMMAND_BASE - 2 {
+                    state.toggle_nav_bar()
+                } else if *command == COMMAND_BASE {
+                    state.toggle_others()
+                } else if *command == COMMAND_BASE - 1 {
+                    state.select_tab(OthersTab::List)
+                } else {
+                    let value = (*command - COMMAND_BASE - 1) as usize;
+                    let index = value / 6;
+                    let id = &self.panel_mgr.module_ids[index];
+                    match value % 6 {
+                        0 => state.select_tab(if state.list_ids().contains(&id.as_str()) {
+                            OthersTab::List
+                        } else {
+                            OthersTab::Container(id.clone())
+                        }),
+                        1 => state.promote(id),
+                        2 => state.open(id),
+                        3 => unreachable!("close handled through Host lifecycle"),
+                        direction => {
+                            let items = state.list_ids();
+                            let position = items.iter().position(|candidate| *candidate == id);
+                            let next = position.map(|position| {
+                                if direction == 4 {
+                                    position.saturating_sub(1)
+                                } else {
+                                    (position + 1).min(items.len().saturating_sub(1))
+                                }
+                            });
+                            next.map_or_else(
+                                || Err(anyhow::anyhow!("container is not a List item")),
+                                |next| state.reorder_list(id, next),
+                            )
+                        }
                     }
                 }
             };
+            if composing {
+                let mut candidate = self.layout.presentation.as_ref().unwrap().clone();
+                match apply_command(&mut candidate) {
+                    Ok(()) if self.can_carry_composition_to(&candidate) => {
+                        *self.layout.presentation.as_mut().unwrap() = candidate;
+                        let state = self.layout.presentation.as_ref().unwrap();
+                        host_diag!(
+                            "PRESENTATION_CHANGED focus={} others={:?}",
+                            state.focus_id(),
+                            state.others()
+                        );
+                    }
+                    Ok(()) => {
+                        host_diag!("PRESENTATION_REJECTED composition-in-progress");
+                    }
+                    Err(error) => {
+                        host_diag!("PRESENTATION_REJECTED {error:#}");
+                    }
+                }
+                return Ok(true);
+            }
+            let state = self.layout.presentation.as_mut().unwrap();
+            let result = apply_command(state);
             if let Err(error) = result {
                 host_diag!("PRESENTATION_REJECTED {error:#}");
             } else {
@@ -1756,6 +1868,11 @@ impl Host {
         }
         let creation_frame = self.presentation_creation_frame();
         if matches!(event, Event::Mouse(mouse) if matches!(mouse.kind, MouseEventKind::Down {..}) && (self.layout.presentation_layout.tabs.is_some_and(|frame| frame.contains(Point::new(mouse.position.x as f32, mouse.position.y as f32))) || creation_frame.is_some_and(|frame| frame.contains(Point::new(mouse.position.x as f32, mouse.position.y as f32)))))
+            && !self
+                .layout
+                .presentation
+                .as_ref()
+                .is_some_and(PresentationState::carries_composition_across_visible_swap)
             && self.composition_in_progress()
         {
             host_diag!("PRESENTATION_REJECTED composition-in-progress");
@@ -1996,10 +2113,7 @@ impl Host {
             .unwrap()
             .drain_commands();
         for record in records {
-            if self.composition_in_progress() {
-                host_diag!("PRESENTATION_REJECTED composition-in-progress");
-                continue;
-            }
+            let composing = self.composition_in_progress();
             use super::window_switcher::SwitcherAction;
             match record.source {
                 SwitcherAction::Tabs => {
@@ -2017,14 +2131,32 @@ impl Host {
                         continue;
                     };
                     if intent.close {
+                        if composing {
+                            host_diag!("PRESENTATION_REJECTED composition-in-progress");
+                            continue;
+                        }
                         if let OthersTab::Container(id) = tab {
                             self.close_container(&id)?;
+                        }
+                    } else if composing {
+                        let mut candidate = self.layout.presentation.as_ref().unwrap().clone();
+                        if candidate.select_tab(tab).is_ok()
+                            && self.can_carry_composition_to(&candidate)
+                        {
+                            *self.layout.presentation.as_mut().unwrap() = candidate;
+                        } else {
+                            host_diag!("PRESENTATION_REJECTED composition-in-progress");
+                            continue;
                         }
                     } else {
                         self.layout.presentation.as_mut().unwrap().select_tab(tab)?;
                     }
                 }
                 SwitcherAction::Menu => {
+                    if composing {
+                        host_diag!("PRESENTATION_REJECTED composition-in-progress");
+                        continue;
+                    }
                     let Some(ContentActionPayload::MenuSelection(selection)) = record.payload
                     else {
                         continue;

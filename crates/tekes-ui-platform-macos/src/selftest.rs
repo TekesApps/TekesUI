@@ -1310,7 +1310,12 @@ fn await_published_step_inner(
             );
             eprintln!("SELFTEST CLICK_WAIT key={click_key:?}");
         }
-        _ => unreachable!("only native AX or text-query steps use the publication gate"),
+        Action::ClickPublished { label, .. } => {
+            eprintln!("SELFTEST CLICK_PUBLISHED_WAIT label={label}");
+        }
+        _ => unreachable!(
+            "only native AX, ClickPublished or text-query steps use the publication gate"
+        ),
     }
     let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
     let window = active_selftest_window(&app).expect("published AX script window");
@@ -1331,6 +1336,29 @@ fn await_published_step_inner(
     if let Some(shared) = view.ivars().shared.upgrade() {
         run_published_step(&shared);
     }
+}
+fn find_unique_published_label_ready(shared: &crate::shared::Shared, label: &str) -> bool {
+    let nodes_ref = shared.accessibility_nodes.borrow();
+    let mut matches: Vec<_> = nodes_ref
+        .iter()
+        .filter(|node| node.label == label)
+        .collect();
+    if matches.len() > 1 {
+        let interactive: Vec<_> = matches
+            .iter()
+            .copied()
+            .filter(|node| {
+                !matches!(
+                    node.role,
+                    crate::AccessibilityRole::StaticText | crate::AccessibilityRole::Group
+                )
+            })
+            .collect();
+        if interactive.len() == 1 {
+            matches = interactive;
+        }
+    }
+    matches.len() == 1 && matches[0].frame.size.width > 0. && matches[0].frame.size.height > 0.
 }
 // Run after the real handler is restored and its queued events finish. Looking
 // up the element and calling its original selector cannot then straddle another
@@ -1358,6 +1386,9 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
                                 && node.frame.size.height > 0.
                         })
                     }
+                    Action::ClickPublished { label, .. } => {
+                        find_unique_published_label_ready(shared, label)
+                    }
                     // This observes the actual Window state. Keep the original
                     // text/marked/firstRect assertions in run_step unchanged;
                     // a wrong text value must still fail there immediately.
@@ -1383,6 +1414,9 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
             Action::AXPressKey { key } => eprintln!("SELFTEST AX_PUBLISHED key={key:?}"),
             Action::ExpectText { .. } => eprintln!("SELFTEST TEXT_GEOMETRY_PUBLISHED"),
             Action::Click { .. } => eprintln!("SELFTEST CLICK_PUBLISHED key={:?}", step.click_key),
+            Action::ClickPublished { label, .. } => {
+                eprintln!("SELFTEST CLICK_PUBLISHED_READY label={label}");
+            }
             _ => unreachable!(),
         }
         run_step(Box::into_raw(Box::new(step.action)).cast::<c_void>());
@@ -1390,6 +1424,40 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
             .send(())
             .expect("publication script waiter must retain its completion");
     }
+}
+/// Like [`run_script`], except `Action::ClickPublished` awaits unique visible
+/// accessibility publication of `label` in the active window (bounded by a
+/// 15s deadline) before dispatching the click and scheduling subsequent steps.
+pub fn run_script_awaiting_published(steps: Vec<(u64, Action)>) {
+    std::thread::spawn(move || {
+        let mut last = 0;
+        for (t, action) in steps {
+            std::thread::sleep(Duration::from_millis(t.saturating_sub(last)));
+            last = t;
+            if let Action::ClickPublished { label, .. } = &action {
+                let (complete, completed) = std::sync::mpsc::channel::<()>();
+                let ctx = Box::into_raw(Box::new((
+                    action.clone(),
+                    None::<crate::AccessibilityKey>,
+                    complete,
+                )))
+                .cast::<c_void>();
+                // SAFETY: the main callback consumes this exact boxed tuple.
+                unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, await_published_step) };
+                completed
+                    .recv_timeout(Duration::from_secs(15))
+                    .unwrap_or_else(|_| {
+                        panic!(
+                            "timed out waiting for unique published accessibility node `{label}`"
+                        )
+                    });
+            } else {
+                let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
+                // SAFETY: unchanged original main-queue Action ownership.
+                unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
+            }
+        }
+    });
 }
 /// Opt-in B2 script: retain the original actions, full AX key and delay deltas,
 /// but await the actual native AX publication before invoking that selector and

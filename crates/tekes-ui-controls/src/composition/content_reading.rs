@@ -109,12 +109,23 @@ pub struct ContentReadingResult {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(super) struct ContentTextAnchor {
+    node: ComponentId,
+    mount: u64,
+    utf16: usize,
+    within_line: f32,
+    screen_y: f32,
+    utf16_len: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Anchor {
     item: ComponentId,
     within: f32,
     screen_y: f32,
     fallback: Vec<ComponentId>,
     fallback_used: bool,
+    text_anchor: Option<ContentTextAnchor>,
 }
 #[derive(Clone, Debug)]
 struct SavedDocument {
@@ -137,6 +148,7 @@ pub(super) struct ContentReadingState {
     viewport: Rect,
     visual_offset: Point,
     pending: Option<Anchor>,
+    retained_text_anchor: Option<(ComponentId, ContentTextAnchor)>,
     restore_offset: Option<Point>,
     user_input: bool,
     momentum_fenced: bool,
@@ -145,6 +157,30 @@ pub(super) struct ContentReadingState {
 
 // Existing anchor clamp tolerance also bounds round-trip restoration noise.
 const ANCHOR_EPSILON: f32 = 0.001;
+
+fn find_visible_text_surface(node: &Content, top: f32, bottom: f32) -> Option<&Content> {
+    if !node.active() {
+        return None;
+    }
+    if let Some(surface) = node.component.text_surface()
+        && surface.paragraph.is_some()
+        && surface.inner.size.height > 0.0
+        && surface.inner.max_y() > top
+        && surface.inner.min_y() < bottom
+    {
+        return Some(node);
+    }
+    for child in node.component.children() {
+        if let Some(found) = find_visible_text_surface(child, top, bottom) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn find_active_with_mount(node: &Content, id: ComponentId, mount: u64) -> Option<&Content> {
+    node.find_active(id).filter(|found| found.mount == mount)
+}
 
 fn valid_items(items: &[ComponentId]) -> bool {
     items.iter().copied().collect::<BTreeSet<_>>().len() == items.len()
@@ -166,10 +202,12 @@ impl ContentReadingState {
         let changed = self.following
             || !self.user_input
             || self.pending.is_some()
+            || self.retained_text_anchor.is_some()
             || self.restore_offset.is_some();
         self.following = false;
         self.user_input = true;
         self.pending = None;
+        self.retained_text_anchor = None;
         self.restore_offset = None;
         // A later continuation of an older wheel is not fresh user intent.
         self.momentum_fenced = true;
@@ -177,6 +215,14 @@ impl ContentReadingState {
     }
 
     pub(super) fn capture(&self, scroll: &ScrollArea) -> Option<Anchor> {
+        self.capture_with_children(scroll, None)
+    }
+
+    pub(super) fn capture_with_children(
+        &self,
+        scroll: &ScrollArea,
+        children: Option<&[Content]>,
+    ) -> Option<Anchor> {
         if self.frames.is_empty() {
             return self.pending.clone();
         }
@@ -186,7 +232,8 @@ impl ContentReadingState {
         // An arrival can leave a sliver of a preceding item visible. Without
         // new scrolling, keep the original item instead of re-anchoring to
         // that sliver before a later width/font reflow.
-        let retained = if !self.user_input && scroll.visual_offset().y == self.visual_offset.y {
+        let keep_retained = !self.user_input && scroll.visual_offset().y == self.visual_offset.y;
+        let retained = if keep_retained {
             self.pending.as_ref().map(|a| a.item).or_else(|| {
                 self.result.as_ref().and_then(|r| match &r.anchor {
                     ContentReadingAnchorUpdate::Preserved(id)
@@ -213,12 +260,51 @@ impl ContentReadingState {
             .chain(self.frames[..index].iter().rev())
             .map(|(id, _)| *id)
             .collect();
+        let text_anchor = children.and_then(|kids| {
+            let item_node = kids.iter().find_map(|c| c.find_active(*item))?;
+            if keep_retained
+                && let Some((ret_item, ret_ta)) = &self.retained_text_anchor
+                && *ret_item == *item
+                && let Some(desc) = find_active_with_mount(item_node, ret_ta.node, ret_ta.mount)
+                && let Some(surface) = desc.component.text_surface()
+                && surface
+                    .paragraph
+                    .as_ref()
+                    .is_some_and(|p| ret_ta.utf16 <= p.utf16_len && ret_ta.utf16_len == p.utf16_len)
+            {
+                return Some(ret_ta.clone());
+            }
+            let desc = find_visible_text_surface(item_node, top, top + self.viewport.size.height)?;
+            let surface = desc.component.text_surface()?;
+            let paragraph = surface.paragraph.as_ref()?;
+            let local_y = (top - surface.inner.min_y() + surface.scroll.visual_offset().y).max(0.0);
+            let line = paragraph
+                .lines
+                .iter()
+                .rev()
+                .find(|l| (l.top as f32) <= local_y)
+                .or_else(|| paragraph.lines.first())?;
+            let within_line = (local_y - line.top as f32).clamp(0.0, line.height as f32);
+            let line_screen_y = surface.inner.min_y() - surface.scroll.visual_offset().y
+                + line.top as f32
+                + within_line
+                - top;
+            Some(ContentTextAnchor {
+                node: desc.id,
+                mount: desc.mount,
+                utf16: line.utf16.start,
+                within_line,
+                screen_y: line_screen_y,
+                utf16_len: paragraph.utf16_len,
+            })
+        });
         Some(Anchor {
             item: *item,
             within,
             screen_y: frame.min_y() + within - top,
             fallback,
             fallback_used: false,
+            text_anchor,
         })
     }
     pub(super) fn prepare(&mut self, scroll: &mut ScrollArea) {
@@ -237,6 +323,9 @@ impl ContentReadingState {
         anchor: Option<Anchor>,
     ) -> bool {
         if viewport.size.height <= 0.0 || viewport.size.width <= 0.0 {
+            self.retained_text_anchor = anchor
+                .as_ref()
+                .and_then(|a| a.text_anchor.clone().map(|ta| (a.item, ta)));
             self.pending = anchor;
             self.result = Some(ContentReadingResult {
                 version: self.version.clone(),
@@ -248,6 +337,7 @@ impl ContentReadingState {
         }
         let items = frames(children, &self.items);
         let mut clamped = false;
+        self.retained_text_anchor = None;
         let (target, status) = if self.explicit_reveal == Some(scroll.reveal_identity()) {
             // Explicit navigation already owns this offset; do not compensate
             // its animated nested-child movement as if it were content reflow.
@@ -276,18 +366,46 @@ impl ContentReadingState {
                 })
                 .or_else(|| items.first());
             if let Some((id, frame)) = candidate {
-                let local = if original.is_some() {
-                    anchor.within.min(frame.size.height)
-                } else {
-                    0.0
-                };
-                clamped = original.is_some() && (local - anchor.within).abs() > ANCHOR_EPSILON;
-                // Resolve displacement before adding the retained offset.
-                // f32 intermediate sums can otherwise move an unchanged
-                // fractional user offset by one ULP after navigation stops.
-                let displacement = f64::from(frame.min_y()) + f64::from(local)
-                    - f64::from(viewport.min_y())
-                    - f64::from(anchor.screen_y);
+                let text_displacement = original.and_then(|_| {
+                    let ta = anchor.text_anchor.as_ref()?;
+                    let item_node = children.iter().find_map(|c| c.find_active(*id))?;
+                    let desc = find_active_with_mount(item_node, ta.node, ta.mount)?;
+                    let surface = desc.component.text_surface()?;
+                    let paragraph = surface.paragraph.as_ref()?;
+                    if ta.utf16 > paragraph.utf16_len || ta.utf16_len != paragraph.utf16_len {
+                        return None;
+                    }
+                    let line = paragraph
+                        .lines
+                        .iter()
+                        .rev()
+                        .find(|l| l.utf16.start <= ta.utf16)
+                        .or_else(|| paragraph.lines.first())?;
+                    let within_line = ta.within_line.min(line.height as f32);
+                    clamped = (within_line - ta.within_line).abs() > ANCHOR_EPSILON;
+                    let displacement = f64::from(surface.inner.min_y())
+                        - f64::from(surface.scroll.visual_offset().y)
+                        + f64::from(line.top as f32)
+                        + f64::from(within_line)
+                        - f64::from(viewport.min_y())
+                        - f64::from(ta.screen_y);
+                    self.retained_text_anchor = Some((*id, ta.clone()));
+                    Some(displacement)
+                });
+                let displacement = text_displacement.unwrap_or_else(|| {
+                    let local = if original.is_some() {
+                        anchor.within.min(frame.size.height)
+                    } else {
+                        0.0
+                    };
+                    clamped = original.is_some() && (local - anchor.within).abs() > ANCHOR_EPSILON;
+                    // Resolve displacement before adding the retained offset.
+                    // f32 intermediate sums can otherwise move an unchanged
+                    // fractional user offset by one ULP after navigation stops.
+                    f64::from(frame.min_y()) + f64::from(local)
+                        - f64::from(viewport.min_y())
+                        - f64::from(anchor.screen_y)
+                });
                 let target = (f64::from(scroll.offset.y) + displacement) as f32;
                 (
                     target,
@@ -357,6 +475,7 @@ impl ContentReadingState {
             self.user_input = true;
             // A document switch's saved position must not override new input.
             self.pending = None;
+            self.retained_text_anchor = None;
             self.restore_offset = None;
         }
         true
@@ -402,6 +521,10 @@ pub(super) fn apply_reader_writes(
     writes: ReaderUnmountWrites,
     version: ReadingDocumentVersion,
 ) {
+    state.retained_text_anchor = writes
+        .pending
+        .as_ref()
+        .and_then(|a| a.text_anchor.clone().map(|ta| (a.item, ta)));
     state.pending = writes.pending;
     state.restore_offset = Some(writes.offset);
     state.frames.clear();
@@ -452,7 +575,7 @@ impl ScrollContent {
             let saved = SavedDocument {
                 revision: state.version.revision(),
                 following: state.following,
-                anchor: state.capture(&self.scroll),
+                anchor: state.capture_with_children(&self.scroll, Some(&self.children)),
                 offset: state.restore_offset.unwrap_or(self.scroll.offset),
             };
             memories = std::mem::take(&mut state.memories);
@@ -461,6 +584,9 @@ impl ScrollContent {
         let saved = memories.remove(version.key());
         let following = saved.as_ref().is_some_and(|m| m.following);
         let pending = saved.as_ref().and_then(|m| m.anchor.clone());
+        let retained_text_anchor = pending
+            .as_ref()
+            .and_then(|a| a.text_anchor.clone().map(|ta| (a.item, ta)));
         let restore_offset = Some(saved.map_or(Point::default(), |m| m.offset));
         // Switching documents ends the old document's input ownership, not the
         // sibling composer's focus, selection, text or IME transaction.
@@ -479,6 +605,7 @@ impl ScrollContent {
             viewport: Rect::default(),
             visual_offset: Point::default(),
             pending,
+            retained_text_anchor,
             restore_offset,
             user_input: false,
             momentum_fenced: true,
@@ -500,7 +627,7 @@ impl ScrollContent {
             .as_mut()
             .ok_or(ReadingUpdateError::WrongDocument)?;
         let version = state.version.advanced(expected, revision)?;
-        state.pending = state.capture(&self.scroll);
+        state.pending = state.capture_with_children(&self.scroll, Some(&self.children));
         state.version = version.clone();
         state.items = items;
         state.item_mounts.clear();
@@ -528,6 +655,7 @@ impl ScrollContent {
             state.intent = Rc::new(());
             state.following = false;
             state.pending = None;
+            state.retained_text_anchor = None;
             state.restore_offset = None;
         }
     }
@@ -543,6 +671,7 @@ impl ScrollContent {
         state.explicit_reveal = None;
         state.momentum_fenced = true;
         state.pending = None;
+        state.retained_text_anchor = None;
         state.restore_offset = None;
         self.scroll.cancel();
         self.scroll
@@ -820,6 +949,7 @@ mod prepared_reading_advance_tests {
             screen_y: 0.,
             fallback: (2..1002).map(ComponentId).collect(),
             fallback_used: false,
+            text_anchor: None,
         });
         let cost = reading_plan_cost(state, &expected, 0).unwrap();
         assert!(cost.0 >= 1001);
@@ -827,5 +957,224 @@ mod prepared_reading_advance_tests {
         let before = format!("{:?}", state);
         assert!(reading_plan_cost(state, &expected, usize::MAX).is_none());
         assert_eq!(format!("{:?}", state), before);
+    }
+
+    #[test]
+    fn scroll_reading_preserves_mid_document_rich_text_anchor_across_narrow_reflow() {
+        use crate::{Insets, TextSurfaceHost};
+        use tekes_ui_text::{FontInfo, Line, Paragraph, ShapedGlyph, ShapedRun};
+
+        struct WrapHost;
+        impl ButtonTextRenderer for WrapHost {
+            fn text_surface_host(&mut self) -> Option<&mut dyn TextSurfaceHost> {
+                Some(self)
+            }
+            fn measure(&mut self, s: &str, r: proposal::TextRole, w: f32) -> Size {
+                Size::new(
+                    (s.chars().count() as f32 * 8.0).min(w),
+                    r.style().line_height,
+                )
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+        }
+        impl crate::TextSurfaceTextRenderer for WrapHost {
+            fn push_visible(&mut self, _: &mut Scene, _: &Paragraph, _: Point, _: Rgba, _: Rect) {}
+        }
+        impl TextSurfaceHost for WrapHost {
+            fn shape_surface(
+                &mut self,
+                text: &str,
+                role: proposal::TextRole,
+                width: Option<f32>,
+            ) -> Rc<Paragraph> {
+                let char_w = 8.0_f64;
+                let max_cols = width
+                    .map(|w| ((f64::from(w) / char_w).floor() as usize).max(1))
+                    .unwrap_or(usize::MAX);
+                let line_height = f64::from(role.style().line_height);
+                let ascent = line_height * 0.8;
+                let descent = line_height - ascent;
+                let font_key = tekes_ui_scene::FontKey(1);
+                let mut lines = Vec::new();
+                let mut y = 0.0_f64;
+                let mut utf16 = 0usize;
+                let mut byte = 0usize;
+                let mut max_w = 0.0_f64;
+
+                for para in text.split_inclusive('\n') {
+                    let chars: Vec<char> = para.chars().collect();
+                    let mut idx = 0usize;
+                    while idx < chars.len() || chars.is_empty() {
+                        let end = (idx + max_cols).min(chars.len());
+                        let chunk: String = chars[idx..end].iter().collect();
+                        let len_u16 = chunk.encode_utf16().count();
+                        let end_u16 = utf16 + len_u16;
+                        let end_byte = byte + chunk.len();
+                        let mut glyphs = Vec::new();
+                        let mut carets = Vec::new();
+                        let mut x = 0.0;
+                        let mut cur_u16 = utf16;
+                        for ch in chunk.chars() {
+                            carets.push((cur_u16, x));
+                            if ch != '\n' {
+                                glyphs.push(ShapedGlyph {
+                                    id: ch as u16,
+                                    x,
+                                    y: 0.0,
+                                    utf16_index: cur_u16,
+                                    cluster_utf16: cur_u16..cur_u16 + ch.len_utf16(),
+                                });
+                                x += char_w;
+                            }
+                            cur_u16 += ch.len_utf16();
+                        }
+                        carets.push((end_u16, x));
+                        max_w = max_w.max(x);
+                        let line_idx = lines.len();
+                        lines.push(Line {
+                            index: line_idx,
+                            utf16: utf16..end_u16,
+                            bytes: byte..end_byte,
+                            ascent,
+                            descent,
+                            leading: 0.0,
+                            height: line_height,
+                            top: y,
+                            baseline_y: y + ascent,
+                            width: x,
+                            width_trimmed: x,
+                            runs: if glyphs.is_empty() {
+                                Vec::new()
+                            } else {
+                                vec![ShapedRun {
+                                    font: font_key,
+                                    utf16: utf16..end_u16,
+                                    glyphs,
+                                }]
+                            },
+                            carets,
+                            graphemes: Vec::new(),
+                            has_newline: end == chars.len() && chunk.ends_with('\n'),
+                        });
+                        y += line_height;
+                        utf16 = end_u16;
+                        byte = end_byte;
+                        if end == chars.len() {
+                            break;
+                        }
+                        idx = end;
+                    }
+                    if chars.is_empty() {
+                        break;
+                    }
+                }
+
+                Rc::new(Paragraph {
+                    lines,
+                    height: y.max(line_height),
+                    width: max_w,
+                    default_line_height: line_height,
+                    fonts: vec![FontInfo {
+                        key: font_key,
+                        post_script_name: "TestFont".into(),
+                        size: f64::from(role.style().size),
+                        is_color: false,
+                    }],
+                    utf16_len: text.encode_utf16().count(),
+                })
+            }
+        }
+
+        let body: String = (1..=650)
+            .map(|n| format!("Transcript overflow verification line {n:03} "))
+            .collect();
+        let doc = RichDocument::from_markdown(&body);
+        let rich = RichContent::new("turn-1", 1, doc).unwrap();
+        let scroll_id = ComponentId(10);
+        let item_id = ComponentId(20);
+        let rich_id = ComponentId(30);
+        let turn_content = Content::new(
+            item_id,
+            StackContent::vertical(0.0, vec![Content::new(rich_id, rich)]),
+        );
+        let scroll = ScrollContent::new(ScrollArea::default(), turn_content)
+            .scrollbar(true)
+            .content_insets(Insets::new(16.0, 20.0, 16.0, 20.0));
+        let mut host = ContentHost::new(Content::new(scroll_id, scroll)).unwrap();
+        let _ = host
+            .set_scroll_reading_document(scroll_id, "thread:main", 1, vec![item_id], |_| {})
+            .unwrap();
+
+        let mut text = WrapHost;
+        let palette = tekes_ui_tokens::Palette::from(tekes_ui_tokens::Theme::LIGHT);
+        let wide_area = Rect::new(0.0, 0.0, 645.0, 778.0);
+        host.render(&mut Scene::new(), &mut text, wide_area, wide_area, palette)
+            .unwrap();
+
+        // Scroll to the middle so fragment ~449 sits near the top of the wide viewport.
+        let resp = host.event(&ContentEvent::Scroll {
+            position: Point::new(300.0, 300.0),
+            delta: Point::new(0.0, 3360.0),
+            precise: true,
+            begin: true,
+            end: true,
+            momentum: false,
+            time: 1.0,
+        });
+        assert!(resp.consumed);
+        host.render(&mut Scene::new(), &mut text, wide_area, wide_area, palette)
+            .unwrap();
+
+        let top_fragment_at = |h: &ContentHost| -> Option<usize> {
+            let sc = h.get(scroll_id)?.component::<ScrollContent>()?;
+            let view_top = sc.viewport.min_y();
+            let rich = h.get(rich_id)?.component::<RichContent>()?;
+            let surface = rich.text_surface()?;
+            let p = surface.paragraph.as_ref()?;
+            let local_y =
+                (view_top - surface.inner.min_y() + surface.scroll.visual_offset().y).max(0.0);
+            let line = p
+                .lines
+                .iter()
+                .rev()
+                .find(|l| l.top as f32 <= local_y)
+                .or_else(|| p.lines.first())?;
+            let snippet = &surface.input.text[line.bytes.clone()];
+            snippet
+                .split("line ")
+                .nth(1)
+                .and_then(|rest| rest.get(0..3))
+                .and_then(|digits| digits.parse::<usize>().ok())
+        };
+
+        let before_ref = top_fragment_at(&host).expect("wide focus fragment");
+        let narrow_area = Rect::new(0.0, 0.0, 396.0, 778.0);
+        host.render(
+            &mut Scene::new(),
+            &mut text,
+            narrow_area,
+            narrow_area,
+            palette,
+        )
+        .unwrap();
+        let narrow_ref = top_fragment_at(&host).expect("narrow others fragment");
+        host.render(&mut Scene::new(), &mut text, wide_area, wide_area, palette)
+            .unwrap();
+        let returned_ref = top_fragment_at(&host).expect("returned wide fragment");
+
+        assert!(
+            before_ref.abs_diff(narrow_ref) <= 2,
+            "narrowing jumped away from reading paragraph: before={before_ref} narrow={narrow_ref} returned={returned_ref}"
+        );
+        assert_eq!(returned_ref, before_ref);
     }
 }

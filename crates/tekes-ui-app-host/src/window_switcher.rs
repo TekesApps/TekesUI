@@ -498,6 +498,51 @@ mod tests {
         host.paint_presentation(&mut Scene::new(), whole, Theme::LIGHT.into())
             .unwrap();
     }
+    fn paint_with_locals(host: &mut Host, width: f32) {
+        struct NoopIcons;
+        impl tekes_ui_controls::layout_view::IconRenderer for NoopIcons {
+            fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: tekes_ui_tokens::Rgba) {}
+            fn prepare_icon(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: tekes_ui_tokens::Rgba,
+            ) -> std::result::Result<
+                tekes_ui_controls::composition::IconImage,
+                tekes_ui_controls::composition::IconRenderError,
+            > {
+                Ok(tekes_ui_controls::composition::IconImage::new(
+                    tekes_ui_scene::ImageId(1),
+                    std::rc::Rc::new(()),
+                ))
+            }
+        }
+        paint(host, width);
+        for panel in &mut host.panel_mgr.panels {
+            let frame = panel.bounds;
+            if frame.size.width > 0.
+                && let Some(local) = &mut panel.local
+            {
+                local.with_host(&mut |content| {
+                    let mut icons = NoopIcons;
+                    let mut renderer = tekes_ui_controls::composition::WithIconRenderer::new(
+                        &mut host.text,
+                        &mut icons,
+                    );
+                    content
+                        .render(
+                            &mut Scene::new(),
+                            &mut renderer,
+                            frame,
+                            frame,
+                            Theme::LIGHT.into(),
+                        )
+                        .unwrap();
+                });
+            }
+        }
+    }
     fn target(host: &Host, name: &str) -> (ToolbarAccessibilityTarget, Rect) {
         host.layout
             .presentation_tabs
@@ -1107,6 +1152,159 @@ mod tests {
             .unwrap();
         assert_eq!(strip.selected(), 0);
         assert!(host.composition_in_progress());
+    }
+    #[test]
+    fn default_presentation_still_rejects_promote_while_composing() {
+        use tekes_ui_controls::composition::TextFieldContent;
+        let mut members = members();
+        members[0] = LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(1), TextFieldContent::new("Editor", "draft")),
+        )
+        .unwrap()
+        .into();
+        let mut host = Host::from_containers(members, false, None, Some(options()));
+        assert!(
+            !host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .carries_composition_across_visible_swap()
+        );
+        host.mount_columns();
+        paint(&mut host, 800.);
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |content| {
+                assert!(content.focus(Some(ComponentId(1)), true));
+                content.event(&ContentEvent::Preedit {
+                    text: "yubianji".into(),
+                    selection: 8..8,
+                    clauses: std::iter::once(0..8).collect(),
+                    replacement: None,
+                });
+            });
+        assert!(host.composition_in_progress());
+        assert!(!host.switch_container_focus(1).unwrap());
+        assert_eq!(
+            host.layout.presentation.as_ref().unwrap().focus_id(),
+            "focus"
+        );
+    }
+    #[test]
+    fn opted_in_visible_swap_carries_marked_composition_across_focus_others_focus_and_rejects_hide()
+    {
+        use tekes_ui_controls::composition::TextFieldContent;
+        let mut members = members();
+        members[0] = LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(1), TextFieldContent::new("Editor", "")),
+        )
+        .unwrap()
+        .into();
+        let mut host = Host::from_containers(
+            members,
+            false,
+            None,
+            Some(options().carry_composition_across_visible_swap(true)),
+        );
+        host.mount_columns();
+        paint_with_locals(&mut host, 900.);
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |content| {
+                assert!(content.focus(Some(ComponentId(1)), true));
+                content.event(&ContentEvent::Commit {
+                    text: "draft".into(),
+                    replacement: None,
+                });
+                content.event(&ContentEvent::Preedit {
+                    text: "yubianji".into(),
+                    selection: 8..8,
+                    clauses: std::iter::once(0..8).collect(),
+                    replacement: None,
+                });
+            });
+        paint_with_locals(&mut host, 900.);
+        let before_state = host.local_text_state(true).expect("text state in focus");
+        assert_eq!(before_state.text, "draftyubianji");
+        assert_eq!(before_state.marked, Some(5..13));
+        assert_eq!(before_state.selection, 13..13);
+
+        // Promote `inspector` -> `focus` moves into visible `Others` carrying the SAME active composition.
+        assert!(host.switch_container_focus(1).unwrap());
+        paint_with_locals(&mut host, 900.);
+        let pres = host.layout.presentation.as_ref().unwrap();
+        assert_eq!(pres.focus_id(), "inspector");
+        assert!(pres.others_visible());
+        assert_eq!(
+            pres.selected_tab(),
+            Some(&OthersTab::Container("focus".into()))
+        );
+        let others_state = host
+            .local_text_state(true)
+            .expect("text state carried in others");
+        assert_eq!(others_state.text, "draftyubianji");
+        assert_eq!(others_state.marked, Some(5..13));
+        assert_eq!(others_state.selection, 13..13);
+        assert!(others_state.caret_origin.x > before_state.caret_origin.x);
+
+        // Continue editing the SAME marked composition while in Others (without Unmark).
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |content| {
+                content.event(&ContentEvent::Preedit {
+                    text: "yubianji_ok".into(),
+                    selection: 11..11,
+                    clauses: std::iter::once(0..11).collect(),
+                    replacement: None,
+                });
+            });
+        paint_with_locals(&mut host, 900.);
+        let edited_others = host
+            .local_text_state(true)
+            .expect("edited text state in others");
+        assert_eq!(edited_others.text, "draftyubianji_ok");
+        assert_eq!(edited_others.marked, Some(5..16));
+        assert_eq!(edited_others.selection, 16..16);
+
+        // Selecting a different Others tab (`second`) would hide composing `focus`: must still reject!
+        let second_tab = target(&host, "second").0;
+        assert!(
+            host.layout
+                .presentation_tabs
+                .as_mut()
+                .unwrap()
+                .accessibility_action(second_tab, AccessibilityAction::Press)
+                .consumed
+        );
+        host.apply_tab_selection().unwrap();
+        assert_eq!(
+            host.layout.presentation.as_ref().unwrap().selected_tab(),
+            Some(&OthersTab::Container("focus".into()))
+        );
+
+        // Swap BACK to `focus` while the SAME marked preedit is still active.
+        assert!(host.switch_container_focus(0).unwrap());
+        paint_with_locals(&mut host, 900.);
+        assert_eq!(
+            host.layout.presentation.as_ref().unwrap().focus_id(),
+            "focus"
+        );
+        let returned_state = host
+            .local_text_state(true)
+            .expect("text state returned to focus");
+        assert_eq!(returned_state.text, "draftyubianji_ok");
+        assert_eq!(returned_state.marked, Some(5..16));
+        assert_eq!(returned_state.selection, 16..16);
+        assert!(returned_state.caret_origin.x < edited_others.caret_origin.x);
     }
     #[test]
     fn t64_title_lanes_are_natural_and_bounded_without_more_menu() {
