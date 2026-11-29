@@ -4,6 +4,7 @@ import copy
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -20,6 +21,11 @@ spec.loader.exec_module(summary)
 spec = importlib.util.spec_from_file_location('scroll_measure', Path(__file__).with_name('measure-scroll-pages-quiet.py'))
 measure = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(measure)
+
+
+spec = importlib.util.spec_from_file_location('scroll_repair_summary', Path(__file__).with_name('summarize-scroll-repair.py'))
+repair_summary = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(repair_summary)
 
 
 def fixture():
@@ -199,6 +205,116 @@ class QuietMethodAcceptance(unittest.TestCase):
                           {10: (.02*3, '/tools/cargo')}):
             row = measure.quiet.usage((0, {}), (3, processes), '/fake/app', set(), 30, 100)
             self.assertFalse(measure.quiet_sample_passed(row, 'known-external'))
+
+
+class ScrollRepairSummaryAcceptance(unittest.TestCase):
+    @staticmethod
+    def repair_fixture():
+        report = fixture()
+        report.update({
+            'tekesui': {'commit': '2dee8be9a2c75eba2e32fc9f1a7aa2b5453c0be4'},
+            'machine': {'model': 'Mac16,1', 'chip': 'Apple M4', 'os': 'macOS 26.6.2', 'os_build': '25G83'},
+            'display': {'builtin': True, 'max_fps': 120, 'scale': 2.0, 'screen': 'Built-in Retina Display'},
+            'gpu_timing': {'enabled': True},
+            'process': {'cpu_percent_while_scrolling': 12.5, 'cpu_rate_peak_250ms_percent': 15.0},
+            'visibility': {
+                'occluded_callbacks': 0,
+                'non_key_callbacks': 0,
+                'changes_target_s_occluded_key': [[1.0, False, True]],
+            },
+        })
+        report['config'].update(content='scroll-area', speed_pt_s=1200.0)
+        report['stats'].update({
+            'cpu_ms': {'p50': 2.0, 'p95': 2.8, 'p99': 2.9, 'max': 3.0},
+            'cpu_active_ms': {'p50': 1.9, 'p95': 2.7, 'p99': 2.8, 'max': 2.9},
+            'acquire_ms': {'p50': 0.05, 'p95': 0.08, 'p99': 0.09, 'max': 0.1},
+            'build_ms': {'p50': 1.2, 'p95': 1.6, 'p99': 1.8, 'max': 1.9},
+            'gpu_ms': {'p50': 1.1, 'p95': 1.5, 'p99': 1.7, 'max': 2.0},
+            'target_interval_ms': {'p50': 8.333, 'p95': 8.333, 'p99': 8.333, 'max': 8.333},
+            'drops': {'late_frames': 0, 'dropped_refreshes': 0, 'longest_drop_run': 0},
+        })
+        report['presentation'].update({
+            'receipts': 3,
+            'gaps_over_1_5_refresh': 0,
+            'interval_ms': {'p50': 8.333, 'p95': 8.333, 'p99': 8.333, 'max': 8.333},
+            'target_lateness_ms': {'p50': 1.0, 'p95': 1.2, 'p99': 1.3, 'max': 1.4},
+        })
+        report['idle_after'].update(cpu_ms=1.0)
+        return report
+
+    def test_paired_focus_reports_reject_last_frame_non_key_across_both_entrypoints(self):
+        foreground = self.repair_fixture()
+        defocused = copy.deepcopy(foreground)
+        defocused['visibility']['non_key_callbacks'] = 1
+        defocused['visibility']['changes_target_s_occluded_key'] = [
+            [1.0, False, True],
+            [1.0 + 2 / 120, False, False],
+        ]
+        self.assertEqual(summary.strict_verdict(foreground), [])
+        self.assertEqual(summary.strict_verdict(defocused), ['visibility_invalid_or_unrecorded'])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fg_path = root / 'foreground.json'
+            bg_path = root / 'last-frame-non-key.json'
+            fg_path.write_text(json.dumps(foreground))
+            bg_path.write_text(json.dumps(defocused))
+            self.assertEqual(summary.main([str(fg_path)]), 0)
+            self.assertEqual(summary.main([str(bg_path)]), 1)
+            raw = subprocess.check_output(
+                [sys.executable, str(Path(__file__).with_name('summarize-scroll-repair.py')),
+                 str(fg_path), str(bg_path)],
+                text=True,
+            )
+            runs = json.loads(raw)['runs']
+            self.assertTrue(runs[0]['passed_presentation_gate'])
+            self.assertTrue(runs[0]['passed_strict_gate'])
+            self.assertEqual(runs[0]['failures'], [])
+            self.assertFalse(runs[1]['passed_presentation_gate'])
+            self.assertFalse(runs[1]['passed_strict_gate'])
+            self.assertEqual(runs[1]['failures'], ['visibility_invalid_or_unrecorded'])
+
+    def test_repair_summary_rejects_occluded_and_missing_visibility(self):
+        mutations = [
+            lambda r: r['visibility'].update(occluded_callbacks=1),
+            lambda r: r['visibility'].update(non_key_callbacks=1),
+            lambda r: r.pop('visibility'),
+            lambda r: r.update(visibility=None),
+            lambda r: r['visibility'].pop('non_key_callbacks'),
+            lambda r: r['visibility'].update(non_key_callbacks=False),
+            lambda r: r['visibility'].update(occluded_callbacks=False),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'report.json'
+            for mutate in mutations:
+                report = self.repair_fixture()
+                mutate(report)
+                path.write_text(json.dumps(report))
+                row = repair_summary.summarize_report(path)
+                self.assertFalse(row['passed_presentation_gate'])
+                self.assertFalse(row['passed_strict_gate'])
+                self.assertIn('visibility_invalid_or_unrecorded', row['failures'])
+
+    def test_repair_summary_preserves_cpu_gpu_presentation_and_idle_checks(self):
+        checks = [
+            (lambda r: r['stats']['cpu_ms'].update(max=9.0), 'cpu_ms peak exceeds refresh budget'),
+            (lambda r: r['stats'].update(gpu_ms=None), 'GPU counters disabled; GPU time unverified in this run'),
+            (lambda r: r['stats']['gpu_ms'].update(max=9.0), 'gpu_ms peak exceeds refresh budget'),
+            (lambda r: r['presentation'].update(gaps_over_1_5_refresh=1), 'actual presentation skipped refreshes'),
+            (lambda r: r['presentation'].update(not_presented=1), 'drawable was not presented'),
+            (lambda r: r['presentation'].update(receipts=2), 'missing presentation receipts'),
+            (lambda r: r['stats']['drops'].update(dropped_refreshes=1), 'display callback skipped refreshes'),
+            (lambda r: r['idle_after'].update(display_link_callbacks=1), 'idle display callbacks did not stop'),
+            (lambda r: r.update(idle_after=None), 'idle display callbacks did not stop'),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'report.json'
+            for mutate, expected in checks:
+                report = self.repair_fixture()
+                mutate(report)
+                path.write_text(json.dumps(report))
+                row = repair_summary.summarize_report(path)
+                self.assertFalse(row['passed_strict_gate'])
+                self.assertIn(expected, row['failures'])
 
 
 if __name__ == '__main__':
