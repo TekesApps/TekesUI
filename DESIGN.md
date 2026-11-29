@@ -14,7 +14,12 @@
 
 ### 架构关系与已交付边界（2026-10-26）
 
-当前 `v0.4.12` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+当前 `v0.4.13` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+
+### 性能收敛、兼容对齐与跨列叠加层 Escape 路由修复（`v0.4.13` / #414, #423–#429, #44, #85）
+
+- **跨容器本地叠加层键盘与 Escape 路由（#44）**：`tekes-ui-app-host` 识别当前持有 `input_overlay_owner()` 的可见本地列（`Host::local_overlay_panel`），让非模态工具栏与切换栏 Chrome（`route_toolbar_event`、`toolbar_key_input`、`presentation_event_inner`）在本地上下文菜单/浮层打开时向本地列退让键盘输入，并将 `local_content_event`、`local_content_input` 与 `local_text_state` 优先导向该叠加层所在列，在不抢夺或清空其他列合法焦点的前提下允许未聚焦列右键/AX 打开的菜单响应 `Escape` 关闭。
+- **渲染/树/表格性能优化与契约兼容性（#414, #423–#429, #85）**：收敛空闲与无副作用全窗重绘（#424）、消除 `DataTable`/`KeyedList`/`TreeView`/AX 查询的二次/平方开销（#425–#427）并隔离 Curve 预算错误（#428），强化独占呈现关闭防护与禁用 `DataTable` AX 父链（#423, #85），补全 Web 扩展图标别名导出并保持 `0.4.x` `TextRole::ComposerBody` 兼容（#414, #429）。
 
 ### 审计缺陷收敛与跨包契约修复（`v0.4.12` / #409–#416）
 
