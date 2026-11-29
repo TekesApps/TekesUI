@@ -276,6 +276,7 @@ impl ContentHost {
                         .filter_map(|key| resolve(key))
                         .filter(|k| *k != id)
                         .collect(),
+                    text_anchor: None,
                 })
             }
         };
