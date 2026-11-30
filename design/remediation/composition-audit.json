@@ -123,7 +123,7 @@
         {
           "api": "tekes_ui_controls::composition::ResponsiveGridContent",
           "path": "crates/tekes-ui-controls/src/composition/containers.rs",
-          "line": 1594,
+          "line": 1597,
           "anchor": "pub struct ResponsiveGridContent {"
         }
       ]
@@ -450,7 +450,7 @@
         {
           "api": "tekes_ui_controls::composition::TextContent",
           "path": "crates/tekes-ui-controls/src/composition/containers.rs",
-          "line": 1254,
+          "line": 1257,
           "anchor": "pub struct TextContent {"
         }
       ]
@@ -2079,8 +2079,8 @@
   ],
   "source_sha256": {
     "DESIGN.md": "1862fc93c4cd92e74f9724f1ef51919d1021bd14c62fd9bb87bc6cd6f464e88b",
-    "crates/tekes-ui-app-host/src/lib.rs": "8660053aadd0b687350f54d86a853b5b5b21b94212b0ad52ccd13c27f5c2aef0",
-    "crates/tekes-ui-app-host/src/window.rs": "214c95e9d2f4ec665ea1cff192ea5b34e66536bdceb9934482c7e42497ee6b22",
+    "crates/tekes-ui-app-host/src/lib.rs": "fcb2d1bd4ab5ab6e1e63299f8109a428fd164feeb2fdbb980769da7853e60f1b",
+    "crates/tekes-ui-app-host/src/window.rs": "e4e577baf575ead2aa5f0a52200e6bb28cae630faa1f7ff4189fc6eabebe4ac1",
     "crates/tekes-ui-app-host/src/window_toolbar.rs": "a0551811b60d9456395ec9e07d5d90be0258ef77e029a47a8f2b872a3f1a2b6f",
     "crates/tekes-ui-controls/src/chart.rs": "a762cd537e54cc9699993ee621cc48b8eb2e89c7732afaa28d89e28d19f2d23d",
     "crates/tekes-ui-controls/src/collections_view.rs": "1c3949826d619c7f58e5355be11eff6e08770a285dca592bdfd83e85be87e1a6",
@@ -2092,7 +2092,7 @@
     "crates/tekes-ui-controls/src/composition/chart_content.rs": "4992049a606475fa91cff7105b71901034b9dd713a1a62426d88b2bd4b5e58c1",
     "crates/tekes-ui-controls/src/composition/checkbox.rs": "a5b04fce72d4bf54062f652f0a7ca3cd08ac1110c8ab943b04a64c20b939151c",
     "crates/tekes-ui-controls/src/composition/combobox.rs": "ba3eb1cd32a485ccdde3b962da67fdefbdb87bc1853fd2d3075feacb0676bff1",
-    "crates/tekes-ui-controls/src/composition/content_reading.rs": "171d249dd38283e526690a89b56bebe82379a4d7c2e034de36f5d13714048e30",
+    "crates/tekes-ui-controls/src/composition/content_reading.rs": "9a1fec88c79077dd9689d58139407e3cfd0dfa848e71deb656e727f82d35ab92",
     "crates/tekes-ui-controls/src/composition/content_reveal.rs": "1d2173c778670f825e67257ea54912d04f497d555f293ced0228e19f8a1b2dde",
     "crates/tekes-ui-controls/src/composition/disclosure.rs": "8e03ce6eec2c204fdf3114d7eb97775ddcf365e840b9f80a943a597f706243cd",
     "crates/tekes-ui-controls/src/composition/empty_state.rs": "06e2275b9310bce8e609db97d01874afae6825183c57a799860d5917a733c95d",
@@ -2256,8 +2256,8 @@
     "docs/archive/design-logs/disclosure-public-content-20261024.md": "1d9a5e8149c04ab5320ffe8639026034b25dfdd267c38631dd8f9c3f2b078f39",
     "docs/archive/design-logs/media-viewer-design-20261031.md": "1b3205a11b7d11f67c8d628e9a7c684283ddfea46a1fb5c54097d86ab11d52b0",
     "crates/tekes-ui-app-host/src/columns.rs": "430fc2b2aa75610dfb9d73215356501740aff3c797607a0702af314b2509ea1c",
-    "crates/tekes-ui-app-host/src/presentation.rs": "2ddab868bf108b9add6f2a4afd1310bd2e73da009386fda66db0f68ae6d6cc42",
-    "crates/tekes-ui-app-host/src/window_presentation.rs": "59125ee11455c3253a019d3516d1dcab2f31a1f985994e3aa1db8a99424d5149",
+    "crates/tekes-ui-app-host/src/presentation.rs": "79181d016c077710005a06fda6d0001aebdb19bdbdfda3b0c00565a447c93abf",
+    "crates/tekes-ui-app-host/src/window_presentation.rs": "c4a83c5bf86075874869929c9be49e3fd3a111ff7d28fb0b3254f68017467afb",
     "crates/tekes-ui-controls/src/composition/toolbar_host.rs": "693c11db0d132a34f7a194735bd5662620d7870e8c1c702e2c6ab25f4450a53f",
     "crates/tekes-ui-controls/src/composition/tab_strip.rs": "7f93582fa4fda7373ca07e4768299ebb4237e1025666035428762e90ca2caed7",
     "crates/tekes-ui-controls/src/composition/inspection.rs": "3617aee5acba9f29bdc36714d453c01de44a058823e7bd9f102a8919c6e0e8bf",
@@ -2272,7 +2272,7 @@
     "examples/composition-consumer/tests/rich_content.rs": "69a118ab0bee11de3530b2a671b5958372a846e4e60a7d3d10db4824579ca94f",
     "crates/tekes-ui-controls/src/composition/key_value_table.rs": "e89428d40e8dea12df26de7e0be227669d8e05068a7a73a6745f08cd42cdec72",
     "crates/tekes-ui-app-host/src/window_panels.rs": "6a8c3bc11d9c2b625925b2ad5909f314cef15a1cb6ec38af797f67d47c99392a",
-    "crates/tekes-ui-controls/src/composition/containers.rs": "283eb560c7221a80554097f31a812bfab2d871e3e55840e499db2f721c118dbc",
+    "crates/tekes-ui-controls/src/composition/containers.rs": "d0eef0875303c3e891b120848701564f0bdd721a6164cf344ddf207bdce9ef38",
     "crates/tekes-ui-controls/src/layout_view/disclosure_link.rs": "25cc0ce1cdd932e70dfd43cfc98ccecd71cc273ef3211914764302cd51a57340",
     "crates/tekes-ui-controls/src/widgets/models.rs": "5144b3dd7193c64cb79007b8cf31144a731b778393d8239aa6639e881edb1730",
     "crates/tekes-ui-controls/src/composition/text_field.rs": "099f0425f578ef91c201ca748c8ff93c32bc02f5faed70bb844274f80cb0dbf8",
@@ -2417,7 +2417,7 @@
     },
     {
       "path": "crates/tekes-ui-app-host/src/window.rs",
-      "line": 1572,
+      "line": 1562,
       "anchor": "fn event(&mut self, event: Event, w: &mut Window) -> Result<()> {"
     },
     {
@@ -2735,7 +2735,7 @@
     },
     {
       "path": "crates/tekes-ui-app-host/src/lib.rs",
-      "line": 302,
+      "line": 307,
       "anchor": "pub fn from_containers("
     },
     {
@@ -2745,7 +2745,7 @@
     },
     {
       "path": "crates/tekes-ui-app-host/src/window.rs",
-      "line": 2554,
+      "line": 2544,
       "anchor": ".render_layers(toolbar_scene, toolbar_overlays, text, palette)"
     },
     {
@@ -2760,12 +2760,12 @@
     },
     {
       "path": "crates/tekes-ui-app-host/src/presentation.rs",
-      "line": 185,
+      "line": 205,
       "anchor": "pub struct PresentationState {"
     },
     {
       "path": "crates/tekes-ui-app-host/src/window_presentation.rs",
-      "line": 3093,
+      "line": 3143,
       "anchor": "pub(super) fn sync_container_toolbars("
     },
     {
