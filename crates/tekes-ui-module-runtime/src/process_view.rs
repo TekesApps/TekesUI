@@ -687,13 +687,30 @@ pub(crate) fn run(
                                         reader_mount,
                                         ..
                                     } => {
-                                        let reading = crate::content_reading::read_only_state(
+                                        let Ok(reading) = crate::content_reading::read_only_state(
                                             host, *reader_id,
-                                        )?;
-                                        ensure!(
-                                            reading.reader.mount == *reader_mount,
-                                            "Curve reading query names a stale reader"
-                                        );
+                                        ) else {
+                                            emitter.output(Output::CurveReplyV1 {
+                                                request: id,
+                                                view: attach.view,
+                                                reply: CurveReply::Rejected {
+                                                    transaction_id: envelope.transaction_id,
+                                                    code: CurveErrorCode::OwnerMismatch,
+                                                },
+                                            })?;
+                                            continue;
+                                        };
+                                        if reading.reader.mount != *reader_mount {
+                                            emitter.output(Output::CurveReplyV1 {
+                                                request: id,
+                                                view: attach.view,
+                                                reply: CurveReply::Rejected {
+                                                    transaction_id: envelope.transaction_id,
+                                                    code: CurveErrorCode::StaleFrame,
+                                                },
+                                            })?;
+                                            continue;
+                                        }
                                         Some(reading)
                                     }
                                 };
