@@ -1272,17 +1272,7 @@ impl Host {
     }
     fn toggle_visibility(&mut self, side: usize) -> Result<()> {
         if self.layout.presentation.is_some() {
-            if self.panel_mgr.panels.iter_mut().any(|panel| {
-                let mut marked = false;
-                if let Some(local) = &mut panel.local {
-                    local.with_host(&mut |host| {
-                        marked = host
-                            .focused_text()
-                            .is_some_and(|surface| surface.marked().is_some())
-                    });
-                }
-                marked
-            }) {
+            if self.composition_in_progress() {
                 return Ok(());
             }
             let state = self.layout.presentation.as_mut().unwrap();
@@ -3396,6 +3386,7 @@ mod window_focus_tests {
                     ToolbarGroupOverflow::Split,
                 ),
                 source,
+                preserves_focus: false,
             });
         }
         h.remember_toolbar_focus(None);
@@ -4195,6 +4186,7 @@ mod settings_toolbar_focus_tests {
                             pid: None,
                             generation: 0,
                         },
+                        preserves_focus: false,
                     },
                     Declaration {
                         id: ComponentId(92300),
@@ -4203,6 +4195,7 @@ mod settings_toolbar_focus_tests {
                         order: 0,
                         contents: button(crate::settings_undo::UNDO, "Undo"),
                         source: Source::Undo(source),
+                        preserves_focus: false,
                     },
                 ],
             )

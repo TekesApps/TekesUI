@@ -56,6 +56,26 @@ impl OthersOptions {
         self
     }
 }
+/// Window presentation configuration for [`AppWindow::from_containers`] and [`PresentationState::new`].
+///
+/// Construct options with [`PresentationOptions::new`] and chained builder methods rather than an
+/// exhaustive struct literal: adding `carry_composition_across_visible_swap: bool` (default
+/// `false`) is a breaking field addition on `main` (causing `E0063` on legacy 10-field literals
+/// that compiled against `v0.4.13`), whereas the builder form below compiles on both `v0.4.13` and
+/// the next breaking release (`0.5.0`):
+///
+/// ```no_run
+/// use tekes_ui_app_host::{OthersOptions, PresentationOptions};
+///
+/// let shared = PresentationOptions::new("focus")
+///     .others(OthersOptions::new(vec!["inspector".into()]))
+///     .workspace_switch(true);
+/// # let _ = shared;
+/// ```
+///
+/// Opting into [`PresentationOptions::carry_composition_across_visible_swap`] (`true`) is an
+/// explicit `main` / next-breaking-version opt-in; leaving it at the default `false` preserves the
+/// existing guard that rejects presentation swaps while IME composition is active.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PresentationOptions {
     pub nav_bar: Option<String>,

@@ -232,6 +232,7 @@ fn local_button_declaration(
     hint: &str,
     icon: Option<&str>,
     selected: bool,
+    preserves_focus: bool,
 ) -> ButtonDeclaration {
     let icon_slot = icon.is_some() && title.trim().is_empty();
     let accessible_name = if icon_slot {
@@ -257,6 +258,7 @@ fn local_button_declaration(
         enabled,
         selected,
         tone: button.tone.into(),
+        preserves_focus,
     }
 }
 fn overflow_leaf_entry(item: &crate::LocalToolbarItem, enabled: bool, title: &str) -> MenuEntry {
@@ -378,6 +380,7 @@ fn build_capsule_members(
                         &member.hint,
                         member.icon.as_deref(),
                         member.selected,
+                        panel.options.focus_switch_command == Some(button.id),
                     ),
                 }),
                 crate::LocalToolbarItem::Menu(menu) => Some(CapsuleGroupMember::Menu {
@@ -619,6 +622,7 @@ fn build_navigation_toolbar_declaration(
                 templates,
             ),
             source: Source::Navigation(source),
+            preserves_focus: false,
         },
     )
 }
@@ -831,6 +835,18 @@ fn emit_local_bucket_declarations(
                 _ => None,
             })
             .collect();
+        let contents = local_button_contents(
+            parts,
+            if secondary {
+                ToolbarGroupOverflow::Menu
+            } else {
+                ToolbarGroupOverflow::Split
+            },
+        );
+        let preserves_focus = panel
+            .options
+            .focus_switch_command
+            .is_some_and(|cmd| contents.contains_command(cmd));
         out.push(Declaration {
             id: button_only_id,
             region,
@@ -840,15 +856,9 @@ fn emit_local_bucket_declarations(
                 primary_placement
             },
             order: button_only_order,
-            contents: local_button_contents(
-                parts,
-                if secondary {
-                    ToolbarGroupOverflow::Menu
-                } else {
-                    ToolbarGroupOverflow::Split
-                },
-            ),
+            contents,
             source: source_panel(),
+            preserves_focus,
         });
         return;
     }
@@ -885,6 +895,7 @@ fn emit_local_bucket_declarations(
                 pid: panel.pid,
                 generation: panel.toolbar_generation,
             },
+            preserves_focus: false,
         });
         return;
     }
@@ -970,6 +981,10 @@ fn emit_local_bucket_declarations(
         let slot_idx = panel
             .slot_for_local_item(entry.item.id())
             .unwrap_or(idx as u64);
+        let preserves_focus = panel
+            .options
+            .focus_switch_command
+            .is_some_and(|cmd| contents.contains_command(cmd));
         out.push(Declaration {
             id: ComponentId(base + 100 + slot_idx * 10),
             region,
@@ -977,6 +992,7 @@ fn emit_local_bucket_declarations(
             order: -10_000 + (index as i32) * 256 + (idx as i32),
             contents,
             source: source_panel(),
+            preserves_focus,
         });
     }
     let tail_start = if let Some((prefix_contents, _)) = &split_capsule {
@@ -991,6 +1007,7 @@ fn emit_local_bucket_declarations(
             order: -10_000 + (index as i32) * 256 + (k as i32),
             contents: prefix_contents.clone(),
             source: source_panel(),
+            preserves_focus: false,
         });
         k + 1
     } else {
@@ -1012,6 +1029,7 @@ fn emit_local_bucket_declarations(
                 pid: panel.pid,
                 generation: panel.toolbar_generation,
             },
+            preserves_focus: false,
         });
     } else if k < visible_entries.len() {
         out.push(Declaration {
@@ -1031,6 +1049,7 @@ fn emit_local_bucket_declarations(
                 pid: panel.pid,
                 generation: panel.toolbar_generation,
             },
+            preserves_focus: false,
         });
     }
 }
@@ -1107,6 +1126,7 @@ impl Host {
         {
             self.diagnostics.presentation_layout_calls += 1;
         }
+        let whole_canvas = whole;
         let mut layout = self
             .layout
             .presentation
@@ -1119,11 +1139,19 @@ impl Host {
                 Rect::new(whole.min_x(), whole.min_y(), leading, native_height),
             )
         });
-        self.apply_presentation_layout(layout)
+        self.apply_presentation_layout_with_canvas(layout, Some((whole_canvas, toolbar_height)))
     }
+    #[cfg(test)]
     pub(super) fn apply_presentation_layout(
         &mut self,
         layout: crate::PresentationLayout,
+    ) -> Result<Vec<Rect>> {
+        self.apply_presentation_layout_with_canvas(layout, None)
+    }
+    fn apply_presentation_layout_with_canvas(
+        &mut self,
+        layout: crate::PresentationLayout,
+        canvas: Option<(Rect, f32)>,
     ) -> Result<Vec<Rect>> {
         let state = self.layout.presentation.as_ref().unwrap();
         let mut logical: Vec<String> = if state.others_expanded() {
@@ -1198,6 +1226,8 @@ impl Host {
         {
             tabs.blur();
         }
+        self.layout.presentation_layout_canvas =
+            canvas.or_else(|| infer_presentation_canvas(&layout));
         self.layout.presentation_layout = layout;
         Ok(frames)
     }
@@ -1534,19 +1564,10 @@ impl Host {
         Ok(())
     }
     pub(super) fn composition_in_progress(&mut self) -> bool {
-        self.panel_mgr.panels.iter_mut().any(|panel| {
-            let mut marked = false;
-            if let Some(local) = &mut panel.local {
-                local.with_host(&mut |host| {
-                    marked = host
-                        .focused_text()
-                        .is_some_and(|surface| surface.marked().is_some())
-                });
-            }
-            marked
-        })
+        self.composing_local_containers()
+            .is_none_or(|ids| !ids.is_empty())
     }
-    fn composing_local_containers(&mut self) -> Option<Vec<String>> {
+    fn composing_local_containers(&mut self) -> Option<Vec<(String, Option<Rect>)>> {
         if self.layout.presentation_tabs.as_ref().is_some_and(|tabs| {
             tabs.content_host()
                 .focused_text()
@@ -1574,33 +1595,138 @@ impl Host {
             {
                 return None;
             }
-            let mut local_marked = false;
+            let panel_content = panel.content_frame();
+            let mut local_marked = None;
             if let Some(local) = &mut panel.local {
                 local.with_host(&mut |host| {
-                    local_marked = host
+                    if let Some(surface) = host
                         .focused_text()
-                        .is_some_and(|surface| surface.marked().is_some());
+                        .filter(|surface| surface.marked().is_some())
+                    {
+                        let old_content = host
+                            .last_layout_allocation()
+                            .map(|(outer, _)| outer)
+                            .filter(|rect| !rect.is_empty())
+                            .unwrap_or(panel_content);
+                        let editor_frame = surface
+                            .outer()
+                            .is_empty()
+                            .then(|| {
+                                host.focused()
+                                    .and_then(|id| host.get(id))
+                                    .map(|node| node.frame())
+                                    .filter(|rect| !rect.is_empty())
+                            })
+                            .flatten()
+                            .or_else(|| {
+                                let outer = surface.outer();
+                                (!outer.is_empty()).then_some(outer)
+                            });
+                        let relative_editor = (!old_content.is_empty())
+                            .then(|| {
+                                editor_frame.map(|ef| {
+                                    Rect::new(
+                                        ef.origin.x - old_content.origin.x,
+                                        ef.origin.y - old_content.origin.y,
+                                        ef.size.width,
+                                        ef.size.height,
+                                    )
+                                })
+                            })
+                            .flatten();
+                        local_marked = Some(relative_editor);
+                    }
                 });
             }
-            if local_marked {
-                ids.push(panel.module_id.clone());
+            if let Some(relative_editor) = local_marked {
+                ids.push((panel.module_id.clone(), relative_editor));
             }
         }
         Some(ids)
     }
-    fn container_visible_in(state: &PresentationState, id: &str) -> bool {
-        if !state.others_expanded() && state.focus_id() == id {
-            return true;
+    fn container_visible_in(
+        &self,
+        state: &PresentationState,
+        id: &str,
+        relative_editor: Option<Rect>,
+    ) -> bool {
+        let logically_visible = (!state.others_expanded() && state.focus_id() == id)
+            || state.visible_nav_bar_id() == Some(id)
+            || (state.others_visible()
+                && match state.selected_tab() {
+                    Some(OthersTab::Container(selected)) => selected == id,
+                    Some(OthersTab::List) => state.list_ids().contains(&id),
+                    None => false,
+                });
+        if !logically_visible {
+            return false;
         }
-        if state.visible_nav_bar_id() == Some(id) {
-            return true;
+        let Some((area, toolbar_height)) = self
+            .layout
+            .presentation_layout_canvas
+            .or_else(|| infer_presentation_canvas(&self.layout.presentation_layout))
+        else {
+            return false;
+        };
+        if area.is_empty() {
+            return false;
         }
-        if state.others_visible()
-            && matches!(state.selected_tab(), Some(OthersTab::Container(selected)) if selected == id)
-        {
-            return true;
-        }
-        false
+        let proposed = state.layout_with_toolbar(area, toolbar_height);
+        let Some(proposed_frame) = proposed
+            .frames
+            .iter()
+            .find(|(frame_id, _)| frame_id == id)
+            .map(|(_, rect)| *rect)
+            .filter(|rect| !rect.is_empty())
+        else {
+            return false;
+        };
+        let Some(proposed_clip) = proposed
+            .clips
+            .iter()
+            .find(|(clip_id, _)| clip_id == id)
+            .map(|(_, rect)| *rect)
+            .filter(|rect| !rect.is_empty())
+        else {
+            return false;
+        };
+        let Some(panel) = self
+            .panel_mgr
+            .panels
+            .iter()
+            .find(|panel| panel.module_id == id)
+        else {
+            return false;
+        };
+        let Some(rel) = relative_editor.filter(|rect| !rect.is_empty()) else {
+            return false;
+        };
+        let (insets, pad) = if panel.geometry.content.is_empty() {
+            (tekes_ui_controls::Insets::default(), 0.)
+        } else {
+            (panel.geometry.insets, panel.content_padding)
+        };
+        let proposed_content = Rect::new(
+            proposed_frame.min_x() + insets.left + pad,
+            proposed_frame.min_y() + insets.top + pad,
+            (proposed_frame.size.width - insets.left - insets.right - 2. * pad).max(0.),
+            (proposed_frame.size.height - insets.top - insets.bottom - 2. * pad).max(0.),
+        );
+        let Some(visible_content_clip) = proposed_content
+            .intersection(&proposed_clip)
+            .filter(|rect| !rect.is_empty())
+        else {
+            return false;
+        };
+        let translated_editor = Rect::new(
+            proposed_content.min_x() + rel.min_x(),
+            proposed_content.min_y() + rel.min_y(),
+            rel.size.width,
+            rel.size.height,
+        );
+        translated_editor
+            .intersection(&visible_content_clip)
+            .is_some_and(|rect| !rect.is_empty())
     }
     fn can_carry_composition_to(&mut self, proposed: &PresentationState) -> bool {
         if !self
@@ -1619,8 +1745,43 @@ impl Host {
         !composing.is_empty()
             && composing
                 .iter()
-                .all(|id| Self::container_visible_in(proposed, id))
+                .all(|(id, rel)| self.container_visible_in(proposed, id, *rel))
     }
+}
+
+fn infer_presentation_canvas(layout: &crate::PresentationLayout) -> Option<(Rect, f32)> {
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    let mut push = |rect: Rect| {
+        if rect.size.width > 0. || rect.size.height > 0. {
+            min_x = min_x.min(rect.min_x());
+            min_y = min_y.min(rect.min_y());
+            max_x = max_x.max(rect.max_x());
+            max_y = max_y.max(rect.max_y());
+        }
+    };
+    if let Some(tabs) = layout.tabs {
+        push(tabs);
+    }
+    if let Some(viewport) = layout.list_viewport {
+        push(viewport);
+    }
+    if let Some((_, focus)) = layout.frames.first() {
+        push(*focus);
+    }
+    for (_, clip) in &layout.clips {
+        push(*clip);
+    }
+    if !min_x.is_finite() || max_x <= min_x || max_y <= min_y {
+        return None;
+    }
+    let toolbar_height = layout.tabs.map_or(0., |tabs| tabs.size.height);
+    Some((
+        Rect::new(min_x, min_y, max_x - min_x, max_y - min_y),
+        toolbar_height,
+    ))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2663,6 +2824,7 @@ impl Host {
                     order: 20,
                     contents: Contents::Title(title.clone()),
                     source: Source::Title,
+                    preserves_focus: false,
                 });
             }
             if panel.local.is_some() && !panel.local_toolbar.is_empty() {
@@ -2776,6 +2938,10 @@ impl Host {
                     },
                     icons,
                 );
+                let preserves_focus = panel
+                    .options
+                    .focus_switch_command
+                    .is_some_and(|cmd| contents.contains_command(cmd));
                 declarations[target].push(Declaration {
                     id,
                     region: ComponentId(region),
@@ -2795,6 +2961,7 @@ impl Host {
                         pid: panel.pid,
                         generation: panel.toolbar_generation,
                     },
+                    preserves_focus,
                 });
             }
         }
@@ -2827,6 +2994,7 @@ impl Host {
                     focus: panels[focus].instance,
                     other: other.map(|panel| panel.instance),
                 },
+                preserves_focus: true,
             });
         }
         if state.others_visible()
@@ -2861,6 +3029,7 @@ impl Host {
                     container: id.clone(),
                     expanded: state.others_expanded(),
                 },
+                preserves_focus: true,
             });
         }
         for (side, available, visible, name) in [
@@ -2913,6 +3082,7 @@ impl Host {
                         },
                     ),
                     source: Source::Visibility(side),
+                    preserves_focus: true,
                 });
             }
         }

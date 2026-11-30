@@ -1417,4 +1417,938 @@ mod tests {
         invalid.others.as_mut().unwrap().groups[0].icon = "unknown".into();
         assert!(crate::PresentationState::new(&members(), invalid).is_err());
     }
+    fn list_swap_host(carry: bool, extra_list_items: usize) -> Host {
+        use tekes_ui_controls::composition::TextFieldContent;
+        let mut members: Vec<Container> = vec![
+            LocalContainer::new(
+                "focus",
+                Content::new(ComponentId(1), TextFieldContent::new("Focus Editor", "")),
+            )
+            .unwrap()
+            .presentation(crate::ContainerPresentation::List { height: 180. })
+            .into(),
+            LocalContainer::new(
+                "inspector",
+                Content::new(ComponentId(2), TextFieldContent::new("Inspector", "")),
+            )
+            .unwrap()
+            .into(),
+        ];
+        let mut others = vec!["inspector".into()];
+        for i in 0..extra_list_items {
+            let id = format!("pad_{i}");
+            members.push(
+                LocalContainer::new(
+                    id.clone(),
+                    Content::new(
+                        ComponentId(100 + i as u64),
+                        TextFieldContent::new("Pad", ""),
+                    ),
+                )
+                .unwrap()
+                .presentation(crate::ContainerPresentation::List { height: 220. })
+                .into(),
+            );
+            others.push(id);
+        }
+        let opts = PresentationOptions::new("focus")
+            .others(OthersOptions::new(others))
+            .carry_composition_across_visible_swap(carry);
+        let mut host = Host::from_containers(members, false, None, Some(opts));
+        host.mount_columns();
+        paint_with_locals(&mut host, 900.);
+        host
+    }
+    fn start_preedit(host: &mut Host, panel_index: usize) {
+        host.panel_mgr.panels[panel_index]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |content| {
+                assert!(content.focus(Some(ComponentId(1)), true));
+                content.event(&ContentEvent::Commit {
+                    text: "draft".into(),
+                    replacement: None,
+                });
+                content.event(&ContentEvent::Preedit {
+                    text: "nihao".into(),
+                    selection: 5..5,
+                    clauses: std::iter::once(0..5).collect(),
+                    replacement: None,
+                });
+            });
+        paint_with_locals(host, 900.);
+    }
+    #[test]
+    fn opted_in_visible_swap_carries_marked_composition_across_focus_and_visible_others_list() {
+        let mut host = list_swap_host(true, 0);
+        start_preedit(&mut host, 0);
+        let before = host.local_text_state(true).expect("text state in focus");
+        assert_eq!(before.text, "draftnihao");
+        assert_eq!(before.marked, Some(5..10));
+        assert_eq!(before.selection, 10..10);
+
+        // Promoting `inspector` moves composing `focus` into visible `OthersTab::List`.
+        assert!(host.switch_container_focus(1).unwrap());
+        paint_with_locals(&mut host, 900.);
+        let pres = host.layout.presentation.as_ref().unwrap();
+        assert_eq!(pres.focus_id(), "inspector");
+        assert!(pres.others_visible());
+        assert_eq!(pres.selected_tab(), Some(&OthersTab::List));
+        let in_list = host
+            .local_text_state(true)
+            .expect("text state carried into visible OthersList");
+        assert_eq!(in_list.text, "draftnihao");
+        assert_eq!(in_list.marked, Some(5..10));
+        assert_eq!(in_list.selection, 10..10);
+        assert!(in_list.caret_origin.x > before.caret_origin.x);
+
+        // Hide and close must both remain rejected while List item owns composition.
+        host.toggle_visibility(1).unwrap();
+        assert!(host.layout.presentation.as_ref().unwrap().others_visible());
+        assert!(!host.close_active_tab().unwrap());
+
+        // Swap back from visible `OthersTab::List` to `focus` carrying the same composition.
+        assert!(host.switch_container_focus(0).unwrap());
+        paint_with_locals(&mut host, 900.);
+        assert_eq!(
+            host.layout.presentation.as_ref().unwrap().focus_id(),
+            "focus"
+        );
+        let returned = host
+            .local_text_state(true)
+            .expect("text state returned to focus");
+        assert_eq!(returned.text, "draftnihao");
+        assert_eq!(returned.marked, Some(5..10));
+        assert_eq!(returned.selection, 10..10);
+        assert!(returned.caret_origin.x < in_list.caret_origin.x);
+    }
+    #[test]
+    fn visible_list_swap_rejects_default_false_scrolled_out_hide_close_toolbar_and_overlay() {
+        // 1. Default `carry_composition_across_visible_swap = false` rejects Focus -> List.
+        let mut default_host = list_swap_host(false, 0);
+        start_preedit(&mut default_host, 0);
+        assert!(!default_host.switch_container_focus(1).unwrap());
+        assert_eq!(
+            default_host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .focus_id(),
+            "focus"
+        );
+
+        // 2. Opted-in swap rejects when target is scrolled completely out of OthersList viewport.
+        let mut scrolled_host = list_swap_host(true, 4);
+        let area = Rect::new(0., 40., 900., 600.);
+        scrolled_host
+            .layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .select_tab(OthersTab::List)
+            .unwrap();
+        let vp = scrolled_host
+            .layout
+            .presentation
+            .as_ref()
+            .unwrap()
+            .layout_with_toolbar(area, 48.)
+            .list_viewport
+            .unwrap();
+        scrolled_host
+            .layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .scroll_list(10_000., vp.size.height);
+        paint_with_locals(&mut scrolled_host, 900.);
+        start_preedit(&mut scrolled_host, 0);
+        assert!(
+            !scrolled_host.switch_container_focus(1).unwrap(),
+            "target scrolled out of OthersList viewport must be rejected"
+        );
+        assert_eq!(
+            scrolled_host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .focus_id(),
+            "focus"
+        );
+
+        // 3. Toolbar owning marked composition rejects swaps and hide.
+        use tekes_ui_controls::composition::{
+            TextFieldContent, ToolbarGroup, ToolbarPlacement, ToolbarRegion, ToolbarRegistration,
+        };
+        let mut toolbar_host = list_swap_host(true, 0);
+        let tb_area = Rect::new(0., 0., 480., 48.);
+        toolbar_host.panel_mgr.panels[0]
+            .mounted_toolbar
+            .sync(
+                tb_area,
+                vec![ToolbarRegion::new(ComponentId(10), tb_area)],
+                vec![],
+            )
+            .unwrap();
+        let search_id = ComponentId(77);
+        toolbar_host.panel_mgr.panels[0]
+            .mounted_toolbar
+            .host
+            .register(ToolbarRegistration {
+                region: ComponentId(10),
+                order: 0,
+                group: Content::new(
+                    ComponentId(76),
+                    ToolbarGroup::new(
+                        ToolbarPlacement::Principal,
+                        vec![Content::new(
+                            search_id,
+                            TextFieldContent::new("Toolbar", ""),
+                        )],
+                    ),
+                ),
+                bindings: vec![],
+            })
+            .unwrap();
+        super::super::window_presentation::render_test_tabs(
+            &mut toolbar_host.panel_mgr.panels[0].mounted_toolbar.host,
+            &mut Scene::new(),
+            &mut toolbar_host.text,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+        let search_target = toolbar_host.panel_mgr.panels[0]
+            .mounted_toolbar
+            .host
+            .semantics()
+            .into_iter()
+            .find(|n| n.node.id == search_id)
+            .expect("toolbar search field semantics")
+            .target;
+        assert!(
+            toolbar_host.panel_mgr.panels[0]
+                .mounted_toolbar
+                .host
+                .restore_focus(search_target, true)
+        );
+        toolbar_host.panel_mgr.panels[0]
+            .mounted_toolbar
+            .host
+            .event(&ContentEvent::Preedit {
+                text: "tb".into(),
+                selection: 2..2,
+                clauses: std::iter::once(0..2).collect(),
+                replacement: None,
+            });
+        assert!(toolbar_host.composition_in_progress());
+        assert!(!toolbar_host.switch_container_focus(1).unwrap());
+        toolbar_host.toggle_visibility(1).unwrap();
+        assert!(
+            toolbar_host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .others_visible()
+        );
+
+        // 4. Local overlay owning composition blocks visible carry.
+        use tekes_ui_controls::composition::{Button, PopoverContent, StackContent};
+        let overlay_panel = LocalContainer::new(
+            "focus",
+            Content::new(
+                ComponentId(9),
+                StackContent::vertical(
+                    4.,
+                    vec![
+                        Content::new(ComponentId(11), Button::new("Anchor")),
+                        Content::new(
+                            ComponentId(12),
+                            PopoverContent::new(
+                                "Overlay",
+                                Content::new(ComponentId(1), TextFieldContent::new("Overlay", "")),
+                            ),
+                        ),
+                    ],
+                ),
+            ),
+        )
+        .unwrap()
+        .presentation(crate::ContainerPresentation::List { height: 180. })
+        .into();
+        let overlay_members = vec![
+            overlay_panel,
+            LocalContainer::new(
+                "inspector",
+                Content::new(ComponentId(2), TextFieldContent::new("Inspector", "")),
+            )
+            .unwrap()
+            .into(),
+        ];
+        let mut overlay_host = Host::from_containers(
+            overlay_members,
+            false,
+            None,
+            Some(
+                PresentationOptions::new("focus")
+                    .others(OthersOptions::new(vec!["inspector".into()]))
+                    .carry_composition_across_visible_swap(true),
+            ),
+        );
+        overlay_host.mount_columns();
+        paint_with_locals(&mut overlay_host, 900.);
+        overlay_host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |content| {
+                content
+                    .show_popover(ComponentId(12), ComponentId(11))
+                    .unwrap();
+            });
+        paint_with_locals(&mut overlay_host, 900.);
+        start_preedit(&mut overlay_host, 0);
+        assert!(overlay_host.local_overlay_panel().is_some());
+        assert!(!overlay_host.switch_container_focus(1).unwrap());
+    }
+
+    #[test]
+    fn pointer_and_axpress_swap_preserve_composition_in_list_and_standalone() {
+        use super::super::window_presentation::render_test_tabs;
+        use super::super::window_toolbar_mount::ToolbarBand;
+        use crate::{LocalToolbarButton, LocalToolbarItem};
+        use tekes_ui_controls::composition::{
+            AccessibilityAction, IconImage, IconRenderError, TextFieldContent,
+        };
+        use tekes_ui_platform_macos::AccessibilityAction as NativeAx;
+
+        struct NoopIcons;
+        impl tekes_ui_controls::layout_view::IconRenderer for NoopIcons {
+            fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: tekes_ui_tokens::Rgba) {}
+            fn prepare_icon(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: tekes_ui_tokens::Rgba,
+            ) -> std::result::Result<IconImage, IconRenderError> {
+                Ok(IconImage::new(
+                    tekes_ui_scene::ImageId(1),
+                    std::rc::Rc::new(()),
+                ))
+            }
+        }
+
+        fn build_host(list_mode: bool, carry: bool) -> Host {
+            let mut others = OthersOptions::new(vec!["inspector".into()]);
+            others.visible = true;
+            others.selected = Some(if list_mode {
+                OthersTab::List
+            } else {
+                OthersTab::Container("inspector".into())
+            });
+            let pres_kind = if list_mode {
+                crate::ContainerPresentation::List { height: 180.0 }
+            } else {
+                crate::ContainerPresentation::Tab
+            };
+            let members: Vec<Container> = ["focus", "inspector"]
+                .into_iter()
+                .enumerate()
+                .map(|(idx, id)| {
+                    LocalContainer::new(
+                        id,
+                        Content::new(ComponentId((idx + 1) as u64), TextFieldContent::new(id, "")),
+                    )
+                    .unwrap()
+                    .title(id)
+                    .presentation(pres_kind)
+                    .focus_switch(1)
+                    .toolbar_items(vec![LocalToolbarItem::Button(LocalToolbarButton::new(
+                        1,
+                        if id == "focus" {
+                            "Switch to Others"
+                        } else {
+                            "Switch to Focus"
+                        },
+                    ))])
+                    .into()
+                })
+                .collect();
+            let opts = PresentationOptions::new("focus")
+                .others(others)
+                .carry_composition_across_visible_swap(carry);
+            let mut host = Host::from_containers(members, false, None, Some(opts));
+            host.mount_columns();
+            host
+        }
+
+        fn render_all(host: &mut Host, area: Rect) {
+            let band = ToolbarBand {
+                y: 0.,
+                height: 48.,
+                native_leading: 0.,
+            };
+            let layout = host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .layout_with_toolbar(area, 48.);
+            let frames = host.apply_presentation_layout(layout).unwrap();
+            for (idx, bounds) in frames.iter().enumerate() {
+                if bounds.size.width > 0. {
+                    let geom = host
+                        .container_geometry_with_icons(idx, *bounds, 48., false)
+                        .unwrap();
+                    host.panel_geometry_layout(idx, *bounds, 2.0, geom).unwrap();
+                }
+            }
+            host.sync_container_toolbars(true, area, band, 40.).unwrap();
+            for panel in &mut host.panel_mgr.panels {
+                panel.mounted_toolbar.host.set_window_active(true);
+                render_test_tabs(
+                    &mut panel.mounted_toolbar.host,
+                    &mut Scene::new(),
+                    &mut host.text,
+                    Theme::LIGHT.into(),
+                )
+                .unwrap();
+            }
+            host.paint_presentation(&mut Scene::new(), area, Theme::LIGHT.into())
+                .unwrap();
+            for panel in &mut host.panel_mgr.panels {
+                let frame = panel.content_frame();
+                let clip = frame.intersection(&panel.clip).unwrap_or_default();
+                if frame.size.width > 0.
+                    && let Some(local) = &mut panel.local
+                {
+                    local.with_host(&mut |content| {
+                        let mut icons = NoopIcons;
+                        let mut renderer = tekes_ui_controls::composition::WithIconRenderer::new(
+                            &mut host.text,
+                            &mut icons,
+                        );
+                        content
+                            .render(
+                                &mut Scene::new(),
+                                &mut renderer,
+                                frame,
+                                clip,
+                                Theme::LIGHT.into(),
+                            )
+                            .unwrap();
+                    });
+                }
+            }
+            host.reconcile_toolbar_focus(true);
+            let _ = host.toolbar_accessibility_nodes(true);
+        }
+
+        fn find_toolbar_button(
+            host: &Host,
+            name: &str,
+        ) -> (usize, Rect, tekes_ui_platform_macos::AccessibilityKey) {
+            let mut seen = Vec::new();
+            for (idx, panel) in host.panel_mgr.panels.iter().enumerate() {
+                let sem = panel.mounted_toolbar.host.semantics();
+                for n in &sem {
+                    seen.push((
+                        idx,
+                        n.node.semantics.name.clone(),
+                        n.parts
+                            .iter()
+                            .map(|(_, p)| p.semantics.name.clone())
+                            .collect::<Vec<_>>(),
+                    ));
+                }
+                if let Some((target, frame)) = sem
+                    .into_iter()
+                    .flat_map(|n| n.parts)
+                    .find_map(|(t, p)| (p.semantics.name == name).then_some((t, p.frame)))
+                {
+                    let key = host
+                        .toolbar_mgr
+                        .toolbar_ax
+                        .iter()
+                        .find_map(|(k, p_idx, p_target)| {
+                            (*p_idx == idx && *p_target == target).then_some(*k)
+                        })
+                        .expect("ax key for swap button");
+                    return (idx, frame, key);
+                }
+            }
+            panic!("toolbar swap button not found: {name}; seen={seen:?}");
+        }
+
+        fn trigger_pointer_button(host: &mut Host, area: Rect, name: &str) {
+            let (panel_idx, frame, _) = find_toolbar_button(host, name);
+            let pt = frame.center();
+            let target = host.toolbar_target_at(pt).expect("pointer target");
+            let before = host.panel_mgr.panels[panel_idx]
+                .mounted_toolbar
+                .host
+                .content_host()
+                .focused();
+            let blocked = !host
+                .dispatch_toolbar(target, &ContentEvent::PointerDown(pt))
+                .unwrap();
+            assert!(blocked);
+            // Regression guard against window_toolbar_mount.rs:699-720: PointerDown must NOT focus toolbar.
+            assert_eq!(
+                host.panel_mgr.panels[panel_idx]
+                    .mounted_toolbar
+                    .host
+                    .content_host()
+                    .focused(),
+                before,
+                "preserves_focus toolbar button must not acquire focus on PointerDown"
+            );
+            render_all(host, area);
+            let target = host
+                .toolbar_target_at(pt)
+                .expect("pointer target after down");
+            host.dispatch_toolbar(target, &ContentEvent::PointerUp(pt))
+                .unwrap();
+            render_all(host, area);
+        }
+
+        fn trigger_ax_button(host: &mut Host, area: Rect, name: &str) {
+            let (panel_idx, _, ax_key) = find_toolbar_button(host, name);
+            let before = host.panel_mgr.panels[panel_idx]
+                .mounted_toolbar
+                .host
+                .content_host()
+                .focused();
+            let consumed = host
+                .toolbar_accessibility_action(true, ax_key, NativeAx::Press)
+                .unwrap();
+            assert!(consumed);
+            assert_eq!(
+                host.panel_mgr.panels[panel_idx]
+                    .mounted_toolbar
+                    .host
+                    .content_host()
+                    .focused(),
+                before,
+                "preserves_focus toolbar button must not acquire focus on AXPress"
+            );
+            render_all(host, area);
+        }
+
+        let area = Rect::new(0., 0., 1400., 640.);
+        for list_mode in [true, false] {
+            for ax_first in [true, false] {
+                let mut host = build_host(list_mode, true);
+                render_all(&mut host, area);
+                let mut initial_mount = 0;
+                host.panel_mgr.panels[0]
+                    .local
+                    .as_mut()
+                    .unwrap()
+                    .with_host(&mut |c| {
+                        initial_mount = c.get(ComponentId(1)).unwrap().mount_identity();
+                    });
+                // Start composition in left pane (`focus`, panel 0).
+                host.panel_mgr.panels[0]
+                    .local
+                    .as_mut()
+                    .unwrap()
+                    .with_host(&mut |c| {
+                        assert!(c.focus(Some(ComponentId(1)), true));
+                        c.event(&ContentEvent::Preedit {
+                            text: "ni".into(),
+                            selection: 2..2,
+                            clauses: std::iter::once(0..2).collect(),
+                            replacement: None,
+                        });
+                    });
+                render_all(&mut host, area);
+                let bounds_left_focus = host.panel_mgr.panels[0].bounds;
+                let bounds_right_insp = host.panel_mgr.panels[1].bounds;
+                assert!(bounds_left_focus.min_x() < bounds_right_insp.min_x());
+
+                // Forward swap (`focus` left -> right).
+                if ax_first {
+                    trigger_ax_button(&mut host, area, "Switch to Focus");
+                } else {
+                    trigger_pointer_button(&mut host, area, "Switch to Focus");
+                }
+                assert_eq!(
+                    host.layout.presentation.as_ref().unwrap().focus_id(),
+                    "inspector"
+                );
+                assert!(host.panel_mgr.panels[0].bounds.min_x() > bounds_left_focus.min_x());
+                assert!(host.panel_mgr.panels[1].bounds.min_x() < bounds_right_insp.min_x());
+
+                // Continue typing `hao` in same editor while in right pane.
+                host.panel_mgr.panels[0]
+                    .local
+                    .as_mut()
+                    .unwrap()
+                    .with_host(&mut |c| {
+                        assert_eq!(c.focused(), Some(ComponentId(1)));
+                        assert_eq!(
+                            c.get(ComponentId(1)).unwrap().mount_identity(),
+                            initial_mount
+                        );
+                        assert_eq!(c.focused_text().unwrap().marked(), Some(0..2));
+                        c.event(&ContentEvent::Preedit {
+                            text: "ni hao".into(),
+                            selection: 6..6,
+                            clauses: std::iter::once(0..6).collect(),
+                            replacement: None,
+                        });
+                    });
+                render_all(&mut host, area);
+                let pre_back = host
+                    .local_text_state(true)
+                    .expect("state before return swap");
+                assert_eq!(pre_back.text, "ni hao");
+                assert_eq!(pre_back.marked, Some(0..6));
+
+                // Return swap (`focus` right -> left) using the opposite input method.
+                if ax_first {
+                    trigger_pointer_button(&mut host, area, "Switch to Focus");
+                } else {
+                    trigger_ax_button(&mut host, area, "Switch to Focus");
+                }
+                assert_eq!(
+                    host.layout.presentation.as_ref().unwrap().focus_id(),
+                    "focus"
+                );
+                assert_eq!(host.panel_mgr.panels[0].bounds, bounds_left_focus);
+                let returned = host
+                    .local_text_state(true)
+                    .expect("state after return swap");
+                assert_eq!(returned.text, "ni hao");
+                assert_eq!(returned.marked, Some(0..6));
+                assert_eq!(returned.selection, 6..6);
+                assert!(returned.caret_origin.x < pre_back.caret_origin.x);
+
+                // Commit Chinese candidate once in original field.
+                host.panel_mgr.panels[0]
+                    .local
+                    .as_mut()
+                    .unwrap()
+                    .with_host(&mut |c| {
+                        assert_eq!(c.focused(), Some(ComponentId(1)));
+                        assert_eq!(
+                            c.get(ComponentId(1)).unwrap().mount_identity(),
+                            initial_mount
+                        );
+                        c.event(&ContentEvent::Commit {
+                            text: "你好".into(),
+                            replacement: None,
+                        });
+                    });
+                render_all(&mut host, area);
+                let final_state = host.local_text_state(true).expect("committed state");
+                assert_eq!(final_state.text, "你好");
+                assert_eq!(final_state.marked, None);
+            }
+
+            // Default-false + Hide Others + Expand/Collapse preservation on Pointer & AXPress.
+            let mut default_host = build_host(list_mode, false);
+            render_all(&mut default_host, area);
+            default_host.panel_mgr.panels[0]
+                .local
+                .as_mut()
+                .unwrap()
+                .with_host(&mut |c| {
+                    assert!(c.focus(Some(ComponentId(1)), true));
+                    c.event(&ContentEvent::Preedit {
+                        text: "ni".into(),
+                        selection: 2..2,
+                        clauses: std::iter::once(0..2).collect(),
+                        replacement: None,
+                    });
+                });
+            render_all(&mut default_host, area);
+            trigger_pointer_button(&mut default_host, area, "Switch to Focus");
+            trigger_ax_button(&mut default_host, area, "Switch to Focus");
+            trigger_pointer_button(&mut default_host, area, "Hide Others");
+            assert_eq!(
+                default_host
+                    .layout
+                    .presentation
+                    .as_ref()
+                    .unwrap()
+                    .focus_id(),
+                "focus"
+            );
+            assert!(
+                default_host
+                    .layout
+                    .presentation
+                    .as_ref()
+                    .unwrap()
+                    .others_visible()
+            );
+            default_host.panel_mgr.panels[0]
+                .local
+                .as_mut()
+                .unwrap()
+                .with_host(&mut |c| {
+                    assert_eq!(c.focused(), Some(ComponentId(1)));
+                    assert_eq!(c.focused_text().unwrap().marked(), Some(0..2));
+                });
+        }
+        let _ = AccessibilityAction::Press;
+    }
+
+    #[test]
+    fn ten_pt_clip_boundary_rejects_swap_when_editor_unintersected_and_preserves_composition() {
+        use super::super::window_presentation::render_test_tabs;
+        use super::super::window_toolbar_mount::ToolbarBand;
+        use crate::{LocalToolbarButton, LocalToolbarItem};
+        use tekes_ui_controls::composition::{IconImage, IconRenderError, TextFieldContent};
+        use tekes_ui_platform_macos::AccessibilityAction as NativeAx;
+
+        struct NoopIcons;
+        impl tekes_ui_controls::layout_view::IconRenderer for NoopIcons {
+            fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: tekes_ui_tokens::Rgba) {}
+            fn prepare_icon(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: tekes_ui_tokens::Rgba,
+            ) -> std::result::Result<IconImage, IconRenderError> {
+                Ok(IconImage::new(
+                    tekes_ui_scene::ImageId(1),
+                    std::rc::Rc::new(()),
+                ))
+            }
+        }
+
+        let ids = ["focus", "inspector", "second", "third", "fourth", "fifth"];
+        for zero_padding in [false, true] {
+            let members: Vec<Container> = ids
+                .iter()
+                .enumerate()
+                .map(|(index, id)| {
+                    let mut c = LocalContainer::new(
+                        *id,
+                        Content::new(
+                            ComponentId((index + 1) as u64),
+                            TextFieldContent::new(*id, ""),
+                        ),
+                    )
+                    .unwrap()
+                    .list_height(180.0);
+                    if index < 2 {
+                        c = c
+                            .focus_switch(1)
+                            .toolbar_items(vec![LocalToolbarItem::Button(
+                                LocalToolbarButton::new(
+                                    1,
+                                    if *id == "focus" {
+                                        "Switch to Others"
+                                    } else {
+                                        "Switch to Focus"
+                                    },
+                                ),
+                            )]);
+                    }
+                    if zero_padding {
+                        c = c.content_padding(0.0);
+                    }
+                    c.into()
+                })
+                .collect();
+            let mut others = OthersOptions::new(ids[1..].iter().map(|s| (*s).to_owned()).collect());
+            others.selected = Some(OthersTab::List);
+            others.visible = true;
+            let opts = PresentationOptions::new("focus")
+                .others(others)
+                .carry_composition_across_visible_swap(true);
+            let mut host = Host::from_containers(members, false, None, Some(opts));
+            host.mount_columns();
+            let area = Rect::new(0., 0., 1400., 640.);
+
+            let render = |host: &mut Host| {
+                let band = ToolbarBand {
+                    y: 0.,
+                    height: 36.,
+                    native_leading: 0.,
+                };
+                let layout = host
+                    .layout
+                    .presentation
+                    .as_ref()
+                    .unwrap()
+                    .layout_with_toolbar(area, 36.);
+                let frames = host.apply_presentation_layout(layout).unwrap();
+                for (idx, bounds) in frames.iter().enumerate() {
+                    if bounds.size.width > 0. {
+                        let geom = host
+                            .container_geometry_with_icons(idx, *bounds, 36., false)
+                            .unwrap();
+                        host.panel_geometry_layout(idx, *bounds, 2.0, geom).unwrap();
+                    }
+                }
+                host.sync_container_toolbars(true, area, band, 36.).unwrap();
+                for panel in &mut host.panel_mgr.panels {
+                    panel.mounted_toolbar.host.set_window_active(true);
+                    render_test_tabs(
+                        &mut panel.mounted_toolbar.host,
+                        &mut Scene::new(),
+                        &mut host.text,
+                        Theme::LIGHT.into(),
+                    )
+                    .unwrap();
+                }
+                host.paint_presentation(&mut Scene::new(), area, Theme::LIGHT.into())
+                    .unwrap();
+                for panel in &mut host.panel_mgr.panels {
+                    let frame = panel.content_frame();
+                    let clip = frame.intersection(&panel.clip).unwrap_or_default();
+                    if frame.size.width > 0.
+                        && let Some(local) = &mut panel.local
+                    {
+                        local.with_host(&mut |content| {
+                            let mut icons = NoopIcons;
+                            let mut renderer =
+                                tekes_ui_controls::composition::WithIconRenderer::new(
+                                    &mut host.text,
+                                    &mut icons,
+                                );
+                            content
+                                .render(
+                                    &mut Scene::new(),
+                                    &mut renderer,
+                                    frame,
+                                    clip,
+                                    Theme::LIGHT.into(),
+                                )
+                                .unwrap();
+                        });
+                    }
+                }
+                let _ = host.toolbar_accessibility_nodes(true);
+            };
+
+            render(&mut host);
+            let viewport_h = host
+                .layout
+                .presentation_layout
+                .list_viewport
+                .unwrap()
+                .size
+                .height;
+            // Scroll 170 pt so promoting "inspector" leaves only 10 pt of "focus" visible.
+            host.layout
+                .presentation
+                .as_mut()
+                .unwrap()
+                .scroll_list(170.0, viewport_h);
+            render(&mut host);
+
+            host.panel_mgr.panels[0]
+                .local
+                .as_mut()
+                .unwrap()
+                .with_host(&mut |c| {
+                    // Add a spacer offset when padding=0 too? Even with pad=0, TextFieldContent is 28..32pt
+                    // tall wait — at scroll=170, clip height is 10pt starting at y=36..46, while
+                    // proposed_frame starts at y=-134 -> editor at y=-134..(-102) has NO intersection!
+                    assert!(c.focus(Some(ComponentId(1)), true));
+                    c.event(&ContentEvent::Preedit {
+                        text: "ni".into(),
+                        selection: 2..2,
+                        clauses: std::iter::once(0..2).collect(),
+                        replacement: None,
+                    });
+                });
+            render(&mut host);
+
+            // Confirm the proposed 10pt clip geometry matches #443 review probe.
+            let mut candidate = host.layout.presentation.as_ref().unwrap().clone();
+            candidate.promote("inspector").unwrap();
+            let proposed = candidate.layout_with_toolbar(area, 36.);
+            let clip10 = proposed
+                .clips
+                .iter()
+                .find(|(id, _)| id == "focus")
+                .unwrap()
+                .1;
+            assert_eq!(clip10.size.height, 10.0);
+
+            let before_state = host.local_text_state(true).expect("focus text state");
+            assert_eq!(before_state.marked, Some(0..2));
+
+            // Both direct switch, Pointer click, and AXPress on inspector's "Switch to Focus" must reject.
+            assert!(!host.switch_container_focus(1).unwrap());
+            let (presenter_idx, switch_target, switch_pt) = host
+                .panel_mgr
+                .panels
+                .iter()
+                .enumerate()
+                .find_map(|(idx, panel)| {
+                    panel
+                        .mounted_toolbar
+                        .host
+                        .semantics()
+                        .into_iter()
+                        .flat_map(|n| n.parts)
+                        .find_map(|(t, p)| {
+                            (p.semantics.name == "Switch to Focus").then_some((
+                                idx,
+                                t,
+                                p.frame.center(),
+                            ))
+                        })
+                })
+                .expect("Switch to Focus toolbar button");
+            let target = host.toolbar_target_at(switch_pt).unwrap();
+            host.dispatch_toolbar(target, &ContentEvent::PointerDown(switch_pt))
+                .unwrap();
+            assert_eq!(
+                host.panel_mgr.panels[presenter_idx]
+                    .mounted_toolbar
+                    .host
+                    .content_host()
+                    .focused(),
+                None
+            );
+            host.dispatch_toolbar(target, &ContentEvent::PointerUp(switch_pt))
+                .unwrap();
+            let ax_key = host
+                .toolbar_mgr
+                .toolbar_ax
+                .iter()
+                .find_map(|(k, idx, t)| {
+                    (*idx == presenter_idx && *t == switch_target).then_some(*k)
+                })
+                .unwrap();
+            host.toolbar_accessibility_action(true, ax_key, NativeAx::Press)
+                .unwrap();
+
+            assert_eq!(
+                host.layout.presentation.as_ref().unwrap().focus_id(),
+                "focus"
+            );
+            let preserved = host.local_text_state(true).expect("preserved state");
+            assert_eq!(preserved.marked, Some(0..2));
+            assert_eq!(preserved.selection, 2..2);
+            assert_eq!(preserved.caret_origin, before_state.caret_origin);
+
+            // Positive partial-clip case: scroll only 15pt (so editor intersects proposed clip) -> allowed!
+            host.layout
+                .presentation
+                .as_mut()
+                .unwrap()
+                .scroll_list(-155.0, viewport_h);
+            render(&mut host);
+            assert!(host.switch_container_focus(1).unwrap());
+            assert_eq!(
+                host.layout.presentation.as_ref().unwrap().focus_id(),
+                "inspector"
+            );
+        }
+    }
 }

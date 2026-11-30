@@ -56,7 +56,15 @@ name = "curve_budget_isolation"
 harness = false
 
 [[test]]
+name = "curve_reading_isolation"
+harness = false
+
+[[test]]
 name = "curve_ax_publication"
+harness = false
+
+[[test]]
+name = "spawn_fd_isolation"
 harness = false
 
 [lints]

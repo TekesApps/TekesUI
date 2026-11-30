@@ -870,6 +870,7 @@ mod window_publication_tests {
                         Overflow::Together,
                     ),
                     source,
+                    preserves_focus: false,
                 }],
             )
             .unwrap();

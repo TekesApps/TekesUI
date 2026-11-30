@@ -20,6 +20,7 @@ pub(super) struct WindowLayoutState {
     pub(super) order: Vec<usize>,
     pub(super) presentation: Option<crate::PresentationState>,
     pub(super) presentation_layout: crate::PresentationLayout,
+    pub(super) presentation_layout_canvas: Option<(Rect, f32)>,
     pub(super) presentation_tabs:
         Option<tekes_ui_controls::composition::ToolbarHost<window_switcher::SwitcherAction>>,
     pub(super) presentation_creation_grid: Option<window_switcher::CreationGrid>,
@@ -51,6 +52,7 @@ impl WindowLayoutState {
             order: (0..n).collect(),
             presentation: None,
             presentation_layout: crate::PresentationLayout::default(),
+            presentation_layout_canvas: None,
             presentation_tabs: None,
             presentation_creation_grid: None,
             presentation_switcher: window_switcher::SwitcherState::default(),

@@ -687,23 +687,47 @@ pub(crate) fn run(
                                         reader_mount,
                                         ..
                                     } => {
-                                        let reading = crate::content_reading::read_only_state(
+                                        let Ok(reading) = crate::content_reading::read_only_state(
                                             host, *reader_id,
-                                        )?;
-                                        ensure!(
-                                            reading.reader.mount == *reader_mount,
-                                            "Curve reading query names a stale reader"
-                                        );
+                                        ) else {
+                                            emitter.output(Output::CurveReplyV1 {
+                                                request: id,
+                                                view: attach.view,
+                                                reply: CurveReply::Rejected {
+                                                    transaction_id: envelope.transaction_id,
+                                                    code: CurveErrorCode::OwnerMismatch,
+                                                },
+                                            })?;
+                                            continue;
+                                        };
+                                        if reading.reader.mount != *reader_mount {
+                                            emitter.output(Output::CurveReplyV1 {
+                                                request: id,
+                                                view: attach.view,
+                                                reply: CurveReply::Rejected {
+                                                    transaction_id: envelope.transaction_id,
+                                                    code: CurveErrorCode::StaleFrame,
+                                                },
+                                            })?;
+                                            continue;
+                                        }
                                         Some(reading)
                                     }
                                 };
-                                let reply = match crate::content_input::read_only_projection(
+                                let reply = crate::content_input::build_read_only_projection(
                                     host,
                                     attach.view,
                                     frame_stamp.viewport,
                                     reading,
+                                )?;
+                                match emitter.output_curve_content_projection(
+                                    id,
+                                    attach.view,
+                                    envelope.transaction_id,
+                                    &expected,
+                                    &reply,
                                 ) {
-                                    Ok(reply) => reply,
+                                    Ok(()) => (),
                                     Err(error)
                                         if error.is::<crate::content_accessibility::TransportBudgetExceeded>() =>
                                     {
@@ -718,16 +742,7 @@ pub(crate) fn run(
                                         continue;
                                     }
                                     Err(error) => return Err(error),
-                                };
-                                emitter.output(Output::CurveReplyV1 {
-                                    request: id,
-                                    view: attach.view,
-                                    reply: CurveReply::ContentProjection {
-                                        transaction_id: envelope.transaction_id,
-                                        stamp: expected,
-                                        reply: Box::new(reply),
-                                    },
-                                })?;
+                                }
                             }
                             RequestBodyV1::TransactionStatus => {
                                 emitter.output(Output::CurveReplyV1 {

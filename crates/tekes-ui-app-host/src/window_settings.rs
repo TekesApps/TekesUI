@@ -2987,6 +2987,7 @@ mod navigation_input_tests {
                         ToolbarGroupOverflow::Split,
                     ),
                     source: Source::Navigation(source),
+                    preserves_focus: false,
                 }],
             )
             .unwrap();
@@ -3334,6 +3335,7 @@ mod navigation_input_tests {
                 ToolbarGroupOverflow::Together,
             ),
             source: Source::Undo(source.clone()),
+            preserves_focus: false,
         };
         let mount = |host: &mut Host, declaration: Declaration| {
             host.panel_mgr.panels[1]
@@ -4304,6 +4306,7 @@ mod form_keyboard_owner_tests {
                         ToolbarGroupOverflow::Together,
                     ),
                     source: Source::Visibility(0),
+                    preserves_focus: false,
                 }],
             )
             .unwrap();

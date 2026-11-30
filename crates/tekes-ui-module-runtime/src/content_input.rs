@@ -127,10 +127,10 @@ fn target(host: &ContentHost, id: ComponentId) -> Option<wire::Target> {
         mount: host.semantic_mount(id)?,
     })
 }
-/// Build a read-only projection directly from the original arranged Host.
-/// This deliberately avoids `dispatch`, whose legacy query lane reconciles
-/// input policy and may mutate focus-wrap state.
-pub(crate) fn read_only_projection(
+/// Build a read-only projection directly from the original arranged Host
+/// without checking the serialized byte budget; the caller's outer envelope
+/// encoder performs the single budget-bounded serialization on the Curve lane.
+pub(crate) fn build_read_only_projection(
     host: &ContentHost,
     view: u64,
     viewport: u64,
@@ -154,8 +154,8 @@ pub(crate) fn read_only_projection(
                 .map(|(index, bounds)| (index, rect(bounds)))
                 .collect(),
         });
-    let semantics = crate::content_accessibility::snapshot(host)?;
-    let reply = wire::Reply {
+    let semantics = crate::content_accessibility::snapshot_unchecked(host)?;
+    Ok(wire::Reply {
         view,
         viewport,
         consumed: false,
@@ -189,8 +189,22 @@ pub(crate) fn read_only_projection(
             .collect(),
         composing: host.is_composing(),
         text,
-    };
-    if serde_json::to_vec(&reply)?.len() > crate::pipes::MAX_PACKET / 2 {
+    })
+}
+/// Direct/test helper that retains the inner reply budget check when no outer
+/// budget-bounded Curve encoder wraps the reply.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn read_only_projection(
+    host: &ContentHost,
+    view: u64,
+    viewport: u64,
+    reading: Option<wire::ReadingState>,
+) -> Result<wire::Reply> {
+    let reply = build_read_only_projection(host, view, viewport, reading)?;
+    if crate::pipes::json_exceeds_budget(
+        |w| serde_json::to_writer(w, &reply),
+        crate::pipes::MAX_PACKET / 2,
+    )? {
         return Err(anyhow::Error::new(
             crate::content_accessibility::TransportBudgetExceeded,
         ));
@@ -425,9 +439,9 @@ pub(crate) fn dispatch_with_semantics(
         (ContentResponse::default(), false)
     };
     let semantics = if matches!(request.input, wire::Input::Semantics) {
-        Some(crate::content_accessibility::snapshot(host)?)
+        Some(crate::content_accessibility::snapshot_unchecked(host)?)
     } else if include_semantics {
-        crate::content_accessibility::snapshot(host).ok()
+        crate::content_accessibility::snapshot_unchecked(host).ok()
     } else {
         None
     };
@@ -517,11 +531,17 @@ pub(crate) fn dispatch_with_semantics(
     };
     if matches!(request.input, wire::Input::Semantics) {
         ensure!(
-            serde_json::to_vec(&reply)?.len() <= crate::pipes::MAX_PACKET / 2,
+            !crate::pipes::json_exceeds_budget(
+                |w| serde_json::to_writer(w, &reply),
+                crate::pipes::MAX_PACKET / 2,
+            )?,
             "Content semantic reply exceeds transport budget"
         );
     } else if reply.semantics.is_some()
-        && serde_json::to_vec(&reply)?.len() > crate::pipes::MAX_PACKET / 2
+        && crate::pipes::json_exceeds_budget(
+            |w| serde_json::to_writer(w, &reply),
+            crate::pipes::MAX_PACKET / 2,
+        )?
     {
         reply.semantics = None;
     }
@@ -875,5 +895,82 @@ mod scroll_tests {
                 .activations(),
             1
         );
+    }
+
+    #[test]
+    fn direct_and_legacy_paths_enforce_budget_while_unchecked_builder_defers_encoding() {
+        use tekes_ui_controls::composition::{ComponentId, Content, ContentHost, TextContent};
+        use tekes_ui_controls::{ButtonTextAlign, ButtonTextRenderer};
+        use tekes_ui_scene::{Rect, Scene, Size};
+        use tekes_ui_tokens::{Rgba, Theme, proposal};
+
+        struct Text;
+        impl ButtonTextRenderer for Text {
+            fn measure(&mut self, _: &str, _: proposal::TextRole, _: f32) -> Size {
+                Size::new(20., 20.)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+        }
+
+        let id = ComponentId(1);
+        let mut host =
+            ContentHost::new(Content::new(id, TextContent::new("x".repeat(600_000)))).unwrap();
+        let rect = Rect::new(0., 0., 200., 80.);
+        host.render(
+            &mut Scene::new(),
+            &mut Text,
+            rect,
+            rect,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+
+        crate::pipes::reset_json_serialize_calls();
+        let unchecked = build_read_only_projection(&host, 1, 1, None).unwrap();
+        assert_eq!(crate::pipes::json_serialize_calls(), 0);
+        assert_eq!(unchecked.semantics.as_ref().unwrap().len(), 1);
+
+        assert!(
+            crate::content_accessibility::snapshot(&host)
+                .unwrap_err()
+                .is::<crate::content_accessibility::TransportBudgetExceeded>()
+        );
+        assert!(
+            read_only_projection(&host, 1, 1, None)
+                .unwrap_err()
+                .is::<crate::content_accessibility::TransportBudgetExceeded>()
+        );
+        let legacy_semantics_req = wire::Request {
+            view: 1,
+            viewport: 1,
+            owner: None,
+            focus_epoch: 0,
+            text_binding: None,
+            capture: None,
+            input: wire::Input::Semantics,
+        };
+        assert!(dispatch_with_semantics(&mut host, &mut Text, legacy_semantics_req, true).is_err());
+
+        let legacy_snapshot_req = wire::Request {
+            view: 1,
+            viewport: 1,
+            owner: None,
+            focus_epoch: 0,
+            text_binding: None,
+            capture: None,
+            input: wire::Input::Snapshot,
+        };
+        let legacy_reply =
+            dispatch_with_semantics(&mut host, &mut Text, legacy_snapshot_req, true).unwrap();
+        assert!(legacy_reply.semantics.is_none());
     }
 }

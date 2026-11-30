@@ -80,6 +80,16 @@ fn main() -> anyhow::Result<()> {
             };
             match topic.as_str() {
                 "inspect" => Ok(json!({ "pid": std::process::id() })),
+                "near_limit" => {
+                    self.host
+                        .get_mut(TEXT_ID)
+                        .and_then(|n| n.component_mut::<TextContent>())
+                        .context("missing TextContent")?
+                        .set_text("n".repeat(523_400));
+                    self.revision += 1;
+                    e.invalidate_view(self.revision)?;
+                    Ok(json!("near_limit"))
+                }
                 "oversize" => {
                     self.host
                         .get_mut(TEXT_ID)
@@ -281,6 +291,74 @@ fn main() -> anyhow::Result<()> {
         "unexpected auth rejection: {auth_err:#}"
     );
 
+    // Under-limit boundary check: 520,000 chars fits cleanly inside MAX_PACKET / 2
+    // when encoded once by the outer Curve transport emitter.
+    ensure!(message(container(&host), "near_limit")? == json!("near_limit"));
+    let near_deadline = Instant::now() + Duration::from_secs(15);
+    let mut near_need_layout = false;
+    loop {
+        let events = container(&host).drain_curve_host_events();
+        let host_update = !events.is_empty() || container(&host).curve_requires_host_update();
+        if host_update && container_mut(&mut host).prepare_curve_host_update()? {
+            near_need_layout = true;
+        }
+        if near_need_layout || host.needs_render() {
+            host.render(
+                &mut Scene::new(),
+                &mut Text,
+                frame,
+                frame,
+                Theme::LIGHT.into(),
+            )?;
+            near_need_layout = false;
+        }
+        let prepared = container(&host)
+            .frame_resource_handle()?
+            .prepare_current_frame(&mut gpu)?;
+        if prepared {
+            host.repaint_current(
+                &mut Scene::new(),
+                &mut Text,
+                frame,
+                frame,
+                Theme::LIGHT.into(),
+            )?;
+            if container(&host)
+                .semantic_parts()
+                .iter()
+                .any(|p| p.semantics.name.len() == 523_400)
+            {
+                break;
+            }
+        }
+        ensure!(
+            Instant::now() < near_deadline,
+            "near-limit Curve query deadline"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let revision_near_limit = container(&host)
+        .revision()
+        .context("missing revision after near-limit frame")?;
+    let near_limit_image_id = painted_image_id(&mut host, frame)?;
+    let near_snap = container(&host)
+        .native_content_bridge(Duration::from_secs(2))?
+        .semantics()?;
+    let near_reply_bytes = serde_json::to_vec(near_snap.reply())?.len();
+    ensure!(
+        (524_000..=524_288).contains(&near_reply_bytes),
+        "expected near-limit wire::Reply inside 524,288-byte body budget, got {near_reply_bytes}"
+    );
+    ensure!(
+        near_snap
+            .reply()
+            .semantics
+            .as_ref()
+            .and_then(|nodes| nodes.first())
+            .is_some_and(|n| n.semantics.name.len() == 523_400),
+        "near-limit semantic query did not return full payload"
+    );
+
     // Trigger an invalidated over-budget Curve frame (> MAX_PACKET / 2) on the worker,
     // pump the next Curve frame, and verify it isolates cleanly to LimitExceeded
     // while leaving Session, displayed revision, painted ImageId, and AX state uncontaminated.
@@ -344,13 +422,13 @@ fn main() -> anyhow::Result<()> {
         "worker Session changed after LimitExceeded rejection"
     );
     ensure!(
-        container(&host).revision() == Some(revision_before),
+        container(&host).revision() == Some(revision_near_limit),
         "displayed frame revision changed at LimitExceeded rejection: {:?} vs {:?}",
         container(&host).revision(),
-        revision_before
+        revision_near_limit
     );
     ensure!(
-        painted_image_id(&mut host, frame)? == initial_image_id,
+        painted_image_id(&mut host, frame)? == near_limit_image_id,
         "displayed ImageId replaced at LimitExceeded rejection"
     );
     let parts_at_frame_err = container(&host).semantic_parts();
@@ -438,19 +516,20 @@ fn main() -> anyhow::Result<()> {
     let recovered_rev = container(&host)
         .revision()
         .context("missing frame revision after recovery")?;
-    ensure!(recovered_rev > revision_before);
+    ensure!(recovered_rev > revision_near_limit && revision_near_limit > revision_before);
     let recovered_image_id = painted_image_id(&mut host, frame)?;
-    ensure!(recovered_image_id != initial_image_id);
+    ensure!(recovered_image_id != near_limit_image_id && near_limit_image_id != initial_image_id);
     ensure!(
         container(&host).session() == Some(&session_before),
         "worker Session changed after recovery"
     );
 
     println!(
-        "CURVE_BUDGET_ISOLATION worker_pid={} session_unchanged=true initial_rev={} rev_at_err={} recovered_rev={} image_preserved=true parts_at_frame_err={} oversize_err={:?} recovered_label={:?} initial_stamp={:?} recovered_stamp={:?}",
+        "CURVE_BUDGET_ISOLATION worker_pid={} session_unchanged=true initial_rev={} near_limit_rev={} rev_at_err={} recovered_rev={} image_preserved=true parts_at_frame_err={} oversize_err={:?} recovered_label={:?} initial_stamp={:?} recovered_stamp={:?}",
         pid_before,
         revision_before,
-        revision_before,
+        revision_near_limit,
+        revision_near_limit,
         recovered_rev,
         parts_at_frame_err.len(),
         oversize_msg,

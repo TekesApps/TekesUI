@@ -113,7 +113,7 @@ fn text_layout(
             .collect(),
     }
 }
-pub(crate) fn snapshot(host: &ContentHost) -> Result<Vec<wire::SemanticNode>> {
+pub(crate) fn snapshot_unchecked(host: &ContentHost) -> Result<Vec<wire::SemanticNode>> {
     if !host.is_window_active() {
         return Ok(Vec::new());
     }
@@ -179,9 +179,17 @@ pub(crate) fn snapshot(host: &ContentHost) -> Result<Vec<wire::SemanticNode>> {
         });
     }
     crate::container_semantics::validate(&nodes)?;
+    Ok(nodes)
+}
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn snapshot(host: &ContentHost) -> Result<Vec<wire::SemanticNode>> {
+    let nodes = snapshot_unchecked(host)?;
     // Leave room for the outer identity/error envelope. Reject an oversized
     // query as a result, never terminate the original actor writing a packet.
-    if serde_json::to_vec(&nodes)?.len() > crate::pipes::MAX_PACKET / 2 {
+    if crate::pipes::json_exceeds_budget(
+        |w| serde_json::to_writer(w, &nodes),
+        crate::pipes::MAX_PACKET / 2,
+    )? {
         return Err(anyhow::Error::new(TransportBudgetExceeded));
     }
     Ok(nodes)

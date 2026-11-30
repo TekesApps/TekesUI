@@ -96,6 +96,74 @@ impl ComponentEmitter {
         };
         pipes::write_packet(&mut sink.writer, &serde_json::to_vec(&packet)?)
     }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn output_curve_content_projection(
+        &self,
+        request: u64,
+        view: u64,
+        transaction_id: u64,
+        stamp: &curve::QueryStamp,
+        reply: &content::Reply,
+    ) -> Result<()> {
+        self.output_curve_content_projection_within_budgets(
+            request,
+            view,
+            transaction_id,
+            stamp,
+            reply,
+            pipes::MAX_PACKET / 2,
+            pipes::MAX_PACKET - 1,
+        )
+    }
+
+    #[cfg(target_os = "macos")]
+    #[allow(clippy::too_many_arguments)]
+    fn output_curve_content_projection_within_budgets(
+        &self,
+        request: u64,
+        view: u64,
+        transaction_id: u64,
+        stamp: &curve::QueryStamp,
+        reply: &content::Reply,
+        reply_max_bytes: usize,
+        packet_max_bytes: usize,
+    ) -> Result<()> {
+        let mut sink = self.sink.lock().unwrap();
+        let next_serial = sink
+            .serial
+            .checked_add(1)
+            .ok_or_else(|| anyhow::anyhow!("serial exhausted"))?;
+        let Some(reply_bytes) =
+            pipes::serialize_within_budget(|w| serde_json::to_writer(w, reply), reply_max_bytes)?
+        else {
+            return Err(anyhow::Error::new(
+                crate::content_accessibility::TransportBudgetExceeded,
+            ));
+        };
+        let Some(packet_bytes) = pipes::assemble_within_budget(
+            |w| {
+                write!(w, "{{\"version\":{VERSION},\"session\":")?;
+                serde_json::to_writer(&mut *w, &self.session)?;
+                write!(
+                    w,
+                    ",\"serial\":{next_serial},\"output\":{{\"kind\":\"CurveReplyV1\",\"data\":{{\"request\":{request},\"view\":{view},\"reply\":{{\"kind\":\"ContentProjection\",\"data\":{{\"transaction_id\":{transaction_id},\"stamp\":"
+                )?;
+                serde_json::to_writer(&mut *w, stamp)?;
+                write!(w, ",\"reply\":")?;
+                w.write_all(&reply_bytes)?;
+                w.write_all(b"}}}}}")?;
+                Ok(())
+            },
+            packet_max_bytes,
+        )?
+        else {
+            return Err(anyhow::Error::new(
+                crate::content_accessibility::TransportBudgetExceeded,
+            ));
+        };
+        sink.serial = next_serial;
+        pipes::write_packet(&mut sink.writer, &packet_bytes)
+    }
     /// Actual logical window/View IDs negotiated by this attachment. Headless
     /// modules receive None; querying this does not allocate native/GPU objects.
     /// Logical host window binding, including service-only attachments.
@@ -2760,7 +2828,7 @@ mod tests {
         use tekes_ui_tokens::{Rgba, Theme, proposal};
 
         struct Text;
-        impl ButtonTextRenderer for Text {
+        impl tekes_ui_controls::ButtonTextRenderer for Text {
             fn measure(&mut self, _: &str, _: proposal::TextRole, _: f32) -> Size {
                 Size::new(32., 16.)
             }
@@ -3318,5 +3386,204 @@ mod tests {
             Some(&Ok(Value::from(240)))
         );
         assert!(!state.correlated_responses.contains_key(&121));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn curve_budget_output_encodes_once_and_preserves_serial_on_overflow() {
+        use tekes_ui_controls::composition::{ComponentId, Content, ContentHost, TextContent};
+        use tekes_ui_scene::{Rect, Scene};
+        use tekes_ui_tokens::Theme;
+
+        #[derive(Debug)]
+        struct SharedBuf(Arc<Mutex<Vec<u8>>>);
+        impl Write for SharedBuf {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        struct Text;
+        impl tekes_ui_controls::ButtonTextRenderer for Text {
+            fn measure(
+                &mut self,
+                _: &str,
+                _: tekes_ui_tokens::proposal::TextRole,
+                _: f32,
+            ) -> tekes_ui_scene::Size {
+                tekes_ui_scene::Size::new(40., 20.)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: tekes_ui_tokens::proposal::TextRole,
+                _: Rect,
+                _: tekes_ui_controls::ButtonTextAlign,
+                _: tekes_ui_tokens::Rgba,
+            ) {
+            }
+        }
+
+        let make_emitter = |module: String| {
+            let out = Arc::new(Mutex::new(Vec::new()));
+            let shared = Arc::new(Mutex::new(Sink {
+                writer: Box::new(SharedBuf(Arc::clone(&out))),
+                serial: 0,
+                toolbar: None,
+                view_revision: 0,
+            }));
+            let emitter = ComponentEmitter {
+                session: Session {
+                    module,
+                    instance: 1,
+                    host_epoch: 1,
+                },
+                capabilities: Capabilities::HEADLESS,
+                view: None,
+                window: None,
+                sink: Arc::clone(&shared),
+            };
+            (emitter, shared, out)
+        };
+
+        let make_reply = |label: String| {
+            let mut host =
+                ContentHost::new(Content::new(ComponentId(10), TextContent::new(label))).unwrap();
+            let rect = Rect::new(0., 0., 200., 80.);
+            host.render(
+                &mut Scene::new(),
+                &mut Text,
+                rect,
+                rect,
+                Theme::LIGHT.into(),
+            )
+            .unwrap();
+            crate::content_input::build_read_only_projection(&host, 1, 1, None).unwrap()
+        };
+
+        let stamp = crate::component::curve::QueryStamp {
+            grant_serial: 1,
+            gp: 1,
+            gc: 2,
+            view: 1,
+            viewport: 1,
+            allocation_seq: 1,
+            layout_seq: 1,
+            published_frame_seq: 1,
+        };
+
+        let (emitter, shared, out) = make_emitter("m".into());
+        crate::pipes::reset_json_serialize_calls();
+        let small_reply = make_reply("budget-ok".into());
+        assert_eq!(crate::pipes::json_serialize_calls(), 0);
+
+        emitter
+            .output_curve_content_projection(7, 1, 0, &stamp, &small_reply)
+            .unwrap();
+        assert_eq!(crate::pipes::json_serialize_calls(), 1);
+        assert_eq!(shared.lock().unwrap().serial, 1);
+
+        // Verify byte-for-byte equivalence with Serde's ServerMessage serialization.
+        let expected_wire = serde_json::to_vec(&ServerMessage {
+            version: VERSION,
+            session: emitter.session.clone(),
+            serial: 1,
+            output: Output::CurveReplyV1 {
+                request: 7,
+                view: 1,
+                reply: CurveReply::ContentProjection {
+                    transaction_id: 0,
+                    stamp: stamp.clone(),
+                    reply: Box::new(small_reply.clone()),
+                },
+            },
+        })
+        .unwrap();
+        let written_packet = out.lock().unwrap().clone();
+        assert_eq!(
+            written_packet.strip_suffix(b"\n").unwrap(),
+            expected_wire.as_slice()
+        );
+        let decoded: ServerMessage = serde_json::from_slice(&written_packet).unwrap();
+        assert_eq!(decoded.serial, 1);
+
+        // Exact reply-body budget boundary: 524,288 allowed (even though full packet > 524,288),
+        // and 524,289 (+1) rejected while preserving serial and encoding once.
+        let base_reply_len = serde_json::to_vec(&make_reply("x".into())).unwrap().len();
+        let approx_len = (crate::pipes::MAX_PACKET / 2) - (base_reply_len - 1);
+        let approx_reply_len = serde_json::to_vec(&make_reply("n".repeat(approx_len)))
+            .unwrap()
+            .len();
+        let exact_label_len = (approx_len as isize + (crate::pipes::MAX_PACKET / 2) as isize
+            - approx_reply_len as isize) as usize;
+        let exact_reply = make_reply("n".repeat(exact_label_len));
+        assert_eq!(
+            serde_json::to_vec(&exact_reply).unwrap().len(),
+            crate::pipes::MAX_PACKET / 2
+        );
+        crate::pipes::reset_json_serialize_calls();
+        emitter
+            .output_curve_content_projection(8, 1, 0, &stamp, &exact_reply)
+            .unwrap();
+        assert_eq!(crate::pipes::json_serialize_calls(), 1);
+        assert_eq!(shared.lock().unwrap().serial, 2);
+
+        let over_one_reply = make_reply("n".repeat(exact_label_len + 1));
+        assert_eq!(
+            serde_json::to_vec(&over_one_reply).unwrap().len(),
+            crate::pipes::MAX_PACKET / 2 + 1
+        );
+        crate::pipes::reset_json_serialize_calls();
+        let err = emitter
+            .output_curve_content_projection(9, 1, 0, &stamp, &over_one_reply)
+            .expect_err("524,289-byte wire::Reply must fail");
+        assert!(err.is::<crate::content_accessibility::TransportBudgetExceeded>());
+        assert_eq!(crate::pipes::json_serialize_calls(), 1);
+        assert_eq!(shared.lock().unwrap().serial, 2);
+
+        // Independent < 1,048,576-byte full packet cap when wire::Reply == 524,288.
+        let (_, _, _) = make_emitter("m".into());
+        let (pkt_ok_emitter, pkt_ok_shared, _) = make_emitter("m".into());
+        let base_full_len = serde_json::to_vec(&ServerMessage {
+            version: VERSION,
+            session: pkt_ok_emitter.session.clone(),
+            serial: 1,
+            output: Output::CurveReplyV1 {
+                request: 1,
+                view: 1,
+                reply: CurveReply::ContentProjection {
+                    transaction_id: 0,
+                    stamp: stamp.clone(),
+                    reply: Box::new(exact_reply.clone()),
+                },
+            },
+        })
+        .unwrap()
+        .len();
+        let max_valid_module_extra = (crate::pipes::MAX_PACKET - 1) - base_full_len;
+        let (max_pkt_emitter, max_pkt_shared, _) =
+            make_emitter(format!("m{}", "s".repeat(max_valid_module_extra)));
+        crate::pipes::reset_json_serialize_calls();
+        max_pkt_emitter
+            .output_curve_content_projection(1, 1, 0, &stamp, &exact_reply)
+            .unwrap();
+        assert_eq!(crate::pipes::json_serialize_calls(), 1);
+        assert_eq!(max_pkt_shared.lock().unwrap().serial, 1);
+
+        let (over_pkt_emitter, over_pkt_shared, _) =
+            make_emitter(format!("m{}", "s".repeat(max_valid_module_extra + 1)));
+        crate::pipes::reset_json_serialize_calls();
+        let err = over_pkt_emitter
+            .output_curve_content_projection(1, 1, 0, &stamp, &exact_reply)
+            .expect_err("1,048,576-byte packet must fail");
+        assert!(err.is::<crate::content_accessibility::TransportBudgetExceeded>());
+        assert_eq!(crate::pipes::json_serialize_calls(), 1);
+        assert_eq!(over_pkt_shared.lock().unwrap().serial, 0);
+        assert_eq!(pkt_ok_shared.lock().unwrap().serial, 0);
     }
 }

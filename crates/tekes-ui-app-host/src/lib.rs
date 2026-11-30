@@ -263,6 +263,11 @@ impl AppWindow {
         Self::from_columns_with_icons(columns, Vec::new())
     }
     /// Assemble fixed columns with host-registered extension icons validated upfront.
+    ///
+    /// Canonical core glyphs and legacy compatibility aliases (`tekes-side-chat`,
+    /// `tekes-goal-completed`, `tekes-access-workspace`) take precedence over `extension_icons`
+    /// during [`tekes_ui_icons::Glyph::resolve_with_extensions`]; choose distinct host-namespaced
+    /// names such as `"host-unique-tool"` for custom icons.
     pub fn from_columns_with_icons(
         columns: Vec<Column>,
         extension_icons: Vec<tekes_ui_icons::Glyph>,
@@ -306,6 +311,10 @@ impl AppWindow {
         Self::from_containers_with_icons(containers, presentation, Vec::new())
     }
     /// Assemble presentation containers with host-registered extension icons validated upfront.
+    ///
+    /// Canonical core glyphs and legacy compatibility aliases take precedence over
+    /// `extension_icons`; registering a colliding core name or legacy alias does not override the
+    /// built-in glyph. Prefer distinct host-namespaced identifiers such as `"host-unique-tool"`.
     pub fn from_containers_with_icons(
         containers: Vec<Container>,
         presentation: PresentationOptions,
@@ -343,6 +352,33 @@ impl AppWindow {
         })
     }
     /// Register validated host extension glyphs before `.container_factories(...)` or opening.
+    ///
+    /// Canonical core glyphs (such as `"tekes-search"`) and legacy compatibility aliases
+    /// (`"tekes-side-chat"`, `"tekes-goal-completed"`, `"tekes-access-workspace"`) always take
+    /// precedence over extension icons in lookup and rendering. Use distinct host-namespaced names
+    /// such as `"host-unique-tool"` so your custom glyph is never shadowed:
+    ///
+    /// ```
+    /// use tekes_ui_app_host::{AppWindow, LocalContainer, PresentationOptions};
+    /// use tekes_ui_controls::composition::{ComponentId, Content, TextFieldContent};
+    /// use tekes_ui_icons::Glyph;
+    ///
+    /// let custom = Glyph {
+    ///     name: "host-unique-tool",
+    ///     svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>"#,
+    /// };
+    /// let focus = LocalContainer::new(
+    ///     "focus",
+    ///     Content::new(ComponentId(1), TextFieldContent::new("Focus", "")),
+    /// )?;
+    /// let window = AppWindow::from_containers(
+    ///     vec![focus.into()],
+    ///     PresentationOptions::new("focus"),
+    /// )?
+    /// .extension_icons(vec![custom])?;
+    /// # let _ = window;
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn extension_icons(mut self, icons: Vec<tekes_ui_icons::Glyph>) -> anyhow::Result<Self> {
         let mut merged = self.extension_icons.clone();
         merged.extend(icons);
@@ -1090,6 +1126,7 @@ mod hosted_window_tests {
                 },
             ),
             source: crate::window_toolbar::Source::Title,
+            preserves_focus: false,
         };
         let err = mounted
             .sync(
