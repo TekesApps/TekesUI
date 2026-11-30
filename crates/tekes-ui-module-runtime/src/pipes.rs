@@ -533,8 +533,19 @@ pub(crate) fn write_packet(writer: &mut impl Write, bytes: &[u8]) -> Result<()> 
 }
 
 #[cfg(all(test, target_os = "macos"))]
-pub(crate) static JSON_SERIALIZE_CALLS: std::sync::atomic::AtomicUsize =
-    std::sync::atomic::AtomicUsize::new(0);
+thread_local! {
+    static JSON_SERIALIZE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn reset_json_serialize_calls() {
+    JSON_SERIALIZE_CALLS.with(|calls| calls.set(0));
+}
+
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) fn json_serialize_calls() -> usize {
+    JSON_SERIALIZE_CALLS.with(std::cell::Cell::get)
+}
 
 #[cfg(target_os = "macos")]
 struct LimitedCounter {
@@ -593,7 +604,7 @@ where
     F: FnOnce(&mut dyn Write) -> std::result::Result<(), serde_json::Error>,
 {
     #[cfg(test)]
-    JSON_SERIALIZE_CALLS.fetch_add(1, Ordering::Relaxed);
+    JSON_SERIALIZE_CALLS.with(|calls| calls.set(calls.get() + 1));
     let mut writer = LimitedCounter {
         len: 0,
         limit,
@@ -612,7 +623,7 @@ where
     F: FnOnce(&mut dyn Write) -> std::result::Result<(), serde_json::Error>,
 {
     #[cfg(test)]
-    JSON_SERIALIZE_CALLS.fetch_add(1, Ordering::Relaxed);
+    JSON_SERIALIZE_CALLS.with(|calls| calls.set(calls.get() + 1));
     let mut writer = LimitedVecWriter {
         buf: Vec::new(),
         limit,
@@ -622,6 +633,23 @@ where
         Ok(()) => Ok(Some(writer.buf)),
         Err(_) if writer.overflowed => Ok(None),
         Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn assemble_within_budget<F>(write: F, limit: usize) -> Result<Option<Vec<u8>>>
+where
+    F: FnOnce(&mut dyn Write) -> Result<()>,
+{
+    let mut writer = LimitedVecWriter {
+        buf: Vec::new(),
+        limit,
+        overflowed: false,
+    };
+    match write(&mut writer) {
+        Ok(()) => Ok(Some(writer.buf)),
+        Err(_) if writer.overflowed => Ok(None),
+        Err(error) => Err(error),
     }
 }
 #[cfg(test)]

@@ -85,7 +85,7 @@ fn main() -> anyhow::Result<()> {
                         .get_mut(TEXT_ID)
                         .and_then(|n| n.component_mut::<TextContent>())
                         .context("missing TextContent")?
-                        .set_text("n".repeat(520_000));
+                        .set_text("n".repeat(523_400));
                     self.revision += 1;
                     e.invalidate_view(self.revision)?;
                     Ok(json!("near_limit"))
@@ -326,7 +326,7 @@ fn main() -> anyhow::Result<()> {
             if container(&host)
                 .semantic_parts()
                 .iter()
-                .any(|p| p.semantics.name.len() == 520_000)
+                .any(|p| p.semantics.name.len() == 523_400)
             {
                 break;
             }
@@ -344,13 +344,18 @@ fn main() -> anyhow::Result<()> {
     let near_snap = container(&host)
         .native_content_bridge(Duration::from_secs(2))?
         .semantics()?;
+    let near_reply_bytes = serde_json::to_vec(near_snap.reply())?.len();
+    ensure!(
+        (524_000..=524_288).contains(&near_reply_bytes),
+        "expected near-limit wire::Reply inside 524,288-byte body budget, got {near_reply_bytes}"
+    );
     ensure!(
         near_snap
             .reply()
             .semantics
             .as_ref()
             .and_then(|nodes| nodes.first())
-            .is_some_and(|n| n.semantics.name.len() == 520_000),
+            .is_some_and(|n| n.semantics.name.len() == 523_400),
         "near-limit semantic query did not return full payload"
     );
 

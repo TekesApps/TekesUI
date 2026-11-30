@@ -899,7 +899,6 @@ mod scroll_tests {
 
     #[test]
     fn direct_and_legacy_paths_enforce_budget_while_unchecked_builder_defers_encoding() {
-        use std::sync::atomic::Ordering;
         use tekes_ui_controls::composition::{ComponentId, Content, ContentHost, TextContent};
         use tekes_ui_controls::{ButtonTextAlign, ButtonTextRenderer};
         use tekes_ui_scene::{Rect, Scene, Size};
@@ -935,9 +934,9 @@ mod scroll_tests {
         )
         .unwrap();
 
-        crate::pipes::JSON_SERIALIZE_CALLS.store(0, Ordering::SeqCst);
+        crate::pipes::reset_json_serialize_calls();
         let unchecked = build_read_only_projection(&host, 1, 1, None).unwrap();
-        assert_eq!(crate::pipes::JSON_SERIALIZE_CALLS.load(Ordering::SeqCst), 0);
+        assert_eq!(crate::pipes::json_serialize_calls(), 0);
         assert_eq!(unchecked.semantics.as_ref().unwrap().len(), 1);
 
         assert!(

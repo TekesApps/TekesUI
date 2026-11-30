@@ -720,17 +720,12 @@ pub(crate) fn run(
                                     frame_stamp.viewport,
                                     reading,
                                 )?;
-                                match emitter.output_within_budget(
-                                    Output::CurveReplyV1 {
-                                        request: id,
-                                        view: attach.view,
-                                        reply: CurveReply::ContentProjection {
-                                            transaction_id: envelope.transaction_id,
-                                            stamp: expected,
-                                            reply: Box::new(reply),
-                                        },
-                                    },
-                                    crate::pipes::MAX_PACKET / 2,
+                                match emitter.output_curve_content_projection(
+                                    id,
+                                    attach.view,
+                                    envelope.transaction_id,
+                                    &expected,
+                                    &reply,
                                 ) {
                                     Ok(()) => (),
                                     Err(error)
