@@ -5,6 +5,8 @@
 //! 只在自测模式下使用：空闲行为不受影响。
 
 use std::ffi::c_void;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::time::Duration;
 
 use objc2_app_kit::{
@@ -183,6 +185,10 @@ pub enum Action {
     },
     /// 触发 `⌘Q` / `App → Quit`（`NSApp.terminate:`）。
     Quit,
+    /// Synthetic AppKit app hide (`NSApp.hide:`), triggering `applicationDidResignActive:`.
+    HideApp,
+    /// Synthetic AppKit app unhide/reactivation (`unhide:` + `activateIgnoringOtherApps:` + `makeKeyAndOrderFront:`).
+    ActivateApp,
     /// 触发 Dock 重开（`applicationShouldHandleReopen:hasVisibleWindows:`）。
     Reopen,
     /// Record the primary window's redraw and animation-frame counts under `label`.
@@ -308,6 +314,19 @@ fn run_step_inner(action: Action) {
         }
         Action::Quit => {
             app.terminate(None);
+            return;
+        }
+        Action::HideApp => {
+            app.hide(None);
+            return;
+        }
+        Action::ActivateApp => {
+            app.unhide(None);
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+            if let Some(win) = active_selftest_window(&app) {
+                win.makeKeyAndOrderFront(None);
+            }
             return;
         }
         Action::Reopen => {
@@ -1055,108 +1074,7 @@ fn run_step_inner(action: Action) {
                 .shared
                 .upgrade()
                 .expect("selftest view shared alive");
-            let mut nodes: Vec<_> = shared
-                .accessibility_nodes
-                .borrow()
-                .iter()
-                .filter(|node| node.label == label)
-                .cloned()
-                .collect();
-            if nodes.len() > 1 {
-                let interactive: Vec<_> = nodes
-                    .iter()
-                    .filter(|node| {
-                        !matches!(
-                            node.role,
-                            crate::AccessibilityRole::StaticText | crate::AccessibilityRole::Group
-                        )
-                    })
-                    .cloned()
-                    .collect();
-                if interactive.len() == 1 {
-                    nodes = interactive;
-                }
-            }
-            assert_eq!(
-                nodes.len(),
-                1,
-                "published click label must identify one current original node: {label}"
-            );
-            let node = &nodes[0];
-            assert!(node.frame.size.width > 0. && node.frame.size.height > 0.);
-            let x = node.frame.origin.x + node.frame.size.width / 2.;
-            let y = node.frame.origin.y + node.frame.size.height / 2.;
-            eprintln!(
-                "SELFTEST native pointer label={label} key={:?} secondary={secondary} x={x} y={y}",
-                node.key
-            );
-            let phases = if secondary {
-                [NSEventType::RightMouseDown, NSEventType::RightMouseUp]
-            } else {
-                [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp]
-            };
-            for ty in phases {
-                let factory = mouse_event(&w, ty, x, y, 1).expect("native review mouse event");
-                eprintln!(
-                    "SELFTEST pointer factory type={:?} button={} window={} expected_secondary={secondary}",
-                    factory.r#type(),
-                    factory.buttonNumber(),
-                    factory.windowNumber()
-                );
-                if secondary {
-                    use objc2_core_foundation::CGPoint;
-                    use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton};
-                    let point = win_point(&w, x, y);
-                    let primary_height = objc2_app_kit::NSScreen::screens(mtm)
-                        .firstObject()
-                        .expect("primary display")
-                        .frame()
-                        .size
-                        .height;
-                    let kind = if ty == NSEventType::RightMouseDown {
-                        CGEventType::RightMouseDown
-                    } else {
-                        CGEventType::RightMouseUp
-                    };
-                    let cg = CGEvent::new_mouse_event(
-                        None,
-                        kind,
-                        CGPoint::new(point.x, primary_height - point.y),
-                        CGMouseButton::Right,
-                    )
-                    .expect("coherent native secondary event");
-                    CGEvent::set_integer_value_field(
-                        Some(&cg),
-                        CGEventField::MouseEventClickState,
-                        1,
-                    );
-                    let event =
-                        NSEvent::eventWithCGEvent(&cg).expect("wrap native secondary event");
-                    assert_eq!(event.r#type(), ty);
-                    assert_eq!(event.buttonNumber(), 1);
-                    assert_eq!(event.clickCount(), 1);
-                    assert_eq!(event.locationInWindow(), point);
-                    eprintln!(
-                        "SELFTEST coherent secondary type={:?} button={} window={} point={:?}; real NSView selector, not Rust dispatch",
-                        event.r#type(),
-                        event.buttonNumber(),
-                        event.windowNumber(),
-                        point
-                    );
-                    // As with the existing native scroll helper, a CG-backed
-                    // event has no NSWindow. Use the actual NSView native entry
-                    // with verified window coordinates; never the Rust host.
-                    if ty == NSEventType::RightMouseDown {
-                        view.rightMouseDown(&event);
-                    } else {
-                        view.rightMouseUp(&event);
-                    }
-                } else {
-                    assert_eq!(factory.r#type(), ty);
-                    assert_eq!(factory.buttonNumber(), 0);
-                    app.sendEvent(&factory);
-                }
-            }
+            dispatch_published_click_in_window(&app, &w, &shared, label, None, secondary, mtm);
         }
         Action::KeyCharactersModified {
             key_code,
@@ -1252,6 +1170,7 @@ fn run_step_inner(action: Action) {
                 eprintln!("selftest: screencapture -> {path}: {status:?}");
             });
         }
+        Action::HideApp | Action::ActivateApp => unreachable!(),
     }
 }
 
@@ -1269,75 +1188,10 @@ pub fn run_script(steps: Vec<(u64, Action)>) {
     });
 }
 
-// Only the explicitly opted-in script can leave one publication step waiting. This is
-// selftest state, not a product action queue or a replacement accessibility tree.
-struct PublishedStep {
-    window: isize,
-    action: Action,
-    click_key: Option<crate::AccessibilityKey>,
-    complete: std::sync::mpsc::Sender<()>,
-}
-thread_local! {
-    static PUBLISHED_STEP: std::cell::RefCell<Option<PublishedStep>> = const { std::cell::RefCell::new(None) };
-}
-extern "C" fn await_published_step(ctx: *mut c_void) {
-    crate::ffi_boundary("selftest::await_published_step", || {
-        // SAFETY: the opted-in script allocates one tuple for this main-queue call.
-        let (action, click_key, complete) = *unsafe {
-            Box::from_raw(ctx.cast::<(
-                Action,
-                Option<crate::AccessibilityKey>,
-                std::sync::mpsc::Sender<()>,
-            )>())
-        };
-        await_published_step_inner(action, click_key, complete);
-    });
-}
-
-fn await_published_step_inner(
-    action: Action,
-    click_key: Option<crate::AccessibilityKey>,
-    complete: std::sync::mpsc::Sender<()>,
-) {
-    use objc2::DefinedClass;
-    match &action {
-        Action::AXPressKey { key } => eprintln!("SELFTEST AX_WAIT key={key:?}"),
-        Action::ExpectText { .. } => eprintln!("SELFTEST TEXT_GEOMETRY_WAIT"),
-        Action::Click { .. } => {
-            assert!(
-                click_key.is_some(),
-                "published click must name its original key"
-            );
-            eprintln!("SELFTEST CLICK_WAIT key={click_key:?}");
-        }
-        Action::ClickPublished { label, .. } => {
-            eprintln!("SELFTEST CLICK_PUBLISHED_WAIT label={label}");
-        }
-        _ => unreachable!(
-            "only native AX, ClickPublished or text-query steps use the publication gate"
-        ),
-    }
-    let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
-    let window = active_selftest_window(&app).expect("published AX script window");
-    let content = window.contentView().expect("published AX content view");
-    let view = content
-        .downcast_ref::<crate::view::TekesView>()
-        .expect("TekesView");
-    PUBLISHED_STEP.with(|pending| {
-        let mut pending = pending.borrow_mut();
-        assert!(pending.is_none(), "two selftest publication steps overlap");
-        *pending = Some(PublishedStep {
-            window: window.windowNumber(),
-            action,
-            click_key,
-            complete,
-        });
-    });
-    if let Some(shared) = view.ivars().shared.upgrade() {
-        run_published_step(&shared);
-    }
-}
-fn find_unique_published_label_ready(shared: &crate::shared::Shared, label: &str) -> bool {
+fn find_unique_published_label(
+    shared: &crate::shared::Shared,
+    label: &str,
+) -> Option<crate::accessibility::AccessibilityNode> {
     let nodes_ref = shared.accessibility_nodes.borrow();
     let mut matches: Vec<_> = nodes_ref
         .iter()
@@ -1358,7 +1212,412 @@ fn find_unique_published_label_ready(shared: &crate::shared::Shared, label: &str
             matches = interactive;
         }
     }
-    matches.len() == 1 && matches[0].frame.size.width > 0. && matches[0].frame.size.height > 0.
+    if matches.len() == 1 && matches[0].frame.size.width > 0. && matches[0].frame.size.height > 0. {
+        Some(matches[0].clone())
+    } else {
+        None
+    }
+}
+
+fn dispatch_published_click_in_window(
+    app: &NSApplication,
+    w: &NSWindow,
+    shared: &crate::shared::Shared,
+    label: &str,
+    expected_key: Option<crate::AccessibilityKey>,
+    secondary: bool,
+    mtm: MainThreadMarker,
+) {
+    let Some(objects) = shared.objects() else {
+        panic!("published click target window dropped before dispatch: {label}");
+    };
+    assert_eq!(
+        objects.window.windowNumber(),
+        w.windowNumber(),
+        "published click target window mismatch for `{label}`"
+    );
+    let node = find_unique_published_label(shared, label).unwrap_or_else(|| {
+        panic!("published click label must identify one current original node: {label}")
+    });
+    if let Some(key) = expected_key {
+        assert_eq!(
+            node.key, key,
+            "published click key changed before dispatch for `{label}`"
+        );
+    }
+    let x = node.frame.origin.x + node.frame.size.width / 2.;
+    let y = node.frame.origin.y + node.frame.size.height / 2.;
+    eprintln!(
+        "SELFTEST native pointer label={label} key={:?} window={} secondary={secondary} x={x} y={y}",
+        node.key,
+        w.windowNumber()
+    );
+    let phases = if secondary {
+        [NSEventType::RightMouseDown, NSEventType::RightMouseUp]
+    } else {
+        [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp]
+    };
+    for ty in phases {
+        let factory = mouse_event(w, ty, x, y, 1).expect("native review mouse event");
+        eprintln!(
+            "SELFTEST pointer factory type={:?} button={} window={} expected_secondary={secondary}",
+            factory.r#type(),
+            factory.buttonNumber(),
+            factory.windowNumber()
+        );
+        if secondary {
+            use objc2_core_foundation::CGPoint;
+            use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton};
+            let point = win_point(w, x, y);
+            let primary_height = objc2_app_kit::NSScreen::screens(mtm)
+                .firstObject()
+                .expect("primary display")
+                .frame()
+                .size
+                .height;
+            let kind = if ty == NSEventType::RightMouseDown {
+                CGEventType::RightMouseDown
+            } else {
+                CGEventType::RightMouseUp
+            };
+            let cg = CGEvent::new_mouse_event(
+                None,
+                kind,
+                CGPoint::new(point.x, primary_height - point.y),
+                CGMouseButton::Right,
+            )
+            .expect("coherent native secondary event");
+            CGEvent::set_integer_value_field(Some(&cg), CGEventField::MouseEventClickState, 1);
+            let event = NSEvent::eventWithCGEvent(&cg).expect("wrap native secondary event");
+            assert_eq!(event.r#type(), ty);
+            assert_eq!(event.buttonNumber(), 1);
+            assert_eq!(event.clickCount(), 1);
+            assert_eq!(event.locationInWindow(), point);
+            eprintln!(
+                "SELFTEST coherent secondary type={:?} button={} window={} point={:?}; real NSView selector, not Rust dispatch",
+                event.r#type(),
+                event.buttonNumber(),
+                event.windowNumber(),
+                point
+            );
+            // As with the existing native scroll helper, a CG-backed
+            // event has no NSWindow. Use the actual NSView native entry
+            // with verified window coordinates; never the Rust host.
+            if ty == NSEventType::RightMouseDown {
+                objects.view.rightMouseDown(&event);
+            } else {
+                objects.view.rightMouseUp(&event);
+            }
+        } else {
+            assert_eq!(factory.r#type(), ty);
+            assert_eq!(factory.buttonNumber(), 0);
+            app.sendEvent(&factory);
+        }
+    }
+}
+
+fn is_window_active_for_selftest(app: &NSApplication, window: &NSWindow) -> bool {
+    app.isActive() && window.isKeyWindow() && window.isVisible()
+}
+
+fn stop_app_run_loop(app: &NSApplication) {
+    app.stop(None);
+    if let Some(ev) =
+        NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
+            NSEventType::ApplicationDefined,
+            NSPoint::ZERO,
+            NSEventModifierFlags::empty(),
+            0.0,
+            0,
+            None,
+            0,
+            0,
+            0,
+        )
+    {
+        app.postEvent_atStart(&ev, false);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PublishedWaitPhase {
+    Pending = 0,
+    Claimed = 1,
+    TimedOut = 2,
+    Abandoned = 3,
+}
+
+impl PublishedWaitPhase {
+    fn from_raw(raw: u8) -> Self {
+        match raw {
+            0 => Self::Pending,
+            1 => Self::Claimed,
+            2 => Self::TimedOut,
+            _ => Self::Abandoned,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PublishedStepSignal {
+    Executed,
+    WindowClosed,
+    NoWindow,
+}
+
+#[derive(Debug)]
+struct PublishedWaitGate {
+    id: u64,
+    phase: AtomicU8,
+}
+
+static NEXT_PUBLISHED_WAIT_ID: AtomicU64 = AtomicU64::new(1);
+
+impl PublishedWaitGate {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            id: NEXT_PUBLISHED_WAIT_ID.fetch_add(1, Ordering::Relaxed),
+            phase: AtomicU8::new(PublishedWaitPhase::Pending as u8),
+        })
+    }
+
+    fn phase(&self) -> PublishedWaitPhase {
+        PublishedWaitPhase::from_raw(self.phase.load(Ordering::Acquire))
+    }
+
+    fn transition(&self, next: PublishedWaitPhase) -> Result<(), PublishedWaitPhase> {
+        self.phase
+            .compare_exchange(
+                PublishedWaitPhase::Pending as u8,
+                next as u8,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .map(|_| ())
+            .map_err(PublishedWaitPhase::from_raw)
+    }
+
+    fn try_claim(&self) -> bool {
+        self.transition(PublishedWaitPhase::Claimed).is_ok()
+    }
+
+    fn try_timeout(&self) -> Result<(), PublishedWaitPhase> {
+        self.transition(PublishedWaitPhase::TimedOut)
+    }
+
+    fn try_abandon(&self) -> Result<(), PublishedWaitPhase> {
+        self.transition(PublishedWaitPhase::Abandoned)
+    }
+}
+
+/// How [`run_script_awaiting_published_with_options`] behaves after a step times out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PublishedTimeoutBehavior {
+    /// Expire and discard the timed-out wait on the main queue and immediately stop the app runloop.
+    StopRunLoop,
+    /// Expire and discard the timed-out wait, keep recording the failure, and continue remaining
+    /// cleanup/probe steps in the script (e.g. reactivation + Quit) without dispatching the stale wait.
+    ContinueUntilScriptStops,
+}
+
+/// Handle returned by [`run_script_awaiting_published_with_timeout`] /
+/// [`run_script_awaiting_published_with_options`] so callers observe terminal timeout or abandonment errors cleanly after `App::run` returns.
+#[derive(Debug)]
+pub struct PublishedScriptHandle {
+    thread: Option<std::thread::JoinHandle<Result<(), String>>>,
+    failure: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+}
+
+impl PublishedScriptHandle {
+    /// Wait for the script thread to exit and return any recorded timeout/abandonment error.
+    pub fn finish(mut self) -> Result<(), String> {
+        if let Some(handle) = self.thread.take() {
+            match handle.join() {
+                Ok(res) => return res,
+                Err(_) => return Err("published selftest script thread panicked".to_owned()),
+            }
+        }
+        match self.failure.lock().ok().and_then(|g| g.clone()) {
+            Some(err) => Err(err),
+            None => Ok(()),
+        }
+    }
+
+    /// Take the most recent failure recorded by an awaited selftest script, if any.
+    pub fn take_published_script_failure() -> Option<String> {
+        LAST_PUBLISHED_SCRIPT_FAILURE
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+    }
+}
+
+static LAST_PUBLISHED_SCRIPT_FAILURE: std::sync::Mutex<Option<String>> =
+    std::sync::Mutex::new(None);
+
+fn record_published_script_failure(slot: &std::sync::Mutex<Option<String>>, message: &str) {
+    if let Ok(mut guard) = slot.lock() {
+        *guard = Some(message.to_owned());
+    }
+    if let Ok(mut global) = LAST_PUBLISHED_SCRIPT_FAILURE.lock() {
+        *global = Some(message.to_owned());
+    }
+}
+
+// Only the explicitly opted-in script can leave one publication step waiting. This is
+// selftest state, not a product action queue or a replacement accessibility tree.
+struct PublishedStep {
+    gate: Arc<PublishedWaitGate>,
+    window: isize,
+    action: Action,
+    click_key: Option<crate::AccessibilityKey>,
+    complete: std::sync::mpsc::Sender<PublishedStepSignal>,
+}
+thread_local! {
+    static PUBLISHED_STEP: std::cell::RefCell<Option<PublishedStep>> = const { std::cell::RefCell::new(None) };
+}
+extern "C" fn await_published_step(ctx: *mut c_void) {
+    crate::ffi_boundary("selftest::await_published_step", || {
+        // SAFETY: the opted-in script allocates one tuple for this main-queue call.
+        let (gate, action, click_key, complete) = *unsafe {
+            Box::from_raw(ctx.cast::<(
+                Arc<PublishedWaitGate>,
+                Action,
+                Option<crate::AccessibilityKey>,
+                std::sync::mpsc::Sender<PublishedStepSignal>,
+            )>())
+        };
+        await_published_step_inner(gate, action, click_key, complete);
+    });
+}
+
+extern "C" fn expire_published_step(ctx: *mut c_void) {
+    crate::ffi_boundary("selftest::expire_published_step", || {
+        // SAFETY: one boxed tuple allocated on timeout expiry for main-queue cleanup.
+        let (gate, label, stop_loop) =
+            *unsafe { Box::from_raw(ctx.cast::<(Arc<PublishedWaitGate>, &'static str, bool)>()) };
+        objc2::rc::autoreleasepool(|_| {
+            let app =
+                NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
+            let removed = PUBLISHED_STEP.with(|pending| {
+                let mut slot = pending.borrow_mut();
+                if slot.as_ref().is_some_and(|step| step.gate.id == gate.id) {
+                    slot.take()
+                } else {
+                    None
+                }
+            });
+            let (win_num, win_key, win_vis, matches) = if let Some(step) = &removed {
+                let win = app
+                    .windows()
+                    .iter()
+                    .find(|w| w.windowNumber() == step.window);
+                let (key, vis) = win
+                    .as_ref()
+                    .map_or((false, false), |w| (w.isKeyWindow(), w.isVisible()));
+                let matches = win
+                    .and_then(|w| w.contentView())
+                    .and_then(|v| {
+                        v.downcast_ref::<crate::view::TekesView>().map(|tv| {
+                            use objc2::DefinedClass;
+                            tv.ivars().shared.upgrade().map_or(0, |s| {
+                                s.accessibility_nodes
+                                    .borrow()
+                                    .iter()
+                                    .filter(|n| n.label == label)
+                                    .count()
+                            })
+                        })
+                    })
+                    .unwrap_or(0);
+                (step.window, key, vis, matches)
+            } else {
+                (0, false, false, 0)
+            };
+            eprintln!(
+                "SELFTEST CLICK_PUBLISHED_TIMEOUT id={} label={label} window={win_num} app_active={} window_key={win_key} window_visible={win_vis} published_matches={matches} terminal={:?}",
+                gate.id,
+                app.isActive(),
+                gate.phase(),
+            );
+            if stop_loop {
+                stop_app_run_loop(&app);
+            }
+        });
+    });
+}
+
+fn await_published_step_inner(
+    gate: Arc<PublishedWaitGate>,
+    action: Action,
+    click_key: Option<crate::AccessibilityKey>,
+    complete: std::sync::mpsc::Sender<PublishedStepSignal>,
+) {
+    use objc2::DefinedClass;
+    let phase = gate.phase();
+    if phase != PublishedWaitPhase::Pending {
+        eprintln!(
+            "SELFTEST PUBLISHED_STEP_EXPIRED_BEFORE_ARM id={} phase={phase:?}",
+            gate.id
+        );
+        return;
+    }
+    match &action {
+        Action::AXPressKey { key } => eprintln!("SELFTEST AX_WAIT key={key:?}"),
+        Action::ExpectText { .. } => eprintln!("SELFTEST TEXT_GEOMETRY_WAIT"),
+        Action::Click { .. } => {
+            assert!(
+                click_key.is_some(),
+                "published click must name its original key"
+            );
+            eprintln!("SELFTEST CLICK_WAIT key={click_key:?}");
+        }
+        Action::ClickPublished { label, .. } => {
+            eprintln!("SELFTEST CLICK_PUBLISHED_WAIT id={} label={label}", gate.id);
+        }
+        _ => unreachable!(
+            "only native AX, ClickPublished or text-query steps use the publication gate"
+        ),
+    }
+    let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
+    let Some(window) = active_selftest_window(&app) else {
+        let _ = gate.try_abandon();
+        eprintln!("SELFTEST PUBLISHED_STEP_NO_WINDOW id={}", gate.id);
+        let _ = complete.send(PublishedStepSignal::NoWindow);
+        return;
+    };
+    let Some(content) = window.contentView() else {
+        let _ = gate.try_abandon();
+        eprintln!(
+            "SELFTEST PUBLISHED_STEP_NO_WINDOW id={} window={}",
+            gate.id,
+            window.windowNumber()
+        );
+        let _ = complete.send(PublishedStepSignal::NoWindow);
+        return;
+    };
+    let view = content
+        .downcast_ref::<crate::view::TekesView>()
+        .expect("TekesView");
+    PUBLISHED_STEP.with(|pending| {
+        let mut pending = pending.borrow_mut();
+        if let Some(prev) = pending.as_ref()
+            && prev.gate.phase() != PublishedWaitPhase::Pending
+        {
+            pending.take();
+        }
+        assert!(pending.is_none(), "two selftest publication steps overlap");
+        *pending = Some(PublishedStep {
+            gate,
+            window: window.windowNumber(),
+            action,
+            click_key,
+            complete,
+        });
+    });
+    if let Some(shared) = view.ivars().shared.upgrade() {
+        run_published_step(&shared);
+    }
 }
 // Run after the real handler is restored and its queued events finish. Looking
 // up the element and calling its original selector cannot then straddle another
@@ -1367,76 +1626,197 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
     let Some(objects) = shared.objects() else {
         return;
     };
+    PUBLISHED_STEP.with(|pending| {
+        let mut slot = pending.borrow_mut();
+        if let Some(step) = slot.as_ref()
+            && step.gate.phase() != PublishedWaitPhase::Pending
+        {
+            let stale = slot.take().unwrap();
+            eprintln!(
+                "SELFTEST PUBLISHED_STEP_DISCARDED_AFTER_TIMEOUT id={} window={} phase={:?}",
+                stale.gate.id,
+                stale.window,
+                stale.gate.phase()
+            );
+        }
+    });
     if shared.closed.get() {
+        let closed_step = PUBLISHED_STEP.with(|pending| {
+            let mut slot = pending.borrow_mut();
+            if slot
+                .as_ref()
+                .is_some_and(|step| step.window == objects.window.windowNumber())
+                && slot
+                    .as_ref()
+                    .is_some_and(|step| step.gate.try_abandon().is_ok())
+            {
+                slot.take()
+            } else {
+                None
+            }
+        });
+        if let Some(step) = closed_step {
+            eprintln!(
+                "SELFTEST PUBLISHED_STEP_WINDOW_CLOSED id={} window={}",
+                step.gate.id, step.window
+            );
+            let _ = step.complete.send(PublishedStepSignal::WindowClosed);
+        }
         return;
     }
-    let step = PUBLISHED_STEP.with(|pending| {
-        let ready = pending.borrow().as_ref().is_some_and(|step| {
-            step.window == objects.window.windowNumber()
-                && match &step.action {
-                    Action::AXPressKey { key } => shared
-                        .accessibility_nodes
-                        .borrow()
-                        .iter()
-                        .any(|node| node.key == *key),
+    let mtm = shared.mtm;
+    let app = NSApplication::sharedApplication(mtm);
+    enum ReadyDispatch {
+        ClickPublished {
+            step: PublishedStep,
+            key: crate::AccessibilityKey,
+        },
+        Other(PublishedStep),
+    }
+    let ready = PUBLISHED_STEP.with(|pending| {
+        let mut slot = pending.borrow_mut();
+        let matched_key = slot.as_ref().and_then(|step| {
+            if step.window != objects.window.windowNumber()
+                || step.gate.phase() != PublishedWaitPhase::Pending
+            {
+                return None;
+            }
+            match &step.action {
+                Action::AXPressKey { key } => shared
+                    .accessibility_nodes
+                    .borrow()
+                    .iter()
+                    .any(|node| node.key == *key)
+                    .then_some(None),
+                Action::Click { .. } => shared
+                    .accessibility_nodes
+                    .borrow()
+                    .iter()
+                    .any(|node| {
+                        Some(node.key) == step.click_key
+                            && node.frame.size.width > 0.
+                            && node.frame.size.height > 0.
+                    })
+                    .then_some(None),
+                Action::ClickPublished { label, .. } => {
+                    if !is_window_active_for_selftest(&app, &objects.window) {
+                        return None;
+                    }
+                    find_unique_published_label(shared, label).map(|node| Some(node.key))
+                }
+                // This observes the actual Window state. Keep the original
+                // text/marked/firstRect assertions in run_step unchanged;
+                // a wrong text value must still fail there immediately.
+                Action::ExpectText { .. } => shared
+                    .text_input
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|state| {
+                        state.caret_origin.x.is_finite()
+                            && state.caret_origin.y.is_finite()
+                            && state.caret_size.height.is_finite()
+                            && state.caret_size.height > 0.
+                    })
+                    .then_some(None),
+                _ => unreachable!(),
+            }
+        });
+        let matched_key = matched_key?;
+        let step = slot.take()?;
+        if !step.gate.try_claim() {
+            eprintln!(
+                "SELFTEST PUBLISHED_STEP_DISCARDED_AFTER_TIMEOUT id={} window={} phase={:?}",
+                step.gate.id,
+                step.window,
+                step.gate.phase()
+            );
+            return None;
+        }
+        Some(match matched_key {
+            Some(key) => ReadyDispatch::ClickPublished { step, key },
+            None => ReadyDispatch::Other(step),
+        })
+    });
+    if let Some(ready) = ready {
+        match ready {
+            ReadyDispatch::ClickPublished { step, key } => {
+                let Action::ClickPublished { label, secondary } = &step.action else {
+                    unreachable!();
+                };
+                eprintln!(
+                    "SELFTEST CLICK_PUBLISHED_READY id={} window={} key={key:?} label={label}",
+                    step.gate.id, step.window
+                );
+                eprintln!("selftest: {:?}", step.action);
+                dispatch_published_click_in_window(
+                    &app,
+                    &objects.window,
+                    shared,
+                    label,
+                    Some(key),
+                    *secondary,
+                    mtm,
+                );
+                let _ = step.complete.send(PublishedStepSignal::Executed);
+            }
+            ReadyDispatch::Other(step) => {
+                match &step.action {
+                    Action::AXPressKey { key } => eprintln!("SELFTEST AX_PUBLISHED key={key:?}"),
+                    Action::ExpectText { .. } => eprintln!("SELFTEST TEXT_GEOMETRY_PUBLISHED"),
                     Action::Click { .. } => {
-                        shared.accessibility_nodes.borrow().iter().any(|node| {
-                            Some(node.key) == step.click_key
-                                && node.frame.size.width > 0.
-                                && node.frame.size.height > 0.
-                        })
-                    }
-                    Action::ClickPublished { label, .. } => {
-                        find_unique_published_label_ready(shared, label)
-                    }
-                    // This observes the actual Window state. Keep the original
-                    // text/marked/firstRect assertions in run_step unchanged;
-                    // a wrong text value must still fail there immediately.
-                    Action::ExpectText { .. } => {
-                        shared.text_input.borrow().as_ref().is_some_and(|state| {
-                            state.caret_origin.x.is_finite()
-                                && state.caret_origin.y.is_finite()
-                                && state.caret_size.height.is_finite()
-                                && state.caret_size.height > 0.
-                        })
+                        eprintln!("SELFTEST CLICK_PUBLISHED key={:?}", step.click_key)
                     }
                     _ => unreachable!(),
                 }
-        });
-        if ready {
-            pending.borrow_mut().take()
-        } else {
-            None
-        }
-    });
-    if let Some(step) = step {
-        match &step.action {
-            Action::AXPressKey { key } => eprintln!("SELFTEST AX_PUBLISHED key={key:?}"),
-            Action::ExpectText { .. } => eprintln!("SELFTEST TEXT_GEOMETRY_PUBLISHED"),
-            Action::Click { .. } => eprintln!("SELFTEST CLICK_PUBLISHED key={:?}", step.click_key),
-            Action::ClickPublished { label, .. } => {
-                eprintln!("SELFTEST CLICK_PUBLISHED_READY label={label}");
+                run_step(Box::into_raw(Box::new(step.action)).cast::<c_void>());
+                let _ = step.complete.send(PublishedStepSignal::Executed);
             }
-            _ => unreachable!(),
         }
-        run_step(Box::into_raw(Box::new(step.action)).cast::<c_void>());
-        step.complete
-            .send(())
-            .expect("publication script waiter must retain its completion");
     }
 }
-/// Like [`run_script`], except `Action::ClickPublished` awaits unique visible
-/// accessibility publication of `label` in the active window (bounded by a
-/// 15s deadline) before dispatching the click and scheduling subsequent steps.
+/// Like [`run_script`], except `Action::ClickPublished` awaits active-window unique visible
+/// accessibility publication of `label` (bounded by a 15s deadline) before clicking, recording
+/// any timeout or window closure in [`PublishedScriptHandle::take_published_script_failure`] and
+/// stopping the event loop cleanly without late/post-timeout clicks or `SendError` panics.
 pub fn run_script_awaiting_published(steps: Vec<(u64, Action)>) {
-    std::thread::spawn(move || {
-        let mut last = 0;
+    let _ = run_script_awaiting_published_with_timeout(steps, Duration::from_secs(15));
+}
+
+/// Like [`run_script_awaiting_published`] with an explicit wait timeout and a handle reporting
+/// whether all published steps executed cleanly or hit a terminal timeout / window closure.
+pub fn run_script_awaiting_published_with_timeout(
+    steps: Vec<(u64, Action)>,
+    timeout: Duration,
+) -> PublishedScriptHandle {
+    run_script_awaiting_published_with_options(
+        steps,
+        timeout,
+        PublishedTimeoutBehavior::StopRunLoop,
+    )
+}
+
+/// Like [`run_script_awaiting_published_with_timeout`] with selectable post-timeout behavior.
+pub fn run_script_awaiting_published_with_options(
+    steps: Vec<(u64, Action)>,
+    timeout: Duration,
+    on_timeout: PublishedTimeoutBehavior,
+) -> PublishedScriptHandle {
+    if let Ok(mut global) = LAST_PUBLISHED_SCRIPT_FAILURE.lock() {
+        *global = None;
+    }
+    let failure = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let failure_bg = std::sync::Arc::clone(&failure);
+    let thread = std::thread::spawn(move || {
+        let mut last = 0u64;
+        let mut recorded_err: Option<String> = None;
         for (t, action) in steps {
             std::thread::sleep(Duration::from_millis(t.saturating_sub(last)));
             last = t;
             if let Action::ClickPublished { label, .. } = &action {
-                let (complete, completed) = std::sync::mpsc::channel::<()>();
+                let gate = PublishedWaitGate::new();
+                let (complete, completed) = std::sync::mpsc::channel::<PublishedStepSignal>();
                 let ctx = Box::into_raw(Box::new((
+                    Arc::clone(&gate),
                     action.clone(),
                     None::<crate::AccessibilityKey>,
                     complete,
@@ -1444,20 +1824,97 @@ pub fn run_script_awaiting_published(steps: Vec<(u64, Action)>) {
                 .cast::<c_void>();
                 // SAFETY: the main callback consumes this exact boxed tuple.
                 unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, await_published_step) };
-                completed
-                    .recv_timeout(Duration::from_secs(15))
-                    .unwrap_or_else(|_| {
-                        panic!(
-                            "timed out waiting for unique published accessibility node `{label}`"
-                        )
-                    });
+                match completed.recv_timeout(timeout) {
+                    Ok(PublishedStepSignal::Executed) => {}
+                    Ok(PublishedStepSignal::WindowClosed) => {
+                        let msg = format!(
+                            "published accessibility node `{label}` wait abandoned: target window closed"
+                        );
+                        record_published_script_failure(&failure_bg, &msg);
+                        recorded_err = Some(msg);
+                        break;
+                    }
+                    Ok(PublishedStepSignal::NoWindow) => {
+                        let msg = format!(
+                            "published accessibility node `{label}` wait abandoned: no active window"
+                        );
+                        record_published_script_failure(&failure_bg, &msg);
+                        recorded_err = Some(msg);
+                        break;
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        match gate.try_timeout() {
+                            Ok(()) => {
+                                let stop_loop = on_timeout == PublishedTimeoutBehavior::StopRunLoop;
+                                let expire_ctx =
+                                    Box::into_raw(Box::new((Arc::clone(&gate), *label, stop_loop)))
+                                        .cast::<c_void>();
+                                // SAFETY: the main callback consumes this exact boxed tuple.
+                                unsafe {
+                                    dispatch_async_f(
+                                        &raw const _dispatch_main_q,
+                                        expire_ctx,
+                                        expire_published_step,
+                                    );
+                                }
+                                let msg = format!(
+                                    "timed out after {:?} waiting for active-window published accessibility node `{label}`",
+                                    timeout
+                                );
+                                eprintln!("SELFTEST CLICK_PUBLISHED_SCRIPT_ERROR {msg}");
+                                record_published_script_failure(&failure_bg, &msg);
+                                if recorded_err.is_none() {
+                                    recorded_err = Some(msg);
+                                }
+                                if stop_loop {
+                                    break;
+                                }
+                            }
+                            Err(PublishedWaitPhase::Claimed) => {
+                                if let Ok(PublishedStepSignal::WindowClosed) = completed.recv() {
+                                    let msg = format!(
+                                        "published accessibility node `{label}` window closed during dispatch"
+                                    );
+                                    record_published_script_failure(&failure_bg, &msg);
+                                    recorded_err = Some(msg);
+                                    break;
+                                }
+                            }
+                            Err(PublishedWaitPhase::Abandoned | PublishedWaitPhase::TimedOut) => {
+                                let msg = format!(
+                                    "published accessibility node `{label}` wait abandoned before completion"
+                                );
+                                record_published_script_failure(&failure_bg, &msg);
+                                recorded_err = Some(msg);
+                                break;
+                            }
+                            Err(PublishedWaitPhase::Pending) => unreachable!(),
+                        }
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        let msg = format!(
+                            "published accessibility node `{label}` wait channel disconnected"
+                        );
+                        record_published_script_failure(&failure_bg, &msg);
+                        recorded_err = Some(msg);
+                        break;
+                    }
+                }
             } else {
                 let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
                 // SAFETY: unchanged original main-queue Action ownership.
                 unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
             }
         }
+        match recorded_err {
+            Some(err) => Err(err),
+            None => Ok(()),
+        }
     });
+    PublishedScriptHandle {
+        thread: Some(thread),
+        failure,
+    }
 }
 /// Opt-in B2 script: retain the original actions, full AX key and delay deltas,
 /// but await the actual native AX publication before invoking that selector and
@@ -1485,13 +1942,19 @@ pub fn run_script_published_state(
                     Action::AXPressKey { .. } | Action::ExpectText { .. }
                 )
             {
-                let (complete, completed) = std::sync::mpsc::channel::<()>();
-                let ctx = Box::into_raw(Box::new((action, click_key, complete))).cast::<c_void>();
+                let gate = PublishedWaitGate::new();
+                let (complete, completed) = std::sync::mpsc::channel::<PublishedStepSignal>();
+                let ctx =
+                    Box::into_raw(Box::new((gate, action, click_key, complete))).cast::<c_void>();
                 // SAFETY: the main callback consumes this exact boxed tuple.
                 unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, await_published_step) };
-                completed
-                    .recv()
-                    .expect("publication step abandoned before original action execution");
+                match completed.recv() {
+                    Ok(PublishedStepSignal::Executed) => {}
+                    Ok(PublishedStepSignal::WindowClosed | PublishedStepSignal::NoWindow)
+                    | Err(_) => {
+                        panic!("publication step abandoned before original action execution");
+                    }
+                }
             } else {
                 let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
                 // SAFETY: unchanged original main-queue Action ownership.
@@ -3472,4 +3935,64 @@ pub fn app_lifecycle_contract() {
         wake_events.load(Ordering::Acquire),
         crate::app::windows().len()
     );
+}
+
+#[cfg(test)]
+mod published_wait_tests {
+    use super::*;
+
+    #[test]
+    fn published_wait_gate_timeout_prevents_late_claim_and_discards_without_click_or_panic() {
+        let gate = PublishedWaitGate::new();
+        assert_eq!(gate.phase(), PublishedWaitPhase::Pending);
+        assert_eq!(gate.try_timeout(), Ok(()));
+        assert_eq!(gate.phase(), PublishedWaitPhase::TimedOut);
+        assert!(
+            !gate.try_claim(),
+            "timed-out step must never be claimed for late click"
+        );
+
+        let (tx, rx) = std::sync::mpsc::channel::<PublishedStepSignal>();
+        drop(rx);
+        PUBLISHED_STEP.with(|pending| {
+            let mut slot = pending.borrow_mut();
+            *slot = Some(PublishedStep {
+                gate: Arc::clone(&gate),
+                window: 42,
+                action: Action::ClickPublished {
+                    label: "Jump to latest",
+                    secondary: false,
+                },
+                click_key: None,
+                complete: tx,
+            });
+            if let Some(step) = slot.as_ref()
+                && step.gate.phase() != PublishedWaitPhase::Pending
+            {
+                slot.take();
+            }
+            assert!(
+                slot.is_none(),
+                "stale timed-out wait must be pruned before arming or dispatching"
+            );
+        });
+    }
+
+    #[test]
+    fn published_wait_gate_claim_wins_over_concurrent_timeout() {
+        let gate = PublishedWaitGate::new();
+        assert!(gate.try_claim());
+        assert_eq!(gate.phase(), PublishedWaitPhase::Claimed);
+        assert_eq!(gate.try_timeout(), Err(PublishedWaitPhase::Claimed));
+        assert_eq!(gate.try_abandon(), Err(PublishedWaitPhase::Claimed));
+    }
+
+    #[test]
+    fn published_wait_gate_window_close_abandons_pending_step() {
+        let gate = PublishedWaitGate::new();
+        assert_eq!(gate.try_abandon(), Ok(()));
+        assert_eq!(gate.phase(), PublishedWaitPhase::Abandoned);
+        assert!(!gate.try_claim());
+        assert_eq!(gate.try_timeout(), Err(PublishedWaitPhase::Abandoned));
+    }
 }
