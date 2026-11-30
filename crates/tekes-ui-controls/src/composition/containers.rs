@@ -1030,14 +1030,17 @@ impl Component for ScrollContent {
             reading.prepare(&mut self.scroll);
         }
         let visible = self.arrange_content(text, frame, clip, insets, width, &child_heights);
-        let restored = self.reading.as_mut().is_some_and(|reading| {
-            reading.restore(&mut self.scroll, &self.children, visible, reading_anchor)
-        });
+        let (restored, collected) = self
+            .reading
+            .as_mut()
+            .map_or((false, None), |reading| {
+                reading.restore_and_collect(&mut self.scroll, &self.children, visible, reading_anchor)
+            });
         if restored {
             self.arrange_content(text, frame, clip, insets, width, &child_heights);
         }
         if let Some(reading) = &mut self.reading {
-            reading.record(&self.scroll, &self.children, visible);
+            reading.record_collected(&self.scroll, &self.children, visible, collected);
         }
     }
     fn paint(
