@@ -96,6 +96,29 @@ impl ComponentEmitter {
         };
         pipes::write_packet(&mut sink.writer, &serde_json::to_vec(&packet)?)
     }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn output_within_budget(&self, output: Output, max_bytes: usize) -> Result<()> {
+        let mut sink = self.sink.lock().unwrap();
+        let next_serial = sink
+            .serial
+            .checked_add(1)
+            .ok_or_else(|| anyhow::anyhow!("serial exhausted"))?;
+        let packet = ServerMessage {
+            version: VERSION,
+            session: self.session.clone(),
+            serial: next_serial,
+            output,
+        };
+        let Some(bytes) =
+            pipes::serialize_within_budget(|w| serde_json::to_writer(w, &packet), max_bytes)?
+        else {
+            return Err(anyhow::Error::new(
+                crate::content_accessibility::TransportBudgetExceeded,
+            ));
+        };
+        sink.serial = next_serial;
+        pipes::write_packet(&mut sink.writer, &bytes)
+    }
     /// Actual logical window/View IDs negotiated by this attachment. Headless
     /// modules receive None; querying this does not allocate native/GPU objects.
     /// Logical host window binding, including service-only attachments.
@@ -2760,7 +2783,7 @@ mod tests {
         use tekes_ui_tokens::{Rgba, Theme, proposal};
 
         struct Text;
-        impl ButtonTextRenderer for Text {
+        impl tekes_ui_controls::ButtonTextRenderer for Text {
             fn measure(&mut self, _: &str, _: proposal::TextRole, _: f32) -> Size {
                 Size::new(32., 16.)
             }
@@ -3318,5 +3341,142 @@ mod tests {
             Some(&Ok(Value::from(240)))
         );
         assert!(!state.correlated_responses.contains_key(&121));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn curve_budget_output_encodes_once_and_preserves_serial_on_overflow() {
+        use std::sync::atomic::Ordering;
+        use tekes_ui_controls::composition::{ComponentId, Content, ContentHost, TextContent};
+        use tekes_ui_scene::{Rect, Scene};
+        use tekes_ui_tokens::Theme;
+
+        #[derive(Debug)]
+        struct BufWriter(Vec<u8>);
+        impl Write for BufWriter {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        struct Text;
+        impl tekes_ui_controls::ButtonTextRenderer for Text {
+            fn measure(
+                &mut self,
+                _: &str,
+                _: tekes_ui_tokens::proposal::TextRole,
+                _: f32,
+            ) -> tekes_ui_scene::Size {
+                tekes_ui_scene::Size::new(40., 20.)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: tekes_ui_tokens::proposal::TextRole,
+                _: Rect,
+                _: tekes_ui_controls::ButtonTextAlign,
+                _: tekes_ui_tokens::Rgba,
+            ) {
+            }
+        }
+
+        let mut host =
+            ContentHost::new(Content::new(ComponentId(10), TextContent::new("budget-ok")))
+                .unwrap();
+        let rect = Rect::new(0., 0., 200., 80.);
+        host.render(&mut Scene::new(), &mut Text, rect, rect, Theme::LIGHT.into())
+            .unwrap();
+
+        let shared = Arc::new(Mutex::new(Sink {
+            writer: Box::new(BufWriter(Vec::new())),
+            serial: 0,
+            toolbar: None,
+            view_revision: 0,
+        }));
+        let emitter = ComponentEmitter {
+            session: Session {
+                module: "m".into(),
+                instance: 1,
+                host_epoch: 1,
+            },
+            capabilities: Capabilities::HEADLESS,
+            view: None,
+            window: None,
+            sink: Arc::clone(&shared),
+        };
+        let stamp = crate::component::curve::QueryStamp {
+            grant_serial: 1,
+            gp: 1,
+            gc: 2,
+            view: 1,
+            viewport: 1,
+            allocation_seq: 1,
+            layout_seq: 1,
+            published_frame_seq: 1,
+        };
+
+        crate::pipes::JSON_SERIALIZE_CALLS.store(0, Ordering::SeqCst);
+        let reply = crate::content_input::build_read_only_projection(&host, 1, 1, None).unwrap();
+        assert_eq!(crate::pipes::JSON_SERIALIZE_CALLS.load(Ordering::SeqCst), 0);
+
+        emitter
+            .output_within_budget(
+                Output::CurveReplyV1 {
+                    request: 7,
+                    view: 1,
+                    reply: CurveReply::ContentProjection {
+                        transaction_id: 0,
+                        stamp: stamp.clone(),
+                        reply: Box::new(reply.clone()),
+                    },
+                },
+                crate::pipes::MAX_PACKET / 2,
+            )
+            .unwrap();
+        assert_eq!(crate::pipes::JSON_SERIALIZE_CALLS.load(Ordering::SeqCst), 1);
+        assert_eq!(shared.lock().unwrap().serial, 1);
+
+        // One byte tighter than the written JSON line must reject without incrementing serial.
+        let written_len = {
+            let line_bytes: Vec<u8> = serde_json::to_vec(&ServerMessage {
+                version: VERSION,
+                session: emitter.session.clone(),
+                serial: 2,
+                output: Output::CurveReplyV1 {
+                    request: 7,
+                    view: 1,
+                    reply: CurveReply::ContentProjection {
+                        transaction_id: 0,
+                        stamp: stamp.clone(),
+                        reply: Box::new(reply.clone()),
+                    },
+                },
+            })
+            .unwrap();
+            line_bytes.len()
+        };
+        crate::pipes::JSON_SERIALIZE_CALLS.store(0, Ordering::SeqCst);
+        let err = emitter
+            .output_within_budget(
+                Output::CurveReplyV1 {
+                    request: 8,
+                    view: 1,
+                    reply: CurveReply::ContentProjection {
+                        transaction_id: 0,
+                        stamp,
+                        reply: Box::new(reply),
+                    },
+                },
+                written_len - 1,
+            )
+            .expect_err("1 byte over budget must fail");
+        assert!(err.is::<crate::content_accessibility::TransportBudgetExceeded>());
+        assert_eq!(crate::pipes::JSON_SERIALIZE_CALLS.load(Ordering::SeqCst), 1);
+        assert_eq!(shared.lock().unwrap().serial, 1);
     }
 }

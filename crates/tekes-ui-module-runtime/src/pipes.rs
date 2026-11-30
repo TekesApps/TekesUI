@@ -483,6 +483,99 @@ pub(crate) fn write_packet(writer: &mut impl Write, bytes: &[u8]) -> Result<()> 
     writer.flush()?;
     Ok(())
 }
+
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) static JSON_SERIALIZE_CALLS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(target_os = "macos")]
+struct LimitedCounter {
+    len: usize,
+    limit: usize,
+    overflowed: bool,
+}
+
+#[cfg(target_os = "macos")]
+impl Write for LimitedCounter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let next = self.len.saturating_add(buf.len());
+        if next > self.limit {
+            self.overflowed = true;
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "transport budget exceeded",
+            ));
+        }
+        self.len = next;
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+struct LimitedVecWriter {
+    buf: Vec<u8>,
+    limit: usize,
+    overflowed: bool,
+}
+
+#[cfg(target_os = "macos")]
+impl Write for LimitedVecWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if self.buf.len().saturating_add(buf.len()) > self.limit {
+            self.overflowed = true;
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "transport budget exceeded",
+            ));
+        }
+        self.buf.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn json_exceeds_budget<F>(encode: F, limit: usize) -> Result<bool>
+where
+    F: FnOnce(&mut dyn Write) -> std::result::Result<(), serde_json::Error>,
+{
+    #[cfg(test)]
+    JSON_SERIALIZE_CALLS.fetch_add(1, Ordering::Relaxed);
+    let mut writer = LimitedCounter {
+        len: 0,
+        limit,
+        overflowed: false,
+    };
+    match encode(&mut writer) {
+        Ok(()) => Ok(false),
+        Err(_) if writer.overflowed => Ok(true),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn serialize_within_budget<F>(encode: F, limit: usize) -> Result<Option<Vec<u8>>>
+where
+    F: FnOnce(&mut dyn Write) -> std::result::Result<(), serde_json::Error>,
+{
+    #[cfg(test)]
+    JSON_SERIALIZE_CALLS.fetch_add(1, Ordering::Relaxed);
+    let mut writer = LimitedVecWriter {
+        buf: Vec::new(),
+        limit,
+        overflowed: false,
+    };
+    match encode(&mut writer) {
+        Ok(()) => Ok(Some(writer.buf)),
+        Err(_) if writer.overflowed => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -714,13 +714,25 @@ pub(crate) fn run(
                                         Some(reading)
                                     }
                                 };
-                                let reply = match crate::content_input::read_only_projection(
+                                let reply = crate::content_input::build_read_only_projection(
                                     host,
                                     attach.view,
                                     frame_stamp.viewport,
                                     reading,
+                                )?;
+                                match emitter.output_within_budget(
+                                    Output::CurveReplyV1 {
+                                        request: id,
+                                        view: attach.view,
+                                        reply: CurveReply::ContentProjection {
+                                            transaction_id: envelope.transaction_id,
+                                            stamp: expected,
+                                            reply: Box::new(reply),
+                                        },
+                                    },
+                                    crate::pipes::MAX_PACKET / 2,
                                 ) {
-                                    Ok(reply) => reply,
+                                    Ok(()) => (),
                                     Err(error)
                                         if error.is::<crate::content_accessibility::TransportBudgetExceeded>() =>
                                     {
@@ -735,16 +747,7 @@ pub(crate) fn run(
                                         continue;
                                     }
                                     Err(error) => return Err(error),
-                                };
-                                emitter.output(Output::CurveReplyV1 {
-                                    request: id,
-                                    view: attach.view,
-                                    reply: CurveReply::ContentProjection {
-                                        transaction_id: envelope.transaction_id,
-                                        stamp: expected,
-                                        reply: Box::new(reply),
-                                    },
-                                })?;
+                                }
                             }
                             RequestBodyV1::TransactionStatus => {
                                 emitter.output(Output::CurveReplyV1 {
