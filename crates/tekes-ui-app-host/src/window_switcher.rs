@@ -1530,7 +1530,12 @@ mod tests {
         start_preedit(&mut default_host, 0);
         assert!(!default_host.switch_container_focus(1).unwrap());
         assert_eq!(
-            default_host.layout.presentation.as_ref().unwrap().focus_id(),
+            default_host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .focus_id(),
             "focus"
         );
 
@@ -1582,7 +1587,11 @@ mod tests {
         let tb_area = Rect::new(0., 0., 480., 48.);
         toolbar_host.panel_mgr.panels[0]
             .mounted_toolbar
-            .sync(tb_area, vec![ToolbarRegion::new(ComponentId(10), tb_area)], vec![])
+            .sync(
+                tb_area,
+                vec![ToolbarRegion::new(ComponentId(10), tb_area)],
+                vec![],
+            )
             .unwrap();
         let search_id = ComponentId(77);
         toolbar_host.panel_mgr.panels[0]
@@ -1595,7 +1604,10 @@ mod tests {
                     ComponentId(76),
                     ToolbarGroup::new(
                         ToolbarPlacement::Principal,
-                        vec![Content::new(search_id, TextFieldContent::new("Toolbar", ""))],
+                        vec![Content::new(
+                            search_id,
+                            TextFieldContent::new("Toolbar", ""),
+                        )],
                     ),
                 ),
                 bindings: vec![],
@@ -1693,7 +1705,9 @@ mod tests {
             .as_mut()
             .unwrap()
             .with_host(&mut |content| {
-                content.show_popover(ComponentId(12), ComponentId(11)).unwrap();
+                content
+                    .show_popover(ComponentId(12), ComponentId(11))
+                    .unwrap();
             });
         paint_with_locals(&mut overlay_host, 900.);
         start_preedit(&mut overlay_host, 0);

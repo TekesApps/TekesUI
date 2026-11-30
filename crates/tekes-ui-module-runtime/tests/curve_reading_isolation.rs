@@ -103,7 +103,10 @@ fn main() -> anyhow::Result<()> {
             .expect("init reading");
         let unconfigured = ScrollContent::new(
             ScrollArea::default(),
-            Content::new(UNCONFIGURED_CHILD_ID, TextContent::new("unconfigured-child")),
+            Content::new(
+                UNCONFIGURED_CHILD_ID,
+                TextContent::new("unconfigured-child"),
+            ),
         );
         let stack = StackContent::vertical(
             4.0,
@@ -156,10 +159,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     fn container(h: &ContentHost, id: ComponentId) -> &ProcessContainer {
-        h.get(id)
-            .unwrap()
-            .component::<ProcessContainer>()
-            .unwrap()
+        h.get(id).unwrap().component::<ProcessContainer>().unwrap()
     }
     fn container_mut(h: &mut ContentHost, id: ComponentId) -> &mut ProcessContainer {
         h.get_mut(id)
@@ -224,14 +224,26 @@ fn main() -> anyhow::Result<()> {
                 *need_layout = true;
             }
             if *need_layout || h.needs_render() {
-                h.render(&mut Scene::new(), &mut Text, frame, frame, Theme::LIGHT.into())?;
+                h.render(
+                    &mut Scene::new(),
+                    &mut Text,
+                    frame,
+                    frame,
+                    Theme::LIGHT.into(),
+                )?;
                 *need_layout = false;
             }
             if container(h, cid)
                 .frame_resource_handle()?
                 .prepare_current_frame(&mut gpu)?
             {
-                h.repaint_current(&mut Scene::new(), &mut Text, frame, frame, Theme::LIGHT.into())?;
+                h.repaint_current(
+                    &mut Scene::new(),
+                    &mut Text,
+                    frame,
+                    frame,
+                    Theme::LIGHT.into(),
+                )?;
             }
             if let Some(err) = container(h, cid).error() {
                 bail!("container {cid:?} error before ready: {err}");
@@ -282,7 +294,12 @@ fn main() -> anyhow::Result<()> {
     let ok1 = container(&host, PRIMARY_ID)
         .native_content_bridge(Duration::from_secs(2))?
         .reading_state(&snap, READER_ID.0)?;
-    let reader_state = ok1.reply().reading.as_ref().context("missing reading")?.clone();
+    let reader_state = ok1
+        .reply()
+        .reading
+        .as_ref()
+        .context("missing reading")?
+        .clone();
     ensure!(reader_state.document.key == "doc:1" && reader_state.items.len() == 1);
     let stamp = snap.curve_stamp().cloned().context("missing curve stamp")?;
 
@@ -340,20 +357,21 @@ fn main() -> anyhow::Result<()> {
     }
 
     // 4. Reachable stale reader_mount with valid stamp on the Curve wire returns StaleFrame.
-    let stale_req = container(&host, PRIMARY_ID).request(RequestBody::CurveV1(curve::Envelope {
-        protocol_major: 1,
-        wire_revision: 1,
-        view: 1,
-        transaction_id: 0,
-        ttl_ms: 0,
-        body: curve::RequestBodyV1::ContentQuery {
-            query: curve::ReadOnlyQueryWire::ReadingState {
-                stamp: stamp.clone(),
-                reader_id: READER_ID.0,
-                reader_mount: reader_state.reader.mount.wrapping_add(999),
+    let stale_req =
+        container(&host, PRIMARY_ID).request(RequestBody::CurveV1(curve::Envelope {
+            protocol_major: 1,
+            wire_revision: 1,
+            view: 1,
+            transaction_id: 0,
+            ttl_ms: 0,
+            body: curve::RequestBodyV1::ContentQuery {
+                query: curve::ReadOnlyQueryWire::ReadingState {
+                    stamp: stamp.clone(),
+                    reader_id: READER_ID.0,
+                    reader_mount: reader_state.reader.mount.wrapping_add(999),
+                },
             },
-        },
-    }))?;
+        }))?;
     let stale_reply = curve_reply(container(&host, PRIMARY_ID), stale_req)?;
     ensure!(
         matches!(
@@ -403,9 +421,7 @@ fn main() -> anyhow::Result<()> {
 
     // Same PID, same session, same frame, live neighbor, and subsequent valid reading_state succeed.
     ensure!(container(&host, PRIMARY_ID).session() == Some(&session_primary));
-    ensure!(
-        message(container(&host, PRIMARY_ID), "inspect")?["pid"].as_u64() == Some(pid_primary)
-    );
+    ensure!(message(container(&host, PRIMARY_ID), "inspect")?["pid"].as_u64() == Some(pid_primary));
     ensure!(
         message(container(&neighbor_host, NEIGHBOR_ID), "inspect")?["pid"].as_u64()
             == Some(pid_neighbor)

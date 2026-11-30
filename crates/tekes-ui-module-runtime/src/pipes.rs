@@ -304,7 +304,8 @@ fn spawn_posix(
                 let rc = sys::posix_spawn_file_actions_addinherit_np(&mut actions.0, 1);
                 ensure!(rc == 0, "posix_spawn addinherit_np stdout failed: {rc}");
             }
-            let rc = sys::posix_spawn_file_actions_adddup2(&mut actions.0, src_ipc_fd, CHILD_IPC_FD);
+            let rc =
+                sys::posix_spawn_file_actions_adddup2(&mut actions.0, src_ipc_fd, CHILD_IPC_FD);
             ensure!(rc == 0, "posix_spawn adddup2 IPC fd failed: {rc}");
             if let Some(ref err_w) = stderr_write {
                 let rc = if err_w.as_raw_fd() == 2 {

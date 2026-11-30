@@ -926,8 +926,14 @@ mod scroll_tests {
         let mut host =
             ContentHost::new(Content::new(id, TextContent::new("x".repeat(600_000)))).unwrap();
         let rect = Rect::new(0., 0., 200., 80.);
-        host.render(&mut Scene::new(), &mut Text, rect, rect, Theme::LIGHT.into())
-            .unwrap();
+        host.render(
+            &mut Scene::new(),
+            &mut Text,
+            rect,
+            rect,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
 
         crate::pipes::JSON_SERIALIZE_CALLS.store(0, Ordering::SeqCst);
         let unchecked = build_read_only_projection(&host, 1, 1, None).unwrap();

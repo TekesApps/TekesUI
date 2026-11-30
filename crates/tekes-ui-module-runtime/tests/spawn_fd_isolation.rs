@@ -68,7 +68,10 @@ fn main() -> anyhow::Result<()> {
         unsafe {
             let flags = fcntl(fd, F_GETFD, 0);
             ensure!(flags >= 0, "F_GETFD failed on {fd}");
-            ensure!(fcntl(fd, F_SETFD, flags & !1) == 0, "clear FD_CLOEXEC failed");
+            ensure!(
+                fcntl(fd, F_SETFD, flags & !1) == 0,
+                "clear FD_CLOEXEC failed"
+            );
         }
     }
 

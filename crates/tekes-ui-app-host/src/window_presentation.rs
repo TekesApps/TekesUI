@@ -1207,7 +1207,8 @@ impl Host {
         {
             tabs.blur();
         }
-        self.layout.presentation_layout_canvas = canvas.or_else(|| infer_presentation_canvas(&layout));
+        self.layout.presentation_layout_canvas =
+            canvas.or_else(|| infer_presentation_canvas(&layout));
         self.layout.presentation_layout = layout;
         Ok(frames)
     }

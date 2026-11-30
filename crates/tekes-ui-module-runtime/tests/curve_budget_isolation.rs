@@ -331,7 +331,10 @@ fn main() -> anyhow::Result<()> {
                 break;
             }
         }
-        ensure!(Instant::now() < near_deadline, "near-limit Curve query deadline");
+        ensure!(
+            Instant::now() < near_deadline,
+            "near-limit Curve query deadline"
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     let revision_near_limit = container(&host)

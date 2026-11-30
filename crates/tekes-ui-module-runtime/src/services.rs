@@ -3386,11 +3386,16 @@ mod tests {
         }
 
         let mut host =
-            ContentHost::new(Content::new(ComponentId(10), TextContent::new("budget-ok")))
-                .unwrap();
+            ContentHost::new(Content::new(ComponentId(10), TextContent::new("budget-ok"))).unwrap();
         let rect = Rect::new(0., 0., 200., 80.);
-        host.render(&mut Scene::new(), &mut Text, rect, rect, Theme::LIGHT.into())
-            .unwrap();
+        host.render(
+            &mut Scene::new(),
+            &mut Text,
+            rect,
+            rect,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
 
         let shared = Arc::new(Mutex::new(Sink {
             writer: Box::new(BufWriter(Vec::new())),

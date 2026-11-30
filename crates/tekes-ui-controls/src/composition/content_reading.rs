@@ -164,12 +164,7 @@ fn child_reveal_clip(parent: &Content, child: &Content, clip: Rect) -> Rect {
     };
     let top = clip.min_y().max(vertical.top);
     let bottom = clip.max_y().min(vertical.bottom);
-    Rect::new(
-        clip.min_x(),
-        top,
-        clip.size.width,
-        (bottom - top).max(0.0),
-    )
+    Rect::new(clip.min_x(), top, clip.size.width, (bottom - top).max(0.0))
 }
 
 fn find_visible_text_surface(
@@ -1099,7 +1094,15 @@ mod prepared_reading_advance_tests {
         }
     }
     impl crate::TextSurfaceTextRenderer for WrapHost {
-        fn push_visible(&mut self, _: &mut Scene, _: &tekes_ui_text::Paragraph, _: Point, _: Rgba, _: Rect) {}
+        fn push_visible(
+            &mut self,
+            _: &mut Scene,
+            _: &tekes_ui_text::Paragraph,
+            _: Point,
+            _: Rgba,
+            _: Rect,
+        ) {
+        }
     }
     impl crate::TextSurfaceHost for WrapHost {
         fn shape_surface(
@@ -1243,10 +1246,13 @@ mod prepared_reading_advance_tests {
             let spacer = Content::new(ComponentId(80), Blank);
             let nested_stack = Content::new(
                 ComponentId(81),
-                StackContent::vertical(0.0, vec![spacer, Content::new(ComponentId(82), clipped_rich)]),
+                StackContent::vertical(
+                    0.0,
+                    vec![spacer, Content::new(ComponentId(82), clipped_rich)],
+                ),
             );
-            let nested_scroll =
-                ScrollContent::new(ScrollArea::default(), nested_stack).with_viewport_height(Some(60.));
+            let nested_scroll = ScrollContent::new(ScrollArea::default(), nested_stack)
+                .with_viewport_height(Some(60.));
             turn.push(Content::new(ComponentId(83), nested_scroll));
         }
         turn.push(Content::new(rich_id, rich));
@@ -1382,8 +1388,8 @@ mod prepared_reading_advance_tests {
                 ],
             ),
         );
-        let nested_scroll = ScrollContent::new(ScrollArea::default(), nested_stack)
-            .with_viewport_height(Some(60.));
+        let nested_scroll =
+            ScrollContent::new(ScrollArea::default(), nested_stack).with_viewport_height(Some(60.));
         let item = Content::new(
             ComponentId(94),
             StackContent::vertical(
@@ -1415,7 +1421,11 @@ mod prepared_reading_advance_tests {
             tekes_ui_tokens::Theme::LIGHT.into(),
         )
         .unwrap();
-        let sc = host.get(ComponentId(90)).unwrap().component::<ScrollContent>().unwrap();
+        let sc = host
+            .get(ComponentId(90))
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap();
         let reading = sc.reading.as_ref().unwrap();
         let anchor = reading
             .capture_with_children(&sc.scroll, Some(&sc.children))
@@ -1476,7 +1486,9 @@ mod prepared_reading_advance_tests {
                 .collect();
             let body = Content::new(ComponentId(2), StackContent::vertical(0., items));
             let mut scroll = ScrollContent::new(ScrollArea::default(), body);
-            scroll.initialize_reading_document("linear", 1, ids).unwrap();
+            scroll
+                .initialize_reading_document("linear", 1, ids)
+                .unwrap();
             let mut host = ContentHost::new(Content::new(ComponentId(1), scroll)).unwrap();
             let area = Rect::new(0., 0., 240., 160.);
             let theme: tekes_ui_tokens::Palette = tekes_ui_tokens::Theme::LIGHT.into();
