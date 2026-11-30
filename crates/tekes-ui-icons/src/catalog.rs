@@ -572,7 +572,32 @@ impl Glyph {
             .find(|icon| icon.name == canonical)
     }
 
-    /// Resolve a canonical core icon first, then fall back to caller-supplied extension icons.
+    /// Resolve a glyph by name, checking canonical core icons and legacy compatibility aliases
+    /// before falling back to caller-supplied `extensions`.
+    ///
+    /// Built-in canonical names (for example `"tekes-search"`) and legacy compatibility aliases
+    /// (`"tekes-side-chat"` -> `"tekes-chat"`, `"tekes-goal-completed"` -> `"tekes-check-circle"`,
+    /// `"tekes-access-workspace"` -> `"tekes-folder-edit"`) always win over entries in
+    /// `extensions`. Choose distinct, host-namespaced names such as `"host-unique-tool"` for
+    /// custom extension icons so they cannot be shadowed by built-in names or aliases.
+    ///
+    /// ```
+    /// use tekes_ui_icons::Glyph;
+    ///
+    /// let custom = Glyph {
+    ///     name: "host-unique-tool",
+    ///     svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>"#,
+    /// };
+    /// let conflicting = Glyph {
+    ///     name: "tekes-search",
+    ///     svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><rect x="4" y="4" width="16" height="16" fill="currentColor"/></svg>"#,
+    /// };
+    /// let extensions = [custom, conflicting];
+    /// assert_eq!(Glyph::resolve_with_extensions("host-unique-tool", &extensions), Some(custom));
+    /// assert_eq!(Glyph::resolve_with_extensions("tekes-search", &extensions), Glyph::named("tekes-search"));
+    /// assert_eq!(Glyph::resolve_with_extensions("tekes-side-chat", &extensions), Glyph::named("tekes-chat"));
+    /// assert_eq!(Glyph::resolve_with_extensions("host-unknown-missing", &extensions), None);
+    /// ```
     pub fn resolve_with_extensions(name: &str, extensions: &[Self]) -> Option<Self> {
         Self::named(name).or_else(|| extensions.iter().copied().find(|icon| icon.name == name))
     }
