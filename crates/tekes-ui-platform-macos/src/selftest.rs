@@ -2207,10 +2207,35 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
 }
 
 struct CheckedStepPayload {
+    gate: Arc<PublishedWaitGate>,
+    step_desc: String,
     target_window: Option<isize>,
     expected_text_target: Option<ActiveTextTarget>,
     action: Action,
     complete: std::sync::mpsc::Sender<Result<(), String>>,
+}
+
+extern "C" fn expire_checked_step(ctx: *mut c_void) {
+    crate::ffi_boundary("selftest::expire_checked_step", || {
+        // SAFETY: one boxed tuple allocated on checked-step timeout for main-queue teardown.
+        let (gate, step_desc, stop_loop) =
+            *unsafe { Box::from_raw(ctx.cast::<(Arc<PublishedWaitGate>, String, bool)>()) };
+        objc2::rc::autoreleasepool(|_| {
+            let app =
+                NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
+            eprintln!(
+                "SELFTEST CHECKED_STEP_TIMEOUT id={} step={} app_active={} stop_loop={} terminal={:?}",
+                gate.id,
+                step_desc,
+                app.isActive(),
+                stop_loop,
+                gate.phase(),
+            );
+            if stop_loop {
+                stop_app_run_loop(&app);
+            }
+        });
+    });
 }
 
 extern "C" fn run_checked_step(ctx: *mut c_void) {
@@ -2218,6 +2243,15 @@ extern "C" fn run_checked_step(ctx: *mut c_void) {
         // SAFETY: one boxed CheckedStepPayload allocated in run_script_awaiting_published_with_options.
         let payload = *unsafe { Box::from_raw(ctx.cast::<CheckedStepPayload>()) };
         objc2::rc::autoreleasepool(|_| {
+            if !payload.gate.try_claim() {
+                eprintln!(
+                    "SELFTEST CHECKED_STEP_SKIPPED_AFTER_TIMEOUT id={} phase={:?} step={}",
+                    payload.gate.id,
+                    payload.gate.phase(),
+                    payload.step_desc
+                );
+                return;
+            }
             let mtm = MainThreadMarker::new().expect("main queue");
             let app = NSApplication::sharedApplication(mtm);
             if matches!(payload.action, Action::Quit) {
@@ -2300,7 +2334,23 @@ fn run_step_checked_inner(
 ) -> Result<(), String> {
     let mtm = MainThreadMarker::new().expect("main queue");
     let app = NSApplication::sharedApplication(mtm);
-    eprintln!("selftest: {action:?}");
+    if matches!(
+        action,
+        Action::ExpectLifecycle { .. }
+            | Action::TypeAscii(_)
+            | Action::Text(_)
+            | Action::TextRange { .. }
+            | Action::Preedit(_)
+            | Action::PreeditRange { .. }
+            | Action::Unmark
+            | Action::TextCommand(_)
+            | Action::ExpectTextState { .. }
+            | Action::ExpectTextRect { .. }
+            | Action::ExpectText { .. }
+            | Action::ExpectNoText
+    ) {
+        eprintln!("selftest: {action:?}");
+    }
     match action {
         Action::ExpectLifecycle {
             label,
@@ -2780,9 +2830,13 @@ pub fn run_script_awaiting_published_with_options(
                     }
                 }
             } else {
+                let gate = PublishedWaitGate::new();
                 let (complete, completed) = std::sync::mpsc::channel::<Result<(), String>>();
                 let step_desc = format!("{action:?}");
+                let is_quit = matches!(action, Action::Quit);
                 let ctx = Box::into_raw(Box::new(CheckedStepPayload {
+                    gate: Arc::clone(&gate),
+                    step_desc: step_desc.clone(),
                     target_window,
                     expected_text_target: active_text_target.clone(),
                     action,
@@ -2800,14 +2854,66 @@ pub fn run_script_awaiting_published_with_options(
                         }
                         break;
                     }
-                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                        let msg = format!("timed out after {:?} running step {step_desc}", timeout);
-                        record_published_script_failure(&failure_bg, &msg);
-                        if recorded_err.is_none() {
-                            recorded_err = Some(msg);
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => match gate.try_timeout() {
+                        Ok(()) => {
+                            let stop_loop =
+                                on_timeout == PublishedTimeoutBehavior::StopRunLoop || is_quit;
+                            let expire_ctx = Box::into_raw(Box::new((
+                                Arc::clone(&gate),
+                                step_desc.clone(),
+                                stop_loop,
+                            )))
+                            .cast::<c_void>();
+                            // SAFETY: expire_checked_step consumes this exact boxed tuple once.
+                            unsafe {
+                                dispatch_async_f(
+                                    &raw const _dispatch_main_q,
+                                    expire_ctx,
+                                    expire_checked_step,
+                                );
+                            }
+                            let msg =
+                                format!("timed out after {:?} running step {step_desc}", timeout);
+                            eprintln!("SELFTEST CHECKED_STEP_SCRIPT_ERROR {msg}");
+                            record_published_script_failure(&failure_bg, &msg);
+                            if recorded_err.is_none() {
+                                recorded_err = Some(msg);
+                            }
+                            if stop_loop {
+                                break;
+                            }
                         }
-                        break;
-                    }
+                        Err(PublishedWaitPhase::Claimed) => match completed.recv() {
+                            Ok(Ok(())) => {}
+                            Ok(Err(msg)) => {
+                                record_published_script_failure(&failure_bg, &msg);
+                                if recorded_err.is_none() {
+                                    recorded_err = Some(msg);
+                                }
+                                break;
+                            }
+                            Err(_) => {
+                                let msg = format!(
+                                    "step channel disconnected after execution started for {step_desc}"
+                                );
+                                record_published_script_failure(&failure_bg, &msg);
+                                if recorded_err.is_none() {
+                                    recorded_err = Some(msg);
+                                }
+                                break;
+                            }
+                        },
+                        Err(PublishedWaitPhase::Abandoned | PublishedWaitPhase::TimedOut) => {
+                            let msg =
+                                format!("step `{step_desc}` wait abandoned before completion");
+                            record_published_script_failure(&failure_bg, &msg);
+                            if recorded_err.is_none() {
+                                recorded_err = Some(msg);
+                            }
+                            break;
+                        }
+                        Err(PublishedWaitPhase::Pending) => unreachable!(),
+                    },
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                         let msg = format!("step channel disconnected for {step_desc}");
                         record_published_script_failure(&failure_bg, &msg);
@@ -5072,5 +5178,29 @@ mod text_focus_guard_tests {
         )
         .expect_err("genuine text mismatch must fail");
         assert!(text_err.contains("text mismatch"));
+    }
+
+    #[test]
+    fn checked_step_timeout_wins_prevents_late_claim() {
+        let gate = PublishedWaitGate::new();
+        assert_eq!(gate.phase(), PublishedWaitPhase::Pending);
+        assert_eq!(gate.try_timeout(), Ok(()));
+        assert_eq!(gate.phase(), PublishedWaitPhase::TimedOut);
+        assert!(
+            !gate.try_claim(),
+            "late checked step on main queue must skip execution after timeout"
+        );
+    }
+
+    #[test]
+    fn checked_step_claim_wins_forces_actual_result_resolution() {
+        let gate = PublishedWaitGate::new();
+        assert!(gate.try_claim());
+        assert_eq!(gate.phase(), PublishedWaitPhase::Claimed);
+        assert_eq!(
+            gate.try_timeout(),
+            Err(PublishedWaitPhase::Claimed),
+            "background waiter must observe Claimed and wait for actual step completion"
+        );
     }
 }
