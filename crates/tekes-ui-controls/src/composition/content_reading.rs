@@ -172,12 +172,12 @@ fn child_reveal_clip(parent: &Content, child: &Content, clip: Rect) -> Rect {
     )
 }
 
-fn find_visible_text_surface<'a>(
-    node: &'a Content,
+fn find_visible_text_surface(
+    node: &Content,
     parent_clip: Rect,
     use_arranged_clip: bool,
     target: Option<(ComponentId, u64)>,
-) -> Option<(&'a Content, Rect)> {
+) -> Option<(&Content, Rect)> {
     if !node.active() {
         return None;
     }
