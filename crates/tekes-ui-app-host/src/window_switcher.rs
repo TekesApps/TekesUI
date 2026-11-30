@@ -1761,10 +1761,7 @@ mod tests {
                 .map(|(idx, id)| {
                     LocalContainer::new(
                         id,
-                        Content::new(
-                            ComponentId((idx + 1) as u64),
-                            TextFieldContent::new(id, ""),
-                        ),
+                        Content::new(ComponentId((idx + 1) as u64), TextFieldContent::new(id, "")),
                     )
                     .unwrap()
                     .title(id)
@@ -1810,8 +1807,7 @@ mod tests {
                     host.panel_geometry_layout(idx, *bounds, 2.0, geom).unwrap();
                 }
             }
-            host.sync_container_toolbars(true, area, band, 40.)
-                .unwrap();
+            host.sync_container_toolbars(true, area, band, 40.).unwrap();
             for panel in &mut host.panel_mgr.panels {
                 panel.mounted_toolbar.host.set_window_active(true);
                 render_test_tabs(
@@ -1837,7 +1833,13 @@ mod tests {
                             &mut icons,
                         );
                         content
-                            .render(&mut Scene::new(), &mut renderer, frame, clip, Theme::LIGHT.into())
+                            .render(
+                                &mut Scene::new(),
+                                &mut renderer,
+                                frame,
+                                clip,
+                                Theme::LIGHT.into(),
+                            )
                             .unwrap();
                     });
                 }
@@ -1863,9 +1865,11 @@ mod tests {
                             .collect::<Vec<_>>(),
                     ));
                 }
-                if let Some((target, frame)) = sem.into_iter().flat_map(|n| n.parts).find_map(|(t, p)| {
-                    (p.semantics.name == name).then_some((t, p.frame))
-                }) {
+                if let Some((target, frame)) = sem
+                    .into_iter()
+                    .flat_map(|n| n.parts)
+                    .find_map(|(t, p)| (p.semantics.name == name).then_some((t, p.frame)))
+                {
                     let key = host
                         .toolbar_mgr
                         .toolbar_ax
@@ -1904,7 +1908,9 @@ mod tests {
                 "preserves_focus toolbar button must not acquire focus on PointerDown"
             );
             render_all(host, area);
-            let target = host.toolbar_target_at(pt).expect("pointer target after down");
+            let target = host
+                .toolbar_target_at(pt)
+                .expect("pointer target after down");
             host.dispatch_toolbar(target, &ContentEvent::PointerUp(pt))
                 .unwrap();
             render_all(host, area);
@@ -1985,7 +1991,10 @@ mod tests {
                     .unwrap()
                     .with_host(&mut |c| {
                         assert_eq!(c.focused(), Some(ComponentId(1)));
-                        assert_eq!(c.get(ComponentId(1)).unwrap().mount_identity(), initial_mount);
+                        assert_eq!(
+                            c.get(ComponentId(1)).unwrap().mount_identity(),
+                            initial_mount
+                        );
                         assert_eq!(c.focused_text().unwrap().marked(), Some(0..2));
                         c.event(&ContentEvent::Preedit {
                             text: "ni hao".into(),
@@ -1995,7 +2004,9 @@ mod tests {
                         });
                     });
                 render_all(&mut host, area);
-                let pre_back = host.local_text_state(true).expect("state before return swap");
+                let pre_back = host
+                    .local_text_state(true)
+                    .expect("state before return swap");
                 assert_eq!(pre_back.text, "ni hao");
                 assert_eq!(pre_back.marked, Some(0..6));
 
@@ -2010,7 +2021,9 @@ mod tests {
                     "focus"
                 );
                 assert_eq!(host.panel_mgr.panels[0].bounds, bounds_left_focus);
-                let returned = host.local_text_state(true).expect("state after return swap");
+                let returned = host
+                    .local_text_state(true)
+                    .expect("state after return swap");
                 assert_eq!(returned.text, "ni hao");
                 assert_eq!(returned.marked, Some(0..6));
                 assert_eq!(returned.selection, 6..6);
@@ -2023,7 +2036,10 @@ mod tests {
                     .unwrap()
                     .with_host(&mut |c| {
                         assert_eq!(c.focused(), Some(ComponentId(1)));
-                        assert_eq!(c.get(ComponentId(1)).unwrap().mount_identity(), initial_mount);
+                        assert_eq!(
+                            c.get(ComponentId(1)).unwrap().mount_identity(),
+                            initial_mount
+                        );
                         c.event(&ContentEvent::Commit {
                             text: "你好".into(),
                             replacement: None,
@@ -2056,7 +2072,12 @@ mod tests {
             trigger_ax_button(&mut default_host, area, "Switch to Focus");
             trigger_pointer_button(&mut default_host, area, "Hide Others");
             assert_eq!(
-                default_host.layout.presentation.as_ref().unwrap().focus_id(),
+                default_host
+                    .layout
+                    .presentation
+                    .as_ref()
+                    .unwrap()
+                    .focus_id(),
                 "focus"
             );
             assert!(
@@ -2120,16 +2141,18 @@ mod tests {
                     .unwrap()
                     .list_height(180.0);
                     if index < 2 {
-                        c = c.focus_switch(1).toolbar_items(vec![LocalToolbarItem::Button(
-                            LocalToolbarButton::new(
-                                1,
-                                if *id == "focus" {
-                                    "Switch to Others"
-                                } else {
-                                    "Switch to Focus"
-                                },
-                            ),
-                        )]);
+                        c = c
+                            .focus_switch(1)
+                            .toolbar_items(vec![LocalToolbarItem::Button(
+                                LocalToolbarButton::new(
+                                    1,
+                                    if *id == "focus" {
+                                        "Switch to Others"
+                                    } else {
+                                        "Switch to Focus"
+                                    },
+                                ),
+                            )]);
                     }
                     if zero_padding {
                         c = c.content_padding(0.0);
@@ -2168,8 +2191,7 @@ mod tests {
                         host.panel_geometry_layout(idx, *bounds, 2.0, geom).unwrap();
                     }
                 }
-                host.sync_container_toolbars(true, area, band, 36.)
-                    .unwrap();
+                host.sync_container_toolbars(true, area, band, 36.).unwrap();
                 for panel in &mut host.panel_mgr.panels {
                     panel.mounted_toolbar.host.set_window_active(true);
                     render_test_tabs(
@@ -2274,7 +2296,11 @@ mod tests {
                         .into_iter()
                         .flat_map(|n| n.parts)
                         .find_map(|(t, p)| {
-                            (p.semantics.name == "Switch to Focus").then_some((idx, t, p.frame.center()))
+                            (p.semantics.name == "Switch to Focus").then_some((
+                                idx,
+                                t,
+                                p.frame.center(),
+                            ))
                         })
                 })
                 .expect("Switch to Focus toolbar button");
@@ -2295,7 +2321,9 @@ mod tests {
                 .toolbar_mgr
                 .toolbar_ax
                 .iter()
-                .find_map(|(k, idx, t)| (*idx == presenter_idx && *t == switch_target).then_some(*k))
+                .find_map(|(k, idx, t)| {
+                    (*idx == presenter_idx && *t == switch_target).then_some(*k)
+                })
                 .unwrap();
             host.toolbar_accessibility_action(true, ax_key, NativeAx::Press)
                 .unwrap();

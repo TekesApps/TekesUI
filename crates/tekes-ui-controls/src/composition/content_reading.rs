@@ -236,59 +236,61 @@ fn find_visible_text_surface(
 }
 
 #[cfg(test)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct ReadingFallbackTelemetry {
-    pub(super) original_checks: usize,
-    pub(super) index_inserts: usize,
-    pub(super) fallback_probes: usize,
+mod reading_telemetry {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(in crate::composition) struct ReadingFallbackTelemetry {
+        pub(in crate::composition) original_checks: usize,
+        pub(in crate::composition) index_inserts: usize,
+        pub(in crate::composition) fallback_probes: usize,
+    }
+
+    thread_local! {
+        static READING_FALLBACK_TELEMETRY: std::cell::Cell<ReadingFallbackTelemetry> =
+            const { std::cell::Cell::new(ReadingFallbackTelemetry {
+                original_checks: 0,
+                index_inserts: 0,
+                fallback_probes: 0,
+            }) };
+    }
+
+    pub(in crate::composition) fn reset_reading_fallback_telemetry() {
+        READING_FALLBACK_TELEMETRY.with(|cell| cell.set(ReadingFallbackTelemetry::default()));
+    }
+
+    pub(in crate::composition) fn reading_fallback_telemetry() -> ReadingFallbackTelemetry {
+        READING_FALLBACK_TELEMETRY.with(std::cell::Cell::get)
+    }
+
+    pub(super) fn record_original_check() {
+        READING_FALLBACK_TELEMETRY.with(|cell| {
+            let mut t = cell.get();
+            t.original_checks += 1;
+            cell.set(t);
+        });
+    }
+
+    pub(super) fn record_index_insert() {
+        READING_FALLBACK_TELEMETRY.with(|cell| {
+            let mut t = cell.get();
+            t.index_inserts += 1;
+            cell.set(t);
+        });
+    }
+
+    pub(super) fn record_fallback_probe() {
+        READING_FALLBACK_TELEMETRY.with(|cell| {
+            let mut t = cell.get();
+            t.fallback_probes += 1;
+            cell.set(t);
+        });
+    }
 }
 
 #[cfg(test)]
-thread_local! {
-    static READING_FALLBACK_TELEMETRY: std::cell::Cell<ReadingFallbackTelemetry> =
-        const { std::cell::Cell::new(ReadingFallbackTelemetry {
-            original_checks: 0,
-            index_inserts: 0,
-            fallback_probes: 0,
-        }) };
-}
-
-#[cfg(test)]
-pub(super) fn reset_reading_fallback_telemetry() {
-    READING_FALLBACK_TELEMETRY.with(|cell| cell.set(ReadingFallbackTelemetry::default()));
-}
-
-#[cfg(test)]
-pub(super) fn reading_fallback_telemetry() -> ReadingFallbackTelemetry {
-    READING_FALLBACK_TELEMETRY.with(std::cell::Cell::get)
-}
-
-#[cfg(test)]
-fn record_original_check() {
-    READING_FALLBACK_TELEMETRY.with(|cell| {
-        let mut t = cell.get();
-        t.original_checks += 1;
-        cell.set(t);
-    });
-}
-
-#[cfg(test)]
-fn record_index_insert() {
-    READING_FALLBACK_TELEMETRY.with(|cell| {
-        let mut t = cell.get();
-        t.index_inserts += 1;
-        cell.set(t);
-    });
-}
-
-#[cfg(test)]
-fn record_fallback_probe() {
-    READING_FALLBACK_TELEMETRY.with(|cell| {
-        let mut t = cell.get();
-        t.fallback_probes += 1;
-        cell.set(t);
-    });
-}
+use reading_telemetry::{
+    reading_fallback_telemetry, record_fallback_probe, record_index_insert, record_original_check,
+    reset_reading_fallback_telemetry,
+};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct CollectedItems {
@@ -438,12 +440,8 @@ impl ContentReadingState {
             {
                 return Some(ret_ta.clone());
             }
-            let (desc, vis) = find_visible_text_surface(
-                item_node,
-                Some(outer_clip),
-                use_arranged_clip,
-                None,
-            )?;
+            let (desc, vis) =
+                find_visible_text_surface(item_node, Some(outer_clip), use_arranged_clip, None)?;
             let surface = desc.component.text_surface()?;
             let paragraph = surface.paragraph.as_ref()?;
             let anchor_top = top.max(vis.min_y());
@@ -583,8 +581,8 @@ impl ContentReadingState {
                         .rev()
                         .find(|l| l.utf16.start <= ta.utf16)
                         .or_else(|| paragraph.lines.first())?;
-                    let line_top = surface.inner.min_y() - surface.scroll.visual_offset().y
-                        + line.top as f32;
+                    let line_top =
+                        surface.inner.min_y() - surface.scroll.visual_offset().y + line.top as f32;
                     let line_bottom = line_top + line.height as f32;
                     if line_bottom <= visible.min_y() || line_top >= visible.max_y() {
                         return None;
@@ -1659,8 +1657,8 @@ mod prepared_reading_advance_tests {
                 ],
             ),
         );
-        let nested_scroll =
-            ScrollContent::new(ScrollArea::default(), nested_stack).with_viewport_height(Some(200.));
+        let nested_scroll = ScrollContent::new(ScrollArea::default(), nested_stack)
+            .with_viewport_height(Some(200.));
         let turn_content = Content::new(
             item_id,
             StackContent::vertical(
@@ -1700,8 +1698,14 @@ mod prepared_reading_advance_tests {
             .unwrap()
             .set_viewport_height(Some(60.));
         let narrow_area = Rect::new(0.0, 0.0, 396.0, 778.0);
-        host.render(&mut Scene::new(), &mut text, narrow_area, narrow_area, palette)
-            .unwrap();
+        host.render(
+            &mut Scene::new(),
+            &mut text,
+            narrow_area,
+            narrow_area,
+            palette,
+        )
+        .unwrap();
         assert_eq!(
             host.get(scroll_id)
                 .unwrap()
@@ -1712,8 +1716,14 @@ mod prepared_reading_advance_tests {
             0.0,
             "first narrow render must not chase newly-clipped nested text"
         );
-        host.render(&mut Scene::new(), &mut text, narrow_area, narrow_area, palette)
-            .unwrap();
+        host.render(
+            &mut Scene::new(),
+            &mut text,
+            narrow_area,
+            narrow_area,
+            palette,
+        )
+        .unwrap();
         assert_eq!(
             host.get(scroll_id)
                 .unwrap()
@@ -1777,9 +1787,11 @@ mod prepared_reading_advance_tests {
                     .collect();
                 let id = ComponentId(1);
                 let body = Content::new(ComponentId(2), StackContent::vertical(0., items));
-                let mut host =
-                    ContentHost::new(Content::new(id, ScrollContent::new(ScrollArea::default(), body)))
-                        .unwrap();
+                let mut host = ContentHost::new(Content::new(
+                    id,
+                    ScrollContent::new(ScrollArea::default(), body),
+                ))
+                .unwrap();
                 let (v, ()) = host
                     .set_scroll_reading_document(id, "audit", 1, old.clone(), |_| {})
                     .unwrap();
@@ -1868,7 +1880,12 @@ mod prepared_reading_advance_tests {
                 ComponentId(1),
                 &v,
                 2,
-                vec![ComponentId(10), ComponentId(12), ComponentId(13), ComponentId(14)],
+                vec![
+                    ComponentId(10),
+                    ComponentId(12),
+                    ComponentId(13),
+                    ComponentId(14),
+                ],
                 |_| {},
             )
             .unwrap();

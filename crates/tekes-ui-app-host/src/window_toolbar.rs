@@ -454,19 +454,19 @@ impl MountedToolbar {
                 let target = ComponentId(d.id.0 + 1);
                 let compatible = old.preserves_focus == d.preserves_focus
                     && match (&old.contents, &d.contents) {
-                    (
-                        Contents::Commands(a, _)
-                        | Contents::TemplateCommands(a, _, _)
-                        | Contents::SelectedTemplateCommands { buttons: a, .. },
-                        Contents::Commands(b, _)
-                        | Contents::TemplateCommands(b, _, _)
-                        | Contents::SelectedTemplateCommands { buttons: b, .. },
-                    ) => a.iter().map(|b| b.id).eq(b.iter().map(|b| b.id)),
-                    (Contents::Menu(a), Contents::Menu(b)) => a.id == b.id,
-                    (Contents::CapsuleGroup(_), Contents::CapsuleGroup(_)) => true,
-                    (Contents::Title(_), Contents::Title(_)) => true,
-                    _ => false,
-                };
+                        (
+                            Contents::Commands(a, _)
+                            | Contents::TemplateCommands(a, _, _)
+                            | Contents::SelectedTemplateCommands { buttons: a, .. },
+                            Contents::Commands(b, _)
+                            | Contents::TemplateCommands(b, _, _)
+                            | Contents::SelectedTemplateCommands { buttons: b, .. },
+                        ) => a.iter().map(|b| b.id).eq(b.iter().map(|b| b.id)),
+                        (Contents::Menu(a), Contents::Menu(b)) => a.id == b.id,
+                        (Contents::CapsuleGroup(_), Contents::CapsuleGroup(_)) => true,
+                        (Contents::Title(_), Contents::Title(_)) => true,
+                        _ => false,
+                    };
                 if compatible {
                     if old.region != d.region
                         || old.placement != d.placement

@@ -3519,9 +3519,8 @@ mod tests {
         let approx_reply_len = serde_json::to_vec(&make_reply("n".repeat(approx_len)))
             .unwrap()
             .len();
-        let exact_label_len =
-            (approx_len as isize + (crate::pipes::MAX_PACKET / 2) as isize - approx_reply_len as isize)
-                as usize;
+        let exact_label_len = (approx_len as isize + (crate::pipes::MAX_PACKET / 2) as isize
+            - approx_reply_len as isize) as usize;
         let exact_reply = make_reply("n".repeat(exact_label_len));
         assert_eq!(
             serde_json::to_vec(&exact_reply).unwrap().len(),
