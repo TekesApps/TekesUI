@@ -1107,6 +1107,7 @@ impl Host {
         {
             self.diagnostics.presentation_layout_calls += 1;
         }
+        let whole_canvas = whole;
         let mut layout = self
             .layout
             .presentation
@@ -1119,11 +1120,19 @@ impl Host {
                 Rect::new(whole.min_x(), whole.min_y(), leading, native_height),
             )
         });
-        self.apply_presentation_layout(layout)
+        self.apply_presentation_layout_with_canvas(layout, Some((whole_canvas, toolbar_height)))
     }
+    #[cfg(test)]
     pub(super) fn apply_presentation_layout(
         &mut self,
         layout: crate::PresentationLayout,
+    ) -> Result<Vec<Rect>> {
+        self.apply_presentation_layout_with_canvas(layout, None)
+    }
+    fn apply_presentation_layout_with_canvas(
+        &mut self,
+        layout: crate::PresentationLayout,
+        canvas: Option<(Rect, f32)>,
     ) -> Result<Vec<Rect>> {
         let state = self.layout.presentation.as_ref().unwrap();
         let mut logical: Vec<String> = if state.others_expanded() {
@@ -1198,6 +1207,7 @@ impl Host {
         {
             tabs.blur();
         }
+        self.layout.presentation_layout_canvas = canvas.or_else(|| infer_presentation_canvas(&layout));
         self.layout.presentation_layout = layout;
         Ok(frames)
     }
@@ -1534,17 +1544,8 @@ impl Host {
         Ok(())
     }
     pub(super) fn composition_in_progress(&mut self) -> bool {
-        self.panel_mgr.panels.iter_mut().any(|panel| {
-            let mut marked = false;
-            if let Some(local) = &mut panel.local {
-                local.with_host(&mut |host| {
-                    marked = host
-                        .focused_text()
-                        .is_some_and(|surface| surface.marked().is_some())
-                });
-            }
-            marked
-        })
+        self.composing_local_containers()
+            .is_none_or(|ids| !ids.is_empty())
     }
     fn composing_local_containers(&mut self) -> Option<Vec<String>> {
         if self.layout.presentation_tabs.as_ref().is_some_and(|tabs| {
@@ -1588,19 +1589,33 @@ impl Host {
         }
         Some(ids)
     }
-    fn container_visible_in(state: &PresentationState, id: &str) -> bool {
-        if !state.others_expanded() && state.focus_id() == id {
-            return true;
+    fn container_visible_in(&self, state: &PresentationState, id: &str) -> bool {
+        let logically_visible = (!state.others_expanded() && state.focus_id() == id)
+            || state.visible_nav_bar_id() == Some(id)
+            || (state.others_visible()
+                && match state.selected_tab() {
+                    Some(OthersTab::Container(selected)) => selected == id,
+                    Some(OthersTab::List) => state.list_ids().contains(&id),
+                    None => false,
+                });
+        if !logically_visible {
+            return false;
         }
-        if state.visible_nav_bar_id() == Some(id) {
-            return true;
+        let Some((area, toolbar_height)) = self
+            .layout
+            .presentation_layout_canvas
+            .or_else(|| infer_presentation_canvas(&self.layout.presentation_layout))
+        else {
+            return false;
+        };
+        if area.is_empty() {
+            return false;
         }
-        if state.others_visible()
-            && matches!(state.selected_tab(), Some(OthersTab::Container(selected)) if selected == id)
-        {
-            return true;
-        }
-        false
+        let proposed = state.layout_with_toolbar(area, toolbar_height);
+        proposed
+            .clips
+            .iter()
+            .any(|(clip_id, clip)| clip_id == id && !clip.is_empty())
     }
     fn can_carry_composition_to(&mut self, proposed: &PresentationState) -> bool {
         if !self
@@ -1619,8 +1634,43 @@ impl Host {
         !composing.is_empty()
             && composing
                 .iter()
-                .all(|id| Self::container_visible_in(proposed, id))
+                .all(|id| self.container_visible_in(proposed, id))
     }
+}
+
+fn infer_presentation_canvas(layout: &crate::PresentationLayout) -> Option<(Rect, f32)> {
+    let mut min_x = f32::INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    let mut push = |rect: Rect| {
+        if rect.size.width > 0. || rect.size.height > 0. {
+            min_x = min_x.min(rect.min_x());
+            min_y = min_y.min(rect.min_y());
+            max_x = max_x.max(rect.max_x());
+            max_y = max_y.max(rect.max_y());
+        }
+    };
+    if let Some(tabs) = layout.tabs {
+        push(tabs);
+    }
+    if let Some(viewport) = layout.list_viewport {
+        push(viewport);
+    }
+    if let Some((_, focus)) = layout.frames.first() {
+        push(*focus);
+    }
+    for (_, clip) in &layout.clips {
+        push(*clip);
+    }
+    if !min_x.is_finite() || max_x <= min_x || max_y <= min_y {
+        return None;
+    }
+    let toolbar_height = layout.tabs.map_or(0., |tabs| tabs.size.height);
+    Some((
+        Rect::new(min_x, min_y, max_x - min_x, max_y - min_y),
+        toolbar_height,
+    ))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

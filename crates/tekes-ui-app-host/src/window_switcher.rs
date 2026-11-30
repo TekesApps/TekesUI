@@ -1417,4 +1417,287 @@ mod tests {
         invalid.others.as_mut().unwrap().groups[0].icon = "unknown".into();
         assert!(crate::PresentationState::new(&members(), invalid).is_err());
     }
+    fn list_swap_host(carry: bool, extra_list_items: usize) -> Host {
+        use tekes_ui_controls::composition::TextFieldContent;
+        let mut members: Vec<Container> = vec![
+            LocalContainer::new(
+                "focus",
+                Content::new(ComponentId(1), TextFieldContent::new("Focus Editor", "")),
+            )
+            .unwrap()
+            .presentation(crate::ContainerPresentation::List { height: 180. })
+            .into(),
+            LocalContainer::new(
+                "inspector",
+                Content::new(ComponentId(2), TextFieldContent::new("Inspector", "")),
+            )
+            .unwrap()
+            .into(),
+        ];
+        let mut others = vec!["inspector".into()];
+        for i in 0..extra_list_items {
+            let id = format!("pad_{i}");
+            members.push(
+                LocalContainer::new(
+                    id.clone(),
+                    Content::new(
+                        ComponentId(100 + i as u64),
+                        TextFieldContent::new("Pad", ""),
+                    ),
+                )
+                .unwrap()
+                .presentation(crate::ContainerPresentation::List { height: 220. })
+                .into(),
+            );
+            others.push(id);
+        }
+        let opts = PresentationOptions::new("focus")
+            .others(OthersOptions::new(others))
+            .carry_composition_across_visible_swap(carry);
+        let mut host = Host::from_containers(members, false, None, Some(opts));
+        host.mount_columns();
+        paint_with_locals(&mut host, 900.);
+        host
+    }
+    fn start_preedit(host: &mut Host, panel_index: usize) {
+        host.panel_mgr.panels[panel_index]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |content| {
+                assert!(content.focus(Some(ComponentId(1)), true));
+                content.event(&ContentEvent::Commit {
+                    text: "draft".into(),
+                    replacement: None,
+                });
+                content.event(&ContentEvent::Preedit {
+                    text: "nihao".into(),
+                    selection: 5..5,
+                    clauses: std::iter::once(0..5).collect(),
+                    replacement: None,
+                });
+            });
+        paint_with_locals(host, 900.);
+    }
+    #[test]
+    fn opted_in_visible_swap_carries_marked_composition_across_focus_and_visible_others_list() {
+        let mut host = list_swap_host(true, 0);
+        start_preedit(&mut host, 0);
+        let before = host.local_text_state(true).expect("text state in focus");
+        assert_eq!(before.text, "draftnihao");
+        assert_eq!(before.marked, Some(5..10));
+        assert_eq!(before.selection, 10..10);
+
+        // Promoting `inspector` moves composing `focus` into visible `OthersTab::List`.
+        assert!(host.switch_container_focus(1).unwrap());
+        paint_with_locals(&mut host, 900.);
+        let pres = host.layout.presentation.as_ref().unwrap();
+        assert_eq!(pres.focus_id(), "inspector");
+        assert!(pres.others_visible());
+        assert_eq!(pres.selected_tab(), Some(&OthersTab::List));
+        let in_list = host
+            .local_text_state(true)
+            .expect("text state carried into visible OthersList");
+        assert_eq!(in_list.text, "draftnihao");
+        assert_eq!(in_list.marked, Some(5..10));
+        assert_eq!(in_list.selection, 10..10);
+        assert!(in_list.caret_origin.x > before.caret_origin.x);
+
+        // Hide and close must both remain rejected while List item owns composition.
+        host.toggle_visibility(1).unwrap();
+        assert!(host.layout.presentation.as_ref().unwrap().others_visible());
+        assert!(!host.close_active_tab().unwrap());
+
+        // Swap back from visible `OthersTab::List` to `focus` carrying the same composition.
+        assert!(host.switch_container_focus(0).unwrap());
+        paint_with_locals(&mut host, 900.);
+        assert_eq!(
+            host.layout.presentation.as_ref().unwrap().focus_id(),
+            "focus"
+        );
+        let returned = host
+            .local_text_state(true)
+            .expect("text state returned to focus");
+        assert_eq!(returned.text, "draftnihao");
+        assert_eq!(returned.marked, Some(5..10));
+        assert_eq!(returned.selection, 10..10);
+        assert!(returned.caret_origin.x < in_list.caret_origin.x);
+    }
+    #[test]
+    fn visible_list_swap_rejects_default_false_scrolled_out_hide_close_toolbar_and_overlay() {
+        // 1. Default `carry_composition_across_visible_swap = false` rejects Focus -> List.
+        let mut default_host = list_swap_host(false, 0);
+        start_preedit(&mut default_host, 0);
+        assert!(!default_host.switch_container_focus(1).unwrap());
+        assert_eq!(
+            default_host.layout.presentation.as_ref().unwrap().focus_id(),
+            "focus"
+        );
+
+        // 2. Opted-in swap rejects when target is scrolled completely out of OthersList viewport.
+        let mut scrolled_host = list_swap_host(true, 4);
+        let area = Rect::new(0., 40., 900., 600.);
+        scrolled_host
+            .layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .select_tab(OthersTab::List)
+            .unwrap();
+        let vp = scrolled_host
+            .layout
+            .presentation
+            .as_ref()
+            .unwrap()
+            .layout_with_toolbar(area, 48.)
+            .list_viewport
+            .unwrap();
+        scrolled_host
+            .layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .scroll_list(10_000., vp.size.height);
+        paint_with_locals(&mut scrolled_host, 900.);
+        start_preedit(&mut scrolled_host, 0);
+        assert!(
+            !scrolled_host.switch_container_focus(1).unwrap(),
+            "target scrolled out of OthersList viewport must be rejected"
+        );
+        assert_eq!(
+            scrolled_host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .focus_id(),
+            "focus"
+        );
+
+        // 3. Toolbar owning marked composition rejects swaps and hide.
+        use tekes_ui_controls::composition::{
+            TextFieldContent, ToolbarGroup, ToolbarPlacement, ToolbarRegion, ToolbarRegistration,
+        };
+        let mut toolbar_host = list_swap_host(true, 0);
+        let tb_area = Rect::new(0., 0., 480., 48.);
+        toolbar_host.panel_mgr.panels[0]
+            .mounted_toolbar
+            .sync(tb_area, vec![ToolbarRegion::new(ComponentId(10), tb_area)], vec![])
+            .unwrap();
+        let search_id = ComponentId(77);
+        toolbar_host.panel_mgr.panels[0]
+            .mounted_toolbar
+            .host
+            .register(ToolbarRegistration {
+                region: ComponentId(10),
+                order: 0,
+                group: Content::new(
+                    ComponentId(76),
+                    ToolbarGroup::new(
+                        ToolbarPlacement::Principal,
+                        vec![Content::new(search_id, TextFieldContent::new("Toolbar", ""))],
+                    ),
+                ),
+                bindings: vec![],
+            })
+            .unwrap();
+        super::super::window_presentation::render_test_tabs(
+            &mut toolbar_host.panel_mgr.panels[0].mounted_toolbar.host,
+            &mut Scene::new(),
+            &mut toolbar_host.text,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+        let search_target = toolbar_host.panel_mgr.panels[0]
+            .mounted_toolbar
+            .host
+            .semantics()
+            .into_iter()
+            .find(|n| n.node.id == search_id)
+            .expect("toolbar search field semantics")
+            .target;
+        assert!(
+            toolbar_host.panel_mgr.panels[0]
+                .mounted_toolbar
+                .host
+                .restore_focus(search_target, true)
+        );
+        toolbar_host.panel_mgr.panels[0]
+            .mounted_toolbar
+            .host
+            .event(&ContentEvent::Preedit {
+                text: "tb".into(),
+                selection: 2..2,
+                clauses: std::iter::once(0..2).collect(),
+                replacement: None,
+            });
+        assert!(toolbar_host.composition_in_progress());
+        assert!(!toolbar_host.switch_container_focus(1).unwrap());
+        toolbar_host.toggle_visibility(1).unwrap();
+        assert!(
+            toolbar_host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .others_visible()
+        );
+
+        // 4. Local overlay owning composition blocks visible carry.
+        use tekes_ui_controls::composition::{Button, PopoverContent, StackContent};
+        let overlay_panel = LocalContainer::new(
+            "focus",
+            Content::new(
+                ComponentId(9),
+                StackContent::vertical(
+                    4.,
+                    vec![
+                        Content::new(ComponentId(11), Button::new("Anchor")),
+                        Content::new(
+                            ComponentId(12),
+                            PopoverContent::new(
+                                "Overlay",
+                                Content::new(ComponentId(1), TextFieldContent::new("Overlay", "")),
+                            ),
+                        ),
+                    ],
+                ),
+            ),
+        )
+        .unwrap()
+        .presentation(crate::ContainerPresentation::List { height: 180. })
+        .into();
+        let overlay_members = vec![
+            overlay_panel,
+            LocalContainer::new(
+                "inspector",
+                Content::new(ComponentId(2), TextFieldContent::new("Inspector", "")),
+            )
+            .unwrap()
+            .into(),
+        ];
+        let mut overlay_host = Host::from_containers(
+            overlay_members,
+            false,
+            None,
+            Some(
+                PresentationOptions::new("focus")
+                    .others(OthersOptions::new(vec!["inspector".into()]))
+                    .carry_composition_across_visible_swap(true),
+            ),
+        );
+        overlay_host.mount_columns();
+        paint_with_locals(&mut overlay_host, 900.);
+        overlay_host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |content| {
+                content.show_popover(ComponentId(12), ComponentId(11)).unwrap();
+            });
+        paint_with_locals(&mut overlay_host, 900.);
+        start_preedit(&mut overlay_host, 0);
+        assert!(overlay_host.local_overlay_panel().is_some());
+        assert!(!overlay_host.switch_container_focus(1).unwrap());
+    }
 }

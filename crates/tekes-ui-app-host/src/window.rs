@@ -1272,17 +1272,7 @@ impl Host {
     }
     fn toggle_visibility(&mut self, side: usize) -> Result<()> {
         if self.layout.presentation.is_some() {
-            if self.panel_mgr.panels.iter_mut().any(|panel| {
-                let mut marked = false;
-                if let Some(local) = &mut panel.local {
-                    local.with_host(&mut |host| {
-                        marked = host
-                            .focused_text()
-                            .is_some_and(|surface| surface.marked().is_some())
-                    });
-                }
-                marked
-            }) {
+            if self.composition_in_progress() {
                 return Ok(());
             }
             let state = self.layout.presentation.as_mut().unwrap();
