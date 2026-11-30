@@ -361,109 +361,20 @@ fn run_step_inner(action: Action) {
             new_window_enabled,
             redraws_delta_zero_since,
         } => {
-            if let Some(main_menu) = app.mainMenu() {
-                main_menu.update();
-                for top in main_menu.itemArray().iter() {
-                    if let Some(sub) = top.submenu() {
-                        sub.update();
-                    }
-                }
+            if let Err(err) = validate_expect_lifecycle(
+                &app,
+                mtm,
+                label,
+                primary_visible,
+                primary_dormant,
+                visible_windows,
+                close_menu_title,
+                close_menu_enabled,
+                new_window_enabled,
+                redraws_delta_zero_since,
+            ) {
+                panic!("{err}");
             }
-            let primary = crate::app::primary_window_shared();
-            if let Some(expected) = primary_visible {
-                let actual = primary
-                    .as_ref()
-                    .and_then(|s| s.objects())
-                    .is_some_and(|o| o.window.isVisible());
-                assert_eq!(
-                    actual, expected,
-                    "ExpectLifecycle({label}) primary_visible mismatch"
-                );
-            }
-            if let Some(expected) = primary_dormant {
-                let actual = primary.as_ref().is_some_and(|s| s.dormant.get());
-                assert_eq!(
-                    actual, expected,
-                    "ExpectLifecycle({label}) primary_dormant mismatch"
-                );
-                if expected && let Some(s) = primary.as_ref() {
-                    assert!(
-                        !s.animating.get(),
-                        "ExpectLifecycle({label}) animating remained active while dormant"
-                    );
-                    assert!(
-                        s.accessibility_nodes.borrow().is_empty()
-                            && s.accessibility_elements.borrow().is_empty(),
-                        "ExpectLifecycle({label}) AX publication remained active while dormant"
-                    );
-                    assert_eq!(
-                        crate::accessibility::native::elements_for_parent(s, None).count(),
-                        0,
-                        "ExpectLifecycle({label}) native AX elements remained active while dormant"
-                    );
-                }
-            }
-            if let Some(expected) = visible_windows {
-                let actual = crate::app::windows()
-                    .iter()
-                    .filter(|s| {
-                        !s.is_inactive_surface()
-                            && s.objects().is_some_and(|o| o.window.isVisible())
-                    })
-                    .count();
-                assert_eq!(
-                    actual, expected,
-                    "ExpectLifecycle({label}) visible_windows mismatch"
-                );
-            }
-            if close_menu_title.is_some() || close_menu_enabled.is_some() {
-                let item = crate::menu_build::find_action_item(
-                    mtm,
-                    crate::menu_build::close_shortcut_action(),
-                )
-                .unwrap_or_else(|| panic!("ExpectLifecycle({label}) missing File -> Close item"));
-                if let Some(expected_title) = close_menu_title {
-                    assert_eq!(
-                        item.title().to_string(),
-                        expected_title,
-                        "ExpectLifecycle({label}) close_menu_title mismatch"
-                    );
-                }
-                if let Some(expected_enabled) = close_menu_enabled {
-                    assert_eq!(
-                        item.isEnabled(),
-                        expected_enabled,
-                        "ExpectLifecycle({label}) close_menu_enabled mismatch"
-                    );
-                }
-            }
-            if let Some(expected_new_enabled) = new_window_enabled {
-                let item =
-                    crate::menu_build::find_action_item(mtm, crate::menu_build::reopen_action())
-                        .unwrap_or_else(|| {
-                            panic!("ExpectLifecycle({label}) missing File -> New Window item")
-                        });
-                assert_eq!(
-                    item.isEnabled(),
-                    expected_new_enabled,
-                    "ExpectLifecycle({label}) new_window_enabled mismatch"
-                );
-            }
-            if let Some(mark_label) = redraws_delta_zero_since {
-                let prev = REDRAW_MARKS
-                    .with(|marks| marks.borrow().get(mark_label).copied())
-                    .unwrap_or_else(|| {
-                        panic!("ExpectLifecycle({label}) unknown RedrawMark {mark_label}")
-                    });
-                let cur = primary
-                    .as_ref()
-                    .map_or((0, 0), |s| (s.redraw_count.get(), s.animation_frames.get()));
-                assert_eq!(
-                    cur, prev,
-                    "ExpectLifecycle({label}) redraw/animation count changed since {mark_label}: {prev:?} -> {cur:?}"
-                );
-            }
-            eprintln!("lifecycle-expect {label}: ok");
             return;
         }
         Action::MenuCommand(tag) => {
@@ -855,26 +766,8 @@ fn run_step_inner(action: Action) {
                     actual,
                     nonzero_width,
                 } => {
-                    let mut covered = NSRange::new(isize::MAX as usize, 0);
-                    let rect = unsafe {
-                        view.firstRectForCharacterRange_actualRange(
-                            NSRange::new(range.start, range.end - range.start),
-                            &mut covered,
-                        )
-                    };
-                    assert_eq!(
-                        covered,
-                        NSRange::new(actual.start, actual.end - actual.start)
-                    );
-                    assert!(
-                        rect.origin.x.is_finite()
-                            && rect.origin.y.is_finite()
-                            && rect.size.height > 0.
-                    );
-                    assert_eq!(rect.size.width > 0., nonzero_width);
-                    eprintln!(
-                        "SELFTEST PASS native range rect={range:?} actual={actual:?} rect={rect:?}"
-                    );
+                    validate_expected_text_rect(view, &range, &actual, nonzero_width)
+                        .unwrap_or_else(|e| panic!("{e}"));
                 }
                 Action::TextRange { text, replacement } => unsafe {
                     let range = replacement.map_or(NSRange::new(isize::MAX as usize, 0), |r| {
@@ -901,14 +794,7 @@ fn run_step_inner(action: Action) {
                 },
                 Action::Unmark => view.unmarkText(),
                 Action::ExpectNoText => {
-                    let range = view.selectedRange();
-                    assert_eq!(
-                        range.location,
-                        isize::MAX as usize,
-                        "closed dialog must unpublish text input state"
-                    );
-                    assert!(!view.hasMarkedText());
-                    eprintln!("SELFTEST PASS closed text owner is unpublished");
+                    validate_expect_no_text(view).unwrap_or_else(|e| panic!("{e}"));
                 }
                 Action::ExpectTextState {
                     text,
@@ -917,67 +803,8 @@ fn run_step_inner(action: Action) {
                     query,
                     actual,
                 } => {
-                    let selected = view.selectedRange();
-                    let native_marked = view.markedRange();
-                    assert_eq!(
-                        selected,
-                        NSRange::new(selection.start, selection.end - selection.start)
-                    );
-                    assert_eq!(
-                        native_marked,
-                        marked
-                            .as_ref()
-                            .map_or(NSRange::new(isize::MAX as usize, 0), |r| NSRange::new(
-                                r.start,
-                                r.end - r.start
-                            ))
-                    );
-                    let complete = unsafe {
-                        view.attributedSubstringForProposedRange_actualRange(
-                            NSRange::new(0, usize::MAX),
-                            std::ptr::null_mut(),
-                        )
-                    }
-                    .expect("active text query")
-                    .string()
-                    .to_string();
-                    assert_eq!(complete, text);
-                    let mut actual_range = NSRange::new(0, 0);
-                    let partial = unsafe {
-                        view.attributedSubstringForProposedRange_actualRange(
-                            NSRange::new(query.start, query.end - query.start),
-                            &mut actual_range,
-                        )
-                    }
-                    .expect("query slice")
-                    .string()
-                    .to_string();
-                    assert_eq!(
-                        actual_range,
-                        NSRange::new(actual.start, actual.end - actual.start)
-                    );
-                    assert_eq!(
-                        partial,
-                        String::from_utf16_lossy(
-                            &text.encode_utf16().collect::<Vec<_>>()[actual.clone()]
-                        )
-                    );
-                    let rect = unsafe {
-                        view.firstRectForCharacterRange_actualRange(selected, std::ptr::null_mut())
-                    };
-                    assert!(
-                        rect.origin.x.is_finite()
-                            && rect.origin.y.is_finite()
-                            && rect.size.height > 0.
-                    );
-                    let index = view.characterIndexForPoint(NSPoint::new(
-                        rect.origin.x,
-                        rect.origin.y + rect.size.height * 0.5,
-                    ));
-                    assert!(index <= text.encode_utf16().count());
-                    eprintln!(
-                        "SELFTEST PASS exact UTF16 text={text:?} selection={selection:?} marked={marked:?} query={query:?} actual={actual:?} candidate={rect:?} hit={index}"
-                    );
+                    validate_expected_text_state(view, &text, &selection, &marked, &query, &actual)
+                        .unwrap_or_else(|e| panic!("{e}"));
                 }
                 Action::Text(text) => unsafe {
                     view.insertText_replacementRange(
@@ -1074,7 +901,8 @@ fn run_step_inner(action: Action) {
                 .shared
                 .upgrade()
                 .expect("selftest view shared alive");
-            dispatch_published_click_in_window(&app, &w, &shared, label, None, secondary, mtm);
+            dispatch_published_click_in_window(&app, &w, &shared, label, None, secondary, mtm)
+                .unwrap_or_else(|e| panic!("{e}"));
         }
         Action::KeyCharactersModified {
             key_code,
@@ -1219,6 +1047,559 @@ fn find_unique_published_label(
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ActiveTextTarget {
+    window_number: isize,
+    key: crate::AccessibilityKey,
+    label: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TextInputTargetSnapshot {
+    app_active: bool,
+    key_window_number: Option<isize>,
+    target_window_number: Option<isize>,
+    target_window_key: bool,
+    target_window_visible: bool,
+    first_responder_is_view: bool,
+    has_active_text_input: bool,
+    selected_range: objc2_foundation::NSRange,
+    target_ax_present: bool,
+    target_ax_focused: bool,
+    target_ax_is_text_role: bool,
+    focused_ax_summary: Vec<String>,
+}
+
+fn is_text_input_role(role: crate::AccessibilityRole) -> bool {
+    matches!(
+        role,
+        crate::AccessibilityRole::TextField
+            | crate::AccessibilityRole::TextArea
+            | crate::AccessibilityRole::SearchField
+    )
+}
+
+fn format_ns_range(range: objc2_foundation::NSRange) -> String {
+    if range.location == isize::MAX as usize {
+        "NSNotFound".to_owned()
+    } else {
+        format!(
+            "{}..{}",
+            range.location,
+            range.location.saturating_add(range.length)
+        )
+    }
+}
+
+fn find_window_by_number(
+    app: &NSApplication,
+    window_number: isize,
+) -> Option<objc2::rc::Retained<NSWindow>> {
+    app.windows()
+        .iter()
+        .find(|w| w.windowNumber() == window_number)
+}
+
+fn snapshot_text_input_target(
+    app: &NSApplication,
+    window: Option<&NSWindow>,
+    expected: Option<&ActiveTextTarget>,
+) -> TextInputTargetSnapshot {
+    use objc2::DefinedClass;
+    use objc2_app_kit::NSTextInputClient;
+    let app_active = app.isActive();
+    let key_window_number = app.keyWindow().map(|k| k.windowNumber());
+    let Some(w) = window else {
+        return TextInputTargetSnapshot {
+            app_active,
+            key_window_number,
+            target_window_number: expected.map(|t| t.window_number),
+            target_window_key: false,
+            target_window_visible: false,
+            first_responder_is_view: false,
+            has_active_text_input: false,
+            selected_range: objc2_foundation::NSRange::new(isize::MAX as usize, 0),
+            target_ax_present: false,
+            target_ax_focused: false,
+            target_ax_is_text_role: false,
+            focused_ax_summary: Vec::new(),
+        };
+    };
+    let target_window_number = Some(w.windowNumber());
+    let target_window_key = w.isKeyWindow();
+    let target_window_visible = w.isVisible();
+    let Some(content) = w.contentView() else {
+        return TextInputTargetSnapshot {
+            app_active,
+            key_window_number,
+            target_window_number,
+            target_window_key,
+            target_window_visible,
+            first_responder_is_view: false,
+            has_active_text_input: false,
+            selected_range: objc2_foundation::NSRange::new(isize::MAX as usize, 0),
+            target_ax_present: false,
+            target_ax_focused: false,
+            target_ax_is_text_role: false,
+            focused_ax_summary: Vec::new(),
+        };
+    };
+    let Some(view) = content.downcast_ref::<crate::view::TekesView>() else {
+        return TextInputTargetSnapshot {
+            app_active,
+            key_window_number,
+            target_window_number,
+            target_window_key,
+            target_window_visible,
+            first_responder_is_view: false,
+            has_active_text_input: false,
+            selected_range: objc2_foundation::NSRange::new(isize::MAX as usize, 0),
+            target_ax_present: false,
+            target_ax_focused: false,
+            target_ax_is_text_role: false,
+            focused_ax_summary: Vec::new(),
+        };
+    };
+    let first_responder_is_view = w.firstResponder().as_ref().is_some_and(|r| {
+        std::ptr::eq(
+            (&**r as *const objc2_app_kit::NSResponder).cast::<c_void>(),
+            (view as *const crate::view::TekesView).cast::<c_void>(),
+        )
+    });
+    let selected_range = view.selectedRange();
+    let (
+        has_active_text_input,
+        target_ax_present,
+        target_ax_focused,
+        target_ax_is_text_role,
+        focused_ax_summary,
+    ) = if let Some(shared) = view.ivars().shared.upgrade() {
+        let has_text_input = shared.text_input.borrow().is_some();
+        let nodes = shared.accessibility_nodes.borrow();
+        let target_node = expected.and_then(|t| nodes.iter().find(|n| n.key == t.key));
+        let present = target_node.is_some();
+        let focused = target_node.is_some_and(|n| n.focused);
+        let is_text = target_node.is_some_and(|n| is_text_input_role(n.role));
+        let focused_summary = nodes
+            .iter()
+            .filter(|n| n.focused)
+            .map(|n| format!("{:?}({:?}:{:?})", n.role, n.key, n.label))
+            .collect();
+        (has_text_input, present, focused, is_text, focused_summary)
+    } else {
+        (false, false, false, false, Vec::new())
+    };
+    TextInputTargetSnapshot {
+        app_active,
+        key_window_number,
+        target_window_number,
+        target_window_key,
+        target_window_visible,
+        first_responder_is_view,
+        has_active_text_input,
+        selected_range,
+        target_ax_present,
+        target_ax_focused,
+        target_ax_is_text_role,
+        focused_ax_summary,
+    }
+}
+
+fn validate_text_input_target(
+    step_name: &str,
+    expected: Option<&ActiveTextTarget>,
+    target_window: Option<isize>,
+    snap: &TextInputTargetSnapshot,
+) -> Result<(), String> {
+    let expected_window = expected.map(|t| t.window_number).or(target_window);
+    let mut reasons = Vec::new();
+    if !snap.app_active {
+        reasons.push("application is not active");
+    }
+    if !snap.target_window_visible {
+        reasons.push("target window is not visible");
+    }
+    if !snap.target_window_key {
+        reasons.push("target window is not keyWindow");
+    }
+    if let Some(exp_win) = expected_window {
+        if snap.key_window_number != Some(exp_win) {
+            reasons.push("keyWindow does not match target window");
+        }
+        if snap.target_window_number != Some(exp_win) {
+            reasons.push("target window disappeared or changed");
+        }
+    } else if snap.key_window_number.is_none() {
+        reasons.push("no keyWindow");
+    }
+    if !snap.first_responder_is_view {
+        reasons.push("target TekesView is not window firstResponder");
+    }
+    if !snap.has_active_text_input {
+        reasons.push("no active text_input owner");
+    }
+    if snap.selected_range.location == isize::MAX as usize {
+        reasons.push("selectedRange is NSNotFound");
+    }
+    if expected.is_some() {
+        if !snap.target_ax_present {
+            reasons.push("expected text accessibility node is missing");
+        } else if !snap.target_ax_is_text_role {
+            reasons.push("expected accessibility node is not a text-input role");
+        } else if !snap.target_ax_focused {
+            reasons.push("expected composer accessibility node is not focused");
+        }
+    }
+    if reasons.is_empty() {
+        return Ok(());
+    }
+    let expected_desc = match expected {
+        Some(t) => format!(
+            "app_active=true window={} key={:?} label={:?} window_key=true first_responder=true active_text_input=true ax_focused=true",
+            t.window_number, t.key, t.label
+        ),
+        None => format!(
+            "app_active=true window={:?} window_key=true first_responder=true active_text_input=true",
+            expected_window
+        ),
+    };
+    let actual_desc = format!(
+        "app_active={} key_window={:?} target_window={:?} window_key={} window_visible={} first_responder_is_view={} active_text_input={} selected_range={} target_ax_present={} target_ax_is_text_role={} target_ax_focused={} focused_ax={:?}",
+        snap.app_active,
+        snap.key_window_number,
+        snap.target_window_number,
+        snap.target_window_key,
+        snap.target_window_visible,
+        snap.first_responder_is_view,
+        snap.has_active_text_input,
+        format_ns_range(snap.selected_range),
+        snap.target_ax_present,
+        snap.target_ax_is_text_role,
+        snap.target_ax_focused,
+        snap.focused_ax_summary,
+    );
+    Err(format!(
+        "{step_name} aborted due to focus/target loss ({}): expected [{expected_desc}], actual [{actual_desc}]",
+        reasons.join("; ")
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_expect_lifecycle(
+    app: &NSApplication,
+    mtm: MainThreadMarker,
+    label: &'static str,
+    primary_visible: Option<bool>,
+    primary_dormant: Option<bool>,
+    visible_windows: Option<usize>,
+    close_menu_title: Option<&'static str>,
+    close_menu_enabled: Option<bool>,
+    new_window_enabled: Option<bool>,
+    redraws_delta_zero_since: Option<&'static str>,
+) -> Result<(), String> {
+    if let Some(main_menu) = app.mainMenu() {
+        main_menu.update();
+        for top in main_menu.itemArray().iter() {
+            if let Some(sub) = top.submenu() {
+                sub.update();
+            }
+        }
+    }
+    let primary = crate::app::primary_window_shared();
+    if let Some(expected) = primary_visible {
+        let actual = primary
+            .as_ref()
+            .and_then(|s| s.objects())
+            .is_some_and(|o| o.window.isVisible());
+        if actual != expected {
+            return Err(format!(
+                "ExpectLifecycle({label}) primary_visible mismatch: expected {expected}, actual {actual}"
+            ));
+        }
+    }
+    if let Some(expected) = primary_dormant {
+        let actual = primary.as_ref().is_some_and(|s| s.dormant.get());
+        if actual != expected {
+            return Err(format!(
+                "ExpectLifecycle({label}) primary_dormant mismatch: expected {expected}, actual {actual}"
+            ));
+        }
+        if expected && let Some(s) = primary.as_ref() {
+            if s.animating.get() {
+                return Err(format!(
+                    "ExpectLifecycle({label}) animating remained active while dormant"
+                ));
+            }
+            if !s.accessibility_nodes.borrow().is_empty()
+                || !s.accessibility_elements.borrow().is_empty()
+            {
+                return Err(format!(
+                    "ExpectLifecycle({label}) AX publication remained active while dormant"
+                ));
+            }
+            let native_count = crate::accessibility::native::elements_for_parent(s, None).count();
+            if native_count != 0 {
+                return Err(format!(
+                    "ExpectLifecycle({label}) native AX elements remained active while dormant: count={native_count}"
+                ));
+            }
+        }
+    }
+    if let Some(expected) = visible_windows {
+        let actual = crate::app::windows()
+            .iter()
+            .filter(|s| {
+                !s.is_inactive_surface() && s.objects().is_some_and(|o| o.window.isVisible())
+            })
+            .count();
+        if actual != expected {
+            return Err(format!(
+                "ExpectLifecycle({label}) visible_windows mismatch: expected {expected}, actual {actual}"
+            ));
+        }
+    }
+    if close_menu_title.is_some() || close_menu_enabled.is_some() {
+        let item =
+            crate::menu_build::find_action_item(mtm, crate::menu_build::close_shortcut_action())
+                .ok_or_else(|| format!("ExpectLifecycle({label}) missing File -> Close item"))?;
+        if let Some(expected_title) = close_menu_title
+            && item.title().to_string() != expected_title
+        {
+            return Err(format!(
+                "ExpectLifecycle({label}) close_menu_title mismatch: expected {expected_title:?}, actual {:?}",
+                item.title().to_string()
+            ));
+        }
+        if let Some(expected_enabled) = close_menu_enabled
+            && item.isEnabled() != expected_enabled
+        {
+            return Err(format!(
+                "ExpectLifecycle({label}) close_menu_enabled mismatch: expected {expected_enabled}, actual {}",
+                item.isEnabled()
+            ));
+        }
+    }
+    if let Some(expected_new_enabled) = new_window_enabled {
+        let item = crate::menu_build::find_action_item(mtm, crate::menu_build::reopen_action())
+            .ok_or_else(|| format!("ExpectLifecycle({label}) missing File -> New Window item"))?;
+        if item.isEnabled() != expected_new_enabled {
+            return Err(format!(
+                "ExpectLifecycle({label}) new_window_enabled mismatch: expected {expected_new_enabled}, actual {}",
+                item.isEnabled()
+            ));
+        }
+    }
+    if let Some(mark_label) = redraws_delta_zero_since {
+        let prev = REDRAW_MARKS
+            .with(|marks| marks.borrow().get(mark_label).copied())
+            .ok_or_else(|| format!("ExpectLifecycle({label}) unknown RedrawMark {mark_label}"))?;
+        let cur = primary
+            .as_ref()
+            .map_or((0, 0), |s| (s.redraw_count.get(), s.animation_frames.get()));
+        if cur != prev {
+            return Err(format!(
+                "ExpectLifecycle({label}) redraw/animation count changed since {mark_label}: {prev:?} -> {cur:?}"
+            ));
+        }
+    }
+    eprintln!("lifecycle-expect {label}: ok");
+    Ok(())
+}
+
+fn validate_expect_no_text(view: &crate::view::TekesView) -> Result<(), String> {
+    use objc2_app_kit::NSTextInputClient;
+    let range = view.selectedRange();
+    if range.location != isize::MAX as usize {
+        return Err(format!(
+            "ExpectNoText failed: expected NSNotFound, actual selectedRange={}",
+            format_ns_range(range)
+        ));
+    }
+    if view.hasMarkedText() {
+        return Err(format!(
+            "ExpectNoText failed: expected no marked text, actual markedRange={}",
+            format_ns_range(view.markedRange())
+        ));
+    }
+    eprintln!("SELFTEST PASS closed text owner is unpublished");
+    Ok(())
+}
+
+fn validate_expected_text_rect_values(
+    range: &std::ops::Range<usize>,
+    expected_actual: &std::ops::Range<usize>,
+    nonzero_width: bool,
+    covered: objc2_foundation::NSRange,
+    rect: objc2_foundation::NSRect,
+) -> Result<(), String> {
+    let want_covered = objc2_foundation::NSRange::new(
+        expected_actual.start,
+        expected_actual.end - expected_actual.start,
+    );
+    if covered != want_covered {
+        return Err(format!(
+            "ExpectTextRect actual range mismatch for {range:?}: expected {expected_actual:?}, actual {}",
+            format_ns_range(covered)
+        ));
+    }
+    if !(rect.origin.x.is_finite() && rect.origin.y.is_finite() && rect.size.height > 0.) {
+        return Err(format!(
+            "ExpectTextRect invalid rect for {range:?}: {rect:?}"
+        ));
+    }
+    if (rect.size.width > 0.) != nonzero_width {
+        return Err(format!(
+            "ExpectTextRect width expectation mismatch for {range:?}: expected nonzero_width={nonzero_width}, actual rect={rect:?}"
+        ));
+    }
+    eprintln!("SELFTEST PASS native range rect={range:?} actual={expected_actual:?} rect={rect:?}");
+    Ok(())
+}
+
+fn validate_expected_text_rect(
+    view: &crate::view::TekesView,
+    range: &std::ops::Range<usize>,
+    expected_actual: &std::ops::Range<usize>,
+    nonzero_width: bool,
+) -> Result<(), String> {
+    use objc2_app_kit::NSTextInputClient;
+    use objc2_foundation::NSRange;
+    let mut covered = NSRange::new(isize::MAX as usize, 0);
+    let rect = unsafe {
+        view.firstRectForCharacterRange_actualRange(
+            NSRange::new(range.start, range.end - range.start),
+            &mut covered,
+        )
+    };
+    validate_expected_text_rect_values(range, expected_actual, nonzero_width, covered, rect)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_expected_text_state_values(
+    text: &str,
+    selection: &std::ops::Range<usize>,
+    marked: &Option<std::ops::Range<usize>>,
+    query: &std::ops::Range<usize>,
+    actual: &std::ops::Range<usize>,
+    selected: objc2_foundation::NSRange,
+    native_marked: objc2_foundation::NSRange,
+    complete: Option<String>,
+    partial: Option<String>,
+    actual_range: objc2_foundation::NSRange,
+    rect: objc2_foundation::NSRect,
+    hit_index: usize,
+) -> Result<(), String> {
+    let want_selected =
+        objc2_foundation::NSRange::new(selection.start, selection.end - selection.start);
+    if selected != want_selected {
+        return Err(format!(
+            "ExpectTextState selection mismatch: expected {selection:?} (utf16), actual {}",
+            format_ns_range(selected)
+        ));
+    }
+    let want_marked = marked.as_ref().map_or(
+        objc2_foundation::NSRange::new(isize::MAX as usize, 0),
+        |r| objc2_foundation::NSRange::new(r.start, r.end - r.start),
+    );
+    if native_marked != want_marked {
+        return Err(format!(
+            "ExpectTextState markedRange mismatch: expected {marked:?}, actual {}",
+            format_ns_range(native_marked)
+        ));
+    }
+    let Some(complete_text) = complete else {
+        return Err(format!(
+            "ExpectTextState active text query returned nil: expected text {text:?}"
+        ));
+    };
+    if complete_text != text {
+        return Err(format!(
+            "ExpectTextState text mismatch: expected {text:?}, actual {complete_text:?}"
+        ));
+    }
+    let Some(partial_text) = partial else {
+        return Err(format!(
+            "ExpectTextState query slice {query:?} returned nil"
+        ));
+    };
+    let want_actual = objc2_foundation::NSRange::new(actual.start, actual.end - actual.start);
+    if actual_range != want_actual {
+        return Err(format!(
+            "ExpectTextState actual query range mismatch: expected {actual:?}, actual {}",
+            format_ns_range(actual_range)
+        ));
+    }
+    let expected_partial =
+        String::from_utf16_lossy(&text.encode_utf16().collect::<Vec<_>>()[actual.clone()]);
+    if partial_text != expected_partial {
+        return Err(format!(
+            "ExpectTextState slice mismatch: expected {expected_partial:?}, actual {partial_text:?}"
+        ));
+    }
+    if !(rect.origin.x.is_finite() && rect.origin.y.is_finite() && rect.size.height > 0.) {
+        return Err(format!("ExpectTextState candidate rect invalid: {rect:?}"));
+    }
+    let utf16_len = text.encode_utf16().count();
+    if hit_index > utf16_len {
+        return Err(format!(
+            "ExpectTextState characterIndexForPoint out of bounds: {hit_index} > {utf16_len}"
+        ));
+    }
+    eprintln!(
+        "SELFTEST PASS exact UTF16 text={text:?} selection={selection:?} marked={marked:?} query={query:?} actual={actual:?} candidate={rect:?} hit={hit_index}"
+    );
+    Ok(())
+}
+
+fn validate_expected_text_state(
+    view: &crate::view::TekesView,
+    text: &str,
+    selection: &std::ops::Range<usize>,
+    marked: &Option<std::ops::Range<usize>>,
+    query: &std::ops::Range<usize>,
+    actual: &std::ops::Range<usize>,
+) -> Result<(), String> {
+    use objc2_app_kit::NSTextInputClient;
+    use objc2_foundation::NSRange;
+    let selected = view.selectedRange();
+    let native_marked = view.markedRange();
+    let complete = unsafe {
+        view.attributedSubstringForProposedRange_actualRange(
+            NSRange::new(0, usize::MAX),
+            std::ptr::null_mut(),
+        )
+    }
+    .map(|s| s.string().to_string());
+    let mut actual_range = NSRange::new(0, 0);
+    let partial = unsafe {
+        view.attributedSubstringForProposedRange_actualRange(
+            NSRange::new(query.start, query.end - query.start),
+            &mut actual_range,
+        )
+    }
+    .map(|s| s.string().to_string());
+    let rect =
+        unsafe { view.firstRectForCharacterRange_actualRange(selected, std::ptr::null_mut()) };
+    let hit_index = view.characterIndexForPoint(NSPoint::new(
+        rect.origin.x,
+        rect.origin.y + rect.size.height * 0.5,
+    ));
+    validate_expected_text_state_values(
+        text,
+        selection,
+        marked,
+        query,
+        actual,
+        selected,
+        native_marked,
+        complete,
+        partial,
+        actual_range,
+        rect,
+        hit_index,
+    )
+}
+
 fn dispatch_published_click_in_window(
     app: &NSApplication,
     w: &NSWindow,
@@ -1227,30 +1608,50 @@ fn dispatch_published_click_in_window(
     expected_key: Option<crate::AccessibilityKey>,
     secondary: bool,
     mtm: MainThreadMarker,
-) {
-    let Some(objects) = shared.objects() else {
-        panic!("published click target window dropped before dispatch: {label}");
-    };
-    assert_eq!(
-        objects.window.windowNumber(),
-        w.windowNumber(),
-        "published click target window mismatch for `{label}`"
-    );
-    let node = find_unique_published_label(shared, label).unwrap_or_else(|| {
-        panic!("published click label must identify one current original node: {label}")
-    });
-    if let Some(key) = expected_key {
-        assert_eq!(
-            node.key, key,
-            "published click key changed before dispatch for `{label}`"
-        );
+) -> Result<(isize, Option<ActiveTextTarget>), String> {
+    if !is_window_active_for_selftest(app, w) {
+        return Err(format!(
+            "published click aborted because window {} is inactive or not key for `{label}` (app_active={}, window_key={}, window_visible={})",
+            w.windowNumber(),
+            app.isActive(),
+            w.isKeyWindow(),
+            w.isVisible()
+        ));
     }
+    let Some(objects) = shared.objects() else {
+        return Err(format!(
+            "published click target window dropped before dispatch: {label}"
+        ));
+    };
+    if objects.window.windowNumber() != w.windowNumber() {
+        return Err(format!(
+            "published click target window mismatch for `{label}`: expected {}, actual {}",
+            w.windowNumber(),
+            objects.window.windowNumber()
+        ));
+    }
+    let node = find_unique_published_label(shared, label).ok_or_else(|| {
+        format!("published click label must identify one current original node: {label}")
+    })?;
+    if let Some(key) = expected_key
+        && node.key != key
+    {
+        return Err(format!(
+            "published click key changed before dispatch for `{label}`: expected {key:?}, actual {:?}",
+            node.key
+        ));
+    }
+    let target_window = w.windowNumber();
+    let text_target = (!secondary && is_text_input_role(node.role)).then(|| ActiveTextTarget {
+        window_number: target_window,
+        key: node.key,
+        label: node.label.clone(),
+    });
     let x = node.frame.origin.x + node.frame.size.width / 2.;
     let y = node.frame.origin.y + node.frame.size.height / 2.;
     eprintln!(
-        "SELFTEST native pointer label={label} key={:?} window={} secondary={secondary} x={x} y={y}",
+        "SELFTEST native pointer label={label} key={:?} window={target_window} secondary={secondary} x={x} y={y}",
         node.key,
-        w.windowNumber()
     );
     let phases = if secondary {
         [NSEventType::RightMouseDown, NSEventType::RightMouseUp]
@@ -1258,7 +1659,8 @@ fn dispatch_published_click_in_window(
         [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp]
     };
     for ty in phases {
-        let factory = mouse_event(w, ty, x, y, 1).expect("native review mouse event");
+        let factory = mouse_event(w, ty, x, y, 1)
+            .ok_or_else(|| format!("failed to build native mouse event for `{label}`"))?;
         eprintln!(
             "SELFTEST pointer factory type={:?} button={} window={} expected_secondary={secondary}",
             factory.r#type(),
@@ -1271,7 +1673,7 @@ fn dispatch_published_click_in_window(
             let point = win_point(w, x, y);
             let primary_height = objc2_app_kit::NSScreen::screens(mtm)
                 .firstObject()
-                .expect("primary display")
+                .ok_or_else(|| "missing primary display for secondary click".to_owned())?
                 .frame()
                 .size
                 .height;
@@ -1286,9 +1688,10 @@ fn dispatch_published_click_in_window(
                 CGPoint::new(point.x, primary_height - point.y),
                 CGMouseButton::Right,
             )
-            .expect("coherent native secondary event");
+            .ok_or_else(|| format!("failed to construct coherent secondary event for `{label}`"))?;
             CGEvent::set_integer_value_field(Some(&cg), CGEventField::MouseEventClickState, 1);
-            let event = NSEvent::eventWithCGEvent(&cg).expect("wrap native secondary event");
+            let event = NSEvent::eventWithCGEvent(&cg)
+                .ok_or_else(|| format!("failed to wrap secondary event for `{label}`"))?;
             assert_eq!(event.r#type(), ty);
             assert_eq!(event.buttonNumber(), 1);
             assert_eq!(event.clickCount(), 1);
@@ -1314,6 +1717,7 @@ fn dispatch_published_click_in_window(
             app.sendEvent(&factory);
         }
     }
+    Ok((target_window, text_target))
 }
 
 fn is_window_active_for_selftest(app: &NSApplication, window: &NSWindow) -> bool {
@@ -1358,9 +1762,13 @@ impl PublishedWaitPhase {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum PublishedStepSignal {
-    Executed,
+    Executed {
+        window_number: isize,
+        text_target: Option<ActiveTextTarget>,
+    },
+    Failed(String),
     WindowClosed,
     NoWindow,
 }
@@ -1426,11 +1834,19 @@ pub enum PublishedTimeoutBehavior {
 pub struct PublishedScriptHandle {
     thread: Option<std::thread::JoinHandle<Result<(), String>>>,
     failure: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    stop: std::sync::Arc<(std::sync::Mutex<bool>, std::sync::Condvar)>,
 }
 
 impl PublishedScriptHandle {
     /// Wait for the script thread to exit and return any recorded timeout/abandonment error.
     pub fn finish(mut self) -> Result<(), String> {
+        {
+            let (lock, cv) = &*self.stop;
+            if let Ok(mut stopped) = lock.lock() {
+                *stopped = true;
+                cv.notify_all();
+            }
+        }
         if let Some(handle) = self.thread.take() {
             match handle.join() {
                 Ok(res) => return res,
@@ -1748,7 +2164,7 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
                     step.gate.id, step.window
                 );
                 eprintln!("selftest: {:?}", step.action);
-                dispatch_published_click_in_window(
+                match dispatch_published_click_in_window(
                     &app,
                     &objects.window,
                     shared,
@@ -1756,8 +2172,19 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
                     Some(key),
                     *secondary,
                     mtm,
-                );
-                let _ = step.complete.send(PublishedStepSignal::Executed);
+                ) {
+                    Ok((window_number, text_target)) => {
+                        let _ = step.complete.send(PublishedStepSignal::Executed {
+                            window_number,
+                            text_target,
+                        });
+                    }
+                    Err(err) => {
+                        eprintln!("SELFTEST STEP_FAILED {err}");
+                        stop_app_run_loop(&app);
+                        let _ = step.complete.send(PublishedStepSignal::Failed(err));
+                    }
+                }
             }
             ReadyDispatch::Other(step) => {
                 match &step.action {
@@ -1768,22 +2195,427 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
                     }
                     _ => unreachable!(),
                 }
+                let win_num = objects.window.windowNumber();
                 run_step(Box::into_raw(Box::new(step.action)).cast::<c_void>());
-                let _ = step.complete.send(PublishedStepSignal::Executed);
+                let _ = step.complete.send(PublishedStepSignal::Executed {
+                    window_number: win_num,
+                    text_target: None,
+                });
             }
         }
     }
 }
+
+struct CheckedStepPayload {
+    target_window: Option<isize>,
+    expected_text_target: Option<ActiveTextTarget>,
+    action: Action,
+    complete: std::sync::mpsc::Sender<Result<(), String>>,
+}
+
+extern "C" fn run_checked_step(ctx: *mut c_void) {
+    crate::ffi_boundary("selftest::run_checked_step", || {
+        // SAFETY: one boxed CheckedStepPayload allocated in run_script_awaiting_published_with_options.
+        let payload = *unsafe { Box::from_raw(ctx.cast::<CheckedStepPayload>()) };
+        objc2::rc::autoreleasepool(|_| {
+            let mtm = MainThreadMarker::new().expect("main queue");
+            let app = NSApplication::sharedApplication(mtm);
+            if matches!(payload.action, Action::Quit) {
+                eprintln!("selftest: {:?}", payload.action);
+                let _ = payload.complete.send(Ok(()));
+                app.terminate(None);
+                return;
+            }
+            match run_step_checked_inner(
+                payload.action,
+                payload.target_window,
+                payload.expected_text_target.as_ref(),
+            ) {
+                Ok(()) => {
+                    let _ = payload.complete.send(Ok(()));
+                }
+                Err(err) => {
+                    eprintln!("SELFTEST STEP_FAILED {err}");
+                    stop_app_run_loop(&app);
+                    let _ = payload.complete.send(Err(err));
+                }
+            }
+        });
+    });
+}
+
+fn resolve_target_view_for_text(
+    app: &NSApplication,
+    expected_window: Option<isize>,
+    expected_text_target: Option<&ActiveTextTarget>,
+) -> Option<(objc2::rc::Retained<NSWindow>, TextInputTargetSnapshot)> {
+    let target_win_num = expected_text_target
+        .map(|t| t.window_number)
+        .or(expected_window);
+    let win = match target_win_num {
+        Some(num) => find_window_by_number(app, num),
+        None => active_selftest_window(app),
+    };
+    let snap = snapshot_text_input_target(app, win.as_deref(), expected_text_target);
+    win.map(|w| (w, snap))
+}
+
+fn with_checked_text_view<R>(
+    app: &NSApplication,
+    step_name: &str,
+    expected_window: Option<isize>,
+    expected_text_target: Option<&ActiveTextTarget>,
+    extra_expectation: &str,
+    f: impl FnOnce(&NSWindow, &crate::view::TekesView) -> Result<R, String>,
+) -> Result<R, String> {
+    let target_win_num = expected_text_target
+        .map(|t| t.window_number)
+        .or(expected_window);
+    let win = match resolve_target_view_for_text(app, expected_window, expected_text_target) {
+        Some((w, snap)) => {
+            validate_text_input_target(step_name, expected_text_target, target_win_num, &snap)
+                .map_err(|e| format!("{e}{extra_expectation}"))?;
+            w
+        }
+        None => {
+            let snap = snapshot_text_input_target(app, None, expected_text_target);
+            validate_text_input_target(step_name, expected_text_target, target_win_num, &snap)
+                .map_err(|e| format!("{e}{extra_expectation}"))?;
+            unreachable!("snapshot without window must always fail validation")
+        }
+    };
+    let content = win
+        .contentView()
+        .ok_or_else(|| format!("{step_name}: missing target window contentView"))?;
+    let view = content
+        .downcast_ref::<crate::view::TekesView>()
+        .ok_or_else(|| format!("{step_name}: target contentView is not TekesView"))?;
+    f(&win, view)
+}
+
+fn run_step_checked_inner(
+    action: Action,
+    expected_window: Option<isize>,
+    expected_text_target: Option<&ActiveTextTarget>,
+) -> Result<(), String> {
+    let mtm = MainThreadMarker::new().expect("main queue");
+    let app = NSApplication::sharedApplication(mtm);
+    eprintln!("selftest: {action:?}");
+    match action {
+        Action::ExpectLifecycle {
+            label,
+            primary_visible,
+            primary_dormant,
+            visible_windows,
+            close_menu_title,
+            close_menu_enabled,
+            new_window_enabled,
+            redraws_delta_zero_since,
+        } => validate_expect_lifecycle(
+            &app,
+            mtm,
+            label,
+            primary_visible,
+            primary_dormant,
+            visible_windows,
+            close_menu_title,
+            close_menu_enabled,
+            new_window_enabled,
+            redraws_delta_zero_since,
+        ),
+        Action::TypeAscii(text) => with_checked_text_view(
+            &app,
+            "TypeAscii",
+            expected_window,
+            expected_text_target,
+            &format!("; pending_text={text:?}"),
+            |w, _| {
+                for c in text.chars() {
+                    let string = NSString::from_str(&c.to_string());
+                    if let Some(e) = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+                        NSEventType::KeyDown,
+                        NSPoint::ZERO,
+                        NSEventModifierFlags::empty(),
+                        0.0,
+                        w.windowNumber(),
+                        None,
+                        &string,
+                        &string,
+                        false,
+                        0,
+                    ) {
+                        app.sendEvent(&e);
+                    }
+                }
+                eprintln!(
+                    "SELFTEST TEXT_DISPATCHED step=TypeAscii window={} len={}",
+                    w.windowNumber(),
+                    text.len()
+                );
+                Ok(())
+            },
+        ),
+        Action::Text(text) => {
+            use objc2_app_kit::NSTextInputClient;
+            use objc2_foundation::NSRange;
+            with_checked_text_view(
+                &app,
+                "Text",
+                expected_window,
+                expected_text_target,
+                &format!("; pending_text={text:?}"),
+                |w, view| {
+                    unsafe {
+                        view.insertText_replacementRange(
+                            &NSString::from_str(&text),
+                            NSRange::new(isize::MAX as usize, 0),
+                        );
+                    }
+                    eprintln!(
+                        "SELFTEST TEXT_DISPATCHED step=Text window={} len={}",
+                        w.windowNumber(),
+                        text.len()
+                    );
+                    Ok(())
+                },
+            )
+        }
+        Action::TextRange { text, replacement } => {
+            use objc2_app_kit::NSTextInputClient;
+            use objc2_foundation::NSRange;
+            with_checked_text_view(
+                &app,
+                "TextRange",
+                expected_window,
+                expected_text_target,
+                &format!("; pending_text={text:?} replacement={replacement:?}"),
+                |w, view| {
+                    let range = replacement.map_or(NSRange::new(isize::MAX as usize, 0), |r| {
+                        NSRange::new(r.start, r.end.saturating_sub(r.start))
+                    });
+                    unsafe {
+                        view.insertText_replacementRange(&NSString::from_str(&text), range);
+                    }
+                    eprintln!(
+                        "SELFTEST TEXT_DISPATCHED step=TextRange window={} len={}",
+                        w.windowNumber(),
+                        text.len()
+                    );
+                    Ok(())
+                },
+            )
+        }
+        Action::Preedit(text) => {
+            use objc2_app_kit::NSTextInputClient;
+            use objc2_foundation::NSRange;
+            with_checked_text_view(
+                &app,
+                "Preedit",
+                expected_window,
+                expected_text_target,
+                &format!("; pending_preedit={text:?}"),
+                |w, view| {
+                    unsafe {
+                        view.setMarkedText_selectedRange_replacementRange(
+                            &NSString::from_str(&text),
+                            NSRange::new(text.encode_utf16().count(), 0),
+                            NSRange::new(isize::MAX as usize, 0),
+                        );
+                    }
+                    eprintln!(
+                        "SELFTEST TEXT_DISPATCHED step=Preedit window={} len={}",
+                        w.windowNumber(),
+                        text.len()
+                    );
+                    Ok(())
+                },
+            )
+        }
+        Action::PreeditRange {
+            text,
+            selection,
+            replacement,
+        } => {
+            use objc2_app_kit::NSTextInputClient;
+            use objc2_foundation::NSRange;
+            with_checked_text_view(
+                &app,
+                "PreeditRange",
+                expected_window,
+                expected_text_target,
+                &format!("; pending_preedit={text:?} selection={selection:?}"),
+                |w, view| {
+                    let range = replacement.map_or(NSRange::new(isize::MAX as usize, 0), |r| {
+                        NSRange::new(r.start, r.end.saturating_sub(r.start))
+                    });
+                    unsafe {
+                        view.setMarkedText_selectedRange_replacementRange(
+                            &NSString::from_str(&text),
+                            NSRange::new(
+                                selection.start,
+                                selection.end.saturating_sub(selection.start),
+                            ),
+                            range,
+                        );
+                    }
+                    eprintln!(
+                        "SELFTEST TEXT_DISPATCHED step=PreeditRange window={} len={}",
+                        w.windowNumber(),
+                        text.len()
+                    );
+                    Ok(())
+                },
+            )
+        }
+        Action::Unmark => {
+            use objc2_app_kit::NSTextInputClient;
+            with_checked_text_view(
+                &app,
+                "Unmark",
+                expected_window,
+                expected_text_target,
+                "",
+                |w, view| {
+                    view.unmarkText();
+                    eprintln!(
+                        "SELFTEST TEXT_DISPATCHED step=Unmark window={}",
+                        w.windowNumber()
+                    );
+                    Ok(())
+                },
+            )
+        }
+        Action::TextCommand(command) => {
+            use objc2_app_kit::NSTextInputClient;
+            with_checked_text_view(
+                &app,
+                "TextCommand",
+                expected_window,
+                expected_text_target,
+                &format!("; command={command:?}"),
+                |w, view| {
+                    let cstr = std::ffi::CString::new(command)
+                        .map_err(|_| format!("TextCommand contains interior NUL: {command:?}"))?;
+                    unsafe {
+                        view.doCommandBySelector(objc2::runtime::Sel::register(cstr.as_c_str()));
+                    }
+                    eprintln!(
+                        "SELFTEST TEXT_DISPATCHED step=TextCommand window={} command={command}",
+                        w.windowNumber()
+                    );
+                    Ok(())
+                },
+            )
+        }
+        Action::ExpectTextState {
+            text,
+            selection,
+            marked,
+            query,
+            actual,
+        } => with_checked_text_view(
+            &app,
+            "ExpectTextState",
+            expected_window,
+            expected_text_target,
+            &format!(
+                "; expected_text={text:?} expected_selection={selection:?} expected_marked={marked:?}"
+            ),
+            |_, view| {
+                validate_expected_text_state(view, &text, &selection, &marked, &query, &actual)
+            },
+        ),
+        Action::ExpectTextRect {
+            range,
+            actual,
+            nonzero_width,
+        } => with_checked_text_view(
+            &app,
+            "ExpectTextRect",
+            expected_window,
+            expected_text_target,
+            &format!(
+                "; expected_range={range:?} expected_actual={actual:?} nonzero_width={nonzero_width}"
+            ),
+            |_, view| validate_expected_text_rect(view, &range, &actual, nonzero_width),
+        ),
+        Action::ExpectText { text, marked } => {
+            use objc2_app_kit::NSTextInputClient;
+            use objc2_foundation::NSRange;
+            with_checked_text_view(
+                &app,
+                "ExpectText",
+                expected_window,
+                expected_text_target,
+                &format!("; expected_text={text:?} expected_marked={marked}"),
+                |_, view| {
+                    let result = unsafe {
+                        view.attributedSubstringForProposedRange_actualRange(
+                            NSRange::new(0, usize::MAX),
+                            std::ptr::null_mut(),
+                        )
+                    }
+                    .map(|s| s.string().to_string());
+                    let has_marked = view.hasMarkedText();
+                    if result.as_deref() != Some(text.as_str()) || has_marked != marked {
+                        return Err(format!(
+                            "ExpectText mismatch: expected text={text:?} marked={marked}, actual text={result:?} marked={has_marked}"
+                        ));
+                    }
+                    let selected = view.selectedRange();
+                    let rect = unsafe {
+                        view.firstRectForCharacterRange_actualRange(selected, std::ptr::null_mut())
+                    };
+                    if !(rect.origin.x.is_finite()
+                        && rect.origin.y.is_finite()
+                        && rect.size.height > 0.0)
+                    {
+                        return Err(format!(
+                            "ExpectText invalid candidate rect for selection {}: {rect:?}",
+                            format_ns_range(selected)
+                        ));
+                    }
+                    eprintln!(
+                        "SELFTEST PASS text query, selection {selected:?}, candidate rect {rect:?}"
+                    );
+                    Ok(())
+                },
+            )
+        }
+        Action::ExpectNoText => {
+            let win_num = expected_text_target
+                .map(|t| t.window_number)
+                .or(expected_window);
+            let w = match win_num {
+                Some(num) => find_window_by_number(&app, num),
+                None => active_selftest_window(&app),
+            }
+            .ok_or_else(|| "ExpectNoText: target window missing".to_owned())?;
+            let content = w
+                .contentView()
+                .ok_or_else(|| "ExpectNoText: missing contentView".to_owned())?;
+            let view = content
+                .downcast_ref::<crate::view::TekesView>()
+                .ok_or_else(|| "ExpectNoText: contentView is not TekesView".to_owned())?;
+            validate_expect_no_text(view)
+        }
+        other => {
+            run_step_inner(other);
+            Ok(())
+        }
+    }
+}
 /// Like [`run_script`], except `Action::ClickPublished` awaits active-window unique visible
-/// accessibility publication of `label` (bounded by a 15s deadline) before clicking, recording
-/// any timeout or window closure in [`PublishedScriptHandle::take_published_script_failure`] and
-/// stopping the event loop cleanly without late/post-timeout clicks or `SendError` panics.
+/// accessibility publication of `label` (bounded by a 15s deadline) before clicking, and every
+/// scripted input/assertion step runs checked on the main thread, reporting any focus loss,
+/// assertion mismatch, timeout, or window closure in [`PublishedScriptHandle`] and stopping the
+/// runloop cleanly without panics or `SIGABRT`.
 pub fn run_script_awaiting_published(steps: Vec<(u64, Action)>) {
     let _ = run_script_awaiting_published_with_timeout(steps, Duration::from_secs(15));
 }
 
 /// Like [`run_script_awaiting_published`] with an explicit wait timeout and a handle reporting
-/// whether all published steps executed cleanly or hit a terminal timeout / window closure.
+/// whether all published steps executed cleanly or hit a terminal timeout / focus loss / mismatch.
 pub fn run_script_awaiting_published_with_timeout(
     steps: Vec<(u64, Action)>,
     timeout: Duration,
@@ -1806,11 +2638,27 @@ pub fn run_script_awaiting_published_with_options(
     }
     let failure = std::sync::Arc::new(std::sync::Mutex::new(None));
     let failure_bg = std::sync::Arc::clone(&failure);
+    let stop = std::sync::Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+    let stop_bg = std::sync::Arc::clone(&stop);
     let thread = std::thread::spawn(move || {
         let mut last = 0u64;
         let mut recorded_err: Option<String> = None;
+        let mut target_window: Option<isize> = None;
+        let mut active_text_target: Option<ActiveTextTarget> = None;
         for (t, action) in steps {
-            std::thread::sleep(Duration::from_millis(t.saturating_sub(last)));
+            let delay = Duration::from_millis(t.saturating_sub(last));
+            if !delay.is_zero() {
+                let (lock, cv) = &*stop_bg;
+                if let Ok(guard) = lock.lock() {
+                    let guard = cv
+                        .wait_timeout_while(guard, delay, |stopped| !*stopped)
+                        .map(|(g, _)| g)
+                        .unwrap_or_else(|e| e.into_inner().0);
+                    if *guard {
+                        break;
+                    }
+                }
+            }
             last = t;
             if let Action::ClickPublished { label, .. } = &action {
                 let gate = PublishedWaitGate::new();
@@ -1825,7 +2673,18 @@ pub fn run_script_awaiting_published_with_options(
                 // SAFETY: the main callback consumes this exact boxed tuple.
                 unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, await_published_step) };
                 match completed.recv_timeout(timeout) {
-                    Ok(PublishedStepSignal::Executed) => {}
+                    Ok(PublishedStepSignal::Executed {
+                        window_number,
+                        text_target,
+                    }) => {
+                        target_window = Some(window_number);
+                        active_text_target = text_target;
+                    }
+                    Ok(PublishedStepSignal::Failed(msg)) => {
+                        record_published_script_failure(&failure_bg, &msg);
+                        recorded_err = Some(msg);
+                        break;
+                    }
                     Ok(PublishedStepSignal::WindowClosed) => {
                         let msg = format!(
                             "published accessibility node `{label}` wait abandoned: target window closed"
@@ -1870,8 +2729,20 @@ pub fn run_script_awaiting_published_with_options(
                                     break;
                                 }
                             }
-                            Err(PublishedWaitPhase::Claimed) => {
-                                if let Ok(PublishedStepSignal::WindowClosed) = completed.recv() {
+                            Err(PublishedWaitPhase::Claimed) => match completed.recv() {
+                                Ok(PublishedStepSignal::Executed {
+                                    window_number,
+                                    text_target,
+                                }) => {
+                                    target_window = Some(window_number);
+                                    active_text_target = text_target;
+                                }
+                                Ok(PublishedStepSignal::Failed(msg)) => {
+                                    record_published_script_failure(&failure_bg, &msg);
+                                    recorded_err = Some(msg);
+                                    break;
+                                }
+                                Ok(PublishedStepSignal::WindowClosed) => {
                                     let msg = format!(
                                         "published accessibility node `{label}` window closed during dispatch"
                                     );
@@ -1879,7 +2750,15 @@ pub fn run_script_awaiting_published_with_options(
                                     recorded_err = Some(msg);
                                     break;
                                 }
-                            }
+                                Ok(PublishedStepSignal::NoWindow) | Err(_) => {
+                                    let msg = format!(
+                                        "published accessibility node `{label}` lost target window during dispatch"
+                                    );
+                                    record_published_script_failure(&failure_bg, &msg);
+                                    recorded_err = Some(msg);
+                                    break;
+                                }
+                            },
                             Err(PublishedWaitPhase::Abandoned | PublishedWaitPhase::TimedOut) => {
                                 let msg = format!(
                                     "published accessibility node `{label}` wait abandoned before completion"
@@ -1901,9 +2780,43 @@ pub fn run_script_awaiting_published_with_options(
                     }
                 }
             } else {
-                let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
-                // SAFETY: unchanged original main-queue Action ownership.
-                unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
+                let (complete, completed) = std::sync::mpsc::channel::<Result<(), String>>();
+                let step_desc = format!("{action:?}");
+                let ctx = Box::into_raw(Box::new(CheckedStepPayload {
+                    target_window,
+                    expected_text_target: active_text_target.clone(),
+                    action,
+                    complete,
+                }))
+                .cast::<c_void>();
+                // SAFETY: run_checked_step consumes CheckedStepPayload once on the main queue.
+                unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_checked_step) };
+                match completed.recv_timeout(timeout) {
+                    Ok(Ok(())) => {}
+                    Ok(Err(msg)) => {
+                        record_published_script_failure(&failure_bg, &msg);
+                        if recorded_err.is_none() {
+                            recorded_err = Some(msg);
+                        }
+                        break;
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        let msg = format!("timed out after {:?} running step {step_desc}", timeout);
+                        record_published_script_failure(&failure_bg, &msg);
+                        if recorded_err.is_none() {
+                            recorded_err = Some(msg);
+                        }
+                        break;
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        let msg = format!("step channel disconnected for {step_desc}");
+                        record_published_script_failure(&failure_bg, &msg);
+                        if recorded_err.is_none() {
+                            recorded_err = Some(msg);
+                        }
+                        break;
+                    }
+                }
             }
         }
         match recorded_err {
@@ -1914,6 +2827,7 @@ pub fn run_script_awaiting_published_with_options(
     PublishedScriptHandle {
         thread: Some(thread),
         failure,
+        stop,
     }
 }
 /// Opt-in B2 script: retain the original actions, full AX key and delay deltas,
@@ -1949,7 +2863,10 @@ pub fn run_script_published_state(
                 // SAFETY: the main callback consumes this exact boxed tuple.
                 unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, await_published_step) };
                 match completed.recv() {
-                    Ok(PublishedStepSignal::Executed) => {}
+                    Ok(PublishedStepSignal::Executed { .. }) => {}
+                    Ok(PublishedStepSignal::Failed(err)) => {
+                        panic!("publication step failed before completion: {err}");
+                    }
                     Ok(PublishedStepSignal::WindowClosed | PublishedStepSignal::NoWindow)
                     | Err(_) => {
                         panic!("publication step abandoned before original action execution");
@@ -3994,5 +4911,166 @@ mod published_wait_tests {
         assert_eq!(gate.phase(), PublishedWaitPhase::Abandoned);
         assert!(!gate.try_claim());
         assert_eq!(gate.try_timeout(), Err(PublishedWaitPhase::Abandoned));
+    }
+}
+
+#[cfg(test)]
+mod text_focus_guard_tests {
+    use super::*;
+    use objc2_foundation::{NSPoint, NSRange, NSRect, NSSize};
+
+    fn focused_target() -> ActiveTextTarget {
+        ActiveTextTarget {
+            window_number: 128850,
+            key: crate::AccessibilityKey {
+                component: 75,
+                part: None,
+            },
+            label: "输入消息".to_owned(),
+        }
+    }
+
+    fn focused_snapshot(window_number: isize) -> TextInputTargetSnapshot {
+        TextInputTargetSnapshot {
+            app_active: true,
+            key_window_number: Some(window_number),
+            target_window_number: Some(window_number),
+            target_window_key: true,
+            target_window_visible: true,
+            first_responder_is_view: true,
+            has_active_text_input: true,
+            selected_range: NSRange::new(27, 0),
+            target_ax_present: true,
+            target_ax_focused: true,
+            target_ax_is_text_role: true,
+            focused_ax_summary: vec![
+                "TextArea(AccessibilityKey { component: 75, part: None }:\"输入消息\")".to_owned(),
+            ],
+        }
+    }
+
+    #[test]
+    fn active_key_window_with_focused_composer_passes_target_and_state_validation() {
+        let target = focused_target();
+        let snap = focused_snapshot(target.window_number);
+        assert_eq!(
+            validate_text_input_target(
+                "ExpectTextState",
+                Some(&target),
+                Some(target.window_number),
+                &snap
+            ),
+            Ok(())
+        );
+        let text = "draft-preserved-across-swap";
+        let len = text.encode_utf16().count();
+        assert_eq!(
+            validate_expected_text_state_values(
+                text,
+                &(len..len),
+                &None,
+                &(0..len),
+                &(0..len),
+                NSRange::new(len, 0),
+                NSRange::new(isize::MAX as usize, 0),
+                Some(text.to_owned()),
+                Some(text.to_owned()),
+                NSRange::new(0, len),
+                NSRect::new(NSPoint::new(100.0, 20.0), NSSize::new(0.0, 16.0)),
+                len,
+            ),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn external_focus_steal_with_nsnotfound_fails_with_expected_and_actual_state() {
+        let target = focused_target();
+        let mut snap = focused_snapshot(target.window_number);
+        snap.app_active = false;
+        snap.key_window_number = None;
+        snap.target_window_key = false;
+        snap.has_active_text_input = false;
+        snap.selected_range = NSRange::new(isize::MAX as usize, 0);
+        snap.target_ax_focused = false;
+        snap.focused_ax_summary.clear();
+
+        let err = validate_text_input_target(
+            "ExpectTextState",
+            Some(&target),
+            Some(target.window_number),
+            &snap,
+        )
+        .expect_err("focus loss must fail instead of treating NSNotFound as pass");
+        assert!(err.contains("ExpectTextState"));
+        assert!(err.contains("application is not active"));
+        assert!(err.contains("selectedRange is NSNotFound"));
+        assert!(err.contains("window=128850"));
+        assert!(err.contains("输入消息"));
+    }
+
+    #[test]
+    fn wrong_key_window_fails_target_validation() {
+        let target = focused_target();
+        let mut snap = focused_snapshot(target.window_number);
+        snap.key_window_number = Some(999_999);
+        snap.target_window_key = false;
+        let err =
+            validate_text_input_target("Text", Some(&target), Some(target.window_number), &snap)
+                .expect_err("other key window must reject scripted input");
+        assert!(err.contains("keyWindow does not match target window"));
+    }
+
+    #[test]
+    fn active_window_with_unfocused_composer_or_missing_text_input_fails() {
+        let target = focused_target();
+        let mut snap = focused_snapshot(target.window_number);
+        snap.has_active_text_input = false;
+        snap.selected_range = NSRange::new(isize::MAX as usize, 0);
+        snap.target_ax_focused = false;
+        let err =
+            validate_text_input_target("Text", Some(&target), Some(target.window_number), &snap)
+                .expect_err("unfocused composer must fail even when window is active");
+        assert!(err.contains("no active text_input owner"));
+        assert!(err.contains("expected composer accessibility node is not focused"));
+    }
+
+    #[test]
+    fn active_focused_composer_still_rejects_text_and_selection_mismatches() {
+        let text = "draft-preserved-across-swap";
+        let len = text.encode_utf16().count();
+        let selection_err = validate_expected_text_state_values(
+            text,
+            &(len..len),
+            &None,
+            &(0..len),
+            &(0..len),
+            NSRange::new(len - 1, 0),
+            NSRange::new(isize::MAX as usize, 0),
+            Some(text.to_owned()),
+            Some(text.to_owned()),
+            NSRange::new(0, len),
+            NSRect::new(NSPoint::new(100.0, 20.0), NSSize::new(0.0, 16.0)),
+            len - 1,
+        )
+        .expect_err("genuine selection mismatch must fail");
+        assert!(selection_err.contains("selection mismatch"));
+
+        let text_err = validate_expected_text_state_values(
+            text,
+            &(len..len),
+            &None,
+            &(0..len),
+            &(0..len),
+            NSRange::new(len, 0),
+            NSRange::new(isize::MAX as usize, 0),
+            Some("wrong-text".to_owned()),
+            Some("wrong-text".to_owned()),
+            NSRange::new(0, len),
+            NSRect::new(NSPoint::new(100.0, 20.0), NSSize::new(0.0, 16.0)),
+            len,
+        )
+        .expect_err("genuine text mismatch must fail");
+        assert!(text_err.contains("text mismatch"));
     }
 }
