@@ -73,6 +73,7 @@ impl Host {
                 order,
                 contents,
                 source,
+                preserves_focus: false,
             })
         };
         for (side, on, slot, icon, collapsed, label) in [
@@ -242,6 +243,10 @@ impl Host {
                 if buttons.is_empty() {
                     continue;
                 }
+                let preserves_focus = p
+                    .options
+                    .focus_switch_command
+                    .is_some_and(|cmd| buttons.iter().any(|b| b.id == cmd));
                 declarations.push(Declaration {
                     id: ComponentId(
                         92400 + index as u64 * 10 + if secondary { 8_000_000 } else { 0 },
@@ -268,6 +273,7 @@ impl Host {
                         pid: p.pid,
                         generation: p.toolbar_generation,
                     },
+                    preserves_focus,
                 });
             }
         }
@@ -1815,6 +1821,7 @@ mod integration_tests {
                 Overflow::Together,
             ),
             source,
+            preserves_focus: false,
         };
         mount_actual_contribution(&mut host, declaration.clone());
         (host, declaration, count)
@@ -1879,6 +1886,7 @@ mod integration_tests {
                             Overflow::Together,
                         ),
                         source: declaration.source,
+                        preserves_focus: false,
                     }],
                 )
                 .unwrap();
@@ -2224,6 +2232,7 @@ mod integration_tests {
                 Overflow::Together,
             ),
             source,
+            preserves_focus: false,
         };
         window.panel_mgr.panels[window.toolbar_mgr.toolbar_index]
             .mounted_toolbar

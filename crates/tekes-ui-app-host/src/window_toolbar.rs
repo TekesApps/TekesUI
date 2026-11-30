@@ -51,6 +51,7 @@ pub(crate) struct ButtonDeclaration {
     pub enabled: bool,
     pub selected: bool,
     pub tone: ButtonTone,
+    pub preserves_focus: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct MenuDeclaration {
@@ -92,6 +93,12 @@ impl CapsuleGroupMember {
     pub(crate) fn is_menu(&self) -> bool {
         matches!(self, Self::Menu { .. })
     }
+    pub(crate) fn preserves_focus(&self) -> bool {
+        match self {
+            Self::Button { decl, .. } => decl.preserves_focus,
+            Self::Menu { .. } => false,
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CapsuleGroupDeclaration {
@@ -124,6 +131,16 @@ impl Contents {
             Self::TemplateCommands(_, _, icons) => icons,
             Self::SelectedTemplateCommands { templates, .. } => templates,
             _ => &[],
+        }
+    }
+    pub(crate) fn contains_command(&self, command: u64) -> bool {
+        match self {
+            Self::Commands(buttons, _)
+            | Self::TemplateCommands(buttons, _, _)
+            | Self::SelectedTemplateCommands { buttons, .. } => {
+                buttons.iter().any(|button| button.id == command)
+            }
+            _ => false,
         }
     }
 }
@@ -245,7 +262,12 @@ pub(crate) fn build_capsule_group_content(
         .iter()
         .map(|member| match member {
             CapsuleGroupMember::Button { component_id, decl } => {
-                Content::new(*component_id, build_button_content(decl, extensions))
+                let content = Content::new(*component_id, build_button_content(decl, extensions));
+                if decl.preserves_focus {
+                    content.preserving_focus()
+                } else {
+                    content
+                }
             }
             CapsuleGroupMember::Menu { component_id, decl } => Content::new(
                 *component_id,
@@ -269,6 +291,7 @@ pub(crate) struct Declaration {
     pub order: i32,
     pub contents: Contents,
     pub source: Source,
+    pub preserves_focus: bool,
 }
 pub(crate) struct MountedToolbar {
     pub(crate) icons: SvgIconCache,
@@ -429,7 +452,8 @@ impl MountedToolbar {
                 && old.source == d.source
             {
                 let target = ComponentId(d.id.0 + 1);
-                let compatible = match (&old.contents, &d.contents) {
+                let compatible = old.preserves_focus == d.preserves_focus
+                    && match (&old.contents, &d.contents) {
                     (
                         Contents::Commands(a, _)
                         | Contents::TemplateCommands(a, _, _)
@@ -543,11 +567,10 @@ impl MountedToolbar {
                                 let structure_changed = old_g
                                     .members
                                     .iter()
-                                    .map(|m| (m.component_id(), m.is_menu()))
-                                    .ne(new_g
-                                        .members
-                                        .iter()
-                                        .map(|m| (m.component_id(), m.is_menu())));
+                                    .map(|m| (m.component_id(), m.is_menu(), m.preserves_focus()))
+                                    .ne(new_g.members.iter().map(|m| {
+                                        (m.component_id(), m.is_menu(), m.preserves_focus())
+                                    }));
                                 if structure_changed {
                                     let added: Vec<Content> = new_g
                                         .members
@@ -556,17 +579,24 @@ impl MountedToolbar {
                                             !old_g.members.iter().any(|old_m| {
                                                 old_m.component_id() == new_m.component_id()
                                                     && old_m.is_menu() == new_m.is_menu()
+                                                    && old_m.preserves_focus()
+                                                        == new_m.preserves_focus()
                                             })
                                         })
                                         .map(|member| match member {
                                             CapsuleGroupMember::Button { component_id, decl } => {
-                                                Content::new(
+                                                let content = Content::new(
                                                     *component_id,
                                                     build_button_content(
                                                         decl,
                                                         self.icons.extensions(),
                                                     ),
-                                                )
+                                                );
+                                                if decl.preserves_focus {
+                                                    content.preserving_focus()
+                                                } else {
+                                                    content
+                                                }
                                             }
                                             CapsuleGroupMember::Menu { component_id, decl } => {
                                                 Content::new(
@@ -727,6 +757,9 @@ impl MountedToolbar {
                                 .expect("template names validated before sync");
                         }
                     }
+                    if d.preserves_focus {
+                        content = content.preserving_focus();
+                    }
                     (
                         Content::new(d.id, ToolbarGroup::new(d.placement, vec![content])),
                         buttons
@@ -862,6 +895,7 @@ mod tests {
                     ToolbarGroupOverflow::Together,
                 ),
                 source: Source::Visibility(0),
+                preserves_focus: false,
             },
             Declaration {
                 id: ComponentId(200),
@@ -894,6 +928,7 @@ mod tests {
                     pid: Some(99),
                     generation: 7,
                 },
+                preserves_focus: false,
             },
         ];
         (toolbar, text, rect, declarations)
@@ -1130,6 +1165,7 @@ mod tests {
                     pid: None,
                     generation: 0,
                 },
+                preserves_focus: false,
             },
             Declaration {
                 id: ComponentId(200),
@@ -1164,6 +1200,7 @@ mod tests {
                     pid: None,
                     generation: 0,
                 },
+                preserves_focus: false,
             },
         ]
     }
@@ -1571,6 +1608,7 @@ mod tests {
                             enabled: true,
                             selected: false,
                             tone: tekes_ui_controls::ButtonTone::Default,
+                            preserves_focus: false,
                         },
                     },
                     CapsuleGroupMember::Button {
@@ -1584,6 +1622,7 @@ mod tests {
                             enabled: true,
                             selected: false,
                             tone: tekes_ui_controls::ButtonTone::Default,
+                            preserves_focus: false,
                         },
                     },
                 ],
@@ -1595,6 +1634,7 @@ mod tests {
                 pid: None,
                 generation: 1,
             },
+            preserves_focus: false,
         };
         let make_primary_group = |members: Vec<CapsuleGroupMember>| Declaration {
             id: ComponentId(100),
@@ -1614,6 +1654,7 @@ mod tests {
                 pid: None,
                 generation: 1,
             },
+            preserves_focus: false,
         };
         let m1001 = CapsuleGroupMember::Menu {
             component_id: ComponentId(1001),
@@ -1668,6 +1709,7 @@ mod tests {
                 enabled: true,
                 selected,
                 tone: tekes_ui_controls::ButtonTone::Default,
+                preserves_focus: false,
             },
         };
         let m1004 = CapsuleGroupMember::Button {
@@ -1681,6 +1723,7 @@ mod tests {
                 enabled: true,
                 selected: false,
                 tone: tekes_ui_controls::ButtonTone::Warning,
+                preserves_focus: false,
             },
         };
 
@@ -1939,6 +1982,7 @@ mod region_lifecycle_tests {
             order: 0,
             contents: Contents::Title("Back region".into()),
             source: Source::Title,
+            preserves_focus: false,
         };
         toolbar
             .sync(viewport, vec![region], vec![d.clone()])

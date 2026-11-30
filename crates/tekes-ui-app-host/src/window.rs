@@ -3386,6 +3386,7 @@ mod window_focus_tests {
                     ToolbarGroupOverflow::Split,
                 ),
                 source,
+                preserves_focus: false,
             });
         }
         h.remember_toolbar_focus(None);
@@ -4185,6 +4186,7 @@ mod settings_toolbar_focus_tests {
                             pid: None,
                             generation: 0,
                         },
+                        preserves_focus: false,
                     },
                     Declaration {
                         id: ComponentId(92300),
@@ -4193,6 +4195,7 @@ mod settings_toolbar_focus_tests {
                         order: 0,
                         contents: button(crate::settings_undo::UNDO, "Undo"),
                         source: Source::Undo(source),
+                        preserves_focus: false,
                     },
                 ],
             )

@@ -1126,6 +1126,7 @@ mod hosted_window_tests {
                 },
             ),
             source: crate::window_toolbar::Source::Title,
+            preserves_focus: false,
         };
         let err = mounted
             .sync(
