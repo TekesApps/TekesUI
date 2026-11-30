@@ -10,8 +10,13 @@ use std::{
         io::{AsRawFd, FromRawFd, OwnedFd},
         net::UnixStream,
     },
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
+
+static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
 pub(crate) const MAX_PACKET: usize = 1_048_576;
 pub(crate) const WORKER_IPC_FD_ENV: &str = "TEKESUI_WORKER_IPC_FD";
@@ -29,6 +34,8 @@ mod sys {
     pub(crate) const F_DUPFD_CLOEXEC: c_int = 67;
     #[cfg(target_os = "macos")]
     pub(crate) const O_RDONLY: c_int = 0;
+    #[cfg(target_os = "macos")]
+    pub(crate) const POSIX_SPAWN_CLOEXEC_DEFAULT: i16 = 0x4000;
 
     #[cfg(target_os = "macos")]
     pub(crate) type SpawnFileActions = *mut c_void;
@@ -62,9 +69,16 @@ mod sys {
             newfd: c_int,
         ) -> c_int;
         #[cfg(target_os = "macos")]
+        pub(crate) fn posix_spawn_file_actions_addinherit_np(
+            file_actions: *mut SpawnFileActions,
+            filedes: c_int,
+        ) -> c_int;
+        #[cfg(target_os = "macos")]
         pub(crate) fn posix_spawnattr_init(attr: *mut SpawnAttr) -> c_int;
         #[cfg(target_os = "macos")]
         pub(crate) fn posix_spawnattr_destroy(attr: *mut SpawnAttr) -> c_int;
+        #[cfg(target_os = "macos")]
+        pub(crate) fn posix_spawnattr_setflags(attr: *mut SpawnAttr, flags: i16) -> c_int;
         #[cfg(target_os = "macos")]
         pub(crate) fn posix_spawnattr_setexceptionports_np(
             attr: *mut SpawnAttr,
@@ -82,6 +96,12 @@ mod sys {
             argv: *const *mut c_char,
             envp: *const *mut c_char,
         ) -> c_int;
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn fd_is_open(fd: c_int) -> bool {
+        // SAFETY: `fcntl(F_GETFD)` safely probes whether `fd` is open in this process.
+        unsafe { fcntl(fd, F_GETFD, 0) >= 0 }
     }
 }
 
@@ -232,90 +252,111 @@ fn spawn_posix(
         env_storage.iter().map(|s| s.as_ptr().cast_mut()).collect();
     envp_ptrs.push(std::ptr::null_mut());
 
-    let (parent_stream, child_stream) = UnixStream::pair()?;
-    let (src_ipc_fd, _dup_guard) = prepare_child_ipc_fd(&child_stream)?;
+    let (parent_stream, stderr_read, pid) = {
+        // Serialize FD creation (`UnixStream::pair` / `pipe`) with `posix_spawn` and set
+        // `POSIX_SPAWN_CLOEXEC_DEFAULT` so sibling workers never inherit each other's IPC sockets.
+        let _spawn_guard = SPAWN_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let (parent_stream, child_stream) = UnixStream::pair()?;
+        let (src_ipc_fd, _dup_guard) = prepare_child_ipc_fd(&child_stream)?;
 
-    let (stderr_read, stderr_write) = if capture_stderr {
-        let mut fds = [0 as c_int; 2];
-        // SAFETY: 2-element stack array is valid for `pipe(2)`.
-        ensure!(
-            unsafe { sys::pipe(fds.as_mut_ptr()) } == 0,
-            "pipe for stderr failed"
-        );
-        for fd in fds {
-            // SAFETY: valid fresh pipe descriptors.
-            unsafe {
-                let flags = sys::fcntl(fd, sys::F_GETFD, 0);
-                if flags >= 0 {
-                    sys::fcntl(fd, sys::F_SETFD, flags | sys::FD_CLOEXEC);
+        let (stderr_read, stderr_write) = if capture_stderr {
+            let mut fds = [0 as c_int; 2];
+            // SAFETY: 2-element stack array is valid for `pipe(2)`.
+            ensure!(
+                unsafe { sys::pipe(fds.as_mut_ptr()) } == 0,
+                "pipe for stderr failed"
+            );
+            for fd in fds {
+                // SAFETY: valid fresh pipe descriptors.
+                unsafe {
+                    let flags = sys::fcntl(fd, sys::F_GETFD, 0);
+                    if flags >= 0 {
+                        sys::fcntl(fd, sys::F_SETFD, flags | sys::FD_CLOEXEC);
+                    }
                 }
             }
-        }
-        // SAFETY: freshly created owned pipe descriptors.
+            // SAFETY: freshly created owned pipe descriptors.
+            unsafe {
+                (
+                    Some(std::fs::File::from_raw_fd(fds[0])),
+                    Some(std::fs::File::from_raw_fd(fds[1])),
+                )
+            }
+        } else {
+            (None, None)
+        };
+
+        let mut actions = SpawnActions::new()?;
+        let dev_null = c"/dev/null";
+        // SAFETY: valid initialized `SpawnActions` and constants/descriptors.
         unsafe {
-            (
-                Some(std::fs::File::from_raw_fd(fds[0])),
-                Some(std::fs::File::from_raw_fd(fds[1])),
+            let rc = sys::posix_spawn_file_actions_addopen(
+                &mut actions.0,
+                0,
+                dev_null.as_ptr(),
+                sys::O_RDONLY,
+                0,
+            );
+            ensure!(rc == 0, "posix_spawn addopen stdin failed: {rc}");
+            if sys::fd_is_open(1) {
+                let rc = sys::posix_spawn_file_actions_addinherit_np(&mut actions.0, 1);
+                ensure!(rc == 0, "posix_spawn addinherit_np stdout failed: {rc}");
+            }
+            let rc = sys::posix_spawn_file_actions_adddup2(&mut actions.0, src_ipc_fd, CHILD_IPC_FD);
+            ensure!(rc == 0, "posix_spawn adddup2 IPC fd failed: {rc}");
+            if let Some(ref err_w) = stderr_write {
+                let rc = if err_w.as_raw_fd() == 2 {
+                    sys::posix_spawn_file_actions_addinherit_np(&mut actions.0, 2)
+                } else {
+                    sys::posix_spawn_file_actions_adddup2(&mut actions.0, err_w.as_raw_fd(), 2)
+                };
+                ensure!(rc == 0, "posix_spawn stderr setup failed: {rc}");
+            } else if sys::fd_is_open(2) {
+                let rc = sys::posix_spawn_file_actions_addinherit_np(&mut actions.0, 2);
+                ensure!(rc == 0, "posix_spawn addinherit_np stderr failed: {rc}");
+            }
+        }
+
+        let mut attr = SpawnAttr::new()?;
+        // SAFETY: valid initialized `SpawnAttr`; closes all non-explicit descriptors in child and
+        // transfers send right of `receiver` (or NULL) exclusively to this child via `EXC_MASK_RPC_ALERT`.
+        unsafe {
+            let rc = sys::posix_spawnattr_setflags(&mut attr.0, sys::POSIX_SPAWN_CLOEXEC_DEFAULT);
+            ensure!(rc == 0, "posix_spawnattr_setflags failed: {rc}");
+            let rc = sys::posix_spawnattr_setexceptionports_np(
+                &mut attr.0,
+                crate::transport::EXC_MASK_RPC_ALERT,
+                receiver.map_or(mach2::port::MACH_PORT_NULL, |r| r.raw_port()),
+                crate::transport::EXCEPTION_DEFAULT,
+                crate::transport::THREAD_STATE_NONE,
+            );
+            ensure!(rc == 0, "posix_spawnattr_setexceptionports_np failed: {rc}");
+        }
+
+        let mut pid: c_int = 0;
+        // SAFETY: all pointers (`exe_c`, `argv_ptrs`, `envp_ptrs`) stay alive through the call.
+        let rc = unsafe {
+            sys::posix_spawn(
+                &mut pid,
+                exe_c.as_ptr(),
+                &actions.0,
+                &attr.0,
+                argv_ptrs.as_ptr(),
+                envp_ptrs.as_ptr(),
             )
-        }
-    } else {
-        (None, None)
-    };
-
-    let mut actions = SpawnActions::new()?;
-    let dev_null = c"/dev/null";
-    // SAFETY: valid initialized `SpawnActions` and constants/descriptors.
-    unsafe {
-        let rc = sys::posix_spawn_file_actions_addopen(
-            &mut actions.0,
-            0,
-            dev_null.as_ptr(),
-            sys::O_RDONLY,
-            0,
+        };
+        drop(stderr_write);
+        drop(_dup_guard);
+        drop(child_stream);
+        ensure!(
+            rc == 0 && pid > 0,
+            "posix_spawn worker failed: {}",
+            std::io::Error::from_raw_os_error(rc)
         );
-        ensure!(rc == 0, "posix_spawn addopen stdin failed: {rc}");
-        let rc = sys::posix_spawn_file_actions_adddup2(&mut actions.0, src_ipc_fd, CHILD_IPC_FD);
-        ensure!(rc == 0, "posix_spawn adddup2 IPC fd failed: {rc}");
-        if let Some(ref err_w) = stderr_write {
-            let rc = sys::posix_spawn_file_actions_adddup2(&mut actions.0, err_w.as_raw_fd(), 2);
-            ensure!(rc == 0, "posix_spawn adddup2 stderr failed: {rc}");
-        }
-    }
-
-    let mut attr = SpawnAttr::new()?;
-    // SAFETY: valid initialized `SpawnAttr`; transfers send right of `receiver` (or NULL)
-    // exclusively to this child via `EXC_MASK_RPC_ALERT`.
-    unsafe {
-        let rc = sys::posix_spawnattr_setexceptionports_np(
-            &mut attr.0,
-            crate::transport::EXC_MASK_RPC_ALERT,
-            receiver.map_or(mach2::port::MACH_PORT_NULL, |r| r.raw_port()),
-            crate::transport::EXCEPTION_DEFAULT,
-            crate::transport::THREAD_STATE_NONE,
-        );
-        ensure!(rc == 0, "posix_spawnattr_setexceptionports_np failed: {rc}");
-    }
-
-    let mut pid: c_int = 0;
-    // SAFETY: all pointers (`exe_c`, `argv_ptrs`, `envp_ptrs`) stay alive through the call.
-    let rc = unsafe {
-        sys::posix_spawn(
-            &mut pid,
-            exe_c.as_ptr(),
-            &actions.0,
-            &attr.0,
-            argv_ptrs.as_ptr(),
-            envp_ptrs.as_ptr(),
-        )
+        (parent_stream, stderr_read, pid)
     };
-    drop(stderr_write);
-    drop(_dup_guard);
-    drop(child_stream);
-    ensure!(
-        rc == 0 && pid > 0,
-        "posix_spawn worker failed: {}",
-        std::io::Error::from_raw_os_error(rc)
-    );
 
     let reader = BufReader::new(parent_stream.try_clone()?);
     Ok((
@@ -335,25 +376,31 @@ pub(crate) fn spawn(args: &[&str]) -> Result<Pipes> {
         os::unix::process::CommandExt,
         process::{Command, Stdio},
     };
-    let (parent_stream, child_stream) = UnixStream::pair()?;
-    let (src_fd, dup_guard) = prepare_child_ipc_fd(&child_stream)?;
-    let mut cmd = Command::new(std::env::current_exe()?);
-    cmd.args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .env(WORKER_IPC_FD_ENV, CHILD_IPC_FD.to_string());
-    // SAFETY: `src_fd` stays open in child before exec and `dup2` clears CLOEXEC on FD 3.
-    unsafe {
-        cmd.pre_exec(move || {
-            let rc = sys::dup2_clears_cloexec(src_fd, CHILD_IPC_FD);
-            let _ = rc;
-            Ok(())
-        });
-    }
-    let child = cmd.spawn()?;
-    drop(dup_guard);
-    drop(child_stream);
+    let (parent_stream, child) = {
+        let _spawn_guard = SPAWN_LOCK
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        let (parent_stream, child_stream) = UnixStream::pair()?;
+        let (src_fd, dup_guard) = prepare_child_ipc_fd(&child_stream)?;
+        let mut cmd = Command::new(std::env::current_exe()?);
+        cmd.args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::inherit())
+            .stderr(Stdio::inherit())
+            .env(WORKER_IPC_FD_ENV, CHILD_IPC_FD.to_string());
+        // SAFETY: `src_fd` stays open in child before exec and `dup2` clears CLOEXEC on FD 3.
+        unsafe {
+            cmd.pre_exec(move || {
+                let rc = sys::dup2_clears_cloexec(src_fd, CHILD_IPC_FD);
+                let _ = rc;
+                Ok(())
+            });
+        }
+        let child = cmd.spawn()?;
+        drop(dup_guard);
+        drop(child_stream);
+        (parent_stream, child)
+    };
     let pid = child.id();
     let reader = BufReader::new(parent_stream.try_clone()?);
     Ok(Pipes {
