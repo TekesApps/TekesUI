@@ -147,7 +147,7 @@ pub(super) struct ContentReadingState {
     following: bool,
     pub(super) explicit_reveal: Option<u64>,
     memories: BTreeMap<String, SavedDocument>,
-    frames: Vec<(ComponentId, Rect)>,
+    frames: Vec<CollectedFrame>,
     viewport: Rect,
     visual_offset: Point,
     pending: Option<Anchor>,
@@ -333,28 +333,61 @@ use reading_telemetry::{
     reset_reading_fallback_telemetry,
 };
 
+#[derive(Clone, Copy, Debug)]
+pub(super) struct CollectedFrame {
+    id: ComponentId,
+    frame: Rect,
+    visible_frame: Rect,
+    arranged_clip: Rect,
+}
+
+impl CollectedFrame {
+    #[cfg(test)]
+    fn unclipped(id: ComponentId, frame: Rect) -> Self {
+        Self {
+            id,
+            frame,
+            visible_frame: frame,
+            arranged_clip: frame,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct CollectedItems {
-    frames: Vec<(ComponentId, Rect)>,
+    frames: Vec<CollectedFrame>,
     mounts: Vec<(ComponentId, u64)>,
 }
 
 fn collect_active_items_node(
     node: &Content,
+    ancestor_clip: Option<Rect>,
     wanted: &BTreeSet<ComponentId>,
-    found: &mut BTreeMap<ComponentId, (Rect, u64)>,
+    found: &mut BTreeMap<ComponentId, (Rect, Rect, Rect, u64)>,
 ) {
     if !node.active() || found.len() == wanted.len() {
         return;
     }
     if wanted.contains(&node.id) {
-        found.entry(node.id).or_insert((node.frame, node.mount));
+        let visible_frame = match ancestor_clip {
+            Some(clip) => node.frame.intersection(&clip).unwrap_or_default(),
+            None => node.frame,
+        };
+        found
+            .entry(node.id)
+            .or_insert((node.frame, visible_frame, node.clip, node.mount));
         if found.len() == wanted.len() {
             return;
         }
     }
+    let child_base_clip = match (ancestor_clip, node.component.host_reveal_local_clip()) {
+        (Some(clip), Some(local)) => Some(clip.intersection(&local).unwrap_or_default()),
+        (None, Some(local)) => Some(local),
+        (clip, None) => clip,
+    };
     for child in node.component.children() {
-        collect_active_items_node(child, wanted, found);
+        let child_clip = child_reveal_clip(node, child, child_base_clip);
+        collect_active_items_node(child, child_clip, wanted, found);
         if found.len() == wanted.len() {
             return;
         }
@@ -371,7 +404,7 @@ fn collect_items(children: &[Content], items: &[ComponentId]) -> CollectedItems 
     let wanted: BTreeSet<ComponentId> = items.iter().copied().collect();
     let mut found = BTreeMap::new();
     for child in children {
-        collect_active_items_node(child, &wanted, &mut found);
+        collect_active_items_node(child, None, &wanted, &mut found);
         if found.len() == wanted.len() {
             break;
         }
@@ -379,11 +412,16 @@ fn collect_items(children: &[Content], items: &[ComponentId]) -> CollectedItems 
     let mut frames = Vec::with_capacity(found.len());
     let mut mounts = Vec::with_capacity(found.len());
     for id in items {
-        if let Some((frame, mount)) = found.get(id)
+        if let Some((frame, visible_frame, arranged_clip, mount)) = found.get(id)
             && frame.size.height > 0.0
             && frame.size.width > 0.0
         {
-            frames.push((*id, *frame));
+            frames.push(CollectedFrame {
+                id: *id,
+                frame: *frame,
+                visible_frame: *visible_frame,
+                arranged_clip: *arranged_clip,
+            });
             mounts.push((*id, *mount));
         }
     }
@@ -422,15 +460,16 @@ impl ContentReadingState {
         }
         // Stored frames precede a new layout. Include input received since
         // those frames were arranged, so an arriving update cannot undo it.
+        let delta_x = scroll.visual_offset().x - self.visual_offset.x;
         let delta_y = scroll.visual_offset().y - self.visual_offset.y;
         let top = self.viewport.min_y() + delta_y;
         let outer_clip = Rect::new(
-            self.viewport.min_x(),
+            self.viewport.min_x() + delta_x,
             top,
             self.viewport.size.width,
             self.viewport.size.height,
         );
-        let use_arranged_clip = delta_y == 0.0;
+        let use_arranged_clip = delta_x == 0.0 && delta_y == 0.0;
         // An arrival can leave a sliver of a preceding item visible. Without
         // new scrolling, keep the original item instead of re-anchoring to
         // that sliver before a later width/font reflow.
@@ -446,21 +485,43 @@ impl ContentReadingState {
         } else {
             None
         };
-        let visible =
-            self.frames.iter().enumerate().filter(|(_, (_, f))| {
-                f.max_y() > top && f.min_y() < top + self.viewport.size.height
-            });
+        let effective = |entry: &CollectedFrame| -> Option<Rect> {
+            let base = if use_arranged_clip {
+                entry.visible_frame.intersection(&entry.arranged_clip)?
+            } else {
+                entry.visible_frame
+            };
+            let clipped = base.intersection(&outer_clip)?;
+            (!clipped.is_empty()).then_some(clipped)
+        };
+        let visible = self
+            .frames
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, entry)| effective(entry).map(|eff| (idx, entry, eff)));
         let chosen = visible
             .clone()
-            .find(|(_, (id, _))| retained == Some(*id))
-            .or_else(|| visible.min_by(|(_, (_, a)), (_, (_, b))| a.min_y().total_cmp(&b.min_y())))
+            .find(|(_, entry, _)| retained == Some(entry.id))
+            .map(|(idx, entry, _)| (idx, entry))
+            .or_else(|| {
+                visible
+                    .min_by(|(_, a, eff_a), (_, b, eff_b)| {
+                        eff_a
+                            .min_y()
+                            .total_cmp(&eff_b.min_y())
+                            .then_with(|| a.frame.min_y().total_cmp(&b.frame.min_y()))
+                    })
+                    .map(|(idx, entry, _)| (idx, entry))
+            })
             .or_else(|| self.frames.iter().enumerate().next_back())?;
-        let (index, (item, frame)) = chosen;
+        let (index, entry) = chosen;
+        let item = &entry.id;
+        let frame = &entry.frame;
         let within = (top - frame.min_y()).clamp(0.0, frame.size.height);
         let fallback = self.frames[index + 1..]
             .iter()
             .chain(self.frames[..index].iter().rev())
-            .map(|(id, _)| *id)
+            .map(|entry| entry.id)
             .collect();
         let text_anchor = children.and_then(|kids| {
             let (item_node, item_parent_clip) = kids.iter().find_map(|c| {
@@ -565,13 +626,17 @@ impl ContentReadingState {
         let (target, status) = if self.explicit_reveal == Some(scroll.reveal_identity()) {
             // Explicit navigation already owns this offset; do not compensate
             // its animated nested-child movement as if it were content reflow.
-            let anchor = items
-                .iter()
-                .find(|(_, f)| f.max_y() > viewport.min_y() && f.min_y() < viewport.max_y());
+            let anchor = items.iter().find(|entry| {
+                entry
+                    .visible_frame
+                    .intersection(&entry.arranged_clip)
+                    .and_then(|rect| rect.intersection(&viewport))
+                    .is_some_and(|rect| !rect.is_empty())
+            });
             (
                 scroll.offset.y,
-                anchor.map_or(ContentReadingAnchorUpdate::Fallback(None), |(id, _)| {
-                    ContentReadingAnchorUpdate::Preserved(*id)
+                anchor.map_or(ContentReadingAnchorUpdate::Fallback(None), |entry| {
+                    ContentReadingAnchorUpdate::Preserved(entry.id)
                 }),
             )
         } else if self.following {
@@ -580,10 +645,10 @@ impl ContentReadingState {
                 ContentReadingAnchorUpdate::FollowingLatest,
             )
         } else if let Some(anchor) = anchor {
-            let original = items.iter().find(|(id, _)| {
+            let original = items.iter().find(|entry| {
                 #[cfg(test)]
                 record_original_check();
-                *id == anchor.item
+                entry.id == anchor.item
             });
             let candidate = original
                 .or_else(|| {
@@ -594,7 +659,7 @@ impl ContentReadingState {
                     for entry in items {
                         #[cfg(test)]
                         record_index_insert();
-                        by_id.insert(entry.0, entry);
+                        by_id.insert(entry.id, entry);
                     }
                     anchor.fallback.iter().find_map(|id| {
                         #[cfg(test)]
@@ -603,7 +668,9 @@ impl ContentReadingState {
                     })
                 })
                 .or_else(|| items.first());
-            if let Some((id, frame)) = candidate {
+            if let Some(entry) = candidate {
+                let id = &entry.id;
+                let frame = &entry.frame;
                 let text_displacement = original.and_then(|_| {
                     let ta = anchor.text_anchor.as_ref()?;
                     let (item_node, item_parent_clip) = children
@@ -670,13 +737,24 @@ impl ContentReadingState {
                 (0.0, ContentReadingAnchorUpdate::Fallback(None))
             }
         } else {
+            let initial = items
+                .iter()
+                .find(|entry| {
+                    entry
+                        .visible_frame
+                        .intersection(&entry.arranged_clip)
+                        .and_then(|rect| rect.intersection(&viewport))
+                        .is_some_and(|rect| !rect.is_empty())
+                })
+                .or_else(|| items.first())
+                .map(|entry| entry.id);
             (
                 if self.user_input {
                     scroll.offset.y
                 } else {
                     0.0
                 },
-                ContentReadingAnchorUpdate::Fallback(items.first().map(|(id, _)| *id)),
+                ContentReadingAnchorUpdate::Fallback(initial),
             )
         };
         let applied = target.clamp(0.0, scroll.limit().y);
@@ -1105,9 +1183,9 @@ mod prepared_reading_advance_tests {
         state.restore_offset = None;
         state.viewport = Rect::new(0., 0., 100., 60.);
         state.frames = vec![
-            (ComponentId(1), Rect::new(0., 0., 100., 5.)),
-            (ComponentId(2), Rect::new(0., 5., 100., 30.)),
-            (ComponentId(3), Rect::new(0., 35., 100., 30.)),
+            CollectedFrame::unclipped(ComponentId(1), Rect::new(0., 0., 100., 5.)),
+            CollectedFrame::unclipped(ComponentId(2), Rect::new(0., 5., 100., 30.)),
+            CollectedFrame::unclipped(ComponentId(3), Rect::new(0., 35., 100., 30.)),
         ];
         state.result = Some(ContentReadingResult {
             version: state.version.clone(),
@@ -2324,5 +2402,270 @@ mod prepared_reading_advance_tests {
                 .anchor,
             ContentReadingAnchorUpdate::Fallback(None)
         );
+    }
+
+    #[test]
+    fn capture_skips_ancestor_clipped_reading_item_and_anchors_visible_body_in_both_orders() {
+        #[derive(Debug)]
+        struct ReflowSpacer(bool);
+        impl Component for ReflowSpacer {
+            fn has_stable_hooks(&self) -> bool {
+                true
+            }
+            fn supports_prepared_lifecycle(&self) -> bool {
+                true
+            }
+            fn measure(
+                &mut self,
+                _: &mut dyn ButtonTextRenderer,
+                a: Size,
+            ) -> crate::layout::MeasuredChild {
+                crate::layout::MeasuredChild::new(Size::new(
+                    a.width,
+                    if !self.0 {
+                        100.
+                    } else if a.width > 500. {
+                        120.
+                    } else {
+                        360.
+                    },
+                ))
+            }
+        }
+
+        let body: String = (1..=650)
+            .map(|n| format!("Transcript overflow verification line {n:03} "))
+            .collect();
+        let clipped_raw = "hidden line\n\n".repeat(650);
+        let wide_area = Rect::new(0.0, 0.0, 645.0, 778.0);
+        let narrow_area = Rect::new(0.0, 0.0, 396.0, 778.0);
+        let palette = tekes_ui_tokens::Palette::from(tekes_ui_tokens::Theme::LIGHT);
+        let scroll_id = ComponentId(10);
+        let item_id = ComponentId(20);
+        let rich_id = ComponentId(30);
+        let hidden_id = ComponentId(82);
+
+        for (declared, expected_anchor) in [
+            (
+                vec![item_id],
+                ContentReadingAnchorUpdate::Preserved(item_id),
+            ),
+            (
+                vec![hidden_id, rich_id],
+                ContentReadingAnchorUpdate::Preserved(rich_id),
+            ),
+            (
+                vec![rich_id, hidden_id],
+                ContentReadingAnchorUpdate::Preserved(rich_id),
+            ),
+        ] {
+            let doc = RichDocument::from_markdown(&body);
+            let rich = RichContent::new("turn-1", 1, doc).unwrap();
+            let clipped_doc = RichDocument::from_markdown(&clipped_raw);
+            let clipped_rich = RichContent::new("clipped", 1, clipped_doc).unwrap();
+            let nested_stack = Content::new(
+                ComponentId(81),
+                StackContent::vertical(
+                    0.0,
+                    vec![
+                        Content::new(ComponentId(80), ReflowSpacer(true)),
+                        Content::new(hidden_id, clipped_rich),
+                    ],
+                ),
+            );
+            let nested_scroll = ScrollContent::new(ScrollArea::default(), nested_stack)
+                .with_viewport_height(Some(60.));
+            let turn_content = Content::new(
+                item_id,
+                StackContent::vertical(
+                    0.0,
+                    vec![
+                        Content::new(ComponentId(83), nested_scroll),
+                        Content::new(ComponentId(90), ReflowSpacer(false)),
+                        Content::new(rich_id, rich),
+                    ],
+                ),
+            );
+            let scroll = ScrollContent::new(ScrollArea::default(), turn_content)
+                .scrollbar(true)
+                .content_insets(crate::Insets::new(16.0, 20.0, 16.0, 20.0));
+            let mut host = ContentHost::new(Content::new(scroll_id, scroll)).unwrap();
+            let _ = host
+                .set_scroll_reading_document(scroll_id, "thread:main", 1, declared.clone(), |_| {})
+                .unwrap();
+            let mut text = WrapHost;
+            host.render(&mut Scene::new(), &mut text, wide_area, wide_area, palette)
+                .unwrap();
+
+            let resp = host.event(&ContentEvent::Scroll {
+                position: Point::new(300.0, 300.0),
+                delta: Point::new(0.0, 3360.0),
+                precise: true,
+                begin: true,
+                end: true,
+                momentum: false,
+                time: 1.0,
+            });
+            assert!(resp.consumed);
+            host.render(&mut Scene::new(), &mut text, wide_area, wide_area, palette)
+                .unwrap();
+
+            let top_utf16_and_line = |h: &ContentHost| {
+                let sc = h
+                    .get(scroll_id)
+                    .unwrap()
+                    .component::<ScrollContent>()
+                    .unwrap();
+                let view_top = sc.viewport.min_y();
+                let rich = h.get(rich_id).unwrap().component::<RichContent>().unwrap();
+                let surface = rich.text_surface().unwrap();
+                let p = surface.paragraph.as_ref().unwrap();
+                let local_y =
+                    (view_top - surface.inner.min_y() + surface.scroll.visual_offset().y).max(0.0);
+                let line = p
+                    .lines
+                    .iter()
+                    .rev()
+                    .find(|l| l.top as f32 <= local_y)
+                    .or_else(|| p.lines.first())
+                    .unwrap();
+                let tag: usize = surface.input.text[line.bytes.clone()]
+                    .split("line ")
+                    .nth(1)
+                    .and_then(|s| s.get(0..3))
+                    .and_then(|s| s.parse().ok())
+                    .unwrap();
+                (tag, line.utf16.clone())
+            };
+
+            let (before_tag, before_u16) = top_utf16_and_line(&host);
+            assert_eq!(before_tag, 356);
+            assert_eq!(before_u16.start, 14925);
+
+            host.render(
+                &mut Scene::new(),
+                &mut text,
+                narrow_area,
+                narrow_area,
+                palette,
+            )
+            .unwrap();
+            let sc_narrow = host
+                .get(scroll_id)
+                .unwrap()
+                .component::<ScrollContent>()
+                .unwrap();
+            assert_eq!(
+                sc_narrow.reading_result().unwrap().anchor,
+                expected_anchor,
+                "wrong anchor chosen for declared={declared:?}"
+            );
+            let (narrow_tag, narrow_u16) = top_utf16_and_line(&host);
+            assert_eq!(
+                narrow_tag, 356,
+                "narrow line jumped for declared={declared:?}"
+            );
+            assert!(
+                narrow_u16.contains(&14925),
+                "narrow range {narrow_u16:?} lost UTF-16 anchor 14925 for declared={declared:?}"
+            );
+
+            host.render(&mut Scene::new(), &mut text, wide_area, wide_area, palette)
+                .unwrap();
+            let (ret_tag, ret_u16) = top_utf16_and_line(&host);
+            assert_eq!(ret_tag, 356);
+            assert_eq!(ret_u16.start, 14925);
+        }
+    }
+
+    #[test]
+    fn capture_keeps_pixel_offset_fallback_for_visible_item_without_eligible_text() {
+        #[derive(Debug)]
+        struct BoxHeader(f32, f32);
+        impl Component for BoxHeader {
+            fn has_stable_hooks(&self) -> bool {
+                true
+            }
+            fn supports_prepared_lifecycle(&self) -> bool {
+                true
+            }
+            fn measure(
+                &mut self,
+                _: &mut dyn ButtonTextRenderer,
+                a: Size,
+            ) -> crate::layout::MeasuredChild {
+                crate::layout::MeasuredChild::new(Size::new(
+                    a.width,
+                    if a.width > 500. { self.0 } else { self.1 },
+                ))
+            }
+        }
+
+        let wide_area = Rect::new(0.0, 0.0, 645.0, 200.0);
+        let narrow_area = Rect::new(0.0, 0.0, 396.0, 200.0);
+        let palette = tekes_ui_tokens::Palette::from(tekes_ui_tokens::Theme::LIGHT);
+
+        let top_box_id = ComponentId(201);
+        let lower_text_id = ComponentId(202);
+        let doc = RichDocument::from_markdown(&"Visible lower line.\n\n".repeat(40));
+        let rich = RichContent::new("lower", 1, doc).unwrap();
+        let stack = Content::new(
+            ComponentId(200),
+            StackContent::vertical(
+                0.0,
+                vec![
+                    Content::new(top_box_id, BoxHeader(120., 300.)),
+                    Content::new(lower_text_id, rich),
+                ],
+            ),
+        );
+        let mut host = ContentHost::new(Content::new(
+            ComponentId(10),
+            ScrollContent::new(ScrollArea::default(), stack),
+        ))
+        .unwrap();
+        let _ = host
+            .set_scroll_reading_document(
+                ComponentId(10),
+                "fallback-visible-non-text",
+                1,
+                vec![lower_text_id, top_box_id],
+                |_| {},
+            )
+            .unwrap();
+        let mut text = WrapHost;
+        host.render(&mut Scene::new(), &mut text, wide_area, wide_area, palette)
+            .unwrap();
+        let resp = host.event(&ContentEvent::Scroll {
+            position: Point::new(100., 100.),
+            delta: Point::new(0., 40.),
+            precise: true,
+            begin: true,
+            end: true,
+            momentum: false,
+            time: 1.0,
+        });
+        assert!(resp.consumed);
+        host.render(&mut Scene::new(), &mut text, wide_area, wide_area, palette)
+            .unwrap();
+        // Narrowing keeps top_box_id pinned at 40 pt offset without jumping to lower_text_id.
+        host.render(
+            &mut Scene::new(),
+            &mut text,
+            narrow_area,
+            narrow_area,
+            palette,
+        )
+        .unwrap();
+        let sc = host
+            .get(ComponentId(10))
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap();
+        assert_eq!(
+            sc.reading_result().unwrap().anchor,
+            ContentReadingAnchorUpdate::Preserved(top_box_id)
+        );
+        assert_eq!(sc.offset().y, 40.0);
     }
 }

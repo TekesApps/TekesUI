@@ -250,20 +250,20 @@ impl ContentHost {
                         state
                             .frames
                             .iter()
-                            .any(|(k, _)| *k == id)
+                            .any(|entry| entry.id == id)
                             .then_some((key, id))
                     })
                 });
                 let (key, id) = candidate
                     .or_else(|| {
-                        state.frames.first().and_then(|(id, _)| {
+                        state.frames.first().and_then(|entry| {
                             keys.iter()
-                                .find(|(_, k)| k == id)
+                                .find(|(_, k)| *k == entry.id)
                                 .map(|(key, id)| (key, *id))
                         })
                     })
                     .ok_or(E::UnlaidOut)?;
-                if !state.frames.iter().any(|(k, _)| *k == id) {
+                if !state.frames.iter().any(|entry| entry.id == id) {
                     return Err(E::ItemUnavailable(key.clone()));
                 }
                 Some(Anchor {
