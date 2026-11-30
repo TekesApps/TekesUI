@@ -87948,7 +87948,7 @@
     "crates/tekes-ui-gallery/src/selftest_scripts.rs": "334993df69936ec76c5420013b600e1ee9e367da90f232a54a7539a7633499f3",
     "crates/tekes-ui-gallery/src/symbol_perf.rs": "06784ceaa72340434c19ceca10011c31192f83cf4e3b01223af463ce9da8d597",
     "crates/tekes-ui-icons/src/animation.rs": "ce1223acc6f0f285f0f77ff5b6284f6d00922b479e11f012dcbf11274ba1136f",
-    "crates/tekes-ui-icons/src/catalog.rs": "ac0210fae7592be8f03163b9a5b829007dad75f8d59a51ee834b778e33ecd5f2",
+    "crates/tekes-ui-icons/src/catalog.rs": "7a26ff028ac711bf1de5562a9073f76e91f59b0dde8a752a93c0801faca70171",
     "crates/tekes-ui-icons/src/lib.rs": "ddbf350062dcd2852d05316f9463bf5e734f6e28170430d2d80613125afedabf",
     "crates/tekes-ui-icons/src/product_extensions.rs": "4c83eb4ee171e6f2fa126e74c15893bfc1d4f70d41cc25202a3029c211b3ea63",
     "crates/tekes-ui-icons/src/style.rs": "e932b5ed64a98f88c77d6b2b36c98024f31b52ab5a74d06096e3892c92a2d1e4",

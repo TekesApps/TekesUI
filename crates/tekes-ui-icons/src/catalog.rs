@@ -588,8 +588,9 @@ impl Glyph {
     ///     name: "host-unique-tool",
     ///     svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>"#,
     /// };
+    /// let colliding_name = "tekes-search";
     /// let conflicting = Glyph {
-    ///     name: "tekes-search",
+    ///     name: colliding_name,
     ///     svg: r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><rect x="4" y="4" width="16" height="16" fill="currentColor"/></svg>"#,
     /// };
     /// let extensions = [custom, conflicting];
