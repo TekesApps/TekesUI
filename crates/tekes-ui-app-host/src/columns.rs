@@ -84,6 +84,16 @@ pub trait ContainerContent {
     fn on_toolbar_action(&mut self, _action: &crate::LocalToolbarAction) -> Result<bool> {
         Ok(false)
     }
+    /// Deliver an active navigation history activation (Restore/Push/Back/Forward).
+    fn on_navigation_entry(&mut self, _activation: &crate::NavigationActivation) -> Result<()> {
+        Ok(())
+    }
+    /// Consume a request to open/focus a workspace panel or dynamically created container.
+    fn take_container_open_request(&mut self) -> Option<crate::ContainerOpenRequest> {
+        None
+    }
+    /// Bind or re-target this dynamically created container to a deduplication key.
+    fn on_container_key(&mut self, _dedup_key: &str) {}
 }
 impl ContainerContent for ContentHost {
     fn with_host(&mut self, visit: &mut dyn FnMut(&mut ContentHost)) {
@@ -279,6 +289,18 @@ impl LocalContainer {
     }
     pub(crate) fn take_navigation_request(&mut self) -> Option<crate::navigation::Entry> {
         self.source.take_navigation_request()
+    }
+    pub(crate) fn on_navigation_entry(
+        &mut self,
+        activation: &crate::NavigationActivation,
+    ) -> Result<()> {
+        self.source.on_navigation_entry(activation)
+    }
+    pub(crate) fn take_container_open_request(&mut self) -> Option<crate::ContainerOpenRequest> {
+        self.source.take_container_open_request()
+    }
+    pub(crate) fn on_container_key(&mut self, dedup_key: &str) {
+        self.source.on_container_key(dedup_key);
     }
     pub(crate) fn take_window_open_request(
         &mut self,

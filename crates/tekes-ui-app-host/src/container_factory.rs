@@ -12,6 +12,18 @@ pub enum ContainerMultiplicity {
     Multiple,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContainerOpenRequest {
+    OpenExisting {
+        container_id: String,
+    },
+    OpenOrCreate {
+        factory_id: String,
+        dedup_key: Option<String>,
+        title: Option<String>,
+    },
+}
+
 type LocalFactory = Rc<dyn Fn(&str) -> Result<LocalContainer>>;
 #[derive(Clone)]
 enum Factory {
@@ -105,7 +117,12 @@ impl ContainerFactory {
             _ => None,
         }
     }
-    pub(crate) fn create(&self, id: &str, ordinal: u64) -> Result<Container> {
+    pub(crate) fn create_with_title(
+        &self,
+        id: &str,
+        ordinal: u64,
+        title_override: Option<String>,
+    ) -> Result<Container> {
         let mut container = match &self.factory {
             Factory::Local(create) => Container::Local(create(id)?),
             Factory::Process(definition, options) => ProcessContainer::new(*definition)
@@ -128,7 +145,9 @@ impl ContainerFactory {
             Container::Local(c) => &mut c.options,
             Container::Process(c) => &mut c.options,
         };
-        if options.title.is_none() {
+        if let Some(title) = title_override.filter(|t| !t.trim().is_empty()) {
+            options.title = Some(title);
+        } else if options.title.is_none() {
             options.title = Some(if self.multiplicity == ContainerMultiplicity::Multiple {
                 format!("{} {ordinal}", self.title)
             } else {
@@ -197,4 +216,5 @@ pub(crate) struct RegisteredFactory {
     pub(crate) definition: ContainerFactory,
     pub(crate) next_instance: u64,
     pub(crate) single: Option<String>,
+    pub(crate) by_dedup_key: std::collections::HashMap<String, String>,
 }

@@ -269,6 +269,10 @@ impl TreeContent {
             self.invalidate();
         }
     }
+    /// Opt leaf rows into emitting [`TreeIntentKind::Activated`] on mouse click.
+    pub fn set_activate_on_click(&mut self, activate: bool) {
+        self.view.set_activate_on_click(activate);
+    }
     pub fn compact(&self) -> bool {
         self.view.compact()
     }
@@ -1647,5 +1651,117 @@ mod tree_content_counters {
         tc.window_active_changed(false);
         assert!(!tc.set_expanded_key(TreeNodeKey(1), false));
         assert!(!tc.intent_is_current(&collapse_intent));
+    }
+
+    #[test]
+    fn opt_in_activate_on_click_emits_leaf_activated_only_when_enabled() {
+        struct Text;
+        impl ButtonTextRenderer for Text {
+            fn measure(&mut self, _: &str, _: proposal::TextRole, w: f32) -> Size {
+                Size::new(w.min(80.), 20.)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+        }
+        struct Icons;
+        impl crate::layout_view::IconRenderer for Icons {
+            fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: Rgba) {}
+            fn prepare_icon(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: Rgba,
+            ) -> Result<IconImage, IconRenderError> {
+                Ok(IconImage::new(
+                    tekes_ui_scene::ImageId(1),
+                    std::rc::Rc::new(()),
+                ))
+            }
+        }
+        let nodes = vec![
+            TreeContentNode {
+                row_id: ComponentId(101),
+                node: KeyedTreeNode {
+                    key: TreeNodeKey(1),
+                    parent: None,
+                    label: "root".into(),
+                    disabled: false,
+                    initially_expanded: true,
+                },
+                display: TreeDisplayUpdate::Keep,
+            },
+            TreeContentNode {
+                row_id: ComponentId(102),
+                node: KeyedTreeNode {
+                    key: TreeNodeKey(2),
+                    parent: Some(TreeNodeKey(1)),
+                    label: "leaf".into(),
+                    disabled: false,
+                    initially_expanded: false,
+                },
+                display: TreeDisplayUpdate::Keep,
+            },
+        ];
+        let mut h = ContentHost::new(Content::new(
+            ComponentId(10),
+            TreeContent::new("Tree", TreeDatasetKey(1), nodes).unwrap(),
+        ))
+        .unwrap();
+        h.set_action_events(true);
+        let frame = Rect::new(0., 0., 300., 200.);
+        h.render(
+            &mut Scene::new(),
+            &mut WithIconRenderer::new(&mut Text, &mut Icons),
+            frame,
+            frame,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        let _ = h.drain_action_records();
+
+        let leaf_pt = h.root.component::<TreeContent>().unwrap().semantic_parts()[1]
+            .frame
+            .center();
+        let click = |h: &mut ContentHost| {
+            let _ = h.event(&ContentEvent::PointerDown(leaf_pt));
+            let _ = h.event(&ContentEvent::PointerUp(leaf_pt));
+            h.drain_action_records()
+        };
+
+        // Default: PointerDown selects, PointerUp handles without Activated.
+        let recs = click(&mut h);
+        assert!(recs.iter().any(|r| matches!(
+            &r.payload,
+            Some(ContentActionPayload::TreeIntent(i)) if i.kind == TreeIntentKind::SelectionChanged
+        )));
+        assert!(!recs.iter().any(|r| matches!(
+            &r.payload,
+            Some(ContentActionPayload::TreeIntent(i)) if i.kind == TreeIntentKind::Activated
+        )));
+
+        // Enable activate_on_click -> PointerUp emits Activated even on repeat click of selected leaf!
+        h.root
+            .component_mut::<TreeContent>()
+            .unwrap()
+            .set_activate_on_click(true);
+        let recs = click(&mut h);
+        assert!(recs.iter().any(|r| matches!(
+            &r.payload,
+            Some(ContentActionPayload::TreeIntent(i)) if i.kind == TreeIntentKind::Activated
+        )));
+        let recs_repeat = click(&mut h);
+        assert!(recs_repeat.iter().any(|r| matches!(
+            &r.payload,
+            Some(ContentActionPayload::TreeIntent(i)) if i.kind == TreeIntentKind::Activated
+        )));
     }
 }

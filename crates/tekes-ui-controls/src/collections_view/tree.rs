@@ -28,6 +28,7 @@ pub struct TreeView {
     pub(super) state: CollectionInteraction,
     pub(super) disabled: bool,
     pub(super) compact: bool,
+    pub(super) activate_on_click: bool,
     pub(super) buttons: Vec<ButtonModel>,
     pub(super) icons: Vec<IconView>,
     icon_slots: Vec<TreeIconSlot>,
@@ -71,6 +72,7 @@ impl Default for TreeView {
             },
             disabled: false,
             compact: false,
+            activate_on_click: false,
             buttons: Vec::new(),
             icons: Vec::new(),
             icon_slots: Vec::new(),
@@ -720,9 +722,15 @@ impl TreeView {
         }
         if model.nodes().iter().any(|n| n.parent == Some(id)) {
             self.set_expanded(id, !model.nodes()[id].expanded, model)
+        } else if self.activate_on_click {
+            CollectionEvent::Activated(id)
         } else {
             CollectionEvent::Handled
         }
+    }
+    /// Opt leaf rows into emitting `CollectionEvent::Activated` on mouse pointer-up.
+    pub fn set_activate_on_click(&mut self, activate: bool) {
+        self.activate_on_click = activate;
     }
     pub fn key(&mut self, key: ControlKey, down: bool, model: &mut Tree) -> CollectionEvent {
         if !self.input_current(model) {

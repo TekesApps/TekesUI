@@ -28,6 +28,7 @@ pub struct ListView {
     pub(super) compact: bool,
     pub(super) navigation_selection_fill_only: bool,
     pub(super) navigation_layout: bool,
+    pub(super) activate_on_click: bool,
     pub(super) buttons: Vec<ButtonModel>,
     keyed: Option<ListViewIdentity>,
     pub(super) row_placements: Vec<crate::ButtonLayout>,
@@ -47,6 +48,7 @@ impl Default for ListView {
             compact: false,
             navigation_selection_fill_only: false,
             navigation_layout: false,
+            activate_on_click: false,
             buttons: Vec::new(),
             keyed: None,
             row_placements: Vec::new(),
@@ -71,6 +73,10 @@ impl ListView {
     /// remain unchanged; this does not change row state, layout or hit targets.
     pub fn set_navigation_selection_fill_only(&mut self, fill_only: bool) {
         self.navigation_selection_fill_only = fill_only;
+    }
+    /// Opt list rows into emitting `CollectionEvent::Activated` on mouse pointer-up.
+    pub fn set_activate_on_click(&mut self, activate: bool) {
+        self.activate_on_click = activate;
     }
     /// Use the existing Gallery sidebar row-height and gap tokens explicitly.
     /// Ordinary List metrics remain unchanged until this navigation opt-in.
@@ -654,7 +660,10 @@ impl ListView {
             .iter()
             .any(|i| i.id == id && i.visible.is_some_and(|r| r.contains(point)))
         {
-            if model.select(id) {
+            let changed = model.select(id);
+            if self.activate_on_click {
+                CollectionEvent::Activated(id)
+            } else if changed {
                 CollectionEvent::Changed
             } else {
                 CollectionEvent::Handled

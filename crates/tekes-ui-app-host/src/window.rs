@@ -171,6 +171,13 @@ fn take_local_navigation_request(
         })
         .flatten()
 }
+fn take_local_container_open_request(panels: &mut [Panel]) -> Option<crate::ContainerOpenRequest> {
+    panels
+        .iter_mut()
+        .filter(|panel| !panel.retired)
+        .filter_map(|panel| panel.local.as_mut())
+        .find_map(|local| local.take_container_open_request())
+}
 #[cfg(test)]
 fn content_point(bounds: Rect, toolbar_height: f32, point: Point) -> Point {
     let content = content_geometry(bounds, toolbar_height);
@@ -690,6 +697,16 @@ impl Host {
                     }
                 }
             }
+            let mut opened_dynamic = false;
+            while let Some(request) = take_local_container_open_request(&mut self.panel_mgr.panels)
+            {
+                if self.open_container_request(request)?.is_some() {
+                    opened_dynamic = true;
+                }
+            }
+            if opened_dynamic {
+                w.request_redraw();
+            }
         }
         self.text.begin_frame(
             self.layout.motion_epoch.elapsed(),
@@ -750,21 +767,38 @@ impl Host {
                 w.set_title(&title);
                 self.nav_mgr.navigation_title = Some(title);
                 self.nav_mgr.navigation_order = Some(self.layout.order.clone());
-                if let Some(command) = nav.publication_view_command()? {
-                    let targets: Vec<usize> = if let Some(state) = &self.layout.presentation {
-                        state
-                            .navigation_targets()
+                let targets: Vec<usize> = if let Some(state) = &self.layout.presentation {
+                    let configured: Vec<usize> = state
+                        .navigation_targets()
+                        .iter()
+                        .filter_map(|id| {
+                            self.panel_mgr
+                                .module_ids
+                                .iter()
+                                .position(|candidate| candidate == id)
+                        })
+                        .collect();
+                    if configured.is_empty() {
+                        self.panel_mgr
+                            .module_ids
                             .iter()
-                            .filter_map(|id| {
-                                self.panel_mgr
-                                    .module_ids
-                                    .iter()
-                                    .position(|candidate| candidate == id)
-                            })
+                            .position(|candidate| candidate == state.focus_id())
+                            .into_iter()
                             .collect()
                     } else {
-                        vec![self.layout.order[usize::from(self.panel_mgr.panels.len() >= 2)]]
-                    };
+                        configured
+                    }
+                } else {
+                    vec![self.layout.order[usize::from(self.panel_mgr.panels.len() >= 2)]]
+                };
+                if let Some(activation) = nav.publication_activation() {
+                    for &index in &targets {
+                        if let Some(local) = &mut self.panel_mgr.panels[index].local {
+                            local.on_navigation_entry(&activation)?;
+                        }
+                    }
+                }
+                if let Some(command) = nav.publication_view_command()? {
                     for index in targets {
                         let panel = &mut self.panel_mgr.panels[index];
                         panel.start(w.wake_proxy());
@@ -1734,6 +1768,39 @@ impl Host {
             w.request_redraw();
             return Ok(());
         }
+        if w.is_active()
+            && !self.settings_mgr.is_settings_window
+            && !self.composition_in_progress()
+            && !self.local_overlay_yields_chrome_key()
+            && let Event::Key(k) = &event
+            && k.kind == KeyEventKind::Down
+            && k.modifiers.command
+            && !k.modifiers.control
+            && !k.modifiers.alt
+            && !k.modifiers.shift
+            && !k.modifiers.function
+        {
+            let nav_cmd = match k.characters_ignoring_modifiers.as_str() {
+                "[" => Some(crate::navigation::BACK),
+                "]" => Some(crate::navigation::FORWARD),
+                _ => None,
+            };
+            if let Some(cmd) = nav_cmd
+                && self.prepare_settings_item_navigation()
+                && let Some(nav) = &mut self.nav_mgr.navigation
+                && !nav.busy
+                && nav.host.input_open
+                && nav
+                    .actions
+                    .iter()
+                    .any(|a| a.command.id == cmd && a.command.enabled)
+                && let Some(source) = nav.toolbar_source()
+            {
+                nav.invoke(&source, cmd)?;
+                w.request_redraw();
+                return Ok(());
+            }
+        }
         if w.is_active() && Self::is_search_shortcut(&event) && self.reveal_registered_search()? {
             // Refresh current layout before formal focus admission; publish the
             // accepted Search editor to native text services before more input.
@@ -2569,33 +2636,54 @@ impl Host {
         active: bool,
     ) -> Result<(Scene, tekes_ui_tokens::Rgba)> {
         self.mount_initial_containers();
+        while let Some(request) = take_local_container_open_request(&mut self.panel_mgr.panels) {
+            let _ = self.open_container_request(request)?;
+        }
         ensure!(
             self.panel_mgr.panels.iter().all(|p| p.local.is_some()),
             "headless rendering requires local containers only"
         );
-        if let Some(view_command) = self
-            .nav_mgr
-            .navigation_options
-            .as_ref()
-            .and_then(|options| options.view_command)
-        {
-            while let Some(entry) = take_local_navigation_request(&mut self.panel_mgr.panels, true)
-            {
-                let command = view_command(&entry)?;
-                let targets: Vec<usize> = if let Some(state) = &self.layout.presentation {
-                    state
-                        .navigation_targets()
+        while let Some(entry) = take_local_navigation_request(&mut self.panel_mgr.panels, true) {
+            let activation = crate::NavigationActivation {
+                kind: crate::NavigationActivationKind::Push,
+                entry: entry.clone(),
+            };
+            let targets: Vec<usize> = if let Some(state) = &self.layout.presentation {
+                let configured: Vec<usize> = state
+                    .navigation_targets()
+                    .iter()
+                    .filter_map(|id| {
+                        self.panel_mgr
+                            .module_ids
+                            .iter()
+                            .position(|candidate| candidate == id)
+                    })
+                    .collect();
+                if configured.is_empty() {
+                    self.panel_mgr
+                        .module_ids
                         .iter()
-                        .filter_map(|id| {
-                            self.panel_mgr
-                                .module_ids
-                                .iter()
-                                .position(|candidate| candidate == id)
-                        })
+                        .position(|candidate| candidate == state.focus_id())
+                        .into_iter()
                         .collect()
                 } else {
-                    vec![self.layout.order[usize::from(self.panel_mgr.panels.len() >= 2)]]
-                };
+                    configured
+                }
+            } else {
+                vec![self.layout.order[usize::from(self.panel_mgr.panels.len() >= 2)]]
+            };
+            for &index in &targets {
+                if let Some(local) = &mut self.panel_mgr.panels[index].local {
+                    local.on_navigation_entry(&activation)?;
+                }
+            }
+            if let Some(view_command) = self
+                .nav_mgr
+                .navigation_options
+                .as_ref()
+                .and_then(|options| options.view_command)
+            {
+                let command = view_command(&entry)?;
                 for index in targets {
                     self.panel_mgr.panels[index].enqueue(
                         InputKind::Command,
@@ -4909,6 +4997,117 @@ mod shared_settings_owner_tests {
                 .unwrap();
             assert_eq!(col_host.diagnostics.column_layout_calls, 1);
             assert_eq!(col_host.diagnostics.presentation_layout_calls, 0);
+        }
+    }
+
+    #[test]
+    fn headless_scene_drains_container_open_and_delivers_navigation_activation() {
+        use crate::{
+            AppWindow, ContainerContent, LocalContainer, OthersOptions, PresentationOptions,
+        };
+        use tekes_ui_controls::composition::Content;
+
+        struct RoutingSource {
+            host: ContentHost,
+            open_reqs: std::collections::VecDeque<crate::ContainerOpenRequest>,
+            nav_pushes: std::collections::VecDeque<crate::navigation::Entry>,
+            activations: std::sync::Arc<std::sync::Mutex<Vec<crate::NavigationActivation>>>,
+            container_keys: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+        }
+        impl crate::ContainerContent for RoutingSource {
+            fn with_host(&mut self, visit: &mut dyn FnMut(&mut ContentHost)) {
+                visit(&mut self.host);
+            }
+            fn take_navigation_request(&mut self) -> Option<crate::navigation::Entry> {
+                self.nav_pushes.pop_front()
+            }
+            fn on_navigation_entry(
+                &mut self,
+                activation: &crate::NavigationActivation,
+            ) -> Result<()> {
+                self.activations.lock().unwrap().push(activation.clone());
+                Ok(())
+            }
+            fn take_container_open_request(&mut self) -> Option<crate::ContainerOpenRequest> {
+                self.open_reqs.pop_front()
+            }
+            fn on_container_key(&mut self, dedup_key: &str) {
+                self.container_keys
+                    .lock()
+                    .unwrap()
+                    .push(dedup_key.to_owned());
+            }
+        }
+        let activations = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let keys = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut focus_source = RoutingSource {
+            host: ContentHost::new(Content::new(
+                ComponentId(1),
+                tekes_ui_controls::composition::TextContent::new("focus"),
+            ))
+            .unwrap(),
+            open_reqs: vec![crate::ContainerOpenRequest::OpenOrCreate {
+                factory_id: "dyn".into(),
+                dedup_key: Some("k1".into()),
+                title: Some("Dynamic K1".into()),
+            }]
+            .into(),
+            nav_pushes: vec![crate::navigation::Entry {
+                id: "visit-1".into(),
+                route: "agent-session".into(),
+                params: serde_json::json!({"sessionId": "s2"}),
+            }]
+            .into(),
+            activations: std::sync::Arc::clone(&activations),
+            container_keys: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+        };
+        focus_source.on_container_key("ignored");
+        let focus = LocalContainer::from_source("focus", focus_source).title("Focus");
+        let summary = LocalContainer::new(
+            "summary",
+            Content::new(
+                ComponentId(3),
+                tekes_ui_controls::composition::TextContent::new("summary"),
+            ),
+        )
+        .unwrap()
+        .title("Summary");
+        let keys_clone = std::sync::Arc::clone(&keys);
+        let dyn_factory = crate::ContainerFactory::local(
+            "dyn",
+            "Dynamic",
+            crate::ContainerMultiplicity::Multiple,
+            move |id| {
+                let acts = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+                let src = RoutingSource {
+                    host: ContentHost::new(Content::new(
+                        ComponentId(2),
+                        tekes_ui_controls::composition::TextContent::new(id),
+                    ))
+                    .unwrap(),
+                    open_reqs: Default::default(),
+                    nav_pushes: Default::default(),
+                    activations: acts,
+                    container_keys: std::sync::Arc::clone(&keys_clone),
+                };
+                Ok(LocalContainer::from_source(id, src))
+            },
+        );
+        let others = OthersOptions::new(vec!["summary".into()]);
+        let pres = PresentationOptions::new("focus")
+            .others(others)
+            .navigation_targets(vec!["focus".into()]);
+        let mut h = AppWindow::from_containers(vec![focus.into(), summary.into()], pres)
+            .unwrap()
+            .container_factories(vec![dyn_factory])
+            .unwrap()
+            .into_host(false);
+        if let Ok(mut renderer) = tekes_ui_render::Renderer::new_headless() {
+            h.build_headless_scene(&mut renderer, Rect::new(0., 0., 900., 600.), 2.0, true)
+                .unwrap();
+            assert_eq!(activations.lock().unwrap().len(), 1);
+            assert_eq!(activations.lock().unwrap()[0].entry.id, "visit-1");
+            assert_eq!(keys.lock().unwrap().as_slice(), &["k1"]);
         }
     }
 }
