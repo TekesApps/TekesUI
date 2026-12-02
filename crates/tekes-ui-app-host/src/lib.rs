@@ -59,6 +59,8 @@ pub use navigation_window::NavigationOptions;
 #[cfg(target_os = "macos")]
 pub use tekes_ui_icons::Glyph;
 pub use tekes_ui_module_runtime::{ComponentDefinition, ModuleDefinition, ProcessComponentOptions};
+#[cfg(target_os = "macos")]
+pub use tekes_ui_platform_macos::{DirectoryPickerOptions, pick_directory};
 
 /// Fixed build-time assembly, not a dynamic plugin registry.
 #[derive(Debug)]

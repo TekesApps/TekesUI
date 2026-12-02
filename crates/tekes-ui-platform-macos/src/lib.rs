@@ -10,6 +10,7 @@
 
 pub mod accessibility;
 pub mod config;
+pub mod dialog;
 pub mod event;
 pub mod menu;
 pub mod placement;
@@ -25,6 +26,7 @@ pub use accessibility::{
     validate_accessibility_nodes_with_geometry,
 };
 pub use config::{AppConfig, WindowConfig};
+pub use dialog::{DirectoryPickerOptions, pick_directory};
 pub use event::{
     AnimationFrame, CursorIcon, CursorRegion, Event, KeyEvent, KeyEventKind, Modifiers,
     MouseButton, MouseEvent, MouseEventKind, Point, ScrollEvent, ScrollPhase, Size,
