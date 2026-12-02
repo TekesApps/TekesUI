@@ -33,6 +33,20 @@ impl std::fmt::Debug for NavigationOptions {
             .finish_non_exhaustive()
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NavigationActivationKind {
+    Restore,
+    Push,
+    Back,
+    Forward,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NavigationActivation {
+    pub kind: NavigationActivationKind,
+    pub entry: Entry,
+}
+
 #[derive(Clone)]
 pub enum Publication {
     Restore(Offer),
@@ -317,6 +331,30 @@ impl WindowNavigation {
             .zip(self.options.view_command)
             .map(|(target, command)| command(target))
             .transpose()
+    }
+
+    pub fn publication_activation(&self) -> Option<NavigationActivation> {
+        let publication = self.publication.as_ref()?;
+        match publication {
+            Publication::Restore(offer) => {
+                offer
+                    .history
+                    .current()
+                    .cloned()
+                    .map(|entry| NavigationActivation {
+                        kind: NavigationActivationKind::Restore,
+                        entry,
+                    })
+            }
+            Publication::Execute(tx) => tx.target.clone().map(|entry| NavigationActivation {
+                kind: match tx.action {
+                    Action::Push(_) => NavigationActivationKind::Push,
+                    Action::Back => NavigationActivationKind::Back,
+                    Action::Forward => NavigationActivationKind::Forward,
+                },
+                entry,
+            }),
+        }
     }
 
     pub fn title(&self) -> Option<&str> {

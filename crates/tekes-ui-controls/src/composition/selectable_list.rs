@@ -250,6 +250,10 @@ impl KeyedSelectableListContent {
     pub fn set_navigation_selection_fill_only(&mut self, value: bool) {
         self.view.set_navigation_selection_fill_only(value);
     }
+    /// Opt list rows into emitting [`ListIntentKind::Activated`] on mouse click.
+    pub fn set_activate_on_click(&mut self, activate: bool) {
+        self.view.set_activate_on_click(activate);
+    }
     /// Current exposed semantic identity for a visible row key.
     pub fn semantic_part_for_key(&self, key: K) -> Option<usize> {
         let token = self.exposures.get(&key)?.token;
@@ -2608,5 +2612,54 @@ mod tests {
             assert_eq!(format!("{h:?}"), before);
             assert_eq!(format!("{displays:?}"), before_displays);
         }
+    }
+
+    #[test]
+    fn opt_in_activate_on_click_emits_activated_on_initial_and_repeat_click() {
+        let mut h = host(false);
+        h.set_action_events(true);
+        paint(&mut h);
+        let _ = h.drain_action_records();
+
+        let row_pt = h
+            .root
+            .find(ComponentId(101))
+            .expect("row1 mounted")
+            .frame()
+            .center();
+        let click = |h: &mut ContentHost| {
+            let _ = h.event(&ContentEvent::PointerDown(row_pt));
+            let _ = h.event(&ContentEvent::PointerUp(row_pt));
+            h.drain_action_records()
+        };
+
+        // Default: click selects without Activated.
+        let recs = click(&mut h);
+        assert!(recs.iter().any(|r| matches!(
+            &r.payload,
+            Some(ContentActionPayload::ListIntent(i)) if i.kind == ListIntentKind::SelectionChanged
+        )));
+        assert!(!recs.iter().any(|r| matches!(
+            &r.payload,
+            Some(ContentActionPayload::ListIntent(i)) if i.kind == ListIntentKind::Activated
+        )));
+
+        // Enabled: click emits Activated on both first and repeat click!
+        h.root
+            .find_mut(ComponentId(10))
+            .unwrap()
+            .component_mut::<KeyedSelectableListContent>()
+            .unwrap()
+            .set_activate_on_click(true);
+        let recs = click(&mut h);
+        assert!(recs.iter().any(|r| matches!(
+            &r.payload,
+            Some(ContentActionPayload::ListIntent(i)) if i.kind == ListIntentKind::Activated
+        )));
+        let recs_repeat = click(&mut h);
+        assert!(recs_repeat.iter().any(|r| matches!(
+            &r.payload,
+            Some(ContentActionPayload::ListIntent(i)) if i.kind == ListIntentKind::Activated
+        )));
     }
 }

@@ -11,6 +11,7 @@ impl Host {
                 definition,
                 next_instance: 1,
                 single: None,
+                by_dedup_key: std::collections::HashMap::new(),
             })
             .collect();
         self
@@ -115,9 +116,20 @@ impl Host {
             .as_mut()
             .unwrap()
             .retire_created(id);
+        for factory in &mut self.panel_mgr.container_factories {
+            factory.by_dedup_key.retain(|_, cid| cid != id);
+        }
         Ok(())
     }
     pub(crate) fn create_container(&mut self, factory_id: &str) -> Result<String> {
+        self.create_container_with_options(factory_id, None, None)
+    }
+    pub(crate) fn create_container_with_options(
+        &mut self,
+        factory_id: &str,
+        dedup_key: Option<String>,
+        title_override: Option<String>,
+    ) -> Result<String> {
         self.mount_initial_containers();
         let index = self
             .panel_mgr
@@ -132,12 +144,64 @@ impl Host {
                 .is_some_and(|s| s.others().is_some()),
             "creation requires Others"
         );
-        if let Some(id) = self.panel_mgr.container_factories[index].single.clone() {
+        if let Some(ref key) = dedup_key
+            && let Some(existing_id) = self.panel_mgr.container_factories[index]
+                .by_dedup_key
+                .get(key)
+                .cloned()
+            && let Some(panel_idx) = self
+                .panel_mgr
+                .panels
+                .iter()
+                .position(|p| p.module_id == existing_id && !p.retired)
+        {
+            if let Some(local) = &mut self.panel_mgr.panels[panel_idx].local {
+                local.on_container_key(key);
+            }
+            if let Some(ref title) = title_override
+                && !title.trim().is_empty()
+            {
+                self.panel_mgr.panels[panel_idx].options.title = Some(title.clone());
+            }
             let state = self.layout.presentation.as_mut().unwrap();
-            ensure!(state.focus_id() != id, "single instance is already Focus");
-            state.open(&id)?;
-            if !state.others_visible() {
-                state.toggle_others()?;
+            if state.focus_id() != existing_id {
+                state.open(&existing_id)?;
+                if !state.others_visible() {
+                    state.toggle_others()?;
+                }
+            }
+            return Ok(existing_id);
+        }
+        if let Some(id) = self.panel_mgr.container_factories[index].single.clone() {
+            if let Some(ref key) = dedup_key
+                && let Some(panel_idx) = self
+                    .panel_mgr
+                    .panels
+                    .iter()
+                    .position(|p| p.module_id == id && !p.retired)
+                && let Some(local) = &mut self.panel_mgr.panels[panel_idx].local
+            {
+                local.on_container_key(key);
+            }
+            if let Some(ref title) = title_override
+                && !title.trim().is_empty()
+                && let Some(panel_idx) = self
+                    .panel_mgr
+                    .panels
+                    .iter()
+                    .position(|p| p.module_id == id && !p.retired)
+            {
+                self.panel_mgr.panels[panel_idx].options.title = Some(title.clone());
+            }
+            let state = self.layout.presentation.as_mut().unwrap();
+            if dedup_key.is_none() {
+                ensure!(state.focus_id() != id, "single instance is already Focus");
+            }
+            if state.focus_id() != id {
+                state.open(&id)?;
+                if !state.others_visible() {
+                    state.toggle_others()?;
+                }
             }
             return Ok(id);
         }
@@ -150,7 +214,12 @@ impl Host {
                 break (id, serial);
             }
         };
-        let container = factory.create(&id, ordinal)?;
+        let mut container = factory.create_with_title(&id, ordinal, title_override)?;
+        if let Some(ref key) = dedup_key
+            && let crate::Container::Local(ref mut local) = container
+        {
+            local.on_container_key(key);
+        }
         crate::columns::validate_ids_with_icons(
             self.panel_mgr
                 .panels
@@ -173,10 +242,58 @@ impl Host {
         self.panel_mgr.module_ids.push(id.clone());
         self.layout.order.push(self.panel_mgr.panels.len());
         self.panel_mgr.panels.push(panel);
+        if let Some(key) = dedup_key {
+            self.panel_mgr.container_factories[index]
+                .by_dedup_key
+                .insert(key, id.clone());
+        }
         if factory.multiplicity == crate::ContainerMultiplicity::Single {
             self.panel_mgr.container_factories[index].single = Some(id.clone());
         }
         Ok(id)
+    }
+    pub(crate) fn open_container_request(
+        &mut self,
+        request: crate::ContainerOpenRequest,
+    ) -> Result<Option<String>> {
+        self.mount_initial_containers();
+        if self
+            .layout
+            .presentation
+            .as_ref()
+            .is_none_or(|s| s.others().is_none())
+        {
+            return Ok(None);
+        }
+        match request {
+            crate::ContainerOpenRequest::OpenExisting { container_id } => {
+                let exists = self
+                    .panel_mgr
+                    .panels
+                    .iter()
+                    .any(|p| p.module_id == container_id && !p.retired);
+                if !exists {
+                    return Ok(None);
+                }
+                let state = self.layout.presentation.as_mut().unwrap();
+                if state.focus_id() != container_id
+                    && state.nav_bar_id() != Some(container_id.as_str())
+                {
+                    state.open(&container_id)?;
+                    if !state.others_visible() {
+                        state.toggle_others()?;
+                    }
+                }
+                Ok(Some(container_id))
+            }
+            crate::ContainerOpenRequest::OpenOrCreate {
+                factory_id,
+                dedup_key,
+                title,
+            } => self
+                .create_container_with_options(&factory_id, dedup_key, title)
+                .map(Some),
+        }
     }
 }
 
@@ -985,5 +1102,77 @@ mod tests {
             Some(&crate::OthersTab::Container(scratch))
         );
         assert_eq!(node(&host, "Scratchpad", true).0, before);
+    }
+    #[test]
+    fn open_container_request_deduplicates_retargets_and_cleans_up_on_close() {
+        let mut h = host(vec![ContainerFactory::local(
+            "notes",
+            "Notes",
+            ContainerMultiplicity::Multiple,
+            |id| {
+                LocalContainer::new(
+                    id,
+                    Content::new(
+                        ComponentId(91),
+                        tekes_ui_controls::composition::TextContent::new(id),
+                    ),
+                )
+            },
+        )]);
+        let first = h
+            .open_container_request(crate::ContainerOpenRequest::OpenOrCreate {
+                factory_id: "notes".into(),
+                dedup_key: Some("artifact:alpha".into()),
+                title: Some("shared.txt".into()),
+            })
+            .unwrap()
+            .expect("created first");
+        assert_eq!(
+            h.panel_mgr
+                .panels
+                .iter()
+                .find(|p| p.module_id == first)
+                .and_then(|p| p.options.title.as_deref()),
+            Some("shared.txt")
+        );
+        let deduped = h
+            .open_container_request(crate::ContainerOpenRequest::OpenOrCreate {
+                factory_id: "notes".into(),
+                dedup_key: Some("artifact:alpha".into()),
+                title: Some("shared.txt (v2)".into()),
+            })
+            .unwrap()
+            .expect("deduped");
+        assert_eq!(deduped, first);
+        assert_eq!(
+            h.panel_mgr
+                .panels
+                .iter()
+                .find(|p| p.module_id == first)
+                .and_then(|p| p.options.title.as_deref()),
+            Some("shared.txt (v2)")
+        );
+        let second = h
+            .open_container_request(crate::ContainerOpenRequest::OpenOrCreate {
+                factory_id: "notes".into(),
+                dedup_key: Some("artifact:beta".into()),
+                title: Some("notes.md".into()),
+            })
+            .unwrap()
+            .expect("created second");
+        assert_ne!(second, first);
+
+        // Close first, then re-opening the same dedup_key creates a fresh instance rather than a retired id.
+        h.close_container(&first).unwrap();
+        let recreated = h
+            .open_container_request(crate::ContainerOpenRequest::OpenOrCreate {
+                factory_id: "notes".into(),
+                dedup_key: Some("artifact:alpha".into()),
+                title: Some("shared.txt".into()),
+            })
+            .unwrap()
+            .expect("recreated");
+        assert_ne!(recreated, first);
+        assert_ne!(recreated, second);
     }
 }

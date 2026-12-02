@@ -16,7 +16,7 @@ mod columns;
 #[cfg(target_os = "macos")]
 mod container_factory;
 #[cfg(target_os = "macos")]
-pub use container_factory::{ContainerFactory, ContainerMultiplicity};
+pub use container_factory::{ContainerFactory, ContainerMultiplicity, ContainerOpenRequest};
 #[cfg(target_os = "macos")]
 mod local_toolbar;
 #[cfg(target_os = "macos")]
@@ -55,7 +55,7 @@ pub mod legacy {
     pub use crate::columns::{Column, LocalContainer as Container};
 }
 #[cfg(target_os = "macos")]
-pub use navigation_window::NavigationOptions;
+pub use navigation_window::{NavigationActivation, NavigationActivationKind, NavigationOptions};
 #[cfg(target_os = "macos")]
 pub use tekes_ui_icons::Glyph;
 pub use tekes_ui_module_runtime::{ComponentDefinition, ModuleDefinition, ProcessComponentOptions};
