@@ -22,7 +22,7 @@ selftest = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
-objc2-foundation = { workspace = true, features = ["NSObject", "NSString", "NSGeometry", "NSNotification", "NSProcessInfo", "NSArray", "NSEnumerator", "NSThread", "NSRunLoop", "NSDictionary", "NSValue", "NSRange", "NSAttributedString", "NSURL"] }
+objc2-foundation = { workspace = true, features = ["NSObject", "NSString", "NSGeometry", "NSNotification", "NSProcessInfo", "NSArray", "NSEnumerator", "NSThread", "NSRunLoop", "NSDictionary", "NSValue", "NSRange", "NSAttributedString", "NSURL", "NSData"] }
 objc2-app-kit = { workspace = true, features = [
     "NSCursor", "NSButton", "NSLayoutConstraint", "NSAttributedString", "NSTextInputClient", "NSTextInputContext", "NSPasteboard", "NSApplication", "NSResponder", "NSView", "NSWindow", "NSToolbar", "NSEvent", "NSMenu", "NSMenuItem",
     "NSOpenPanel", "NSSavePanel", "NSPanel",
@@ -33,7 +33,7 @@ objc2-quartz-core = { workspace = true, features = ["CALayer", "CAMetalLayer", "
 block2 = "0.6.2"
 objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDrawable", "block2", "objc2-core-foundation"] }
 objc2-core-foundation = { workspace = true, features = ["CFCGTypes"] }
-objc2-core-graphics = { workspace = true, features = ["CGColorSpace", "CGDisplayConfiguration", "CGDirectDisplay", "libc"] }
+objc2-core-graphics = { workspace = true, features = ["CGColorSpace", "CGDisplayConfiguration", "CGDirectDisplay", "CGBitmapContext", "CGContext", "CGColor", "CGImage", "libc"] }
 
 # 示例 window.rs 的自测模式需要额外的特性（合成输入事件、改层背景色）。
 [target.'cfg(target_os = "macos")'.dev-dependencies]

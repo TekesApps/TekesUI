@@ -1762,6 +1762,10 @@ impl Host {
             w.request_redraw();
             return Ok(());
         }
+        if self.handle_save_event(&event, w.is_active())? {
+            w.request_redraw();
+            return Ok(());
+        }
         if self
             .settings_navigation_focus_guard(&event, w.content_accessibility_publication().as_ref())
         {
@@ -2413,6 +2417,68 @@ impl Host {
         self.settings_mgr.settings_owner = owner;
         Ok(())
     }
+    pub(crate) fn handle_save_event(&mut self, event: &Event, active: bool) -> Result<bool> {
+        let is_save_cmd = matches!(
+            event,
+            Event::Command(tekes_ui_platform_macos::CommandId(c))
+                if *c == crate::SAVE_DOCUMENT_COMMAND as u32
+        );
+        let is_save_key = active
+            && !self.settings_mgr.is_settings_window
+            && !self.composition_in_progress()
+            && matches!(
+                event,
+                Event::Key(k)
+                    if k.kind == KeyEventKind::Down
+                        && k.modifiers.command
+                        && !k.modifiers.control
+                        && !k.modifiers.alt
+                        && !k.modifiers.shift
+                        && !k.modifiers.function
+                        && k.characters_ignoring_modifiers.eq_ignore_ascii_case("s")
+            );
+        if !is_save_cmd && !is_save_key {
+            return Ok(false);
+        }
+        if self.settings_mgr.is_settings_window {
+            return Ok(true);
+        }
+        let target_idx = {
+            let focused_is_artifact = self
+                .panel_mgr
+                .panels
+                .get(self.layout.focused)
+                .filter(|p| p.logically_visible)
+                .and_then(|p| p.local.as_ref())
+                .is_some_and(|l| l.id().starts_with("artifact-viewer") && l.has_command());
+            if focused_is_artifact {
+                Some(self.layout.focused)
+            } else if let Some(idx) = self.panel_mgr.panels.iter().position(|p| {
+                p.logically_visible
+                    && p.local
+                        .as_ref()
+                        .is_some_and(|l| l.id().starts_with("artifact-viewer") && l.has_command())
+            }) {
+                Some(idx)
+            } else {
+                self.panel_mgr
+                    .panels
+                    .get(self.layout.focused)
+                    .filter(|p| p.logically_visible)
+                    .and_then(|p| p.local.as_ref())
+                    .filter(|l| l.has_command())
+                    .map(|_| self.layout.focused)
+            }
+        };
+        if let Some(idx) = target_idx
+            && let Some(panel) = self.panel_mgr.panels.get_mut(idx)
+            && let Some(local) = panel.local.as_mut()
+        {
+            let _ = local.command(crate::SAVE_DOCUMENT_COMMAND);
+        }
+        Ok(true)
+    }
+
     pub(crate) fn menu_bar(&self) -> MenuBar {
         let mut menus = MenuBar::default();
         if self.settings_mgr.settings_options.is_some() || self.settings_mgr.is_settings_window {
@@ -2430,7 +2496,17 @@ impl Host {
                 .in_application_menu(),
             );
         }
-        if self.layout.presentation.is_some() {
+        if !self.settings_mgr.is_settings_window && self.layout.presentation.is_some() {
+            menus.menus.push(tekes_ui_platform_macos::Menu::new(
+                "File",
+                vec![tekes_ui_platform_macos::MenuItem::Command(
+                    tekes_ui_platform_macos::MenuCommand::new(
+                        "Save",
+                        tekes_ui_platform_macos::CommandId(crate::SAVE_DOCUMENT_COMMAND as u32),
+                    )
+                    .key(tekes_ui_platform_macos::KeyEquivalent::command('s')),
+                )],
+            ));
             menus.menus.push(self.presentation_menu());
         }
         menus
@@ -5109,5 +5185,68 @@ mod shared_settings_owner_tests {
             assert_eq!(activations.lock().unwrap()[0].entry.id, "visit-1");
             assert_eq!(keys.lock().unwrap().as_slice(), &["k1"]);
         }
+    }
+
+    #[test]
+    fn cmd_s_and_save_menu_command_route_to_visible_artifact_viewer() {
+        use crate::{AppWindow, LocalContainer, OthersOptions, PresentationOptions};
+        use tekes_ui_controls::composition::Content;
+        let saved = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u64>::new()));
+        let saved_clone = std::sync::Arc::clone(&saved);
+        let focus = LocalContainer::new(
+            "agent-run",
+            Content::new(
+                ComponentId(1),
+                tekes_ui_controls::composition::TextContent::new("agent"),
+            ),
+        )
+        .unwrap()
+        .title("Agent");
+        let artifact = LocalContainer::new(
+            "artifact-viewer-1",
+            Content::new(
+                ComponentId(2),
+                tekes_ui_controls::composition::TextContent::new("md"),
+            ),
+        )
+        .unwrap()
+        .title("notes.md")
+        .on_command(move |_, cmd| {
+            saved_clone.lock().unwrap().push(cmd);
+            Ok(())
+        });
+        let others = OthersOptions::new(vec!["artifact-viewer-1".into()]);
+        let pres = PresentationOptions::new("agent-run").others(others);
+        let mut h = AppWindow::from_containers(vec![focus.into(), artifact.into()], pres)
+            .unwrap()
+            .into_host(false);
+        h.mount_initial_containers();
+        h.layout.focused = 0;
+
+        let bar = h.menu_bar();
+        assert!(bar.validate().is_ok());
+        assert!(bar.commands().any(|c| c.command
+            == tekes_ui_platform_macos::CommandId(crate::SAVE_DOCUMENT_COMMAND as u32)));
+
+        let key_event = Event::Key(KeyEvent {
+            kind: KeyEventKind::Down,
+            key_code: 1,
+            characters: "s".to_owned(),
+            characters_ignoring_modifiers: "s".to_owned(),
+            is_repeat: false,
+            modifiers: tekes_ui_platform_macos::Modifiers {
+                command: true,
+                ..tekes_ui_platform_macos::Modifiers::NONE
+            },
+        });
+        assert!(h.handle_save_event(&key_event, true).unwrap());
+        let cmd_event = Event::Command(tekes_ui_platform_macos::CommandId(
+            crate::SAVE_DOCUMENT_COMMAND as u32,
+        ));
+        assert!(h.handle_save_event(&cmd_event, true).unwrap());
+        assert_eq!(
+            saved.lock().unwrap().as_slice(),
+            &[crate::SAVE_DOCUMENT_COMMAND, crate::SAVE_DOCUMENT_COMMAND]
+        );
     }
 }

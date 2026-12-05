@@ -60,7 +60,14 @@ pub use navigation_window::{NavigationActivation, NavigationActivationKind, Navi
 pub use tekes_ui_icons::Glyph;
 pub use tekes_ui_module_runtime::{ComponentDefinition, ModuleDefinition, ProcessComponentOptions};
 #[cfg(target_os = "macos")]
-pub use tekes_ui_platform_macos::{DirectoryPickerOptions, pick_directory};
+pub use tekes_ui_platform_macos::{
+    DirectoryPickerOptions, LocalApplicationInfo, PdfDocumentSummary, PdfRenderedPage,
+    inspect_pdf_bytes, open_file_with_application, pick_directory,
+    registered_applications_for_file, render_pdf_page_bytes,
+};
+
+/// Standard `Cmd+S` File -> Save command routed to the active document container.
+pub const SAVE_DOCUMENT_COMMAND: u64 = 0x5341_5645;
 
 /// Fixed build-time assembly, not a dynamic plugin registry.
 #[derive(Debug)]
