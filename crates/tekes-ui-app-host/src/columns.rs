@@ -312,6 +312,9 @@ impl LocalContainer {
             Ok(None)
         }
     }
+    pub fn has_command(&self) -> bool {
+        self.command.is_some()
+    }
     pub(crate) fn command(&mut self, id: u64) -> Result<()> {
         let callback = self
             .command

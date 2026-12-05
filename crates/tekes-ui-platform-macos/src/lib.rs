@@ -13,6 +13,8 @@ pub mod config;
 pub mod dialog;
 pub mod event;
 pub mod menu;
+pub mod open_with;
+pub mod pdf;
 pub mod placement;
 mod text_key;
 mod wake;
@@ -33,6 +35,10 @@ pub use event::{
     TextEditCommand, TextInputState, Vec2,
 };
 pub use menu::{CommandId, KeyEquivalent, Menu, MenuBar, MenuCommand, MenuError, MenuItem};
+pub use open_with::{
+    LocalApplicationInfo, open_file_with_application, registered_applications_for_file,
+};
+pub use pdf::{PdfDocumentSummary, PdfRenderedPage, inspect_pdf_bytes, render_pdf_page_bytes};
 pub use placement::{Layout, PlacementReport, Rect, ScreenChoice, ScreenInfo, WindowPlacement};
 
 #[cfg(target_os = "macos")]
