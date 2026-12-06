@@ -88,6 +88,9 @@ pub trait ContainerContent {
     fn on_navigation_entry(&mut self, _activation: &crate::NavigationActivation) -> Result<()> {
         Ok(())
     }
+    /// Observe scoped navigation recovery/confirmation transitions so products
+    /// can gate target-dependent actions until history confirmation succeeds.
+    fn on_navigation_status(&mut self, _status: &crate::navigation::NavigationStatus) {}
     /// Consume a request to open/focus a workspace panel or dynamically created container.
     fn take_container_open_request(&mut self) -> Option<crate::ContainerOpenRequest> {
         None
@@ -295,6 +298,9 @@ impl LocalContainer {
         activation: &crate::NavigationActivation,
     ) -> Result<()> {
         self.source.on_navigation_entry(activation)
+    }
+    pub(crate) fn on_navigation_status(&mut self, status: &crate::navigation::NavigationStatus) {
+        self.source.on_navigation_status(status);
     }
     pub(crate) fn take_container_open_request(&mut self) -> Option<crate::ContainerOpenRequest> {
         self.source.take_container_open_request()

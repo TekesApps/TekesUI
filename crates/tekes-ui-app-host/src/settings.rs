@@ -422,12 +422,12 @@ impl SettingsSurface {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| std::path::Path::new("."));
-        crate::NavigationOptions {
-            directory: parent.join("navigation"),
-            history_id: format!("settings:{}", self.schema.namespace),
-            initial_entries: vec![self.entry(&self.selected).expect("validated item")],
-            view_command: None,
-        }
+        crate::NavigationOptions::scoped(
+            parent.join("navigation"),
+            format!("settings:{}", self.schema.namespace),
+        )
+        .expect("validated Settings navigation scope")
+        .initial_entries(vec![self.entry(&self.selected).expect("validated item")])
     }
     pub fn show(&mut self) {
         self.open = true;

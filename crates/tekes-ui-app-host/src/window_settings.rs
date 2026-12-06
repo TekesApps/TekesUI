@@ -1257,7 +1257,9 @@ impl Host {
             self.nav_mgr.navigation_order = None;
             navigation.published()?;
         }
-        navigation.poll()?;
+        if let Err(error) = navigation.poll() {
+            host_diag!("SETTINGS_NAV_ERROR {error:#}");
+        }
         if self.nav_mgr.navigation_order.is_none()
             && let Some(publication) = &navigation.publication
         {

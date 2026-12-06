@@ -140,9 +140,12 @@ impl Client {
         self.wait(|c| c.p.status() == ProcessStatus::Closed)
     }
     fn open(&mut self, root: &Path) -> Result<Reply> {
+        self.open_scope(root, "prototype")
+    }
+    fn open_scope(&mut self, root: &Path, scope: &str) -> Result<Reply> {
         self.call(Command::Open {
-            directory: root.into(),
-            history_id: "prototype".into(),
+            data_root: root.into(),
+            scope: scope.into(),
             window: 1,
         })
     }
@@ -224,11 +227,12 @@ fn accept(root: &Path) -> Result<Value> {
     let mut records = vec![];
     // Normal push/back/forward, branching, duplicate receipt and payload collision.
     let d = root.join("normal");
+    let sd = scope_directory(&d, "prototype")?;
     let (mut c, mut h) = fresh(&d, 100)?;
     let mut pids = vec![c.pid];
     let a = execute(&mut c, &mut h, "A")?;
     ensure!(
-        !d.join("nav.json").exists(),
+        !sd.join("nav.json").exists(),
         "intent changed committed JSON"
     );
     let duplicate = h.execute(a.transaction.clone(), |_| bail!("duplicate execution"))?;
@@ -290,11 +294,21 @@ fn accept(root: &Path) -> Result<Value> {
     let mut competing = Client::new(100)?;
     ensure!(competing.open(&d).is_err(), "second writer accepted");
     competing.kill()?;
+    // Different scopes sharing the same data_root remain independent and concurrent.
+    let mut peer = Client::new(100)?;
+    let peer_offer = peer.open_scope(&d, "prototype-peer")?;
+    let mut peer_host = NavigationHost::new(peer.p.session().clone());
+    ready(&mut peer, &mut peer_host, peer_offer)?;
+    let peer_applied = execute(&mut peer, &mut peer_host, "PeerA")?;
+    let peer_hist = commit(&mut peer, &mut peer_host, peer_applied)?;
+    ensure!(peer_hist.history_id == "prototype-peer" && peer_hist.revision == 1);
+    peer.kill()?;
     records.push(json!({"case":"normal-toolbar-branch-idempotence-single-writer","revision":hist.revision,"history_id":hist.history_id,"session":c.p.session(),"registration":c.generation}));
     c.kill()?;
 
     // Failed executions are terminal too; they cannot be re-executed by a duplicate request.
     let d = root.join("failed-execution");
+    let sd = scope_directory(&d, "prototype")?;
     let (mut c, mut h) = fresh(&d, 109)?;
     let bad = Entry {
         id: "bad".into(),
@@ -321,7 +335,7 @@ fn accept(root: &Path) -> Result<Value> {
     h.aborted(&tx)?;
     let offer = c.call(Command::Recover)?;
     ready(&mut c, &mut h, offer)?;
-    ensure!(state(&mut c)?.0.revision == 0 && !d.join("nav.json").exists());
+    ensure!(state(&mut c)?.0.revision == 0 && !sd.join("nav.json").exists());
     let a = execute(&mut c, &mut h, "valid-after-failure")?;
     commit(&mut c, &mut h, a.clone())?;
     let Reply::HistoryCommitted(hist) = c.call(Command::Applied(a.clone()))? else {
@@ -333,13 +347,14 @@ fn accept(root: &Path) -> Result<Value> {
 
     // Corrupt/future files are retained byte-for-byte, never silently initialized.
     for (name,bytes) in [("corrupt",b"{broken".as_slice()),("future",br#"{"version":99,"history_id":"prototype","revision":0,"last_commit_id":null,"cursor":null,"entries":[]}"#.as_slice())] {
-        let d=root.join(name);fs::create_dir_all(&d)?;fs::write(d.join("nav.json"),bytes)?;
-        let mut c=Client::new(110)?;ensure!(c.open(&d).is_err());ensure!(fs::read(d.join("nav.json"))?==bytes);c.kill()?;
+        let d=root.join(name);let sd=scope_directory(&d,"prototype")?;fs::create_dir_all(&sd)?;fs::write(sd.join("nav.json"),bytes)?;
+        let mut c=Client::new(110)?;ensure!(c.open(&d).is_err());ensure!(fs::read(sd.join("nav.json"))?==bytes);c.kill()?;
         records.push(json!({"case":name,"original_bytes_preserved":true}));
     }
 
     // Both processes lose volatile execution receipts: keep unknown intent gated, do not replay.
     let d = root.join("missing-receipt");
+    let sd = scope_directory(&d, "prototype")?;
     let (mut c, mut h) = fresh(&d, 111)?;
     let applied = execute(&mut c, &mut h, "unknown")?;
     c.kill()?;
@@ -355,7 +370,7 @@ fn accept(root: &Path) -> Result<Value> {
         c.call(Command::Navigate(Action::Push(entry("must-not-run"))))
             .is_err()
     );
-    ensure!(state(&mut c)?.0.revision == 0 && d.join("nav.pending.json").exists());
+    ensure!(state(&mut c)?.0.revision == 0 && sd.join("nav.pending.json").exists());
     h.rebind(c.p.session().clone());
     records.push(json!({"case":"both-restarted-receipt-unavailable","navigation_id":tx.navigation_id,"host_epoch":112,"gate_open":h.input_open,"explicit_unknown":true,"revision":0}));
     c.kill()?;
@@ -387,12 +402,13 @@ fn accept(root: &Path) -> Result<Value> {
 
     // 2a: nav cleans pending, dies before Host receives HistoryCommitted.
     let d = root.join("cleaned-pending-lost-commit");
+    let sd = scope_directory(&d, "prototype")?;
     let (mut c, mut h) = fresh(&d, 102)?;
     let applied = execute(&mut c, &mut h, "A")?;
     let Reply::HistoryCommitted(_) = c.call(Command::Applied(applied.clone()))? else {
         bail!("commit missing");
     };
-    ensure!(!d.join("nav.pending.json").exists());
+    ensure!(!sd.join("nav.pending.json").exists());
     ensure!(h.receipt(&applied.transaction).is_ok());
     c.kill()?;
     let mut c = restarted(&d, 102, &mut h)?;
@@ -411,15 +427,16 @@ fn accept(root: &Path) -> Result<Value> {
 
     // 2b: Host retires receipt; nav dies before pending cleanup.
     let d = root.join("retired-receipt-pending-remains");
+    let sd = scope_directory(&d, "prototype")?;
     let (mut c, mut h) = fresh(&d, 103)?;
     c.fault("before-cleanup")?;
     let applied = execute(&mut c, &mut h, "A")?;
     let hist = commit(&mut c, &mut h, applied.clone())?;
-    ensure!(d.join("nav.pending.json").exists() && h.receipt(&applied.transaction).is_err());
+    ensure!(sd.join("nav.pending.json").exists() && h.receipt(&applied.transaction).is_err());
     c.kill()?;
     let mut c = restarted(&d, 103, &mut h)?;
     pids.push(c.pid);
-    ensure!(!d.join("nav.pending.json").exists());
+    ensure!(!sd.join("nav.pending.json").exists());
     ensure!(state(&mut c)?.0 == hist);
     records.push(json!({"case":"receipt-retired-before-pending-cleanup","session":c.p.session(),"navigation_id":applied.transaction.navigation_id,"revision":hist.revision,"last_commit_id":hist.last_commit_id,"reconciled_without_receipt":true}));
     c.kill()?;
@@ -451,15 +468,16 @@ fn accept(root: &Path) -> Result<Value> {
     // Replacement boundary faults must not publish commit or permit the next history mutation.
     for (epoch, fault) in [(105, "before-rename"), (106, "after-rename")] {
         let d = root.join(fault);
+        let sd = scope_directory(&d, "prototype")?;
         let (mut c, mut h) = fresh(&d, epoch)?;
         let applied = execute(&mut c, &mut h, "A")?;
         c.fault(fault)?;
         ensure!(c.call(Command::Applied(applied.clone())).is_err());
         ensure!(
-            d.join("nav.pending.json").exists()
+            sd.join("nav.pending.json").exists()
                 && c.call(Command::Navigate(Action::Push(entry("B")))).is_err()
         );
-        ensure!(d.join("nav.json").exists() == (fault == "after-rename"));
+        ensure!(sd.join("nav.json").exists() == (fault == "after-rename"));
         ensure!(state(&mut c)?.0.revision == 0);
         c.kill()?;
         let mut c = restarted(&d, epoch, &mut h)?;
@@ -529,12 +547,13 @@ fn accept(root: &Path) -> Result<Value> {
         child.kill()?;
         child.wait()?;
         // Runtime's stdin closure stops the orphaned service worker; wait for its namespace lock.
+        let sd = scope_directory(&d, "prototype")?;
         let deadline = Instant::now() + Duration::from_secs(15);
         loop {
             let lock = fs::OpenOptions::new()
                 .read(true)
                 .write(true)
-                .open(d.join("nav.lock"))?;
+                .open(sd.join("nav.lock"))?;
             if lock.try_lock().is_ok() {
                 break;
             }

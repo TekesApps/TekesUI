@@ -1,9 +1,10 @@
 //! Nonblocking in-process window adapter. The bounded navigation state and store run on a dedicated coordinator thread without spawning a child OS process.
 use crate::{navigation::*, toolbar_source::ComponentSource};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::json;
 use std::{
     collections::{HashMap, VecDeque},
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         mpsc::{self, Sender},
@@ -15,24 +16,165 @@ use tekes_ui_platform_macos::WindowWake;
 
 const MAX_TRACE_BYTES: u64 = 1024 * 1024;
 
-pub struct NavigationOptions {
-    pub directory: std::path::PathBuf,
-    pub history_id: String,
-    /// Demo routes, navigated normally only when the history is empty.
-    pub initial_entries: Vec<Entry>,
-    /// Consumer route adapter for the center column's existing command channel.
-    /// None keeps navigation independent of View data.
-    pub view_command: Option<fn(&Entry) -> Result<u64>>,
+type StatusChangeCallback = Box<dyn FnMut(&NavigationStatus)>;
+type WorkspaceSwitchCallback =
+    Box<dyn FnMut(&NavigationRecoveryFailure) -> Result<NavigationWorkspaceSwitch>>;
+type OpenSettingsCallback = Box<dyn FnMut(&NavigationRecoveryFailure) -> Result<()>>;
+
+/// Host response when the user chooses **Switch Workspace** from the in-window recovery UI.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum NavigationWorkspaceSwitch {
+    /// User cancelled workspace selection; remain in recovery state.
+    Cancelled,
+    /// Host handled the workspace change externally.
+    Handled,
+    /// Rebind this window's navigation to a different scope (and optional data root) in place.
+    Rebind {
+        data_root: Option<PathBuf>,
+        scope: NavigationScope,
+        initial_entries: Vec<Entry>,
+        window_title: Option<String>,
+    },
+    /// Open a separate window for the selected workspace.
+    OpenWindow(Box<crate::WindowOpenRequest>),
 }
+
+/// Scoped navigation assembly options for [`crate::AppWindow::navigation`].
+///
+/// Consumers declare one `data_root` and one stable [`NavigationScope`]. The framework maps each
+/// scope deterministically to an isolated storage directory (`<data_root>/scopes/<sha256>/`) for
+/// `nav.json`, `nav.lock`, `nav.pending.json`, and trace logs.
+///
+/// # Example
+///
+/// ```no_run
+/// use std::path::PathBuf;
+/// use tekes_ui_app_host::{
+///     NavigationOptions, NavigationScope, NavigationStatus, NavigationWorkspaceSwitch,
+/// };
+///
+/// fn make_options(data_root: PathBuf, project_id: &str) -> anyhow::Result<NavigationOptions> {
+///     let scope = NavigationScope::new(format!("my-app:{project_id}"))?;
+///     Ok(NavigationOptions::new(data_root, scope)?
+///         .on_status_change(|status: &NavigationStatus| {
+///             let _ = status;
+///         })
+///         .on_workspace_switch(|_failure| Ok(NavigationWorkspaceSwitch::Cancelled)))
+/// }
+/// ```
+pub struct NavigationOptions {
+    data_root: PathBuf,
+    scope: NavigationScope,
+    storage_dir: PathBuf,
+    initial_entries: Vec<Entry>,
+    view_command: Option<fn(&Entry) -> Result<u64>>,
+    on_status_change: Option<StatusChangeCallback>,
+    on_workspace_switch: Option<WorkspaceSwitchCallback>,
+    on_open_settings: Option<OpenSettingsCallback>,
+}
+
 impl std::fmt::Debug for NavigationOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NavigationOptions")
-            .field("directory", &self.directory)
-            .field("history_id", &self.history_id)
+            .field("data_root", &self.data_root)
+            .field("scope", &self.scope)
+            .field("storage_dir", &self.storage_dir)
             .field("initial_entries", &self.initial_entries)
+            .field("has_status_callback", &self.on_status_change.is_some())
+            .field("has_workspace_switch", &self.on_workspace_switch.is_some())
+            .field("has_open_settings", &self.on_open_settings.is_some())
             .finish_non_exhaustive()
     }
 }
+
+impl NavigationOptions {
+    /// Create scoped navigation options from an explicit [`NavigationScope`].
+    pub fn new(data_root: impl Into<PathBuf>, scope: NavigationScope) -> Result<Self> {
+        let data_root = data_root.into();
+        let storage_dir = scope.storage_dir(&data_root)?;
+        Ok(Self {
+            data_root,
+            scope,
+            storage_dir,
+            initial_entries: Vec::new(),
+            view_command: None,
+            on_status_change: None,
+            on_workspace_switch: None,
+            on_open_settings: None,
+        })
+    }
+
+    /// Convenience constructor that validates `scope` and isolates storage under `data_root`.
+    pub fn scoped(data_root: impl Into<PathBuf>, scope: impl Into<String>) -> Result<Self> {
+        let scope = NavigationScope::new(scope)?;
+        Self::new(data_root, scope)
+    }
+
+    pub fn initial_entries(mut self, entries: Vec<Entry>) -> Self {
+        self.initial_entries = entries;
+        self
+    }
+
+    pub fn view_command(mut self, command: fn(&Entry) -> Result<u64>) -> Self {
+        self.view_command = Some(command);
+        self
+    }
+
+    pub fn on_status_change(mut self, callback: impl FnMut(&NavigationStatus) + 'static) -> Self {
+        self.on_status_change = Some(Box::new(callback));
+        self
+    }
+
+    pub fn on_workspace_switch(
+        mut self,
+        callback: impl FnMut(&NavigationRecoveryFailure) -> Result<NavigationWorkspaceSwitch> + 'static,
+    ) -> Self {
+        self.on_workspace_switch = Some(Box::new(callback));
+        self
+    }
+
+    pub fn on_open_settings(
+        mut self,
+        callback: impl FnMut(&NavigationRecoveryFailure) -> Result<()> + 'static,
+    ) -> Self {
+        self.on_open_settings = Some(Box::new(callback));
+        self
+    }
+
+    pub fn data_root(&self) -> &Path {
+        &self.data_root
+    }
+
+    pub fn scope(&self) -> &NavigationScope {
+        &self.scope
+    }
+
+    pub fn storage_directory(&self) -> PathBuf {
+        self.storage_dir.clone()
+    }
+
+    pub fn history_path(&self) -> PathBuf {
+        self.storage_dir.join("nav.json")
+    }
+
+    pub fn pending_path(&self) -> PathBuf {
+        self.storage_dir.join("nav.pending.json")
+    }
+
+    pub fn lock_path(&self) -> PathBuf {
+        self.storage_dir.join("nav.lock")
+    }
+
+    pub fn initial_entries_slice(&self) -> &[Entry] {
+        &self.initial_entries
+    }
+
+    pub fn view_command_fn(&self) -> Option<fn(&Entry) -> Result<u64>> {
+        self.view_command
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NavigationActivationKind {
     Restore,
@@ -60,13 +202,30 @@ impl Publication {
         }
     }
 }
+
+enum WorkerOutput {
+    Toolbar {
+        window: u64,
+        items: Vec<ToolbarAction>,
+    },
+    Response {
+        request: u64,
+        result: Box<std::result::Result<Reply, NavigationError>>,
+    },
+}
+
+type WorkerControl = (Sender<(u64, RequestBody)>, std::thread::JoinHandle<()>);
+
 struct SharedNavigationState {
-    events: VecDeque<Output>,
+    events: VecDeque<WorkerOutput>,
     toolbar_source: Option<ComponentSource>,
     status: ProcessStatus,
 }
+
 pub struct WindowNavigation {
     session: Session,
+    instance_counter: u64,
+    wake: WindowWake,
     request_tx: Option<Sender<(u64, RequestBody)>>,
     worker: Option<std::thread::JoinHandle<()>>,
     shared: Arc<Mutex<SharedNavigationState>>,
@@ -82,27 +241,98 @@ pub struct WindowNavigation {
     seed: VecDeque<Entry>,
     transaction: Option<Transaction>,
     pub error: Option<String>,
+    pub failure: Option<NavigationRecoveryFailure>,
+    pub status: NavigationStatus,
+    status_dirty: bool,
     trace_tx: Option<std::sync::mpsc::SyncSender<String>>,
     trace_worker: Option<std::thread::JoinHandle<()>>,
 }
+
 impl Drop for WindowNavigation {
     fn drop(&mut self) {
-        self.request_tx.take();
-        self.trace_tx.take();
-        if let Some(handle) = self.worker.take() {
-            let _ = handle.join();
-        }
-        if let Some(handle) = self.trace_worker.take() {
-            let _ = handle.join();
-        }
+        self.stop_worker();
+        self.stop_trace_worker();
     }
 }
+
+fn spawn_navigation_worker(
+    shared: Arc<Mutex<SharedNavigationState>>,
+    session: Session,
+    wake: WindowWake,
+) -> Result<WorkerControl> {
+    let (request_tx, request_rx) = mpsc::channel::<(u64, RequestBody)>();
+    let worker = std::thread::Builder::new()
+        .name("apphost-navigation".into())
+        .spawn(move || {
+            let mut module = NavigationModule::new_in_process();
+            while let Ok((id, request)) = request_rx.recv() {
+                let (result, toolbar) = module.handle_in_process(request, &session);
+                let mut guard = shared.lock().unwrap();
+                if let Some((revision, win, items)) = toolbar {
+                    guard.toolbar_source = Some(ComponentSource {
+                        session: session.clone(),
+                        registration: revision,
+                        window: win,
+                    });
+                    guard
+                        .events
+                        .push_back(WorkerOutput::Toolbar { window: win, items });
+                }
+                guard.events.push_back(WorkerOutput::Response {
+                    request: id,
+                    result: Box::new(result),
+                });
+                drop(guard);
+                wake.wake();
+            }
+            shared.lock().unwrap().status = ProcessStatus::Closed;
+        })?;
+    Ok((request_tx, worker))
+}
+
+fn spawn_trace_worker(
+    storage_dir: &Path,
+) -> Result<(
+    std::sync::mpsc::SyncSender<String>,
+    std::thread::JoinHandle<()>,
+)> {
+    let (trace_tx, trace_rx) = std::sync::mpsc::sync_channel::<String>(256);
+    let trace_path = storage_dir.join("window-events.jsonl");
+    let trace_worker = std::thread::Builder::new()
+        .name("apphost-nav-trace".into())
+        .spawn(move || {
+            if let Some(parent) = trace_path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let mut file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&trace_path)
+                .ok();
+            let mut bytes_written = file
+                .as_ref()
+                .and_then(|f| f.metadata().ok())
+                .map_or(0, |m| m.len());
+            while let Ok(line) = trace_rx.recv() {
+                append_bounded_trace_line(
+                    &trace_path,
+                    &mut file,
+                    &mut bytes_written,
+                    &line,
+                    MAX_TRACE_BYTES,
+                );
+            }
+        })?;
+    Ok((trace_tx, trace_worker))
+}
+
 impl WindowNavigation {
     pub fn new(options: NavigationOptions, wake: WindowWake, window: u64) -> Result<Self> {
         let epoch = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+        let instance_counter = 1;
         let session = Session {
             module: MODULE_ID.into(),
-            instance: 1,
+            instance: instance_counter,
             host_epoch: epoch,
         };
         let status = ProcessStatus::Ready {
@@ -114,74 +344,18 @@ impl WindowNavigation {
             toolbar_source: None,
             status,
         }));
-        let (request_tx, request_rx) = mpsc::channel::<(u64, RequestBody)>();
-        let actor_shared = shared.clone();
-        let actor_session = session.clone();
-        let actor_wake = wake.clone();
-        let worker = std::thread::Builder::new()
-            .name("apphost-navigation".into())
-            .spawn(move || {
-                let mut module = NavigationModule::new_in_process();
-                while let Ok((id, request)) = request_rx.recv() {
-                    let (reply, toolbar) = module.handle_in_process(request, &actor_session);
-                    let mut guard = actor_shared.lock().unwrap();
-                    if let Some((revision, win, items)) = toolbar {
-                        guard.toolbar_source = Some(ComponentSource {
-                            session: actor_session.clone(),
-                            registration: revision,
-                            window: win,
-                        });
-                        guard
-                            .events
-                            .push_back(Output::Event(ComponentEvent::Toolbar {
-                                revision,
-                                scope: ToolbarScope::Window { window: win },
-                                items,
-                            }));
-                    }
-                    let result = reply
-                        .and_then(|value| Ok(serde_json::to_value(value)?))
-                        .map_err(|error| error.to_string());
-                    guard.events.push_back(Output::Response {
-                        request: id,
-                        result,
-                    });
-                    drop(guard);
-                    actor_wake.wake();
-                }
-                actor_shared.lock().unwrap().status = ProcessStatus::Closed;
-            })?;
+        let (request_tx, worker) =
+            spawn_navigation_worker(shared.clone(), session.clone(), wake.clone())?;
         wake.wake();
         let host = NavigationHost::new(session.clone());
-        let (trace_tx, trace_rx) = std::sync::mpsc::sync_channel::<String>(256);
-        let trace_path = options.directory.join("window-events.jsonl");
-        let trace_worker = std::thread::Builder::new()
-            .name("apphost-nav-trace".into())
-            .spawn(move || {
-                if let Some(parent) = trace_path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let mut file = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&trace_path)
-                    .ok();
-                let mut bytes_written = file
-                    .as_ref()
-                    .and_then(|f| f.metadata().ok())
-                    .map_or(0, |m| m.len());
-                while let Ok(line) = trace_rx.recv() {
-                    append_bounded_trace_line(
-                        &trace_path,
-                        &mut file,
-                        &mut bytes_written,
-                        &line,
-                        MAX_TRACE_BYTES,
-                    );
-                }
-            })?;
-        Ok(Self {
+        let (trace_tx, trace_worker) = spawn_trace_worker(&options.storage_directory())?;
+        let nav_status = NavigationStatus::Recovering {
+            scope: options.scope().as_str().to_owned(),
+        };
+        let mut nav = Self {
             session,
+            instance_counter,
+            wake,
             request_tx: Some(request_tx),
             worker: Some(worker),
             shared,
@@ -197,10 +371,185 @@ impl WindowNavigation {
             seed: VecDeque::new(),
             transaction: None,
             error: None,
+            failure: None,
+            status: nav_status,
+            status_dirty: true,
             trace_tx: Some(trace_tx),
             trace_worker: Some(trace_worker),
-        })
+        };
+        nav.emit_status();
+        Ok(nav)
     }
+
+    fn stop_worker(&mut self) {
+        self.request_tx.take();
+        if let Some(handle) = self.worker.take() {
+            let _ = handle.join();
+        }
+    }
+
+    fn stop_trace_worker(&mut self) {
+        self.trace_tx.take();
+        if let Some(handle) = self.trace_worker.take() {
+            let _ = handle.join();
+        }
+    }
+
+    fn emit_status(&mut self) {
+        self.status_dirty = true;
+        if let Some(callback) = &mut self.options.on_status_change {
+            callback(&self.status);
+        }
+    }
+
+    pub fn take_status_update(&mut self) -> Option<NavigationStatus> {
+        if self.status_dirty {
+            self.status_dirty = false;
+            Some(self.status.clone())
+        } else {
+            None
+        }
+    }
+
+    pub fn options(&self) -> &NavigationOptions {
+        &self.options
+    }
+
+    pub fn has_workspace_switch(&self) -> bool {
+        self.options.on_workspace_switch.is_some()
+    }
+
+    pub fn has_open_settings(&self) -> bool {
+        self.options.on_open_settings.is_some()
+    }
+
+    pub fn invoke_workspace_switch(&mut self) -> Result<NavigationWorkspaceSwitch> {
+        let Some(failure) = self.failure.clone() else {
+            return Ok(NavigationWorkspaceSwitch::Cancelled);
+        };
+        let Some(callback) = &mut self.options.on_workspace_switch else {
+            return Ok(NavigationWorkspaceSwitch::Cancelled);
+        };
+        callback(&failure)
+    }
+
+    pub fn invoke_open_settings(&mut self) -> Result<()> {
+        let Some(failure) = self.failure.clone() else {
+            return Ok(());
+        };
+        let Some(callback) = &mut self.options.on_open_settings else {
+            return Ok(());
+        };
+        callback(&failure)
+    }
+
+    pub fn record_failure(&mut self, failure: NavigationRecoveryFailure) {
+        self.busy = false;
+        self.host.input_open = false;
+        self.publication = None;
+        self.seed.clear();
+        self.error = Some(format!("{}: {}", failure.headline(), failure.message));
+        self.failure = Some(failure.clone());
+        self.status = NavigationStatus::Failed(failure);
+        self.emit_status();
+    }
+
+    pub fn retry_recovery(&mut self) -> Result<()> {
+        self.stop_worker();
+        self.instance_counter = self
+            .instance_counter
+            .checked_add(1)
+            .context("navigation instance exhausted")?;
+        self.session.instance = self.instance_counter;
+        self.host.rebind(self.session.clone());
+        {
+            let mut guard = self.shared.lock().unwrap();
+            guard.events.clear();
+            guard.toolbar_source = None;
+            guard.status = ProcessStatus::Ready {
+                pid: std::process::id(),
+                capabilities: Capabilities::HEADLESS,
+            };
+        }
+        let (request_tx, worker) =
+            spawn_navigation_worker(self.shared.clone(), self.session.clone(), self.wake.clone())?;
+        self.request_tx = Some(request_tx);
+        self.worker = Some(worker);
+        self.opened = false;
+        self.busy = true;
+        self.pending.clear();
+        self.publication = None;
+        self.transaction = None;
+        self.seed.clear();
+        self.actions.clear();
+        self.error = None;
+        self.failure = None;
+        self.status = NavigationStatus::Recovering {
+            scope: self.options.scope().as_str().to_owned(),
+        };
+        self.emit_status();
+        self.wake.wake();
+        Ok(())
+    }
+
+    pub fn rebind_scope(
+        &mut self,
+        data_root: Option<PathBuf>,
+        scope: NavigationScope,
+        initial_entries: Vec<Entry>,
+    ) -> Result<()> {
+        let next_root = data_root.unwrap_or_else(|| self.options.data_root().to_owned());
+        let next_storage = scope.storage_dir(&next_root)?;
+
+        self.stop_worker();
+        self.stop_trace_worker();
+
+        self.options.data_root = next_root;
+        self.options.scope = scope;
+        self.options.storage_dir = next_storage;
+        self.options.initial_entries = initial_entries;
+
+        let epoch = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos() as u64;
+        self.instance_counter = 1;
+        self.session = Session {
+            module: MODULE_ID.into(),
+            instance: self.instance_counter,
+            host_epoch: epoch,
+        };
+        self.host = NavigationHost::new(self.session.clone());
+        {
+            let mut guard = self.shared.lock().unwrap();
+            guard.events.clear();
+            guard.toolbar_source = None;
+            guard.status = ProcessStatus::Ready {
+                pid: std::process::id(),
+                capabilities: Capabilities::HEADLESS,
+            };
+        }
+        let (request_tx, worker) =
+            spawn_navigation_worker(self.shared.clone(), self.session.clone(), self.wake.clone())?;
+        let (trace_tx, trace_worker) = spawn_trace_worker(&self.options.storage_directory())?;
+        self.request_tx = Some(request_tx);
+        self.worker = Some(worker);
+        self.trace_tx = Some(trace_tx);
+        self.trace_worker = Some(trace_worker);
+        self.opened = false;
+        self.busy = true;
+        self.pending.clear();
+        self.publication = None;
+        self.transaction = None;
+        self.seed.clear();
+        self.actions.clear();
+        self.error = None;
+        self.failure = None;
+        self.status = NavigationStatus::Recovering {
+            scope: self.options.scope().as_str().to_owned(),
+        };
+        self.emit_status();
+        self.wake.wake();
+        Ok(())
+    }
+
     pub fn status(&self) -> ProcessStatus {
         self.shared.lock().unwrap().status.clone()
     }
@@ -235,39 +584,81 @@ impl WindowNavigation {
         self.busy = true;
         Ok(())
     }
+    fn classify_host_reply_error(
+        &self,
+        _command: &Command,
+        error: anyhow::Error,
+    ) -> NavigationRecoveryFailure {
+        if let Some(existing) = error.downcast_ref::<NavigationError>() {
+            return (*existing.failure).clone();
+        }
+        NavigationRecoveryFailure {
+            kind: if self.transaction.is_some() {
+                NavigationFailureKind::PendingReconciliation {
+                    navigation_id: self.transaction.as_ref().map(|tx| tx.navigation_id.clone()),
+                }
+            } else {
+                NavigationFailureKind::InvalidScopeOrTarget
+            },
+            scope: self.options.scope().as_str().to_owned(),
+            storage_dir: self.options.storage_directory(),
+            history_path: self.options.history_path(),
+            pending_path: self.options.pending_path(),
+            original_files_preserved: true,
+            message: format!("{error:#}"),
+        }
+    }
     pub fn poll(&mut self) -> Result<()> {
-        if self.error.is_some() {
+        if self.failure.is_some() || self.error.is_some() {
             return Ok(());
         }
         if !self.opened && matches!(self.status(), ProcessStatus::Ready { .. }) {
             self.opened = true;
             self.send(Command::Open {
-                directory: self.options.directory.clone(),
-                history_id: self.options.history_id.clone(),
+                data_root: self.options.data_root().to_owned(),
+                scope: self.options.scope().as_str().to_owned(),
                 window: self.window,
             })?;
         }
         let events: Vec<_> = self.shared.lock().unwrap().events.drain(..).collect();
         for output in events {
             match output {
-                Output::Event(ComponentEvent::Toolbar {
-                    scope: ToolbarScope::Window { window },
-                    items,
-                    ..
-                }) if window == self.window => self.actions = items,
-                Output::Response { request, result } => {
-                    self.pending
+                WorkerOutput::Toolbar { window, items, .. } if window == self.window => {
+                    self.actions = items
+                }
+                WorkerOutput::Toolbar { .. } => {}
+                WorkerOutput::Response { request, result } => {
+                    let cmd = self
+                        .pending
                         .remove(&request)
                         .context("unmatched navigation response")?;
-                    let reply: Reply = serde_json::from_value(result.map_err(anyhow::Error::msg)?)?;
-                    self.reply(reply)?;
+                    match *result {
+                        Ok(reply) => {
+                            if let Err(error) = self.reply(reply) {
+                                let failure = self.classify_host_reply_error(&cmd, error);
+                                self.record_failure(failure);
+                                return Ok(());
+                            }
+                        }
+                        Err(nav_err) => {
+                            self.record_failure(*nav_err.failure);
+                            return Ok(());
+                        }
+                    }
                 }
-                Output::Fatal { message } => bail!("{message}"),
-                _ => {}
             }
         }
         if let ProcessStatus::Failed { message } = self.status() {
-            bail!("navigation worker: {message}");
+            self.record_failure(NavigationRecoveryFailure {
+                kind: NavigationFailureKind::InvalidScopeOrTarget,
+                scope: self.options.scope().as_str().to_owned(),
+                storage_dir: self.options.storage_directory(),
+                history_path: self.options.history_path(),
+                pending_path: self.options.pending_path(),
+                original_files_preserved: true,
+                message: format!("navigation worker: {message}"),
+            });
+            return Ok(());
         }
         if !self.busy
             && let Some(entry) = self.seed.pop_front()
@@ -290,6 +681,14 @@ impl WindowNavigation {
             Reply::RecoveryReady(applied) => {
                 self.host.ready(&applied)?;
                 self.busy = false;
+                self.error = None;
+                self.failure = None;
+                self.status = NavigationStatus::Ready {
+                    scope: applied.offer.history.history_id.clone(),
+                    revision: applied.offer.history.revision,
+                    current: applied.offer.history.current().cloned(),
+                };
+                self.emit_status();
             }
             Reply::HistoryCommitted(history) => {
                 let tx = self
@@ -298,6 +697,12 @@ impl WindowNavigation {
                     .context("commit without pending execution")?;
                 self.host.committed(&tx, &history)?;
                 self.busy = false;
+                self.status = NavigationStatus::Ready {
+                    scope: history.history_id.clone(),
+                    revision: history.revision,
+                    current: history.current().cloned(),
+                };
+                self.emit_status();
                 host_diag!(
                     "NAV_COMMITTED revision={} entry={:?} order={:?}",
                     history.revision,
@@ -305,11 +710,27 @@ impl WindowNavigation {
                     history.current().map(|e| &e.params)
                 );
             }
-            Reply::NeedReceipt(tx) => {
-                let receipt = self.host.receipt(&tx)?;
-                self.transaction = Some(tx);
-                self.send(Command::Reconcile(receipt))?;
-            }
+            Reply::NeedReceipt(tx) => match self.host.receipt(&tx) {
+                Ok(receipt) => {
+                    self.transaction = Some(tx);
+                    self.send(Command::Reconcile(receipt))?;
+                }
+                Err(error) => {
+                    return Err(anyhow::Error::new(NavigationError::new(
+                        NavigationRecoveryFailure {
+                            kind: NavigationFailureKind::PendingReconciliation {
+                                navigation_id: Some(tx.navigation_id.clone()),
+                            },
+                            scope: self.options.scope().as_str().to_owned(),
+                            storage_dir: self.options.storage_directory(),
+                            history_path: self.options.history_path(),
+                            pending_path: self.options.pending_path(),
+                            original_files_preserved: true,
+                            message: error.to_string(),
+                        },
+                    )));
+                }
+            },
             Reply::Aborted => {
                 self.busy = false;
             }
@@ -390,7 +811,7 @@ impl WindowNavigation {
         Ok(())
     }
     pub fn invoke(&mut self, source: &ComponentSource, command: u64) -> Result<()> {
-        if self.busy || !self.host.input_open || self.error.is_some() {
+        if self.busy || !self.host.input_open || self.error.is_some() || self.failure.is_some() {
             return Ok(());
         }
         ensure!(source.session == self.session, "stale navigation session");

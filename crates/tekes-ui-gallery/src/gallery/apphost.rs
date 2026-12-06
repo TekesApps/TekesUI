@@ -275,25 +275,20 @@ fn history_options() -> anyhow::Result<(NavigationOptions, SessionTempDir)> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
-    let directory = root.join(&history_id);
-    Ok((
-        NavigationOptions {
-            directory: directory.clone(),
-            history_id,
-            initial_entries: vec![entry(0)],
-            view_command: Some(|entry| {
-                anyhow::ensure!(entry.route == "gallery-document", "unknown Gallery route");
-                let index = entry
-                    .params
-                    .get("index")
-                    .and_then(serde_json::Value::as_u64)
-                    .filter(|index| *index < 4)
-                    .ok_or_else(|| anyhow::anyhow!("unknown Gallery document"))?;
-                Ok(DOCUMENT_COMMAND + index)
-            }),
-        },
-        SessionTempDir::new(directory),
-    ))
+    let options = NavigationOptions::scoped(&root, history_id)?
+        .initial_entries(vec![entry(0)])
+        .view_command(|entry| {
+            anyhow::ensure!(entry.route == "gallery-document", "unknown Gallery route");
+            let index = entry
+                .params
+                .get("index")
+                .and_then(serde_json::Value::as_u64)
+                .filter(|index| *index < 4)
+                .ok_or_else(|| anyhow::anyhow!("unknown Gallery document"))?;
+            Ok(DOCUMENT_COMMAND + index)
+        });
+    let storage_dir = options.storage_directory();
+    Ok((options, SessionTempDir::new(storage_dir)))
 }
 fn text(id: u64, value: impl Into<String>, role: TextRole) -> Content {
     Content::new(ComponentId(id), TextContent::new(value).with_role(role))
@@ -1126,7 +1121,7 @@ mod tests {
             visits[0].id, visits[2].id,
             "History requires unique visit ids for 0 -> 1 -> 0"
         );
-        let route = history_options().unwrap().0.view_command.unwrap();
+        let route = history_options().unwrap().0.view_command_fn().unwrap();
         // Stored entries are reused by Back/Forward, so route identity must stay
         // in the document parameters independently of the visit identity.
         for position in [0, 1, 2, 1, 0, 1, 2] {
@@ -1197,7 +1192,8 @@ mod tests {
                 history.iter().all(|old| old.id != request.id),
                 "revisiting a document needs a distinct history entry id"
             );
-            let command = (history_options().unwrap().0.view_command.unwrap())(&request).unwrap();
+            let command =
+                (history_options().unwrap().0.view_command_fn().unwrap())(&request).unwrap();
             state.selected = (command - DOCUMENT_COMMAND) as usize;
             update_document(&mut document, &state.items[state.selected]);
             update_inspector(&mut inspector.borrow_mut(), &state.items[state.selected]);
@@ -1346,7 +1342,7 @@ mod tests {
         let (options, _dir_guard) = history_options().unwrap();
         for index in 0..state.items.len() {
             assert_eq!(
-                (options.view_command.unwrap())(&entry(index)).unwrap(),
+                (options.view_command_fn().unwrap())(&entry(index)).unwrap(),
                 DOCUMENT_COMMAND + index as u64
             );
         }

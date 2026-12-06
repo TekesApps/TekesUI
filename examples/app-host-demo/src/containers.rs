@@ -275,29 +275,31 @@ fn assembly(layout: Layout, backing: Backing) -> Result<(Vec<Container>, Present
     Ok((containers, options))
 }
 fn navigation() -> Result<NavigationOptions> {
-    Ok(NavigationOptions {
-        directory: super::data_root()?.join("container-navigation"),
-        history_id: "container-documents".into(),
-        initial_entries: (0..3)
+    Ok(NavigationOptions::scoped(
+        super::data_root()?.join("container-navigation"),
+        "container-documents",
+    )?
+    .initial_entries(
+        (0..3)
             .map(|index| tekes_ui_app_host::navigation::Entry {
                 id: format!("Container document {}", index + 1),
                 route: "demo-document".into(),
                 params: serde_json::json!({"document": index}),
             })
             .collect(),
-        view_command: Some(|entry| {
-            match entry
-                .params
-                .get("document")
-                .and_then(serde_json::Value::as_u64)
-            {
-                Some(0) => Ok(tekes_ui_panel_module_demo::DOCUMENT_A),
-                Some(1) => Ok(tekes_ui_panel_module_demo::DOCUMENT_B),
-                Some(2) => Ok(tekes_ui_panel_module_demo::DOCUMENT_C),
-                _ => bail!("unknown container document"),
-            }
-        }),
-    })
+    )
+    .view_command(|entry| {
+        match entry
+            .params
+            .get("document")
+            .and_then(serde_json::Value::as_u64)
+        {
+            Some(0) => Ok(tekes_ui_panel_module_demo::DOCUMENT_A),
+            Some(1) => Ok(tekes_ui_panel_module_demo::DOCUMENT_B),
+            Some(2) => Ok(tekes_ui_panel_module_demo::DOCUMENT_C),
+            _ => bail!("unknown container document"),
+        }
+    }))
 }
 // Opt-in native query smoke check on the real AppHost publication path.
 // This does not exercise physical IME, clipped geometry or invalid point hits.

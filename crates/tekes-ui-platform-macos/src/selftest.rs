@@ -20,6 +20,16 @@ unsafe extern "C" {
     fn dispatch_async_f(queue: *const c_void, ctx: *mut c_void, work: extern "C" fn(*mut c_void));
 }
 
+/// Synchronously invoked main-thread callback for native acceptance assertions or on-disk test setup.
+#[derive(Clone)]
+pub struct SelftestHook(pub Arc<dyn Fn() + Send + Sync>);
+
+impl std::fmt::Debug for SelftestHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SelftestHook(..)")
+    }
+}
+
 /// 一个自测步骤。
 #[derive(Clone, Debug)]
 pub enum Action {
@@ -204,6 +214,17 @@ pub enum Action {
         new_window_enabled: Option<bool>,
         redraws_delta_zero_since: Option<&'static str>,
     },
+    /// Run a synchronous host hook on the main thread.
+    Hook(SelftestHook),
+    /// Perform native `accessibilityPerformPress` on the uniquely published AX node with `label`.
+    AXPressPublished {
+        label: &'static str,
+    },
+    /// Assert whether a published AX node with `label` is currently present (uniquely non-empty) or absent.
+    ExpectPublishedLabel {
+        label: &'static str,
+        present: bool,
+    },
 }
 
 /// 内容区坐标（左上角原点）→ 窗口坐标（左下角原点）。
@@ -310,6 +331,10 @@ fn run_step_inner(action: Action) {
             {
                 app.postEvent_atStart(&ev, false);
             }
+            return;
+        }
+        Action::Hook(hook) => {
+            (hook.0)();
             return;
         }
         Action::Quit => {
@@ -904,6 +929,104 @@ fn run_step_inner(action: Action) {
             dispatch_published_click_in_window(&app, &w, &shared, label, None, secondary, mtm)
                 .unwrap_or_else(|e| panic!("{e}"));
         }
+        Action::AXPressPublished { label } => {
+            use objc2::{DefinedClass, msg_send, runtime::Bool, sel};
+            let content = w.contentView().expect("review content view");
+            let view = content
+                .downcast_ref::<crate::view::TekesView>()
+                .expect("review TekesView");
+            let shared = view
+                .ivars()
+                .shared
+                .upgrade()
+                .expect("selftest view shared alive");
+            let node = find_unique_published_label(&shared, label).unwrap_or_else(|| {
+                let published: Vec<_> = shared
+                    .accessibility_nodes
+                    .borrow()
+                    .iter()
+                    .map(|n| (n.key, n.label.clone(), n.role, n.enabled, n.frame))
+                    .collect();
+                panic!("published label `{label}` missing or not unique; published={published:?}");
+            });
+            let element = shared
+                .accessibility_elements
+                .borrow()
+                .get(&node.key)
+                .cloned()
+                .unwrap_or_else(|| {
+                    panic!(
+                        "native accessibility element for `{label}` ({:?}) missing",
+                        node.key
+                    );
+                });
+            unsafe {
+                let allowed: Bool = msg_send![
+                    &*element,
+                    isAccessibilitySelectorAllowed:sel!(accessibilityPerformPress)
+                ];
+                assert!(
+                    allowed.as_bool(),
+                    "AXPressPublished is not allowed for label `{label}` ({:?})",
+                    node.key
+                );
+                let pressed: bool = msg_send![&*element, accessibilityPerformPress];
+                assert!(
+                    pressed,
+                    "AXPressPublished was not accepted for label `{label}` ({:?})",
+                    node.key
+                );
+            }
+            eprintln!(
+                "SELFTEST PASS AXPressPublished label={label} key={:?}; not VoiceOver evidence",
+                node.key
+            );
+        }
+        Action::ExpectPublishedLabel { label, present } => {
+            use objc2::DefinedClass;
+            let content = w.contentView().expect("review content view");
+            let view = content
+                .downcast_ref::<crate::view::TekesView>()
+                .expect("review TekesView");
+            let shared = view
+                .ivars()
+                .shared
+                .upgrade()
+                .expect("selftest view shared alive");
+            if present {
+                let node = find_unique_published_label(&shared, label).unwrap_or_else(|| {
+                    let published: Vec<_> = shared
+                        .accessibility_nodes
+                        .borrow()
+                        .iter()
+                        .map(|n| (n.key, n.label.clone(), n.role, n.enabled, n.frame))
+                        .collect();
+                    panic!(
+                        "expected published label `{label}` to be uniquely present (app_active={}, win_key={}, win_visible={}); published={published:?}",
+                        app.isActive(),
+                        w.isKeyWindow(),
+                        w.isVisible(),
+                    );
+                });
+                eprintln!(
+                    "SELFTEST PASS ExpectPublishedLabel label={label} present=true key={:?}",
+                    node.key
+                );
+            } else {
+                let leaked: Vec<_> = shared
+                    .accessibility_nodes
+                    .borrow()
+                    .iter()
+                    .filter(|n| n.label == label)
+                    .map(|n| (n.key, n.label.clone(), n.role, n.enabled, n.frame))
+                    .collect();
+                assert!(
+                    leaked.is_empty(),
+                    "expected label `{label}` to be absent from published AX nodes, found={leaked:?}"
+                );
+                eprintln!("SELFTEST PASS ExpectPublishedLabel label={label} present=false");
+            }
+        }
         Action::KeyCharactersModified {
             key_code,
             chars,
@@ -998,7 +1121,7 @@ fn run_step_inner(action: Action) {
                 eprintln!("selftest: screencapture -> {path}: {status:?}");
             });
         }
-        Action::HideApp | Action::ActivateApp => unreachable!(),
+        Action::HideApp | Action::ActivateApp | Action::Hook(_) => unreachable!(),
     }
 }
 

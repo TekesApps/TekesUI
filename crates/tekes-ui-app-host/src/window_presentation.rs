@@ -1477,7 +1477,7 @@ impl Host {
             .nav_mgr
             .navigation
             .as_ref()
-            .is_none_or(|nav| nav.host.input_open && !nav.busy && nav.error.is_none())
+            .is_none_or(|nav| !nav.busy || nav.failure.is_some() || nav.error.is_some())
             && other.is_some()
             && target.map(|panel| panel.instance) == other
             && let Some(index) = focus_index
@@ -2792,11 +2792,25 @@ impl Host {
         include_icons: bool,
         mut budget_ctx: Option<(&mut Text, &BTreeMap<ComponentId, f32>)>,
     ) -> Vec<Vec<Declaration>> {
-        let input_open = nav_mgr
+        let nav_confirmed = nav_mgr.navigation.as_ref().is_none_or(|nav| {
+            nav.host.input_open && !nav.busy && nav.error.is_none() && nav.failure.is_none()
+        });
+        let nav_in_flight = nav_mgr
             .navigation
             .as_ref()
-            .is_none_or(|nav| nav.host.input_open && !nav.busy && nav.error.is_none());
+            .is_some_and(|nav| nav.busy && nav.error.is_none() && nav.failure.is_none());
         let state = layout.presentation.as_ref().unwrap();
+        let target_ids: Vec<&str> = if state.navigation_targets().is_empty() {
+            vec![state.focus_id()]
+        } else {
+            state
+                .navigation_targets()
+                .iter()
+                .map(String::as_str)
+                .collect()
+        };
+        let panel_input_open =
+            |panel_id: &str| -> bool { nav_confirmed || !target_ids.contains(&panel_id) };
         let mut declarations = vec![Vec::new(); panels.len()];
         let focus = panels
             .iter()
@@ -2894,12 +2908,13 @@ impl Host {
                     } else {
                         action.title.clone()
                     };
+                    let panel_open = panel_input_open(&panel.module_id);
                     buttons.push(ToolbarButtonDeclaration {
                         id: action.id,
                         icon: None,
                         text: title.to_owned(),
                         hint: Some(hint),
-                        enabled: input_open
+                        enabled: panel_open
                             && (!switch || switch_target.is_some())
                             && action.enabled
                             && panel.failed.is_none()
@@ -2986,7 +3001,7 @@ impl Host {
                         icon: None,
                         text: "Switch Focus and Others".into(),
                         hint: Some("Exchange the current Focus and Others containers".into()),
-                        enabled: input_open && other.is_some(),
+                        enabled: !nav_in_flight && other.is_some(),
                     }],
                     ToolbarGroupOverflow::Menu,
                 ),
@@ -3016,7 +3031,7 @@ impl Host {
                         icon: None,
                         text: name.into(),
                         hint: Some(name.into()),
-                        enabled: input_open,
+                        enabled: !nav_in_flight,
                     }],
                     ToolbarGroupOverflow::Together,
                     if include_icons {
@@ -3072,7 +3087,7 @@ impl Host {
                             icon: None,
                             text: format!("{} {name}", if visible { "Hide" } else { "Show" }),
                             hint: Some(format!("{} {name}", if visible { "Hide" } else { "Show" })),
-                            enabled: input_open,
+                            enabled: !nav_in_flight,
                         }],
                         ToolbarGroupOverflow::Together,
                         if include_icons {
@@ -3107,10 +3122,7 @@ impl Host {
                         .clone()
                         .unwrap_or_else(|| action.command.title.clone()),
                     hint: action.tooltip.clone(),
-                    enabled: nav.host.input_open
-                        && !nav.busy
-                        && nav.error.is_none()
-                        && action.command.enabled,
+                    enabled: nav_confirmed && action.command.enabled,
                 });
             }
             let (presenter, declaration) = build_navigation_toolbar_declaration(
@@ -3166,7 +3178,7 @@ impl Host {
                         item,
                         Some(state),
                         visible,
-                        input_open,
+                        panel_input_open(&panel.module_id),
                         include_icons,
                     );
                     let bucket = grouped
@@ -4918,7 +4930,14 @@ mod input_regressions {
             let mut final_scene = Scene::new();
             // The exact production native draw composition, after all original
             // hosts have emitted their real ground and prepared-icon primitives.
-            host.append_toolbar_layers(&mut final_scene, &toolbar, &presentation, &Scene::new());
+            host.append_toolbar_layers(
+                &mut final_scene,
+                &toolbar,
+                &presentation,
+                &Scene::new(),
+                &Scene::new(),
+            )
+            .unwrap();
             let images: Vec<_> = final_scene
                 .primitives()
                 .iter()
@@ -5082,7 +5101,14 @@ mod input_regressions {
             host.paint_presentation(&mut presentation, whole, palette)
                 .unwrap();
             let mut scene = Scene::new();
-            host.append_toolbar_layers(&mut scene, &toolbar, &presentation, &Scene::new());
+            host.append_toolbar_layers(
+                &mut scene,
+                &toolbar,
+                &presentation,
+                &Scene::new(),
+                &Scene::new(),
+            )
+            .unwrap();
             scene
         };
         paint_icons(&mut host, Duration::ZERO);
