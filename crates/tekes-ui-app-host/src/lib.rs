@@ -54,8 +54,14 @@ pub use presentation::{
 pub mod legacy {
     pub use crate::columns::{Column, LocalContainer as Container};
 }
+pub use navigation::{
+    NavigationError, NavigationFailureKind, NavigationRecoveryFailure, NavigationScope,
+    NavigationStatus, NavigationStorageFile,
+};
 #[cfg(target_os = "macos")]
-pub use navigation_window::{NavigationActivation, NavigationActivationKind, NavigationOptions};
+pub use navigation_window::{
+    NavigationActivation, NavigationActivationKind, NavigationOptions, NavigationWorkspaceSwitch,
+};
 #[cfg(target_os = "macos")]
 pub use tekes_ui_icons::Glyph;
 pub use tekes_ui_module_runtime::{ComponentDefinition, ModuleDefinition, ProcessComponentOptions};
@@ -180,6 +186,10 @@ impl HostedWindow {
             self.0.text.set_body_size(baseline * type_scale);
             self.0.text.type_scale = type_scale;
         }
+    }
+
+    pub fn navigation_status(&self) -> Option<&NavigationStatus> {
+        self.0.navigation_status()
     }
 
     pub fn renderer_mut(&mut self) -> Option<&mut tekes_ui_render::Renderer> {

@@ -1015,20 +1015,19 @@ fn assemble_for_route_internal(
         ],
         presentation,
     )?
-    .navigation(NavigationOptions {
-        directory: session_path.clone(),
-        history_id,
-        initial_entries: vec![initial],
-        view_command: Some(|entry| {
-            anyhow::ensure!(known_page(&entry.route), "unknown Gallery route");
-            entry
-                .params
-                .get("visit")
-                .and_then(serde_json::Value::as_u64)
-                .and_then(|visit| COMMAND.checked_add(visit))
-                .ok_or_else(|| anyhow::anyhow!("invalid Gallery history visit"))
-        }),
-    })
+    .navigation(
+        NavigationOptions::scoped(&session_path, history_id)?
+            .initial_entries(vec![initial])
+            .view_command(|entry| {
+                anyhow::ensure!(known_page(&entry.route), "unknown Gallery route");
+                entry
+                    .params
+                    .get("visit")
+                    .and_then(serde_json::Value::as_u64)
+                    .and_then(|visit| COMMAND.checked_add(visit))
+                    .ok_or_else(|| anyhow::anyhow!("invalid Gallery history visit"))
+            }),
+    )
     .app_name("TekesUI Gallery")
     .window_title("TekesUI Gallery")
     .palette_source(palette)

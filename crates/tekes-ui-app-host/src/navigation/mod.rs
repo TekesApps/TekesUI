@@ -7,8 +7,9 @@ use anyhow::{Context, Result, bail, ensure};
 use model::Pending;
 pub use model::*;
 use serde_json::Value;
-pub use store::Fault;
-use store::Store;
+use std::path::Path;
+pub use store::{Fault, scope_directory};
+use store::{Store, build_failure};
 use tekes_ui_module_runtime::{ComponentEmitter, ProcessModule, component::*};
 
 pub const MODULE_ID: &str = "navigation";
@@ -74,6 +75,27 @@ impl NavigationModule {
     fn s(&self) -> Result<&Store> {
         self.store.as_ref().context("navigation not opened")
     }
+    fn nav_error(
+        &self,
+        kind: NavigationFailureKind,
+        message: impl Into<String>,
+    ) -> NavigationError {
+        if let Some(store) = &self.store {
+            store.failure(kind, message)
+        } else {
+            build_failure("", Path::new(""), kind, message)
+        }
+    }
+    fn wrap_anyhow(
+        &self,
+        error: anyhow::Error,
+        default_kind: NavigationFailureKind,
+    ) -> NavigationError {
+        if let Some(existing) = error.downcast_ref::<NavigationError>() {
+            return existing.clone();
+        }
+        self.nav_error(default_kind, format!("{error:#}"))
+    }
     fn next_toolbar(&mut self) -> Result<Option<(u64, u64, Vec<ToolbarAction>)>> {
         if self.window == 0 {
             return Ok(None);
@@ -136,40 +158,117 @@ impl NavigationModule {
         }
         Ok(Reply::HistoryCommitted(candidate))
     }
-    fn recover(&mut self, session: &Session) -> Result<Reply> {
+    fn recover(&mut self, session: &Session) -> std::result::Result<Reply, NavigationError> {
         self.ready = false;
         self.recovery_ready = None;
         self.recovery = None;
+        let expected_scope = self
+            .history
+            .as_ref()
+            .map(|h| h.history_id.clone())
+            .ok_or_else(|| {
+                self.nav_error(
+                    NavigationFailureKind::InvalidScopeOrTarget,
+                    "navigation not opened",
+                )
+            })?;
         // Synchronous worker coordinator: a prior disk write/callback cannot run concurrently.
-        let disk = self.s()?.history(&self.h()?.history_id)?;
+        let disk = self
+            .s()
+            .map_err(|e| self.wrap_anyhow(e, NavigationFailureKind::InvalidScopeOrTarget))?
+            .history(&expected_scope)?;
         if let Some(p) = self.pending.clone() {
             let tx = &p.transaction;
-            p.candidate.validate(&disk.history_id)?;
-            ensure!(
-                tx.history_id == disk.history_id
-                    && p.candidate.current() == tx.target.as_ref()
-                    && p.candidate.revision
-                        == tx
-                            .base_revision
-                            .checked_add(1)
-                            .context("revision exhausted")?
-                    && p.candidate.last_commit_id.as_ref() == Some(&tx.navigation_id),
-                "invalid pending identity"
-            );
+            let nav_id = Some(tx.navigation_id.clone());
+            p.candidate.validate(&disk.history_id).map_err(|error| {
+                self.nav_error(
+                    NavigationFailureKind::PendingReconciliation {
+                        navigation_id: nav_id.clone(),
+                    },
+                    error.to_string(),
+                )
+            })?;
+            let next_rev = tx.base_revision.checked_add(1).ok_or_else(|| {
+                self.nav_error(
+                    NavigationFailureKind::PendingReconciliation {
+                        navigation_id: nav_id.clone(),
+                    },
+                    "revision exhausted",
+                )
+            })?;
+            if tx.history_id != disk.history_id
+                || p.candidate.current() != tx.target.as_ref()
+                || p.candidate.revision != next_rev
+                || p.candidate.last_commit_id.as_ref() != Some(&tx.navigation_id)
+            {
+                return Err(self.nav_error(
+                    NavigationFailureKind::PendingReconciliation {
+                        navigation_id: nav_id,
+                    },
+                    "invalid pending identity",
+                ));
+            }
             if disk == p.candidate {
-                self.s()?.confirm_visible()?;
+                self.s()
+                    .map_err(|e| self.wrap_anyhow(e, NavigationFailureKind::InvalidScopeOrTarget))?
+                    .confirm_visible()
+                    .map_err(|error| {
+                        self.nav_error(
+                            NavigationFailureKind::IoError {
+                                file: NavigationStorageFile::History,
+                            },
+                            error.to_string(),
+                        )
+                    })?;
                 self.history = Some(disk);
-                self.s()?.clear_pending()?;
+                self.s()
+                    .map_err(|e| self.wrap_anyhow(e, NavigationFailureKind::InvalidScopeOrTarget))?
+                    .clear_pending()
+                    .map_err(|error| {
+                        self.nav_error(
+                            NavigationFailureKind::IoError {
+                                file: NavigationStorageFile::Pending,
+                            },
+                            error.to_string(),
+                        )
+                    })?;
                 self.pending = None;
             } else {
-                ensure!(disk.revision == tx.base_revision, "unrelated disk revision");
-                ensure!(
-                    candidate(&disk, &tx.action, &tx.navigation_id)? == p.candidate,
-                    "pending candidate differs from its action/base"
-                );
+                if disk.revision != tx.base_revision {
+                    return Err(self.nav_error(
+                        NavigationFailureKind::PendingReconciliation {
+                            navigation_id: nav_id,
+                        },
+                        "unrelated disk revision",
+                    ));
+                }
+                let expected_candidate =
+                    candidate(&disk, &tx.action, &tx.navigation_id).map_err(|error| {
+                        self.nav_error(
+                            NavigationFailureKind::PendingReconciliation {
+                                navigation_id: nav_id.clone(),
+                            },
+                            error.to_string(),
+                        )
+                    })?;
+                if expected_candidate != p.candidate {
+                    return Err(self.nav_error(
+                        NavigationFailureKind::PendingReconciliation {
+                            navigation_id: nav_id,
+                        },
+                        "pending candidate differs from its action/base",
+                    ));
+                }
                 self.history = Some(disk);
                 if p.applied.is_some() {
-                    self.finish()?;
+                    self.finish().map_err(|error| {
+                        self.nav_error(
+                            NavigationFailureKind::PendingReconciliation {
+                                navigation_id: nav_id,
+                            },
+                            error.to_string(),
+                        )
+                    })?;
                 } else {
                     return Ok(Reply::NeedReceipt(tx.clone()));
                 }
@@ -177,13 +276,27 @@ impl NavigationModule {
         } else {
             self.history = Some(disk);
         }
+        let history = self
+            .h()
+            .map_err(|e| self.wrap_anyhow(e, NavigationFailureKind::InvalidScopeOrTarget))?
+            .clone();
         let offer = Offer {
             recovery_id: self.unique("restore", session),
             session: session.clone(),
-            history: self.h()?.clone(),
+            history,
         };
         self.recovery = Some(offer.clone());
         Ok(Reply::RestoreOffer(offer))
+    }
+    fn rollback_open(&mut self) {
+        self.store = None;
+        self.history = None;
+        self.pending = None;
+        self.recovery = None;
+        self.recovery_ready = None;
+        self.ready = false;
+        self.window = 0;
+        self.toolbar_state = None;
     }
     fn apply(&mut self, applied: Applied) -> Result<Reply> {
         let expected = self.pending.as_ref().context("no pending transaction")?;
@@ -212,27 +325,68 @@ impl NavigationModule {
         self.recovery_ready = None;
         result
     }
-    fn command(&mut self, c: Command, session: &Session) -> Result<Reply> {
+    fn command(
+        &mut self,
+        c: Command,
+        session: &Session,
+    ) -> std::result::Result<Reply, NavigationError> {
         match c {
             Command::Open {
-                directory,
-                history_id,
+                data_root,
+                scope,
                 window,
             } => {
-                ensure!(
-                    self.store.is_none() && !history_id.is_empty() && window != 0,
-                    "invalid/duplicate open"
-                );
-                let store = Store::open(&directory)?;
-                let h = store.history(&history_id)?;
+                if self.store.is_some() || window == 0 {
+                    return Err(self.nav_error(
+                        NavigationFailureKind::InvalidScopeOrTarget,
+                        "invalid/duplicate open",
+                    ));
+                }
+                let validated = NavigationScope::new(&scope).map_err(|error| {
+                    build_failure(
+                        &scope,
+                        &data_root,
+                        NavigationFailureKind::InvalidScopeOrTarget,
+                        error.to_string(),
+                    )
+                })?;
+                let store = Store::open_scoped(&data_root, &validated)?;
+                let h = store.history(validated.as_str())?;
                 let pending = store.pending()?;
                 self.store = Some(store);
                 self.history = Some(h);
                 self.pending = pending;
                 self.window = window;
-                self.recover(session)
+                match self.recover(session) {
+                    Ok(reply) => Ok(reply),
+                    Err(error) => {
+                        // Release nav.lock and open state so Retry can re-open cleanly from disk.
+                        self.rollback_open();
+                        Err(error)
+                    }
+                }
             }
             Command::Recover => self.recover(session),
+            other => self.other_command(other, session).map_err(|error| {
+                let kind = if self.pending.is_some() {
+                    NavigationFailureKind::PendingReconciliation {
+                        navigation_id: self
+                            .pending
+                            .as_ref()
+                            .map(|p| p.transaction.navigation_id.clone()),
+                    }
+                } else {
+                    NavigationFailureKind::IoError {
+                        file: NavigationStorageFile::History,
+                    }
+                };
+                self.wrap_anyhow(error, kind)
+            }),
+        }
+    }
+    fn other_command(&mut self, c: Command, session: &Session) -> Result<Reply> {
+        match c {
+            Command::Open { .. } | Command::Recover => unreachable!(),
             Command::RecoveryApplied(applied) => {
                 ensure!(
                     self.recovery.as_ref() == Some(&applied.offer)
@@ -289,7 +443,7 @@ impl NavigationModule {
                     "old instance or recovering; use receipt reconciliation"
                 );
                 if self.pending.is_none() {
-                    self.command(Command::CommitStatus(applied.transaction), session)
+                    self.other_command(Command::CommitStatus(applied.transaction), session)
                 } else {
                     self.apply(applied)
                 }
@@ -397,21 +551,29 @@ impl NavigationModule {
         request: RequestBody,
         session: &Session,
     ) -> InProcessOutcome {
-        let result = (|| -> Result<Reply> {
-            let cmd = self.parse_request(request, true)?;
-            self.command(cmd, session)
-        })();
+        let result = match self.parse_request(request, true) {
+            Ok(cmd) => self.command(cmd, session),
+            Err(error) => Err(self.nav_error(
+                NavigationFailureKind::InvalidScopeOrTarget,
+                error.to_string(),
+            )),
+        };
         let toolbar = self.next_toolbar().ok().flatten();
         (result, toolbar)
     }
 }
 
 pub(crate) type InProcessToolbarUpdate = (u64, u64, Vec<ToolbarAction>);
-pub(crate) type InProcessOutcome = (Result<Reply>, Option<InProcessToolbarUpdate>);
+pub(crate) type InProcessOutcome = (
+    std::result::Result<Reply, NavigationError>,
+    Option<InProcessToolbarUpdate>,
+);
 impl ProcessModule for NavigationModule {
     fn handle(&mut self, request: RequestBody, e: &ComponentEmitter) -> Result<Value> {
         let command = self.parse_request(request, false)?;
-        let result = self.command(command, e.session());
+        let result = self
+            .command(command, e.session())
+            .map_err(anyhow::Error::new);
         self.toolbar(e)?;
         result.and_then(|r| Ok(serde_json::to_value(r)?))
     }
@@ -459,54 +621,158 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    #[test]
-    fn in_process_navigation_caps_history_and_commits_single_write() {
-        let dir = std::env::temp_dir().join(format!(
-            "tekes-nav-inproc-{}-{}",
+    fn temp_root(prefix: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!(
+            "{prefix}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos()
-        ));
-        let session = Session {
-            module: MODULE_ID.into(),
-            instance: 1,
-            host_epoch: 7,
-        };
-        let mut module = NavigationModule::new_in_process();
+        ))
+    }
+
+    fn open_in_process(
+        module: &mut NavigationModule,
+        data_root: &Path,
+        scope: &str,
+        session: &Session,
+    ) -> std::result::Result<NavigationHost, NavigationError> {
         let (reply, _) = module.handle_in_process(
             RequestBody::Message {
                 topic: "navigation".into(),
                 payload: serde_json::to_value(Command::Open {
-                    directory: dir.clone(),
-                    history_id: "test-nav".into(),
+                    data_root: data_root.to_owned(),
+                    scope: scope.into(),
                     window: 1,
                 })
                 .unwrap(),
             },
-            &session,
+            session,
         );
-        let offer = match reply.unwrap() {
+        let offer = match reply? {
             Reply::RestoreOffer(offer) => offer,
-            other => panic!("unexpected reply: {other:?}"),
+            other => panic!("unexpected open reply: {other:?}"),
         };
         let mut host = NavigationHost::new(session.clone());
+        let label = offer
+            .history
+            .current()
+            .map_or("empty", |e| e.id.as_str())
+            .to_owned();
         let applied = host
-            .restore(offer, |_| Ok("window:7:empty".into()))
+            .restore(offer, |_| {
+                Ok(format!("window:{}:{label}", session.host_epoch))
+            })
             .unwrap();
         let (reply, _) = module.handle_in_process(
             RequestBody::Message {
                 topic: "navigation".into(),
                 payload: serde_json::to_value(Command::RecoveryApplied(applied)).unwrap(),
             },
-            &session,
+            session,
         );
-        let ready = match reply.unwrap() {
+        let ready = match reply? {
             Reply::RecoveryReady(r) => r,
-            other => panic!("unexpected reply: {other:?}"),
+            other => panic!("unexpected ready reply: {other:?}"),
         };
         host.ready(&ready).unwrap();
+        Ok(host)
+    }
+
+    fn push_in_process(
+        module: &mut NavigationModule,
+        host: &mut NavigationHost,
+        session: &Session,
+        entry: Entry,
+    ) -> History {
+        let (reply, _) = module.handle_in_process(
+            RequestBody::Message {
+                topic: "navigation".into(),
+                payload: serde_json::to_value(Command::Navigate(Action::Push(entry))).unwrap(),
+            },
+            session,
+        );
+        let tx = match reply.unwrap() {
+            Reply::Execute(tx) => tx,
+            other => panic!("unexpected execute reply: {other:?}"),
+        };
+        let receipt = host
+            .execute(tx.clone(), |_| {
+                Ok(format!(
+                    "window:{}:{}",
+                    session.host_epoch,
+                    tx.target.as_ref().map_or("empty", |e| e.id.as_str())
+                ))
+            })
+            .unwrap();
+        let (reply, _) = module.handle_in_process(
+            RequestBody::Message {
+                topic: "navigation".into(),
+                payload: serde_json::to_value(Command::Applied(receipt)).unwrap(),
+            },
+            session,
+        );
+        let history = match reply.unwrap() {
+            Reply::HistoryCommitted(h) => h,
+            other => panic!("unexpected commit reply: {other:?}"),
+        };
+        host.committed(&tx, &history).unwrap();
+        history
+    }
+
+    fn step_in_process(
+        module: &mut NavigationModule,
+        host: &mut NavigationHost,
+        session: &Session,
+        action: Action,
+    ) -> History {
+        let (reply, _) = module.handle_in_process(
+            RequestBody::Message {
+                topic: "navigation".into(),
+                payload: serde_json::to_value(Command::Navigate(action)).unwrap(),
+            },
+            session,
+        );
+        let tx = match reply.unwrap() {
+            Reply::Execute(tx) => tx,
+            other => panic!("unexpected execute reply: {other:?}"),
+        };
+        let receipt = host
+            .execute(tx.clone(), |_| {
+                Ok(format!(
+                    "window:{}:{}",
+                    session.host_epoch,
+                    tx.target.as_ref().map_or("empty", |e| e.id.as_str())
+                ))
+            })
+            .unwrap();
+        let (reply, _) = module.handle_in_process(
+            RequestBody::Message {
+                topic: "navigation".into(),
+                payload: serde_json::to_value(Command::Applied(receipt)).unwrap(),
+            },
+            session,
+        );
+        let history = match reply.unwrap() {
+            Reply::HistoryCommitted(h) => h,
+            other => panic!("unexpected commit reply: {other:?}"),
+        };
+        host.committed(&tx, &history).unwrap();
+        history
+    }
+
+    #[test]
+    fn in_process_navigation_caps_history_and_commits_single_write() {
+        let dir = temp_root("tekes-nav-inproc");
+        let scope_dir = scope_directory(&dir, "test-nav").unwrap();
+        let session = Session {
+            module: MODULE_ID.into(),
+            instance: 1,
+            host_epoch: 7,
+        };
+        let mut module = NavigationModule::new_in_process();
+        let mut host = open_in_process(&mut module, &dir, "test-nav", &session).unwrap();
 
         let total = MAX_HISTORY_ENTRIES + 10;
         let mut last_history = None;
@@ -516,40 +782,11 @@ mod tests {
                 route: "doc".into(),
                 params: json!({ "index": i }),
             };
-            let (reply, _) = module.handle_in_process(
-                RequestBody::Message {
-                    topic: "navigation".into(),
-                    payload: serde_json::to_value(Command::Navigate(Action::Push(entry))).unwrap(),
-                },
-                &session,
-            );
-            let tx = match reply.unwrap() {
-                Reply::Execute(tx) => tx,
-                other => panic!("unexpected reply: {other:?}"),
-            };
+            let history = push_in_process(&mut module, &mut host, &session, entry);
             assert!(
-                !dir.join("nav.pending.json").exists(),
-                "in-process Navigate must not write nav.pending.json"
-            );
-            let receipt = host
-                .execute(tx.clone(), |_| Ok("window:7:doc".into()))
-                .unwrap();
-            let (reply, _) = module.handle_in_process(
-                RequestBody::Message {
-                    topic: "navigation".into(),
-                    payload: serde_json::to_value(Command::Applied(receipt)).unwrap(),
-                },
-                &session,
-            );
-            let history = match reply.unwrap() {
-                Reply::HistoryCommitted(h) => h,
-                other => panic!("unexpected reply: {other:?}"),
-            };
-            assert!(
-                !dir.join("nav.pending.json").exists(),
+                !scope_dir.join("nav.pending.json").exists(),
                 "in-process commit must not create nav.pending.json"
             );
-            host.committed(&tx, &history).unwrap();
             last_history = Some(history);
         }
         let history = last_history.unwrap();
@@ -562,5 +799,242 @@ mod tests {
         );
         drop(module);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn single_data_root_isolates_scopes_across_a_b_a_cold_reopens_and_concurrent_writers() {
+        let data_root = temp_root("tekes-nav-aba");
+        let session1 = Session {
+            module: MODULE_ID.into(),
+            instance: 1,
+            host_epoch: 10,
+        };
+        let session2 = Session {
+            module: MODULE_ID.into(),
+            instance: 1,
+            host_epoch: 20,
+        };
+        let session3 = Session {
+            module: MODULE_ID.into(),
+            instance: 1,
+            host_epoch: 30,
+        };
+
+        // Open A, push A1, A2, A3, Back to A2 (cursor = 1).
+        let mut mod_a = NavigationModule::new_in_process();
+        let mut host_a = open_in_process(&mut mod_a, &data_root, "scope-A", &session1).unwrap();
+        for name in ["A1", "A2", "A3"] {
+            push_in_process(
+                &mut mod_a,
+                &mut host_a,
+                &session1,
+                Entry {
+                    id: name.into(),
+                    route: "doc".into(),
+                    params: json!({ "scope": "A", "name": name }),
+                },
+            );
+        }
+        let hist_a = step_in_process(&mut mod_a, &mut host_a, &session1, Action::Back);
+        assert_eq!(hist_a.cursor, Some(1));
+        assert_eq!(hist_a.current().unwrap().id, "A2");
+
+        // Concurrent writer on different scope B succeeds under the SAME data_root,
+        // while a competing second writer on scope A fails with ScopeLocked.
+        let mut mod_b_concurrent = NavigationModule::new_in_process();
+        let mut host_b =
+            open_in_process(&mut mod_b_concurrent, &data_root, "scope-B", &session2).unwrap();
+        let mut mod_a_competing = NavigationModule::new_in_process();
+        let err_locked =
+            open_in_process(&mut mod_a_competing, &data_root, "scope-A", &session2).unwrap_err();
+        assert_eq!(err_locked.failure.kind, NavigationFailureKind::ScopeLocked);
+        drop(mod_a_competing);
+
+        // Close A, write B1, B2 in B, close B.
+        drop(mod_a);
+        let alpha_bytes = std::fs::read(
+            scope_directory(&data_root, "scope-A")
+                .unwrap()
+                .join("nav.json"),
+        )
+        .unwrap();
+        for name in ["B1", "B2"] {
+            push_in_process(
+                &mut mod_b_concurrent,
+                &mut host_b,
+                &session2,
+                Entry {
+                    id: name.into(),
+                    route: "doc".into(),
+                    params: json!({ "scope": "B", "name": name }),
+                },
+            );
+        }
+        drop(mod_b_concurrent);
+        let beta_bytes = std::fs::read(
+            scope_directory(&data_root, "scope-B")
+                .unwrap()
+                .join("nav.json"),
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read(
+                scope_directory(&data_root, "scope-A")
+                    .unwrap()
+                    .join("nav.json")
+            )
+            .unwrap(),
+            alpha_bytes
+        );
+
+        // Reopen A cold: entries, cursor, and target belong solely to A, and B is untouched.
+        let mut mod_a_reopen = NavigationModule::new_in_process();
+        let host_a2 = open_in_process(&mut mod_a_reopen, &data_root, "scope-A", &session3).unwrap();
+        assert_eq!(host_a2.target.as_ref().unwrap().id, "A2");
+        let (inspect_reply, _) = mod_a_reopen.handle_in_process(
+            RequestBody::Message {
+                topic: "navigation".into(),
+                payload: serde_json::to_value(Command::Inspect).unwrap(),
+            },
+            &session3,
+        );
+        let Reply::State { history, ready, .. } = inspect_reply.unwrap() else {
+            panic!("expected State");
+        };
+        assert!(ready);
+        assert_eq!(history.history_id, "scope-A");
+        assert_eq!(history.cursor, Some(1));
+        assert_eq!(
+            history
+                .entries
+                .iter()
+                .map(|e| e.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["A1", "A2", "A3"]
+        );
+        assert_eq!(
+            std::fs::read(
+                scope_directory(&data_root, "scope-B")
+                    .unwrap()
+                    .join("nav.json")
+            )
+            .unwrap(),
+            beta_bytes
+        );
+
+        drop(mod_a_reopen);
+        std::fs::remove_dir_all(data_root).unwrap();
+    }
+
+    #[test]
+    fn structured_failures_preserve_original_files_and_allow_inplace_retry() {
+        let data_root = temp_root("tekes-nav-failures");
+        let session = Session {
+            module: MODULE_ID.into(),
+            instance: 1,
+            host_epoch: 100,
+        };
+
+        // 1. ScopeMismatch preserves bytes & releases lock so in-place retry succeeds after fix.
+        let scope = "project-alpha";
+        let dir = scope_directory(&data_root, scope).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mismatched = json!({
+            "version": 1,
+            "history_id": "tekes-workbench",
+            "revision": 2,
+            "last_commit_id": "nav-1",
+            "cursor": 0,
+            "entries": [{ "id": "legacy-1", "route": "doc", "params": { "k": "v" } }]
+        });
+        let bad_bytes = serde_json::to_vec_pretty(&mismatched).unwrap();
+        std::fs::write(dir.join("nav.json"), &bad_bytes).unwrap();
+
+        let mut module = NavigationModule::new_in_process();
+        let err = open_in_process(&mut module, &data_root, scope, &session).unwrap_err();
+        assert_eq!(
+            err.failure.kind,
+            NavigationFailureKind::ScopeMismatch {
+                expected: scope.into(),
+                found: "tekes-workbench".into()
+            }
+        );
+        assert!(err.failure.original_files_preserved);
+        assert_eq!(std::fs::read(dir.join("nav.json")).unwrap(), bad_bytes);
+
+        // Fix file in place and retry with the same NavigationModule (no restart needed).
+        let mut fixed = mismatched;
+        fixed["history_id"] = json!(scope);
+        std::fs::write(
+            dir.join("nav.json"),
+            serde_json::to_vec_pretty(&fixed).unwrap(),
+        )
+        .unwrap();
+        let host = open_in_process(&mut module, &data_root, scope, &session).unwrap();
+        assert_eq!(host.target.as_ref().unwrap().id, "legacy-1");
+        drop(module);
+
+        // 2. UnsupportedFormatVersion (even with extra unknown fields) preserves bytes.
+        let future_scope = "future-scope";
+        let future_dir = scope_directory(&data_root, future_scope).unwrap();
+        std::fs::create_dir_all(&future_dir).unwrap();
+        let future_bytes = br#"{"version":2,"future_field":true,"history_id":"future-scope","revision":0,"last_commit_id":null,"cursor":null,"entries":[]}"#;
+        std::fs::write(future_dir.join("nav.json"), future_bytes).unwrap();
+        let mut future_mod = NavigationModule::new_in_process();
+        let err = open_in_process(&mut future_mod, &data_root, future_scope, &session).unwrap_err();
+        assert_eq!(
+            err.failure.kind,
+            NavigationFailureKind::UnsupportedFormatVersion {
+                found: 2,
+                supported: 1
+            }
+        );
+        assert_eq!(
+            std::fs::read(future_dir.join("nav.json")).unwrap(),
+            future_bytes
+        );
+        drop(future_mod);
+
+        // 3. Corrupt JSON and invalid cursor classify as UnreadableData { file: History }.
+        for (name, bytes) in [
+            ("corrupt-json", b"{not-json".as_slice()),
+            (
+                "bad-cursor",
+                br#"{"version":1,"history_id":"bad-cursor","revision":1,"last_commit_id":null,"cursor":5,"entries":[]}"#.as_slice(),
+            ),
+        ] {
+            let d = scope_directory(&data_root, name).unwrap();
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join("nav.json"), bytes).unwrap();
+            let mut m = NavigationModule::new_in_process();
+            let err = open_in_process(&mut m, &data_root, name, &session).unwrap_err();
+            assert_eq!(
+                err.failure.kind,
+                NavigationFailureKind::UnreadableData {
+                    file: NavigationStorageFile::History
+                }
+            );
+            assert_eq!(std::fs::read(d.join("nav.json")).unwrap(), bytes);
+        }
+
+        // 4. Corrupt nav.pending.json classifies as UnreadableData { file: Pending }.
+        let p_scope = "corrupt-pending";
+        let p_dir = scope_directory(&data_root, p_scope).unwrap();
+        std::fs::create_dir_all(&p_dir).unwrap();
+        std::fs::write(p_dir.join("nav.pending.json"), b"{bad-pending").unwrap();
+        let mut pm = NavigationModule::new_in_process();
+        let err = open_in_process(&mut pm, &data_root, p_scope, &session).unwrap_err();
+        assert_eq!(
+            err.failure.kind,
+            NavigationFailureKind::UnreadableData {
+                file: NavigationStorageFile::Pending
+            }
+        );
+        assert_eq!(
+            std::fs::read(p_dir.join("nav.pending.json")).unwrap(),
+            b"{bad-pending"
+        );
+
+        std::fs::remove_dir_all(data_root).unwrap();
     }
 }

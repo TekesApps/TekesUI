@@ -148,3 +148,80 @@ leading/trailing 显隐仍是 AppHost 的窗口布局操作，与导航历史分
 3. **RecoveryApplied 与 RecoveryReady 之间再次崩溃**：在 Host 完成恢复发布后、Ready 生成前或到达前，分别杀死 Host、导航模块，并覆盖双方先后重启及延迟投递旧 Applied/Ready。新实例/host_epoch 重新进入 5.2 屏障，旧 token 不得开放新会话；未收敛写盘先完成对账，再核对恢复基线。最终成功时可交互上下文与确认的历史游标一致；无法确定结果时保持明确待对账/错误状态。暂停磁盘或子进程响应期间，Host UI 线程仍能处理窗口事件，不同步等待写盘、IPC 或进程退出。
 
 每组验收记录须包含故障注入点、进程实例/host_epoch、recovery_id/navigation_id、基线和最终 revision/last_commit_id、输入门控状态及对账结果；不能只凭进程存活或 JSON 可解析判定通过。
+
+## 7. 作用域隔离、结构化恢复失败与窗口内恢复交互（2026-12-06，#456）
+
+### 7.1 单一作用域声明与目录隔离
+
+消费者在同一数据根目录 `data_root` 下只需通过 `NavigationOptions::scoped(data_root, scope)`（或 `NavigationOptions::new(data_root, NavigationScope::new(scope)?)`）声明一次稳定的业务作用域 `NavigationScope`（非空、无首尾空白、无控制字符、UTF-8 长度 `<= 1024`）。不再分别传入 `directory` 和 `history_id`。
+
+框架通过确定性映射 `navigation::scope_directory(data_root, scope)` 将 `(data_root, scope)` 映射到：
+
+`<data_root>/scopes/<sha256_hex(scope)>/`
+
+每个作用域独享该目录内的 `nav.json`、`nav.lock`、`nav.pending.json`、`nav.json.tmp`、`nav.pending.json.tmp` 与 `window-events.jsonl`。使用 SHA-256 十六进制摘要可以避免大小写不敏感文件系统（如 macOS APFS）下不同大小写 scope 碰撞、标点碰撞及路径穿越，同时保持同一作用域冷启动可恢复、不同作用域可并发各自读写、同一作用域仍受 `nav.lock` 单写者约束。
+
+- `nav.json` 继续保持 `version: 1` 与精确的 `"history_id": "<exact scope>"`；读取时同时核对存储目录与 `history_id == scope`。
+- 框架不会自动迁移或覆盖位于 `<data_root>/nav.json` 的旧版根目录文件；需要产品级迁移的消费者（如 Tekes #56）可通过 `navigation::scope_directory(data_root, scope)` 与 `NavigationOptions::history_path()` 查询目标路径并显式处理旧数据归属。
+
+#### 公开 API 示例
+
+```rust,no_run
+use std::path::PathBuf;
+use tekes_ui_app_host::{
+    AppWindow, NavigationOptions, NavigationRecoveryFailure, NavigationScope,
+    NavigationStatus, NavigationWorkspaceSwitch,
+};
+
+fn build_navigation(
+    data_root: PathBuf,
+    project_key: &str,
+) -> anyhow::Result<NavigationOptions> {
+    let scope = NavigationScope::new(format!("tekes-workbench:{project_key}"))?;
+    let options = NavigationOptions::new(data_root, scope)?
+        .on_status_change(|status: &NavigationStatus| {
+            // 依据 Recovering / Ready / Failed 同步宿主侧发送、写入门控
+            let _ = status;
+        })
+        .on_workspace_switch(|_failure: &NavigationRecoveryFailure| {
+            // 宿主可选择切换工作区并原地重绑作用域，或打开新窗口 / 取消
+            Ok(NavigationWorkspaceSwitch::Cancelled)
+        });
+    Ok(options)
+}
+```
+
+#### 现有调用者升级方式
+
+| 变更前（结构体字面量） | 变更后（Scoped Builder API） |
+|---|---|
+| `NavigationOptions { directory, history_id, initial_entries, view_command }` | `NavigationOptions::scoped(data_root, history_id)?.initial_entries(initial_entries).view_command_opt(...)` 或 `.view_command(...)` |
+| 同一共享目录传不同 `history_id`（必然触发 `ScopeMismatch`） | 直接传同一 `data_root` 与不同 `scope`，框架自动隔离至 `<data_root>/scopes/<sha256_hex(scope)>/` |
+| 仅凭 `window.set_title("Navigation: ...")` 感知错误 | 通过 `.on_status_change(...)` / `ContainerContent::on_navigation_status(&NavigationStatus)` / `HostedWindow::navigation_status()` 获取结构化 `NavigationRecoveryFailure` |
+
+### 7.2 结构化恢复失败与原文件保留
+
+存储与恢复失败统一通过 `NavigationError` / `NavigationRecoveryFailure` 暴露给宿主与 UI，区分以下 `NavigationFailureKind`：
+
+- `ScopeLocked`：同一作用域已被另一个活动写者持有 `nav.lock`。
+- `ScopeMismatch { expected, found }`：磁盘 `nav.json` 是有效 v1 数据，但其 `history_id` 与当前声明作用域不一致。
+- `UnsupportedFormatVersion { found, supported }`：磁盘 `nav.json` 的 `version` 不受支持（在严格字段反序列化之前检查 `version`，保证带未知字段的未来版本仍归类为版本不支持）。
+- `IoError { file }`：读写 `History` / `Pending` / `Lock` / `Directory` 时出现系统 I/O 错误。
+- `UnreadableData { file }`：JSON 损坏、缺字段或游标/条目跨字段校验失败。
+- `PendingReconciliation { navigation_id }`：存在未收敛的 `nav.pending.json` 事务且无法在当前会话中安全对账。
+- `InvalidScopeOrTarget`：非法 `data_root` / `scope` 或不可恢复的目标配置。
+
+所有失败路径都保证 `original_files_preserved: true`（逐字节保留原有 `nav.json` 和 `nav.pending.json` 不覆盖、不删除）；若 `Command::Open` 阶段的 `recover` 失败，导航模块会立即回滚内部存储句柄与 `nav.lock`，确保随后当场点击重试可以重新读取并锁定该作用域。
+
+### 7.3 窗口内恢复交互与收窄的输入门控
+
+恢复失败时，`AppHost` 不再全局屏蔽整窗输入或撤掉窗口级无障碍树，而是：
+
+1. **在窗口内挂载可访问的恢复面板**：使用真实 `ContentHost`（`PanelContent` + `TextContent` + `Button`）展示可读的错误标题、原因说明（含原文件已保留提示），以及 `Retry`、`Settings`（当宿主配置了 Settings 或 `on_open_settings` 时）和 `Switch Workspace`（当宿主配置了 `on_workspace_switch` 时）操作；全部控件支持鼠标点击、键盘（`Tab`/`Shift+Tab`/`Enter`/`Space`）与 macOS `NSAccessibility`（`AXFocus`/`AXPress`）。
+2. **仅禁用依赖未确认目标的动作**：
+   - 导航历史命令（`Back`/`Forward`、`Cmd+[`/`Cmd+]`、`take_navigation_request`）以及声明在 `PresentationOptions::navigation_targets` 中的目标容器保持禁用与遮罩，不发布其内容输入或向失效目标提交业务动作；
+   - 独立容器（如含搜索框与设置入口的 NavBar）、布局可见性切换与系统菜单保持可操作，且窗口无障碍树保持发布；
+   - 同时通过 `NavigationOptions::on_status_change` 与 `ContainerContent::on_navigation_status` 向宿主和容器广播 `NavigationStatus`，由产品决定哪些业务写/发送动作必须等待目标确认。
+3. **原地重试与工作区切换**：
+   - 测试副本或磁盘条件修复后，在同一窗口内触发 `Retry` 即可释放旧 worker、重建 `NavigationModule` 会话并在当前窗口完成恢复，无需重启进程；
+   - 触发 `Switch Workspace` 时，宿主返回 `NavigationWorkspaceSwitch::Rebind { .. }` 可在同一窗口原地切换到另一作用域，`OpenWindow` 可打开新窗口，`Handled`/`Cancelled` 则保持当前恢复状态。

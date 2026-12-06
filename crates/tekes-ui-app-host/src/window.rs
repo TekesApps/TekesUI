@@ -38,6 +38,8 @@ mod window_container_geometry;
 mod window_creation;
 #[path = "window_layout.rs"]
 mod window_layout;
+#[path = "window_navigation_recovery.rs"]
+mod window_navigation_recovery;
 #[path = "window_panels.rs"]
 mod window_panels;
 #[path = "window_presentation.rs"]
@@ -309,6 +311,7 @@ struct NavigationCoordinator {
     navigation_content_seq: Vec<(usize, u64)>,
     navigation_noticed: bool,
     navigation_title: Option<String>,
+    recovery_surface: Option<window_navigation_recovery::NavigationRecoverySurface>,
 }
 
 impl NavigationCoordinator {
@@ -321,6 +324,7 @@ impl NavigationCoordinator {
             navigation_content_seq: Vec::new(),
             navigation_noticed: false,
             navigation_title: None,
+            recovery_surface: None,
         }
     }
 }
@@ -405,9 +409,12 @@ impl Host {
                 .content_host()
                 .text_cursor_regions();
         }
+        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+            .map(|i| self.panel_input_open(i))
+            .collect();
         let mut regions = Vec::new();
-        for panel in &mut self.panel_mgr.panels {
-            if !panel.bounds.is_empty() {
+        for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+            if !panel.bounds.is_empty() && open_panels[index] {
                 let clip = if self.layout.presentation.is_some() {
                     panel
                         .content_frame()
@@ -680,15 +687,14 @@ impl Host {
         self.sync_settings_display(w)?;
         if !self.settings_mgr.is_settings_window {
             self.poll_settings_open(w)?;
-            if w.is_active()
-                && !self.layout.sidebar_motion.needs_frame()
-                && self
-                    .nav_mgr
-                    .navigation
-                    .as_ref()
-                    .is_none_or(|nav| !nav.busy && nav.host.input_open && nav.publication.is_none())
-            {
-                for panel in &mut self.panel_mgr.panels {
+            if w.is_active() && !self.layout.sidebar_motion.needs_frame() {
+                let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+                    .map(|i| self.panel_input_open(i))
+                    .collect();
+                for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+                    if !open_panels[index] {
+                        continue;
+                    }
                     if let Some(local) = &mut panel.local
                         && let Some(request) = local.take_window_open_request(self.theme)?
                     {
@@ -698,8 +704,23 @@ impl Host {
                 }
             }
             let mut opened_dynamic = false;
-            while let Some(request) = take_local_container_open_request(&mut self.panel_mgr.panels)
-            {
+            let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+                .map(|i| self.panel_input_open(i))
+                .collect();
+            let requests: Vec<_> = self
+                .panel_mgr
+                .panels
+                .iter_mut()
+                .enumerate()
+                .filter(|(index, panel)| open_panels[*index] && !panel.retired)
+                .filter_map(|(_, panel)| {
+                    panel
+                        .local
+                        .as_mut()
+                        .and_then(|local| local.take_container_open_request())
+                })
+                .collect();
+            for request in requests {
                 if self.open_container_request(request)?.is_some() {
                     opened_dynamic = true;
                 }
@@ -724,6 +745,9 @@ impl Host {
             w.is_active(),
         )?;
         let transitioning = self.layout.sidebar_motion.needs_frame();
+        let mut nav_status_update = None;
+        let mut nav_failed_title = None;
+        let mut discard_nav_requests = false;
         if let Some(nav) = &mut self.nav_mgr.navigation {
             if self
                 .nav_mgr
@@ -738,15 +762,30 @@ impl Host {
                 nav.published()?;
             }
             if let Err(error) = nav.poll() {
-                nav.error = Some(error.to_string());
-                nav.host.input_open = false;
                 host_diag!("NAV_ERROR {error:#}");
-                w.set_title(&format!("Navigation: {error}"));
+                let failure = crate::navigation::NavigationRecoveryFailure {
+                    kind: crate::navigation::NavigationFailureKind::InvalidScopeOrTarget,
+                    scope: nav.options().scope().as_str().to_owned(),
+                    storage_dir: nav.options().storage_directory(),
+                    history_path: nav.options().history_path(),
+                    pending_path: nav.options().pending_path(),
+                    original_files_preserved: true,
+                    message: error.to_string(),
+                };
+                nav.record_failure(failure);
             }
-            if let Some(entry) = take_local_navigation_request(
-                &mut self.panel_mgr.panels,
-                !nav.busy && nav.host.input_open && nav.publication.is_none(),
-            ) {
+            nav_status_update = nav.take_status_update();
+            if let Some(failure) = &nav.failure {
+                discard_nav_requests = true;
+                let base = self.window_title.as_deref().unwrap_or("TekesUI AppHost");
+                nav_failed_title = Some(format!("{base} · {}", failure.headline()));
+            }
+            if !discard_nav_requests
+                && let Some(entry) = take_local_navigation_request(
+                    &mut self.panel_mgr.panels,
+                    !nav.busy && nav.host.input_open && nav.publication.is_none(),
+                )
+            {
                 nav.send(crate::navigation::Command::Navigate(
                     crate::navigation::Action::Push(entry),
                 ))?;
@@ -814,6 +853,22 @@ impl Host {
                     }
                 }
             }
+        }
+        if let Some(title) = nav_failed_title
+            && self.nav_mgr.navigation_title.as_ref() != Some(&title)
+        {
+            w.set_title(&title);
+            self.nav_mgr.navigation_title = Some(title);
+        }
+        if discard_nav_requests {
+            for panel in &mut self.panel_mgr.panels {
+                if let Some(local) = &mut panel.local {
+                    let _ = local.take_navigation_request();
+                }
+            }
+        }
+        if let Some(status) = nav_status_update {
+            self.broadcast_navigation_status(&status);
         }
         self.layout.outer.min_pane = MIN_COLUMN;
         self.layout.inner.min_pane = MIN_COLUMN;
@@ -927,11 +982,9 @@ impl Host {
             }
         }
         let _ = renderer;
-        let panel_input_open = self
-            .nav_mgr
-            .navigation
-            .as_ref()
-            .is_none_or(|nav| nav.host.input_open && !nav.busy);
+        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+            .map(|i| self.panel_input_open(i))
+            .collect();
         let title = self
             .nav_mgr
             .navigation
@@ -957,7 +1010,7 @@ impl Host {
             let mut renderer = self.renderer.take().unwrap();
             let painted = self.paint_panel_body(
                 index,
-                w.is_active(),
+                w.is_active() && open_panels[index],
                 scale,
                 palette,
                 &mut scene,
@@ -1137,12 +1190,16 @@ impl Host {
             }
         }));
         w.set_cursor_regions(cursor_regions);
+        self.sync_navigation_recovery_surface(whole, content_boundary)?;
+        let mut recovery_scene = Scene::new();
+        self.paint_navigation_recovery(&mut recovery_scene, w.is_active(), palette)?;
         self.append_toolbar_layers(
             &mut scene,
             &toolbar_scene,
             &presentation_scene,
+            &recovery_scene,
             &toolbar_overlays,
-        );
+        )?;
         let renderer_begin = diagnostic.map(|_| std::time::Instant::now());
         let drawable_before = diagnostic.map(|_| w.drawable_serial());
         let renderer = self.renderer.as_mut().unwrap();
@@ -1161,9 +1218,9 @@ impl Host {
             self.diagnostics.acceptance_draws += 1;
         }
         w.set_content_accessibility_publication(
-            self.content_accessibility_publication(w.is_active() && panel_input_open),
+            self.content_accessibility_publication(w.is_active()),
         );
-        w.set_text_input_state(self.local_text_state(w.is_active() && panel_input_open));
+        w.set_text_input_state(self.local_text_state(w.is_active()));
         if cfg!(debug_assertions)
             && (transitioning || w.is_animating())
             && let Some(nav) = &self.nav_mgr.navigation
@@ -1248,6 +1305,11 @@ impl Host {
             .iter()
             .any(|p| p.mounted_toolbar.host.needs_render())
             || local_needs_frame
+            || self
+                .nav_mgr
+                .recovery_surface
+                .as_ref()
+                .is_some_and(|surface| surface.host.needs_render())
             || self.layout.sidebar_motion.needs_frame()
             || self.text.animation_requested())
             && w.is_active();
@@ -1516,15 +1578,23 @@ impl Host {
         scene: &mut Scene,
         toolbar: &Scene,
         presentation: &Scene,
+        recovery: &Scene,
         overlays: &Scene,
-    ) {
+    ) -> Result<()> {
         // Region ground stays behind the selector even while a business menu is
         // open. Only the original host overlay pass is promoted above it.
-        for layer in [toolbar, presentation, overlays] {
-            for primitive in layer.primitives() {
-                scene.push(primitive.clone());
+        for layer in [toolbar, presentation, recovery, overlays] {
+            if !layer.is_empty() || layer.required_clip_geometry() != 0 {
+                scene
+                    .try_append_fragment(
+                        layer,
+                        tekes_ui_scene::FragmentBudget::default(),
+                        tekes_ui_scene::FragmentTransform::default(),
+                    )
+                    .map_err(|error| anyhow::anyhow!("append host layer: {error:?}"))?;
             }
         }
+        Ok(())
     }
     /// Blank toolbar chrome falls through to the native window only after
     /// original controls, splitters and body input have had their turn.
@@ -1582,7 +1652,12 @@ impl Host {
                         .layout
                         .presentation_creation_grid
                         .as_ref()
-                        .is_none_or(|grid| grid.host.pointer_capture().is_none()) =>
+                        .is_none_or(|grid| grid.host.pointer_capture().is_none())
+                    && self
+                        .nav_mgr
+                        .recovery_surface
+                        .as_ref()
+                        .is_none_or(|surface| surface.host.pointer_capture().is_none()) =>
                 {
                     return true;
                 }
@@ -1838,6 +1913,14 @@ impl Host {
             self.draw(w)?;
             self.trace_presentation_scroll("flushed-before-input");
         }
+        match self.navigation_recovery_event(&event, w)? {
+            window_navigation_recovery::RecoveryEventResult::Unhandled => {}
+            window_navigation_recovery::RecoveryEventResult::ConsumedNoDraw => return Ok(()),
+            window_navigation_recovery::RecoveryEventResult::Handled => {
+                self.draw(w)?;
+                return Ok(());
+            }
+        }
         if w.is_active() && self.local_secondary_pointer(&event)? {
             w.request_redraw();
             return Ok(());
@@ -1917,6 +2000,9 @@ impl Host {
                 if let Some(grid) = &mut self.layout.presentation_creation_grid {
                     grid.host.event(&ContentEvent::Cancel);
                 }
+                if let Some(recovery) = &mut self.nav_mgr.recovery_surface {
+                    recovery.host.event(&ContentEvent::Cancel);
+                }
                 self.cancel_toolbar_input();
                 if let Some(renderer) = self.renderer.as_mut() {
                     renderer.resize(drawable_size, scale as f32);
@@ -1978,24 +2064,23 @@ impl Host {
                                     local.cancel();
                                 }
                             }
-                            self.layout.focused = i;
                             if let Some(tabs) = &mut self.layout.presentation_tabs {
                                 tabs.blur();
                             }
                             if let Some(grid) = &mut self.layout.presentation_creation_grid {
                                 grid.host.focus(None, false);
                             }
+                            if let Some(recovery) = &mut self.nav_mgr.recovery_surface {
+                                recovery.host.focus(None, false);
+                            }
                             self.set_toolbar_focus(None, false);
-                            if self
-                                .nav_mgr
-                                .navigation
-                                .as_ref()
-                                .is_none_or(|nav| nav.host.input_open && !nav.busy)
+                            if self.panel_input_open(i)
                                 && self.panel_mgr.panels[i].frame_viewport
                                     == self.panel_mgr.panels[i].viewport
                                 && self.panel_mgr.panels[i].frame_size
                                     == self.panel_mgr.panels[i].content_size()
                             {
+                                self.layout.focused = i;
                                 self.layout.pressed = Some(i);
                                 if let Some(local) = &mut self.panel_mgr.panels[i].local {
                                     local.event(&content_event, &mut self.text)?;
@@ -2087,16 +2172,15 @@ impl Host {
                         }
                     },
                     MouseEventKind::Moved | MouseEventKind::Entered | MouseEventKind::Exited => {
-                        let local_input_open = !self.layout.sidebar_motion.needs_frame()
-                            && self.open_toolbar().is_none()
-                            && self
-                                .nav_mgr
-                                .navigation
-                                .as_ref()
-                                .is_none_or(|n| n.host.input_open && !n.busy);
-                        for panel in &mut self.panel_mgr.panels {
+                        let motion_idle = !self.layout.sidebar_motion.needs_frame()
+                            && self.open_toolbar().is_none();
+                        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+                            .map(|i| self.panel_input_open(i))
+                            .collect();
+                        for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
                             if panel.bounds.size.width > 0.
-                                && local_input_open
+                                && motion_idle
+                                && open_panels[index]
                                 && let Some(local) = &mut panel.local
                             {
                                 needs_redraw |= local
@@ -2138,6 +2222,9 @@ impl Host {
                 if let Some(grid) = &mut self.layout.presentation_creation_grid {
                     grid.host.set_window_active(true);
                 }
+                if let Some(recovery) = &mut self.nav_mgr.recovery_surface {
+                    recovery.host.set_window_active(true);
+                }
                 w.set_menu_bar(&self.menu_bar())
                     .map_err(|error| anyhow::anyhow!("AppHost menu: {error}"))?;
                 if let Some(panel) = self.panel_mgr.panels.get(self.toolbar_mgr.toolbar_index) {
@@ -2164,6 +2251,10 @@ impl Host {
                 }
                 if let Some(grid) = &mut self.layout.presentation_creation_grid {
                     grid.host.set_window_active(false);
+                }
+                if let Some(recovery) = &mut self.nav_mgr.recovery_surface {
+                    recovery.host.cancel();
+                    recovery.host.set_window_active(false);
                 }
                 if let Some(panel) = self.panel_mgr.panels.get(self.toolbar_mgr.toolbar_index) {
                     host_diag!(
@@ -2757,7 +2848,7 @@ impl Host {
                 .nav_mgr
                 .navigation_options
                 .as_ref()
-                .and_then(|options| options.view_command)
+                .and_then(|options| options.view_command_fn())
             {
                 let command = view_command(&entry)?;
                 for index in targets {
@@ -2863,8 +2954,9 @@ impl Host {
             &mut scene,
             &toolbar_scene,
             &presentation_scene,
+            &Scene::new(),
             &toolbar_overlays,
-        );
+        )?;
         self.layout.presentation_scroll_pending = false;
         Ok((scene, clear))
     }

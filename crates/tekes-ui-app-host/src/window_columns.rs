@@ -18,16 +18,17 @@ impl Host {
         if self.settings_mgr.is_settings_window
             || self.layout.sidebar_motion.needs_frame()
             || self.open_toolbar().is_some()
-            || self
-                .nav_mgr
-                .navigation
-                .as_ref()
-                .is_some_and(|n| n.busy || !n.host.input_open)
         {
             return Ok(false);
         }
+        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+            .map(|i| self.panel_input_open(i))
+            .collect();
         if matches!(pointer.phase, PointerPhase::Drag | PointerPhase::Up) {
-            for panel in &mut self.panel_mgr.panels {
+            for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+                if !open_panels[index] {
+                    continue;
+                }
                 if let Some(local) = &mut panel.local
                     && local
                         .captured_pointer_event(*pointer, &mut self.text)?
@@ -38,14 +39,28 @@ impl Host {
             }
             return Ok(false);
         }
+        if self
+            .nav_mgr
+            .recovery_surface
+            .as_ref()
+            .is_some_and(|surface| surface.frame.contains(pointer.position))
+        {
+            return Ok(false);
+        }
         let index = if pointer.phase == PointerPhase::Down {
-            self.panel_mgr.panels.iter().position(|panel| {
-                panel.local.is_some()
-                    && panel.content_frame().contains(pointer.position)
-                    && (self.layout.presentation.is_none() || panel.clip.contains(pointer.position))
-                    && panel.frame_viewport == panel.viewport
-                    && panel.frame_size == panel.content_size()
-            })
+            self.panel_mgr
+                .panels
+                .iter()
+                .enumerate()
+                .position(|(i, panel)| {
+                    open_panels[i]
+                        && panel.local.is_some()
+                        && panel.content_frame().contains(pointer.position)
+                        && (self.layout.presentation.is_none()
+                            || panel.clip.contains(pointer.position))
+                        && panel.frame_viewport == panel.viewport
+                        && panel.frame_size == panel.content_size()
+                })
         } else {
             None
         };
@@ -139,11 +154,6 @@ impl Host {
     fn available_search_entry(&mut self) -> Option<(usize, ComponentId)> {
         if self.layout.sidebar_motion.needs_frame()
             || self.open_toolbar().is_some()
-            || self
-                .nav_mgr
-                .navigation
-                .as_ref()
-                .is_some_and(|n| n.busy || !n.host.input_open)
             || self.composition_in_progress()
             || self
                 .layout
@@ -167,11 +177,17 @@ impl Host {
                 }
             }
         }
+        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+            .map(|i| self.panel_input_open(i))
+            .collect();
         self.panel_mgr
             .panels
             .iter_mut()
             .enumerate()
             .find_map(|(index, panel)| {
+                if !open_panels[index] {
+                    return None;
+                }
                 let local = panel.local.as_mut()?;
                 let target = local.options.search_entry?;
                 let mut enabled = false;
@@ -239,6 +255,9 @@ impl Host {
         if let Some(grid) = &mut self.layout.presentation_creation_grid {
             grid.host.focus(None, false);
         }
+        if let Some(recovery) = &mut self.nav_mgr.recovery_surface {
+            recovery.host.focus(None, false);
+        }
         for (other, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
             if other != index {
                 if let Some(local) = &mut panel.local {
@@ -265,10 +284,14 @@ impl Host {
             return WindowAccessibilityPublication::prepare(Vec::new());
         }
         self.toolbar_accessibility_nodes(active); // refresh original stamped target map
+        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+            .map(|i| self.panel_input_open(i))
+            .collect();
         let mut fragments = Vec::new();
         if self.open_toolbar().is_none() {
             for (i, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
-                if panel.bounds.size.width <= 0.
+                if !open_panels[i]
+                    || panel.bounds.size.width <= 0.
                     || (self.settings_mgr.is_settings_window
                         && i == 0
                         && (!self.layout.leading_visible
@@ -336,6 +359,11 @@ impl Host {
         {
             fragments.push(grid);
         }
+        if modal.is_none()
+            && let Some(recovery) = self.navigation_recovery_publication()
+        {
+            fragments.push(recovery);
+        }
         WindowAccessibilityPublication::prepare(fragments)
     }
     pub(super) fn local_text_state(
@@ -346,10 +374,18 @@ impl Host {
             || self.layout.sidebar_motion.needs_frame()
             || self.open_toolbar().is_some()
             || self.switcher_overlay_active()
+            || self
+                .nav_mgr
+                .recovery_surface
+                .as_ref()
+                .is_some_and(|surface| surface.host.focused().is_some())
         {
             return None;
         }
         if let Some(overlay_index) = self.local_overlay_panel() {
+            if !self.panel_input_open(overlay_index) {
+                return None;
+            }
             let mut state = None;
             self.panel_mgr
                 .panels
@@ -387,6 +423,9 @@ impl Host {
             .focused()
             .is_some()
         {
+            return None;
+        }
+        if !self.panel_input_open(self.layout.focused) {
             return None;
         }
         let mut state = None;
@@ -430,11 +469,12 @@ impl Host {
                         .is_some_and(|grid| grid.host.focused().is_some())))
             || self.layout.sidebar_motion.needs_frame()
             || self.open_toolbar().is_some()
-            || self
-                .nav_mgr
-                .navigation
-                .as_ref()
-                .is_some_and(|n| n.busy || !n.host.input_open)
+            || (Self::is_key_or_text_event(event)
+                && self
+                    .nav_mgr
+                    .recovery_surface
+                    .as_ref()
+                    .is_some_and(|surface| surface.host.focused().is_some()))
         {
             return Ok(false);
         }
@@ -452,6 +492,9 @@ impl Host {
             let Some(index) = owner.0.checked_sub(1).and_then(|i| usize::try_from(i).ok()) else {
                 return Ok(false);
             };
+            if !self.panel_input_open(index) {
+                return Ok(false);
+            }
             let Some(panel) = self.panel_mgr.panels.get_mut(index) else {
                 return Ok(false);
             };
@@ -502,8 +545,13 @@ impl Host {
         } else {
             None
         };
-        let Some(local) = index
-            .and_then(|i| self.panel_mgr.panels.get_mut(i))
+        let Some(index) = index.filter(|&i| self.panel_input_open(i)) else {
+            return Ok(false);
+        };
+        let Some(local) = self
+            .panel_mgr
+            .panels
+            .get_mut(index)
             .and_then(|p| p.local.as_mut())
         else {
             return Ok(false);

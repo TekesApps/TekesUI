@@ -78,23 +78,22 @@ fn main() -> anyhow::Result<()> {
         // Keep the older panel-layout demonstration history untouched.
         let directory = data_root()?.join("navigation-documents");
         return tekes_ui_app_host::AppWindow::from_columns(columns)?
-            .navigation(tekes_ui_app_host::NavigationOptions {
-                directory,
-                history_id: "three-panel-documents".into(),
-                initial_entries: entries,
-                view_command: Some(|entry| {
-                    match entry
-                        .params
-                        .get("document_id")
-                        .and_then(serde_json::Value::as_str)
-                    {
-                        Some("a") => Ok(tekes_ui_panel_module_demo::DOCUMENT_A),
-                        Some("b") => Ok(tekes_ui_panel_module_demo::DOCUMENT_B),
-                        Some("c") => Ok(tekes_ui_panel_module_demo::DOCUMENT_C),
-                        _ => anyhow::bail!("unknown demo document"),
-                    }
-                }),
-            })
+            .navigation(
+                tekes_ui_app_host::NavigationOptions::scoped(directory, "three-panel-documents")?
+                    .initial_entries(entries)
+                    .view_command(|entry| {
+                        match entry
+                            .params
+                            .get("document_id")
+                            .and_then(serde_json::Value::as_str)
+                        {
+                            Some("a") => Ok(tekes_ui_panel_module_demo::DOCUMENT_A),
+                            Some("b") => Ok(tekes_ui_panel_module_demo::DOCUMENT_B),
+                            Some("c") => Ok(tekes_ui_panel_module_demo::DOCUMENT_C),
+                            _ => anyhow::bail!("unknown demo document"),
+                        }
+                    }),
+            )
             .settings(settings()?)
             .run_with_args(&std::env::args().collect::<Vec<_>>());
     }

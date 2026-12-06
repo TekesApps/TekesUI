@@ -127,11 +127,7 @@ impl Host {
                 Source::Visibility(side),
             );
         }
-        let open = self
-            .nav_mgr
-            .navigation
-            .as_ref()
-            .is_none_or(|n| n.host.input_open && !n.busy && n.error.is_none());
+        let open = self.navigation_confirmed();
         if let Some(nav) = &self.nav_mgr.navigation
             && let Some(source) = nav.toolbar_source()
         {
@@ -215,13 +211,14 @@ impl Host {
                 self.emit_legacy_local_panel_declarations(
                     index,
                     slot,
-                    open,
+                    self.panel_input_open(index),
                     include_icons,
                     budget,
                     &mut declarations,
                 );
                 continue;
             }
+            let panel_open = self.panel_input_open(index);
             let p = &self.panel_mgr.panels[index];
             for secondary in [false, true] {
                 let buttons: Vec<_> = p
@@ -233,7 +230,7 @@ impl Host {
                         icon: None,
                         text: a.title.clone(),
                         hint: Some(a.title.clone()),
-                        enabled: open
+                        enabled: panel_open
                             && !self.layout.sidebar_motion.needs_frame()
                             && p.failed.is_none()
                             && a.enabled
@@ -400,12 +397,7 @@ impl Host {
                     pid,
                     generation,
                 } => {
-                    if self
-                        .nav_mgr
-                        .navigation
-                        .as_ref()
-                        .is_some_and(|nav| !nav.host.input_open || nav.busy || nav.error.is_some())
-                    {
+                    if !self.panel_input_open(index) {
                         Ok(())
                     } else if let Some(p) = self.panel_mgr.panels.get(index)
                         && p.instance == instance
@@ -448,12 +440,7 @@ impl Host {
                     pid,
                     generation,
                 } => {
-                    if self
-                        .nav_mgr
-                        .navigation
-                        .as_ref()
-                        .is_some_and(|nav| !nav.host.input_open || nav.busy || nav.error.is_some())
-                    {
+                    if !self.panel_input_open(index) {
                         Ok(())
                     } else if let Some(p) = self.panel_mgr.panels.get(index)
                         && p.instance == instance
@@ -1067,11 +1054,7 @@ impl Host {
             if let Some((owner, _)) = self.original_panel_binding(target) {
                 return self.panel_mgr.panels[owner].failed.is_none()
                     && self.toolbar_control_visible(target)
-                    && self
-                        .nav_mgr
-                        .navigation
-                        .as_ref()
-                        .is_none_or(|nav| nav.host.input_open && !nav.busy && nav.error.is_none());
+                    && self.panel_input_open(owner);
             }
             return match target {
                 ToolbarTarget::Contribution { presenter, group } => {
@@ -1080,11 +1063,7 @@ impl Host {
                             && self.toolbar_control_visible(target)
                     })
                 }
-                ToolbarTarget::Navigation => self
-                    .nav_mgr
-                    .navigation
-                    .as_ref()
-                    .is_some_and(|nav| nav.host.input_open && !nav.busy && nav.error.is_none()),
+                ToolbarTarget::Navigation => self.navigation_confirmed(),
                 ToolbarTarget::Visibility(side) => {
                     self.layout.presentation.as_ref().is_some_and(|state| {
                         if side == 0 {
@@ -1092,11 +1071,7 @@ impl Host {
                         } else {
                             state.others().is_some()
                         }
-                    }) && self
-                        .nav_mgr
-                        .navigation
-                        .as_ref()
-                        .is_none_or(|nav| nav.host.input_open && !nav.busy && nav.error.is_none())
+                    }) && !self.navigation_in_flight()
                 }
                 _ => false,
             };
@@ -1106,11 +1081,7 @@ impl Host {
             ToolbarTarget::Visibility(side) => {
                 self.panel_mgr.panels.len() == 3 || self.panel_mgr.panels.len() == 2 && side == 0
             }
-            ToolbarTarget::Navigation => self
-                .nav_mgr
-                .navigation
-                .as_ref()
-                .is_some_and(|n| n.host.input_open && !n.busy && n.error.is_none()),
+            ToolbarTarget::Navigation => self.navigation_confirmed(),
             ToolbarTarget::Panel(i) | ToolbarTarget::Retained { owner: i, .. } => {
                 self.panel_mgr.panels.get(i).is_some_and(|p| {
                     p.bounds.size.width > 0.
@@ -1120,16 +1091,13 @@ impl Host {
                                 && (self.panel_mgr.panels.len() != 3
                                     || i != self.layout.order[2]
                                     || self.layout.trailing_visible))
-                        && self
-                            .nav_mgr
-                            .navigation
-                            .as_ref()
-                            .is_none_or(|n| n.host.input_open && !n.busy)
+                        && self.panel_input_open(i)
                 })
             }
         }
     }
     pub(super) fn toolbar_temporarily_blocked(&self, target: ToolbarTarget) -> bool {
+        let navigating = self.navigation_in_flight();
         if self.layout.presentation.is_some()
             || matches!(target, ToolbarTarget::Contribution { .. })
         {
@@ -1139,24 +1107,15 @@ impl Host {
                     let panel = &self.panel_mgr.panels[owner];
                     panel.failed.is_none()
                         && self.toolbar_control_visible(target)
-                        && (self
-                            .nav_mgr
-                            .navigation
-                            .as_ref()
-                            .is_some_and(|nav| nav.busy && nav.error.is_none())
+                        && ((navigating && self.is_navigation_target_panel(owner))
                             || panel.frame_viewport != panel.viewport)
                 });
         }
-        let navigating = self
-            .nav_mgr
-            .navigation
-            .as_ref()
-            .is_some_and(|n| n.busy && n.error.is_none());
         match target {
             ToolbarTarget::Navigation => navigating,
             ToolbarTarget::Panel(i) | ToolbarTarget::Retained { owner: i, .. } => {
                 self.panel_mgr.panels.get(i).is_some_and(|p| {
-                    (navigating
+                    ((navigating && self.is_navigation_target_panel(i))
                         || self.layout.sidebar_motion.needs_frame()
                         || p.frame_viewport != p.viewport)
                         && p.failed.is_none()
@@ -1464,7 +1423,8 @@ impl Host {
                 // The header uses non-wrapping original ContentHost traversal.
                 // Its boundary resumes the window's existing toolbar scope.
                 if targets.is_empty() {
-                    return Ok(false);
+                    self.layout.presentation_tabs.as_mut().unwrap().blur();
+                    return Ok(self.focus_navigation_recovery(reverse));
                 }
                 self.layout.presentation_tabs.as_mut().unwrap().blur();
                 self.set_toolbar_focus(
@@ -1520,6 +1480,19 @@ impl Host {
             if crosses_header {
                 self.set_toolbar_focus(None, false);
                 if self.presentation_tab_input(&ContentEvent::KeyInput(key.clone()))? {
+                    return Ok(true);
+                }
+            }
+            let crosses_recovery = self.nav_mgr.recovery_surface.is_some()
+                && (targets.is_empty()
+                    || if reverse {
+                        current.is_some() && current == targets.first().copied()
+                    } else {
+                        current.is_some() && current == targets.last().copied()
+                    });
+            if crosses_recovery {
+                self.set_toolbar_focus(None, false);
+                if self.focus_navigation_recovery(reverse) {
                     return Ok(true);
                 }
             }
