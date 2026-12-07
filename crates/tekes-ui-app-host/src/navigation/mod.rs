@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail, ensure};
 use model::Pending;
 pub use model::*;
 use serde_json::Value;
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 pub use store::{Fault, scope_directory};
 use store::{Store, build_failure};
 use tekes_ui_module_runtime::{ComponentEmitter, ProcessModule, component::*};
@@ -16,6 +16,10 @@ pub const MODULE_ID: &str = "navigation";
 pub const BACK: u64 = 0x4e01;
 pub const FORWARD: u64 = 0x4e02;
 pub const MAX_HISTORY_ENTRIES: usize = 256;
+
+pub(crate) type PrepareCallback =
+    Arc<dyn Fn(&Path, &NavigationScope) -> std::result::Result<(), NavigationError> + Send + Sync>;
+
 /// Faults are only enabled by the dedicated acceptance executable's factory.
 #[derive(Default)]
 pub struct NavigationModule {
@@ -31,6 +35,7 @@ pub struct NavigationModule {
     sequence: u64,
     fault: Fault,
     in_process: bool,
+    prepare: Option<PrepareCallback>,
 }
 impl std::fmt::Debug for NavigationModule {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -49,6 +54,10 @@ impl NavigationModule {
             in_process: true,
             ..Self::default()
         }
+    }
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn set_prepare(&mut self, prepare: Option<PrepareCallback>) {
+        self.prepare = prepare;
     }
     pub fn acceptance(fault: Fault) -> Self {
         Self {
@@ -350,6 +359,9 @@ impl NavigationModule {
                         error.to_string(),
                     )
                 })?;
+                if let Some(prepare) = &self.prepare {
+                    prepare(&data_root, &validated)?;
+                }
                 let store = Store::open_scoped(&data_root, &validated)?;
                 let h = store.history(validated.as_str())?;
                 let pending = store.pending()?;
@@ -678,6 +690,74 @@ mod tests {
         };
         host.ready(&ready).unwrap();
         Ok(host)
+    }
+
+    #[test]
+    fn preparation_failure_preserves_legacy_input_and_retry_loads_prepared_history() {
+        let root = temp_root("tekes-nav-prepare");
+        std::fs::create_dir(&root).unwrap();
+        let source = root.join("legacy.json");
+        let prepared = History {
+            version: SUPPORTED_HISTORY_VERSION,
+            history_id: "project-a".into(),
+            revision: 1,
+            last_commit_id: Some("legacy-commit".into()),
+            cursor: Some(0),
+            entries: vec![Entry {
+                id: "legacy-doc".into(),
+                route: "document".into(),
+                params: json!({}),
+            }],
+        };
+        let original = serde_json::to_vec(&prepared).unwrap();
+        std::fs::write(&source, &original).unwrap();
+        let blocker = root.join("legacy.pending.json");
+        std::fs::write(&blocker, b"unfinished").unwrap();
+        let scope = NavigationScope::new("project-a").unwrap();
+        let storage = scope.storage_dir(&root).unwrap();
+        let failure = *build_failure(
+            scope.as_str(),
+            &storage,
+            NavigationFailureKind::PendingReconciliation {
+                navigation_id: None,
+            },
+            "legacy journal unresolved",
+        )
+        .failure;
+        let blocked = failure.clone();
+        let prepare: PrepareCallback = Arc::new(move |data_root, scope| {
+            // The coordinator must not acquire the history lock ahead of preparation.
+            assert!(!scope.lock_path(data_root).unwrap().exists());
+            if data_root.join("legacy.pending.json").exists() {
+                return Err(NavigationError::new(blocked.clone()));
+            }
+            let target = scope.history_path(data_root).unwrap();
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::copy(data_root.join("legacy.json"), target).unwrap();
+            Ok(())
+        });
+        let mut session = Session {
+            module: MODULE_ID.into(),
+            instance: 1,
+            host_epoch: 5,
+        };
+        let mut module = NavigationModule::new_in_process();
+        module.set_prepare(Some(prepare.clone()));
+        let result = open_in_process(&mut module, &root, scope.as_str(), &session);
+        assert_eq!(*result.expect_err("open must fail").failure, failure);
+        assert!(!storage.exists());
+        assert_eq!(std::fs::read(&source).unwrap(), original);
+
+        std::fs::remove_file(blocker).unwrap();
+        session.instance += 1;
+        let mut retried = NavigationModule::new_in_process();
+        retried.set_prepare(Some(prepare));
+        let host = open_in_process(&mut retried, &root, scope.as_str(), &session).unwrap();
+        assert!(host.input_open);
+        assert_eq!(host.target.as_ref(), prepared.current());
+        assert_eq!(std::fs::read(&source).unwrap(), original);
+        drop(retried);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     fn push_in_process(

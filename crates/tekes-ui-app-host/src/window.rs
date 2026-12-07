@@ -748,6 +748,7 @@ impl Host {
         let mut nav_status_update = None;
         let mut nav_failed_title = None;
         let mut discard_nav_requests = false;
+        let mut scope_update = None;
         if let Some(nav) = &mut self.nav_mgr.navigation {
             if self
                 .nav_mgr
@@ -761,7 +762,10 @@ impl Host {
 
                 nav.published()?;
             }
-            if let Err(error) = nav.poll() {
+            if let Err(error) = nav.poll().and_then(|()| {
+                scope_update = nav.scope_update()?;
+                Ok(())
+            }) {
                 host_diag!("NAV_ERROR {error:#}");
                 let failure = crate::navigation::NavigationRecoveryFailure {
                     kind: crate::navigation::NavigationFailureKind::InvalidScopeOrTarget,
@@ -774,6 +778,13 @@ impl Host {
                 };
                 nav.record_failure(failure);
             }
+        }
+        // Complete any published transaction in its original history. Then apply
+        // the host's selection before reading an entry from the new project.
+        if let Some(update) = scope_update {
+            self.rebind_navigation_scope(w, update)?;
+        }
+        if let Some(nav) = &mut self.nav_mgr.navigation {
             nav_status_update = nav.take_status_update();
             if let Some(failure) = &nav.failure {
                 discard_nav_requests = true;

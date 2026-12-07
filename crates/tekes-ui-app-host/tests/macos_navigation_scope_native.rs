@@ -9,8 +9,8 @@ mod macos {
     use tekes_ui_app_host::{
         AppWindow, ContainerContent, LocalContainer, NavigationActivation,
         NavigationActivationKind, NavigationFailureKind, NavigationOptions, NavigationScope,
-        NavigationStatus, NavigationWorkspaceSwitch, PresentationOptions, SettingsDisplayMode,
-        SettingsWindow,
+        NavigationScopeUpdate, NavigationStatus, NavigationWorkspaceSwitch, PresentationOptions,
+        SettingsDisplayMode, SettingsWindow,
     };
     use tekes_ui_controls::ButtonVariant;
     use tekes_ui_controls::composition::{
@@ -820,12 +820,43 @@ step = 1
         let detail_statuses = Arc::new(Mutex::new(Vec::new()));
         let search_text = Arc::new(Mutex::new(None));
         let nav_statuses = Arc::new(Mutex::new(Vec::new()));
+        let select_gamma = Arc::new(AtomicUsize::new(0));
+        let gamma_requested = select_gamma.clone();
+        let gamma_root = data_root.join("gamma-root");
+        let scope_update_root = gamma_root.clone();
+        let gamma_path = scope_directory(&gamma_root, "workspace-gamma")
+            .unwrap()
+            .join("nav.json");
+        let beta_path = scope_directory(data_root, "workspace-beta")
+            .unwrap()
+            .join("nav.json");
+        let beta_bytes = std::fs::read(&beta_path).unwrap();
 
         let nav_statuses_cb = nav_statuses.clone();
         let options = NavigationOptions::scoped(data_root, "workspace-alpha")
             .expect("scoped mismatch")
+            .on_prepare(move |root, scope| {
+                if scope.as_str() == "workspace-gamma" {
+                    assert_eq!(root, gamma_root);
+                    assert!(!scope.lock_path(root).unwrap().exists());
+                    write_history_file(&gamma_path, scope.as_str(), &["c-restored"], 0);
+                }
+                Ok(())
+            })
             .on_status_change(move |status| {
                 nav_statuses_cb.lock().unwrap().push(status.clone());
+            })
+            .on_scope_change(move |scope| {
+                if scope.as_str() != "workspace-beta" || gamma_requested.load(Ordering::SeqCst) == 0
+                {
+                    return Ok(None);
+                }
+                Ok(Some(NavigationScopeUpdate {
+                    data_root: Some(scope_update_root.clone()),
+                    scope: NavigationScope::new("workspace-gamma")?,
+                    initial_entries: vec![entry("c-fallback", "Gamma fallback")],
+                    window_title: Some("Gamma Workspace".into()),
+                }))
             })
             .on_workspace_switch(|failure| {
                 assert!(matches!(
@@ -924,7 +955,24 @@ step = 1
                     assert_eq!(submit_check.load(Ordering::SeqCst), 1);
                 }),
             ),
-            (2450, Action::Quit),
+            (2450, hook(move || select_gamma.store(1, Ordering::SeqCst))),
+            (2500, Action::WakeRedraw),
+            (
+                3300,
+                hook(move || {
+                    let statuses = nav_statuses.lock().unwrap();
+                    assert!(
+                        matches!(
+                            statuses.last(),
+                            Some(NavigationStatus::Ready { scope, current: Some(cur), .. })
+                                if scope == "workspace-gamma" && cur.id == "c-restored"
+                        ),
+                        "expected new scope to restore prepared history, got {statuses:?}"
+                    );
+                    assert_eq!(std::fs::read(&beta_path).unwrap(), beta_bytes);
+                }),
+            ),
+            (3400, Action::Quit),
         ]);
 
         app.run().expect("run switch workspace");
@@ -1001,7 +1049,7 @@ step = 1
         );
         spawn_child(&exe, "mismatch-recovery", &mismatch_root);
 
-        // 3. Real-window Switch Workspace rebinding via AXPress.
+        // 3. Real-window Switch Workspace rebinding via AXPress, then a host selection change.
         let switch_root = base.join("switch");
         let switch_alpha = scope_directory(&switch_root, "workspace-alpha").unwrap();
         let switch_beta = scope_directory(&switch_root, "workspace-beta").unwrap();

@@ -60,7 +60,8 @@ pub use navigation::{
 };
 #[cfg(target_os = "macos")]
 pub use navigation_window::{
-    NavigationActivation, NavigationActivationKind, NavigationOptions, NavigationWorkspaceSwitch,
+    NavigationActivation, NavigationActivationKind, NavigationOptions, NavigationScopeUpdate,
+    NavigationWorkspaceSwitch,
 };
 #[cfg(target_os = "macos")]
 pub use tekes_ui_icons::Glyph;
