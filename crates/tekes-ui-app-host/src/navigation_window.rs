@@ -17,9 +17,21 @@ use tekes_ui_platform_macos::WindowWake;
 const MAX_TRACE_BYTES: u64 = 1024 * 1024;
 
 type StatusChangeCallback = Box<dyn FnMut(&NavigationStatus)>;
+type ScopeChangeCallback =
+    Box<dyn FnMut(&NavigationScope) -> Result<Option<NavigationScopeUpdate>>>;
 type WorkspaceSwitchCallback =
     Box<dyn FnMut(&NavigationRecoveryFailure) -> Result<NavigationWorkspaceSwitch>>;
 type OpenSettingsCallback = Box<dyn FnMut(&NavigationRecoveryFailure) -> Result<()>>;
+
+/// A host-requested change to the history scope of an existing window.
+#[derive(Debug)]
+pub struct NavigationScopeUpdate {
+    /// If omitted, keep the window's current navigation data root.
+    pub data_root: Option<PathBuf>,
+    pub scope: NavigationScope,
+    pub initial_entries: Vec<Entry>,
+    pub window_title: Option<String>,
+}
 
 /// Host response when the user chooses **Switch Workspace** from the in-window recovery UI.
 #[derive(Debug)]
@@ -69,6 +81,8 @@ pub struct NavigationOptions {
     storage_dir: PathBuf,
     initial_entries: Vec<Entry>,
     view_command: Option<fn(&Entry) -> Result<u64>>,
+    prepare: Option<PrepareCallback>,
+    on_scope_change: Option<ScopeChangeCallback>,
     on_status_change: Option<StatusChangeCallback>,
     on_workspace_switch: Option<WorkspaceSwitchCallback>,
     on_open_settings: Option<OpenSettingsCallback>,
@@ -81,6 +95,8 @@ impl std::fmt::Debug for NavigationOptions {
             .field("scope", &self.scope)
             .field("storage_dir", &self.storage_dir)
             .field("initial_entries", &self.initial_entries)
+            .field("has_prepare", &self.prepare.is_some())
+            .field("has_scope_change", &self.on_scope_change.is_some())
             .field("has_status_callback", &self.on_status_change.is_some())
             .field("has_workspace_switch", &self.on_workspace_switch.is_some())
             .field("has_open_settings", &self.on_open_settings.is_some())
@@ -99,6 +115,8 @@ impl NavigationOptions {
             storage_dir,
             initial_entries: Vec::new(),
             view_command: None,
+            prepare: None,
+            on_scope_change: None,
             on_status_change: None,
             on_workspace_switch: None,
             on_open_settings: None,
@@ -118,6 +136,37 @@ impl NavigationOptions {
 
     pub fn view_command(mut self, command: fn(&Entry) -> Result<u64>) -> Self {
         self.view_command = Some(command);
+        self
+    }
+
+    /// Prepare the active scope before its history, pending journal, or lock is opened.
+    ///
+    /// The callback runs off the UI thread on the navigation coordinator in each open attempt,
+    /// including Retry and scope rebind. An error goes through the normal recovery UI and status
+    /// notifications. Keep this operation bounded and safe to repeat, including if two windows
+    /// try opening the same scope concurrently. The scoped store lock is not held yet.
+    pub fn on_prepare(
+        mut self,
+        callback: impl Fn(&Path, &NavigationScope) -> std::result::Result<(), NavigationError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.prepare = Some(Arc::new(callback));
+        self
+    }
+
+    /// Follow a host-owned project or workspace selection while the window remains open.
+    ///
+    /// This callback runs on the UI thread after the old scope's in-flight navigation has
+    /// settled and before polling for a new entry. Return `None` while the selection is
+    /// unchanged. The consumer must not enqueue entries from the previous selection once
+    /// it reports a different scope. Use `on_workspace_switch` for recovery actions.
+    pub fn on_scope_change(
+        mut self,
+        callback: impl FnMut(&NavigationScope) -> Result<Option<NavigationScopeUpdate>> + 'static,
+    ) -> Self {
+        self.on_scope_change = Some(Box::new(callback));
         self
     }
 
@@ -259,12 +308,14 @@ fn spawn_navigation_worker(
     shared: Arc<Mutex<SharedNavigationState>>,
     session: Session,
     wake: WindowWake,
+    prepare: Option<PrepareCallback>,
 ) -> Result<WorkerControl> {
     let (request_tx, request_rx) = mpsc::channel::<(u64, RequestBody)>();
     let worker = std::thread::Builder::new()
         .name("apphost-navigation".into())
         .spawn(move || {
             let mut module = NavigationModule::new_in_process();
+            module.set_prepare(prepare);
             while let Ok((id, request)) = request_rx.recv() {
                 let (result, toolbar) = module.handle_in_process(request, &session);
                 let mut guard = shared.lock().unwrap();
@@ -344,8 +395,12 @@ impl WindowNavigation {
             toolbar_source: None,
             status,
         }));
-        let (request_tx, worker) =
-            spawn_navigation_worker(shared.clone(), session.clone(), wake.clone())?;
+        let (request_tx, worker) = spawn_navigation_worker(
+            shared.clone(),
+            session.clone(),
+            wake.clone(),
+            options.prepare.clone(),
+        )?;
         wake.wake();
         let host = NavigationHost::new(session.clone());
         let (trace_tx, trace_worker) = spawn_trace_worker(&options.storage_directory())?;
@@ -423,6 +478,22 @@ impl WindowNavigation {
         self.options.on_open_settings.is_some()
     }
 
+    pub(crate) fn scope_update(&mut self) -> Result<Option<NavigationScopeUpdate>> {
+        if self.busy || !self.host.input_open || self.failure.is_some() || self.error.is_some() {
+            return Ok(None);
+        }
+        let Some(callback) = &mut self.options.on_scope_change else {
+            return Ok(None);
+        };
+        Ok(callback(&self.options.scope)?.filter(|update| {
+            update.scope != self.options.scope
+                || update
+                    .data_root
+                    .as_ref()
+                    .is_some_and(|root| root != &self.options.data_root)
+        }))
+    }
+
     pub fn invoke_workspace_switch(&mut self) -> Result<NavigationWorkspaceSwitch> {
         let Some(failure) = self.failure.clone() else {
             return Ok(NavigationWorkspaceSwitch::Cancelled);
@@ -471,8 +542,12 @@ impl WindowNavigation {
                 capabilities: Capabilities::HEADLESS,
             };
         }
-        let (request_tx, worker) =
-            spawn_navigation_worker(self.shared.clone(), self.session.clone(), self.wake.clone())?;
+        let (request_tx, worker) = spawn_navigation_worker(
+            self.shared.clone(),
+            self.session.clone(),
+            self.wake.clone(),
+            self.options.prepare.clone(),
+        )?;
         self.request_tx = Some(request_tx);
         self.worker = Some(worker);
         self.opened = false;
@@ -526,8 +601,12 @@ impl WindowNavigation {
                 capabilities: Capabilities::HEADLESS,
             };
         }
-        let (request_tx, worker) =
-            spawn_navigation_worker(self.shared.clone(), self.session.clone(), self.wake.clone())?;
+        let (request_tx, worker) = spawn_navigation_worker(
+            self.shared.clone(),
+            self.session.clone(),
+            self.wake.clone(),
+            self.options.prepare.clone(),
+        )?;
         let (trace_tx, trace_worker) = spawn_trace_worker(&self.options.storage_directory())?;
         self.request_tx = Some(request_tx);
         self.worker = Some(worker);

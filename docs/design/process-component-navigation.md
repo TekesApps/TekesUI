@@ -163,6 +163,8 @@ leading/trailing 显隐仍是 AppHost 的窗口布局操作，与导航历史分
 
 - `nav.json` 继续保持 `version: 1` 与精确的 `"history_id": "<exact scope>"`；读取时同时核对存储目录与 `history_id == scope`。
 - 框架不会自动迁移或覆盖位于 `<data_root>/nav.json` 的旧版根目录文件；需要产品级迁移的消费者（如 Tekes #56）可通过 `navigation::scope_directory(data_root, scope)` 与 `NavigationOptions::history_path()` 查询目标路径并显式处理旧数据归属。
+- `NavigationOptions::on_prepare(|data_root, scope| ...)` 让宿主在首次打开、窗口内 Retry、切换作用域之后，用实际数据根目录和作用域执行准备。回调在导航协调线程运行，先于存储加锁及读取历史或待提交记录。经 `NavigationError::new` 返回的 `NavigationRecoveryFailure` 会进入原有恢复面板及状态通知流程。框架不替产品判断旧记录归属。准备操作需可重复执行，并自行处理多个窗口在框架加锁前的并发访问。
+- 正常工作区选择使用 `NavigationOptions::on_scope_change(|current_scope| ...)`，在 UI 线程返回 `None`（无变化）或 `NavigationScopeUpdate`（新作用域、可选新数据根目录、空历史的初始条目、可选窗口标题）。框架等原作用域中的导航完成后，再切换存储，并且先于读取下一条导航请求。宿主负责丢弃旧选择留下的导航请求，不应以恢复过程临时产生的目标覆盖用户选择。恢复面板上的切换入口仍由 `on_workspace_switch` 处理。
 
 #### 公开 API 示例
 

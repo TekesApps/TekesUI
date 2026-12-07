@@ -1,7 +1,7 @@
 //! In-window navigation recovery UI and narrowed target-gating helpers.
 use super::*;
 use crate::navigation::{NavigationRecoveryFailure, NavigationStatus};
-use crate::navigation_window::NavigationWorkspaceSwitch;
+use crate::navigation_window::{NavigationScopeUpdate, NavigationWorkspaceSwitch};
 use tekes_ui_controls::{
     ButtonVariant, Insets,
     composition::{Button, Content, ContentHost, PanelContent, StackContent, TextContent},
@@ -116,6 +116,27 @@ impl NavigationRecoverySurface {
 }
 
 impl Host {
+    pub(super) fn rebind_navigation_scope(
+        &mut self,
+        w: &Window,
+        update: NavigationScopeUpdate,
+    ) -> Result<()> {
+        if let Some(nav) = &mut self.nav_mgr.navigation {
+            nav.rebind_scope(update.data_root, update.scope, update.initial_entries)?;
+        }
+        self.nav_mgr.navigation_ack = None;
+        self.nav_mgr.navigation_order = None;
+        self.nav_mgr.navigation_content_seq.clear();
+        self.nav_mgr.navigation_title = None;
+        self.nav_mgr.recovery_surface = None;
+        if let Some(title) = update.window_title {
+            self.window_title = Some(title.clone());
+            w.set_title(&title);
+        }
+        w.request_redraw();
+        Ok(())
+    }
+
     pub(crate) fn navigation_status(&self) -> Option<&NavigationStatus> {
         self.nav_mgr.navigation.as_ref().map(|nav| &nav.status)
     }
@@ -608,22 +629,23 @@ impl Host {
                             initial_entries,
                             window_title,
                         } => {
-                            self.nav_mgr.navigation_ack = None;
-                            self.nav_mgr.navigation_order = None;
-                            self.nav_mgr.navigation_content_seq.clear();
-                            self.nav_mgr.navigation_title = None;
-                            self.nav_mgr.recovery_surface = None;
-                            if let Some(title) = window_title {
-                                self.window_title = Some(title.clone());
-                                w.set_title(&title);
+                            self.rebind_navigation_scope(
+                                w,
+                                NavigationScopeUpdate {
+                                    data_root,
+                                    scope,
+                                    initial_entries,
+                                    window_title,
+                                },
+                            )?;
+                            if let Some(status) = self
+                                .nav_mgr
+                                .navigation
+                                .as_mut()
+                                .and_then(WindowNavigation::take_status_update)
+                            {
+                                self.broadcast_navigation_status(&status);
                             }
-                            if let Some(nav) = &mut self.nav_mgr.navigation {
-                                nav.rebind_scope(data_root, scope, initial_entries)?;
-                                if let Some(status) = nav.take_status_update() {
-                                    self.broadcast_navigation_status(&status);
-                                }
-                            }
-                            w.request_redraw();
                             break;
                         }
                         NavigationWorkspaceSwitch::OpenWindow(request) => {
