@@ -1094,10 +1094,20 @@ impl Content {
         }
         None
     }
+    #[cfg(test)]
     pub(super) fn semantic_nodes(
         &self,
         parent: Option<ComponentId>,
         focused: Option<ComponentId>,
+        out: &mut Vec<SemanticNode>,
+    ) {
+        self.semantic_nodes_with_exclusive(parent, focused, None, out);
+    }
+    pub(super) fn semantic_nodes_with_exclusive(
+        &self,
+        parent: Option<ComponentId>,
+        focused: Option<ComponentId>,
+        exclusive_focus: Option<ComponentId>,
         out: &mut Vec<SemanticNode>,
     ) {
         if !self.active() || self.semantic_suppressed || self.component.semantic_subtree_hidden() {
@@ -1105,6 +1115,13 @@ impl Content {
         }
         let hidden = self.component.semantic_hidden();
         if !hidden {
+            let suppressed = exclusive_focus.is_some_and(|owner| owner != self.id);
+            let mut parts = self.component.semantic_parts();
+            if suppressed {
+                for part in &mut parts {
+                    part.focused = false;
+                }
+            }
             out.push(SemanticNode {
                 id: self.id,
                 parent,
@@ -1113,16 +1130,21 @@ impl Content {
                     .curve_bounds(self.component.semantic_frame(self.frame))
                     .ok()
                     .flatten(),
-                focused: focused == Some(self.id),
+                focused: !suppressed && focused == Some(self.id),
                 semantics: self.help_semantics(),
-                parts: self.component.semantic_parts(),
+                parts,
             });
         }
         // Ordinary action content is decorative to assistive technology;
         // the action supplies one explicit accessible name and one focus.
         if !self.component.semantics().role.is_action_owner() {
             for c in self.component.children() {
-                c.semantic_nodes(if hidden { parent } else { Some(self.id) }, focused, out)
+                c.semantic_nodes_with_exclusive(
+                    if hidden { parent } else { Some(self.id) },
+                    focused,
+                    exclusive_focus,
+                    out,
+                )
             }
         }
     }

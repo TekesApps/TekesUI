@@ -810,3 +810,262 @@ fn repeated_no_edit_text_key_preserves_ax_publication_without_redraw_and_invalid
     *rows_list.items_mut() = vec![Content::new(MUTABLE, Button::new("Replacement"))];
     assert!(!p_unmount.is_current());
 }
+
+#[test]
+fn context_menu_publishes_single_ax_focus_while_preserving_owner_draft_and_selection() {
+    use tekes_ui_controls::ControlKey;
+
+    const ROOT: ComponentId = ComponentId(21_000);
+    const A: ComponentId = ComponentId(21_001);
+    const B: ComponentId = ComponentId(21_002);
+    const MENU_B: ComponentId = ComponentId(21_003);
+
+    let mut field = TextFieldContent::new("Draft A", "Draft belongs to A");
+    field.set_selection(6, 13);
+    let menu_b = MenuContent::context_menu(
+        "Row actions",
+        vec![
+            MenuEntry::item("pin", "Pin"),
+            MenuEntry::item("archive", "Archive"),
+        ],
+    )
+    .unwrap();
+    let mut host = ContentHost::new(Content::new(
+        ROOT,
+        StackContent::vertical(
+            8.,
+            vec![
+                Content::new(A, field),
+                Content::new(B, Button::new("Row B")),
+                Content::new(MENU_B, menu_b),
+            ],
+        ),
+    ))
+    .unwrap();
+    host.bind_context_menu(B, MENU_B).unwrap();
+
+    let render = |host: &mut ContentHost| {
+        let frame = Rect::new(0., 0., 400., 300.);
+        host.render(&mut Scene::new(), &mut Text, frame, frame, Theme::LIGHT.into())
+            .unwrap();
+    };
+    let focused_labels = |host: &ContentHost| -> (Vec<String>, Vec<String>) {
+        let direct: Vec<String> = content_nodes(host)
+            .into_iter()
+            .filter(|n| n.focused)
+            .map(|n| n.label)
+            .collect();
+        let snap = ContentAccessibilitySnapshot::from_host(host).unwrap();
+        let snapshot: Vec<String> = snap
+            .nodes()
+            .iter()
+            .filter(|n| n.focused)
+            .map(|n| n.label.clone())
+            .collect();
+        (direct, snapshot)
+    };
+    let assert_draft_preserved = |host: &ContentHost| {
+        assert_eq!(host.focused(), Some(A));
+        let field = host
+            .get(A)
+            .unwrap()
+            .component::<TextFieldContent>()
+            .unwrap();
+        assert_eq!(field.text(), "Draft belongs to A");
+        assert_eq!(field.input().selection(), 6..13);
+    };
+
+    render(&mut host);
+    assert!(host.focus(Some(A), true));
+    render(&mut host);
+    assert_draft_preserved(&host);
+    assert_eq!(
+        focused_labels(&host),
+        (vec!["Draft A".into()], vec!["Draft A".into()])
+    );
+
+    let b_key = content_key(&host, B, None).unwrap();
+    assert!(content_action(&mut host, b_key, AccessibilityAction::ShowMenu).consumed);
+    render(&mut host);
+    assert_draft_preserved(&host);
+    assert_eq!(
+        focused_labels(&host),
+        (vec!["Pin".into()], vec!["Pin".into()])
+    );
+
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Down,
+        down: true,
+    });
+    render(&mut host);
+    assert_draft_preserved(&host);
+    assert_eq!(
+        focused_labels(&host),
+        (vec!["Archive".into()], vec!["Archive".into()])
+    );
+
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Escape,
+        down: true,
+    });
+    render(&mut host);
+    assert_draft_preserved(&host);
+    assert_eq!(
+        focused_labels(&host),
+        (vec!["Draft A".into()], vec!["Draft A".into()])
+    );
+}
+
+#[test]
+fn context_menu_publishes_single_ax_focus_over_focused_tree_part() {
+    use std::rc::Rc;
+    use tekes_ui_controls::{
+        ControlKey,
+        extended::{KeyedTreeNode, TreeDatasetKey as D, TreeNodeKey as K},
+        layout_view::IconRenderer,
+    };
+    use tekes_ui_scene::ImageId;
+
+    #[derive(Default)]
+    struct Icons;
+    impl IconRenderer for Icons {
+        fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: Rgba) {}
+        fn prepare_icon(
+            &mut self,
+            _: &str,
+            _: f32,
+            _: f32,
+            _: Rgba,
+        ) -> Result<IconImage, IconRenderError> {
+            Ok(IconImage::new(ImageId(1), Rc::new(())))
+        }
+    }
+    #[derive(Default)]
+    struct TreeText {
+        icons: Icons,
+    }
+    impl ButtonTextRenderer for TreeText {
+        fn icon_renderer(&mut self) -> Option<&mut dyn IconRenderer> {
+            Some(&mut self.icons)
+        }
+        fn measure(&mut self, s: &str, role: proposal::TextRole, width: f32) -> Size {
+            Text.measure(s, role, width)
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: proposal::TextRole,
+            _: Rect,
+            _: ButtonTextAlign,
+            _: Rgba,
+        ) {
+        }
+    }
+
+    const ROOT: ComponentId = ComponentId(21_100);
+    const TREE_A: ComponentId = ComponentId(21_101);
+    const B: ComponentId = ComponentId(21_102);
+    const MENU_B: ComponentId = ComponentId(21_103);
+
+    let row = |key: u64, label: &str| TreeContentNode {
+        row_id: ComponentId(21_200 + key),
+        node: KeyedTreeNode {
+            key: K(key),
+            parent: None,
+            label: label.into(),
+            disabled: false,
+            initially_expanded: true,
+        },
+        display: TreeDisplayUpdate::Keep,
+    };
+    let tree = TreeContent::new(
+        "Tree A",
+        D(1),
+        vec![row(1, "A_row"), row(2, "Second row")],
+    )
+    .unwrap();
+    let menu_b = MenuContent::context_menu(
+        "Row actions",
+        vec![
+            MenuEntry::item("pin", "Pin"),
+            MenuEntry::item("archive", "Archive"),
+        ],
+    )
+    .unwrap();
+    let mut host = ContentHost::new(Content::new(
+        ROOT,
+        StackContent::vertical(
+            8.,
+            vec![
+                Content::new(TREE_A, tree),
+                Content::new(B, Button::new("Row B")),
+                Content::new(MENU_B, menu_b),
+            ],
+        ),
+    ))
+    .unwrap();
+    host.bind_context_menu(B, MENU_B).unwrap();
+
+    let mut tree_text = TreeText::default();
+    let render = |host: &mut ContentHost, t: &mut TreeText| {
+        let frame = Rect::new(0., 0., 400., 300.);
+        host.render(&mut Scene::new(), t, frame, frame, Theme::LIGHT.into())
+            .unwrap();
+    };
+    let focused_labels = |host: &ContentHost| -> (Vec<String>, Vec<String>) {
+        let direct: Vec<String> = content_nodes(host)
+            .into_iter()
+            .filter(|n| n.focused)
+            .map(|n| n.label)
+            .collect();
+        let snap = ContentAccessibilitySnapshot::from_host(host).unwrap();
+        let snapshot: Vec<String> = snap
+            .nodes()
+            .iter()
+            .filter(|n| n.focused)
+            .map(|n| n.label.clone())
+            .collect();
+        (direct, snapshot)
+    };
+
+    render(&mut host, &mut tree_text);
+    assert!(host.focus(Some(TREE_A), true));
+    render(&mut host, &mut tree_text);
+    assert_eq!(host.focused(), Some(TREE_A));
+    assert_eq!(
+        focused_labels(&host),
+        (vec!["A_row".into()], vec!["A_row".into()])
+    );
+
+    let b_key = content_key(&host, B, None).unwrap();
+    assert!(content_action(&mut host, b_key, AccessibilityAction::ShowMenu).consumed);
+    render(&mut host, &mut tree_text);
+    assert_eq!(host.focused(), Some(TREE_A));
+    assert_eq!(
+        focused_labels(&host),
+        (vec!["Pin".into()], vec!["Pin".into()])
+    );
+
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Down,
+        down: true,
+    });
+    render(&mut host, &mut tree_text);
+    assert_eq!(host.focused(), Some(TREE_A));
+    assert_eq!(
+        focused_labels(&host),
+        (vec!["Archive".into()], vec!["Archive".into()])
+    );
+
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Escape,
+        down: true,
+    });
+    render(&mut host, &mut tree_text);
+    assert_eq!(host.focused(), Some(TREE_A));
+    assert_eq!(
+        focused_labels(&host),
+        (vec!["A_row".into()], vec!["A_row".into()])
+    );
+}
