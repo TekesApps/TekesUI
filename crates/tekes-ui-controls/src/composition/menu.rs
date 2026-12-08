@@ -143,6 +143,7 @@ pub(crate) struct MenuContentState {
     context: Option<ContextMenuState>,
     popup_viewport: Option<Rect>,
     compact: bool,
+    semantic_value: Option<String>,
 }
 impl MenuContentState {
     fn new(labels: &[String]) -> Self {
@@ -163,6 +164,7 @@ impl MenuContentState {
             context: None,
             popup_viewport: None,
             compact: false,
+            semantic_value: None,
         }
     }
     fn reset(&mut self, labels: &[String]) {
@@ -174,9 +176,11 @@ impl MenuContentState {
         let measured = self.trigger_measured;
         let popup_viewport = self.popup_viewport;
         let compact = self.compact;
+        let semantic_value = self.semantic_value.take();
         *self = Self::new(labels);
         self.popup_viewport = popup_viewport;
         self.compact = compact;
+        self.semantic_value = semantic_value;
         self.context = context;
         self.trigger_content = content;
         self.trigger_measured = measured;
@@ -318,6 +322,18 @@ impl MenuContent {
     }
     pub fn set_trigger_accessible_name(&mut self, name: Option<String>) {
         self.trigger.set_accessible_name(name);
+    }
+    pub fn set_semantic_value(&mut self, value: Option<String>) {
+        if let Some(state) = &mut self.menu.content_state {
+            state.selection_event = None;
+            state.semantic_value = value;
+        }
+    }
+    pub fn semantic_value(&self) -> Option<&str> {
+        self.menu
+            .content_state
+            .as_ref()
+            .and_then(|state| state.semantic_value.as_deref())
     }
     pub fn set_trigger_help(&mut self, help: Option<String>) {
         self.trigger.set_help(help);
@@ -1891,11 +1907,13 @@ impl Component for MenuContent {
         };
         s.expanded = Some(self.overlay_open());
         s.value = if self.declared() {
-            self.menu
-                .content_state
-                .as_ref()
-                .and_then(|state| state.selection_event.as_ref())
-                .map(|selection| selection.label().to_owned())
+            self.menu.content_state.as_ref().and_then(|state| {
+                state
+                    .selection_event
+                    .as_ref()
+                    .map(|selection| selection.label().to_owned())
+                    .or_else(|| state.semantic_value.clone())
+            })
         } else {
             self.selected.and_then(|i| self.labels.get(i).cloned())
         };

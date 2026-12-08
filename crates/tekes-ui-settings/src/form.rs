@@ -223,9 +223,10 @@ impl SettingsForm {
                 for (position, &(index, f)) in fields.iter().enumerate() {
                     let raw = draft.display(f);
                     let control = match f.kind {
-                        FieldType::Boolean => {
-                            Content::new(ids[index], SwitchContent::new("", raw == "true"))
-                        }
+                        FieldType::Boolean => Content::new(
+                            ids[index],
+                            SwitchContent::new("", raw == "true").with_accessible_name(&f.label),
+                        ),
                         FieldType::Enum if f.presentation == FieldPresentation::Radio => {
                             let mut radio = RadioGroupContent::new(
                                 &f.label,
@@ -243,6 +244,8 @@ impl SettingsForm {
                                 .find(|o| o.value == raw)
                                 .map_or(raw.as_str(), |o| o.label.as_str());
                             let mut menu = MenuContent::new(selected, vec![]);
+                            menu.set_trigger_accessible_name(Some(f.label.clone()));
+                            menu.set_semantic_value(Some(selected.to_owned()));
                             menu.set_entries(
                                 f.options
                                     .iter()
@@ -279,7 +282,8 @@ impl SettingsForm {
                             Content::new(ids[index], number)
                         }
                         _ => {
-                            let field = TextFieldContent::new("", &raw)
+                            let field = TextFieldContent::new(&f.label, &raw)
+                                .with_show_metadata(false)
                                 .with_surface_presentation(TextSurfacePresentation::Content)
                                 .with_alignment(TextSurfaceAlignment::Trailing);
                             Content::new(ids[index], field)
@@ -411,12 +415,14 @@ impl SettingsForm {
                     .iter()
                     .find(|o| &o.value == value)
                     .map_or(value.as_str(), |o| o.label.as_str());
-                self.host
+                let menu = self
+                    .host
                     .get_mut(self.field_ids[index])
                     .unwrap()
                     .component_mut::<MenuContent>()
-                    .unwrap()
-                    .set_trigger_label(label);
+                    .unwrap();
+                menu.set_trigger_label(label);
+                menu.set_semantic_value(Some(label.to_owned()));
             }
         }
         for record in &records {
@@ -585,6 +591,8 @@ impl SettingsForm {
                 menu.close();
                 menu.set_selected(None);
                 menu.set_trigger_label(label);
+                menu.set_trigger_accessible_name(Some(f.label.clone()));
+                menu.set_semantic_value(Some(label.to_owned()));
                 let _ = menu.set_entries(
                     f.options
                         .iter()

@@ -95,6 +95,7 @@ pub struct SwitchContent {
     pub(crate) model: Switch,
     pub(crate) view: SwitchView,
     pub(crate) label: String,
+    pub(crate) accessible_name: Option<String>,
 }
 impl SwitchContent {
     pub fn new(label: impl Into<String>, checked: bool) -> Self {
@@ -105,7 +106,18 @@ impl SwitchContent {
             },
             view: SwitchView::default(),
             label: label.into(),
+            accessible_name: None,
         }
+    }
+    pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
+        self.accessible_name = Some(name.into());
+        self
+    }
+    pub fn set_accessible_name(&mut self, name: Option<String>) {
+        self.accessible_name = name;
+    }
+    pub fn accessible_name(&self) -> Option<&str> {
+        self.accessible_name.as_deref()
     }
     pub fn with_disabled(mut self, disabled: bool) -> Self {
         self.set_disabled(disabled);
@@ -225,7 +237,12 @@ impl Component for SwitchContent {
         }
     }
     fn semantics(&self) -> ContentSemantics {
-        let mut s = ContentSemantics::new(ContentRole::Switch, &self.label);
+        let name = self
+            .accessible_name
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&self.label);
+        let mut s = ContentSemantics::new(ContentRole::Switch, name);
         s.selected = self.model.checked;
         s.disabled = self.model.disabled;
         s.invalid = self.view.error();
