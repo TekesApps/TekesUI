@@ -220,7 +220,11 @@ fn settings_controls_publish_accessible_names_and_values_without_duplicate_visib
 
     let counts = text.count_drawn();
     for label in ["默认展开推理过程", "外观", "默认实例 ID"] {
-        assert_eq!(counts.get(label).copied(), Some(1), "label {label} drawn once");
+        assert_eq!(
+            counts.get(label).copied(),
+            Some(1),
+            "label {label} drawn once"
+        );
     }
 
     let snapshot = ContentAccessibilitySnapshot::from_host(&host).unwrap();
@@ -228,7 +232,11 @@ fn settings_controls_publish_accessible_names_and_values_without_duplicate_visib
     let menu_key = content_key(&host, menu_id, None).unwrap();
     let text_key = content_key(&host, text_id, None).unwrap();
 
-    let switch_node = snapshot.nodes().iter().find(|n| n.key == switch_key).unwrap();
+    let switch_node = snapshot
+        .nodes()
+        .iter()
+        .find(|n| n.key == switch_key)
+        .unwrap();
     assert_eq!(switch_node.role, AccessibilityRole::Switch);
     assert_eq!(switch_node.label, "默认展开推理过程");
     assert!(switch_node.selected);
@@ -250,23 +258,39 @@ fn settings_controls_publish_accessible_names_and_values_without_duplicate_visib
     assert!(content_action(&mut host, dark_key, NativeAction::Press).activated);
     render(&mut host, &mut text);
     let after_select = ContentAccessibilitySnapshot::from_host(&host).unwrap();
-    let menu_node = after_select.nodes().iter().find(|n| n.key == menu_key).unwrap();
+    let menu_node = after_select
+        .nodes()
+        .iter()
+        .find(|n| n.key == menu_key)
+        .unwrap();
     assert_eq!(menu_node.label, "外观");
     assert_eq!(menu_node.value.as_deref(), Some("深色"));
 
-    let menu = host.get_mut(menu_id).unwrap().component_mut::<MenuContent>().unwrap();
+    let menu = host
+        .get_mut(menu_id)
+        .unwrap()
+        .component_mut::<MenuContent>()
+        .unwrap();
     menu.close();
     menu.set_selected(None);
     menu.set_trigger_label("浅色");
     menu.set_semantic_value(Some("浅色".into()));
     render(&mut host, &mut text);
     let after_replace = ContentAccessibilitySnapshot::from_host(&host).unwrap();
-    let menu_node = after_replace.nodes().iter().find(|n| n.key == menu_key).unwrap();
+    let menu_node = after_replace
+        .nodes()
+        .iter()
+        .find(|n| n.key == menu_key)
+        .unwrap();
     assert_eq!(menu_node.label, "外观");
     assert_eq!(menu_node.value.as_deref(), Some("浅色"));
 }
 
-fn snapshot_find_item(host: &ContentHost, menu_id: ComponentId, label: &str) -> tekes_ui_platform_macos::AccessibilityKey {
+fn snapshot_find_item(
+    host: &ContentHost,
+    menu_id: ComponentId,
+    label: &str,
+) -> tekes_ui_platform_macos::AccessibilityKey {
     let snapshot = ContentAccessibilitySnapshot::from_host(host).unwrap();
     snapshot
         .nodes()

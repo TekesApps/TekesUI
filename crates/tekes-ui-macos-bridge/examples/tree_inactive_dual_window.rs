@@ -160,8 +160,22 @@ mod native {
             let bw = (q.border_width * scale).round().max(1.) as i32;
             fill_rect(buf, w, h, clip, (x0, y0, x1, y0 + bw), q.border_color);
             fill_rect(buf, w, h, clip, (x0, y1 - bw, x1, y1), q.border_color);
-            fill_rect(buf, w, h, clip, (x0, y0 + bw, x0 + bw, y1 - bw), q.border_color);
-            fill_rect(buf, w, h, clip, (x1 - bw, y0 + bw, x1, y1 - bw), q.border_color);
+            fill_rect(
+                buf,
+                w,
+                h,
+                clip,
+                (x0, y0 + bw, x0 + bw, y1 - bw),
+                q.border_color,
+            );
+            fill_rect(
+                buf,
+                w,
+                h,
+                clip,
+                (x1 - bw, y0 + bw, x1, y1 - bw),
+                q.border_color,
+            );
         }
     }
 
@@ -184,7 +198,9 @@ mod native {
         let mut clips = vec![(0, 0, width_px as i32, height_px as i32)];
         let page_size = text.atlas.page_size() as usize;
         for prim in scene.primitives() {
-            let clip = *clips.last().unwrap_or(&(0, 0, width_px as i32, height_px as i32));
+            let clip = *clips
+                .last()
+                .unwrap_or(&(0, 0, width_px as i32, height_px as i32));
             match prim {
                 Primitive::PushClip(r) => {
                     let next = (
@@ -223,11 +239,10 @@ mod native {
                                 if px < clip.0 || px >= clip.2 || px < 0 || px >= width_px as i32 {
                                     continue;
                                 }
-                                let src_idx =
-                                    ((g.glyph.y as usize + gy as usize) * page_size
-                                        + g.glyph.x as usize
-                                        + gx as usize)
-                                        * 4;
+                                let src_idx = ((g.glyph.y as usize + gy as usize) * page_size
+                                    + g.glyph.x as usize
+                                    + gx as usize)
+                                    * 4;
                                 let alpha = (page[src_idx + 3] as f32 / 255.) * run.color.a;
                                 let dst_idx = (py as usize * width_px + px as usize) * 4;
                                 blend_pixel(
@@ -317,9 +332,8 @@ mod native {
         let provider = unsafe { CGDataProviderCreateWithFilename(c_path.as_ptr()) };
         assert!(!provider.is_null(), "open png provider");
         // SAFETY: `provider` is valid.
-        let img_ptr = unsafe {
-            CGImageCreateWithPNGDataProvider(provider, std::ptr::null(), false, 0)
-        };
+        let img_ptr =
+            unsafe { CGImageCreateWithPNGDataProvider(provider, std::ptr::null(), false, 0) };
         // SAFETY: release provider after creating image.
         unsafe { CGDataProviderRelease(provider) };
         assert!(!img_ptr.is_null(), "decode png image");

@@ -396,8 +396,7 @@ mod native {
                     let mut state = self.state.borrow_mut();
                     let ProbeState { host, text, .. } = &mut *state;
                     if let Some(response) =
-                        dispatch_content_window_event_with_text(host, &event, window, text)
-                            .unwrap()
+                        dispatch_content_window_event_with_text(host, &event, window, text).unwrap()
                         && (response.consumed || response.changed || host.has_visual_changes())
                     {
                         state.publish(window);

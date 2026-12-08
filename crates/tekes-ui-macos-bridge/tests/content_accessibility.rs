@@ -846,8 +846,14 @@ fn context_menu_publishes_single_ax_focus_while_preserving_owner_draft_and_selec
 
     let render = |host: &mut ContentHost| {
         let frame = Rect::new(0., 0., 400., 300.);
-        host.render(&mut Scene::new(), &mut Text, frame, frame, Theme::LIGHT.into())
-            .unwrap();
+        host.render(
+            &mut Scene::new(),
+            &mut Text,
+            frame,
+            frame,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
     };
     let focused_labels = |host: &ContentHost| -> (Vec<String>, Vec<String>) {
         let direct: Vec<String> = content_nodes(host)
@@ -979,12 +985,8 @@ fn context_menu_publishes_single_ax_focus_over_focused_tree_part() {
         },
         display: TreeDisplayUpdate::Keep,
     };
-    let tree = TreeContent::new(
-        "Tree A",
-        D(1),
-        vec![row(1, "A_row"), row(2, "Second row")],
-    )
-    .unwrap();
+    let tree =
+        TreeContent::new("Tree A", D(1), vec![row(1, "A_row"), row(2, "Second row")]).unwrap();
     let menu_b = MenuContent::context_menu(
         "Row actions",
         vec![

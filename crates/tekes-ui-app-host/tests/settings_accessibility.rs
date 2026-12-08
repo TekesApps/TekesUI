@@ -266,11 +266,31 @@ fn settings_form_seven_field_chinese_schema_accessibility_and_single_labels() {
 
     let snapshot = ContentAccessibilitySnapshot::from_host(form.host()).unwrap();
     let expected = [
-        ("外观", AccessibilityRole::MenuButton, false, Some("跟随系统")),
-        ("文字大小", AccessibilityRole::TextField, false, Some("100%")),
+        (
+            "外观",
+            AccessibilityRole::MenuButton,
+            false,
+            Some("跟随系统"),
+        ),
+        (
+            "文字大小",
+            AccessibilityRole::TextField,
+            false,
+            Some("100%"),
+        ),
         ("默认展开推理过程", AccessibilityRole::Switch, false, None),
-        ("Diff 上下文行数", AccessibilityRole::TextField, false, Some("3")),
-        ("默认实例 ID", AccessibilityRole::TextField, false, Some("default")),
+        (
+            "Diff 上下文行数",
+            AccessibilityRole::TextField,
+            false,
+            Some("3"),
+        ),
+        (
+            "默认实例 ID",
+            AccessibilityRole::TextField,
+            false,
+            Some("default"),
+        ),
         (
             "Kernel 二进制目录（可选覆盖）",
             AccessibilityRole::TextField,

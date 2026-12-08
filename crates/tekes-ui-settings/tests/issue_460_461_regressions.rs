@@ -194,7 +194,14 @@ fn leading_zero_plain_integer_save_does_not_re_dirty_on_pointer_move() {
     let mut text = Metrics;
     render_form(&mut form, &mut text);
 
-    commit_field_text(&mut form, &mut text, &schema, &mut draft, font_size_id, "015");
+    commit_field_text(
+        &mut form,
+        &mut text,
+        &schema,
+        &mut draft,
+        font_size_id,
+        "015",
+    );
     assert!(draft.dirty());
 
     let sub = draft.submit(&schema, "sub-015".into()).unwrap();
@@ -204,7 +211,10 @@ fn leading_zero_plain_integer_save_does_not_re_dirty_on_pointer_move() {
     assert!(!draft.dirty());
     let loaded = provider.load().unwrap();
     assert_eq!(loaded.revision, 1);
-    assert_eq!(loaded.overrides["reading"]["font_size"].as_integer(), Some(15));
+    assert_eq!(
+        loaded.overrides["reading"]["font_size"].as_integer(),
+        Some(15)
+    );
     let gen_after_accept = draft.generation;
 
     for i in 0..3 {
@@ -350,12 +360,26 @@ fn late_receipt_preserves_newer_plain_text_input_across_pointer_move() {
     let mut text = Metrics;
     render_form(&mut form, &mut text);
 
-    commit_field_text(&mut form, &mut text, &schema, &mut draft, font_size_id, "015");
+    commit_field_text(
+        &mut form,
+        &mut text,
+        &schema,
+        &mut draft,
+        font_size_id,
+        "015",
+    );
     let sub1 = draft.submit(&schema, "sub1".into()).unwrap();
     let saved1 = provider.commit(&sub1).unwrap();
 
     // Newer input arrives before sub1's receipt is accepted.
-    commit_field_text(&mut form, &mut text, &schema, &mut draft, font_size_id, "16");
+    commit_field_text(
+        &mut form,
+        &mut text,
+        &schema,
+        &mut draft,
+        font_size_id,
+        "16",
+    );
     assert_eq!(draft.display(font_size_field), "16");
 
     draft.accept(&schema, &sub1, saved1).unwrap();
@@ -379,7 +403,10 @@ fn late_receipt_preserves_newer_plain_text_input_across_pointer_move() {
     assert!(!draft.dirty());
     let loaded = provider.load().unwrap();
     assert_eq!(loaded.revision, 2);
-    assert_eq!(loaded.overrides["reading"]["font_size"].as_integer(), Some(16));
+    assert_eq!(
+        loaded.overrides["reading"]["font_size"].as_integer(),
+        Some(16)
+    );
 
     form.event(
         &ContentEvent::PointerMove(Point::new(14., 14.)),

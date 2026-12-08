@@ -765,10 +765,7 @@ fn context_menu_semantics_publish_exclusive_menu_focus_while_host_focus_remains_
         out
     };
 
-    assert_eq!(
-        focused_semantic_targets(&host),
-        vec![(A, "Draft A".into())]
-    );
+    assert_eq!(focused_semantic_targets(&host), vec![(A, "Draft A".into())]);
 
     assert!(
         host.accessibility_action(B, None, AccessibilityAction::ShowMenu)
@@ -798,10 +795,7 @@ fn context_menu_semantics_publish_exclusive_menu_focus_while_host_focus_remains_
     });
     render(&mut host);
     assert_eq!(host.focused(), Some(A));
-    assert_eq!(
-        focused_semantic_targets(&host),
-        vec![(A, "Draft A".into())]
-    );
+    assert_eq!(focused_semantic_targets(&host), vec![(A, "Draft A".into())]);
     let draft = host.get(A).unwrap().component::<Draft>().unwrap();
     assert_eq!(draft.input.text(), "Draft belongs to A");
     assert_eq!(draft.input.selection(), 6..13);

@@ -765,9 +765,7 @@ impl Component for TreeContent {
         if !self.available() {
             return None;
         }
-        self.view
-            .layout_for(&self.model)
-            .map(|layout| layout.frame)
+        self.view.layout_for(&self.model).map(|layout| layout.frame)
     }
     fn rectangular_input_geometry(&self) -> bool {
         // TreeView retains rectangular clipped rows; geometry_actionable validates the original row before mutation.

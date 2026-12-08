@@ -46,8 +46,14 @@ impl ButtonTextRenderer for Text {
 
 fn render(host: &mut ContentHost) {
     let frame = Rect::new(0., 0., 320., 300.);
-    host.render(&mut Scene::new(), &mut Text::default(), frame, frame, Theme::LIGHT.into())
-        .unwrap();
+    host.render(
+        &mut Scene::new(),
+        &mut Text::default(),
+        frame,
+        frame,
+        Theme::LIGHT.into(),
+    )
+    .unwrap();
 }
 
 fn send_key(host: &mut ContentHost, key: ControlKey) -> ContentResponse {
@@ -90,7 +96,8 @@ fn list_budget() -> ListBudget {
 
 fn build_list_host(keys: &[u64]) -> ContentHost {
     let s = list_snapshot(keys);
-    let list = SelectableListContent::keyed("List", &s, &mut list_displays(&s), list_budget()).unwrap();
+    let list =
+        SelectableListContent::keyed("List", &s, &mut list_displays(&s), list_budget()).unwrap();
     let mut host = ContentHost::new(Content::new(
         ComponentId(1),
         ListContent::new(
@@ -265,7 +272,11 @@ fn issue_459_keyed_list_delete_focused_row_supports_recovery_navigation_and_reor
     assert!(!host.event(&ContentEvent::PointerDown(old_b_point)).consumed);
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(old_b_part), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(old_b_part),
+                AccessibilityAction::Press
+            )
             .consumed
     );
     render(&mut host);
@@ -274,7 +285,11 @@ fn issue_459_keyed_list_delete_focused_row_supports_recovery_navigation_and_reor
     assert!(!host.event(&ContentEvent::PointerDown(old_c_point)).consumed);
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(old_b_part), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(old_b_part),
+                AccessibilityAction::Press
+            )
             .consumed
     );
     assert!(!send_key(&mut host, ControlKey::Enter).consumed);
@@ -351,7 +366,11 @@ fn issue_459_tree_delete_focused_row_supports_recovery_navigation_and_reorder() 
     assert!(!host.event(&ContentEvent::PointerDown(old_b_point)).consumed);
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(old_b_part), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(old_b_part),
+                AccessibilityAction::Press
+            )
             .consumed
     );
     render(&mut host);
@@ -360,7 +379,11 @@ fn issue_459_tree_delete_focused_row_supports_recovery_navigation_and_reorder() 
     assert!(!host.event(&ContentEvent::PointerDown(old_c_point)).consumed);
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(old_b_part), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(old_b_part),
+                AccessibilityAction::Press
+            )
             .consumed
     );
     assert!(!send_key(&mut host, ControlKey::Enter).consumed);
@@ -436,7 +459,11 @@ fn issue_459_datatable_delete_focused_row_supports_recovery_navigation_and_reord
     assert!(!host.event(&ContentEvent::PointerDown(old_b_point)).consumed);
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(old_b_part), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(old_b_part),
+                AccessibilityAction::Press
+            )
             .consumed
     );
     render(&mut host);
@@ -445,7 +472,11 @@ fn issue_459_datatable_delete_focused_row_supports_recovery_navigation_and_reord
     assert!(!host.event(&ContentEvent::PointerDown(old_c_point)).consumed);
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(old_b_part), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(old_b_part),
+                AccessibilityAction::Press
+            )
             .consumed
     );
     assert!(!send_key(&mut host, ControlKey::Enter).consumed);
@@ -525,10 +556,19 @@ fn issue_459_views_use_selected_row_as_fallback_when_focus_is_none() {
         None,
         Theme::LIGHT.into(),
     );
-    assert_eq!(list_view.key(ControlKey::Enter, true, &mut list_model), E::Ignored);
-    assert_eq!(list_view.key(ControlKey::Down, true, &mut list_model), E::Changed);
+    assert_eq!(
+        list_view.key(ControlKey::Enter, true, &mut list_model),
+        E::Ignored
+    );
+    assert_eq!(
+        list_view.key(ControlKey::Down, true, &mut list_model),
+        E::Changed
+    );
     assert_eq!(list_model.selected, Some(1));
-    assert_eq!(list_view.key(ControlKey::Enter, true, &mut list_model), E::Activated(1));
+    assert_eq!(
+        list_view.key(ControlKey::Enter, true, &mut list_model),
+        E::Activated(1)
+    );
 
     // TreeView: selected = Some(0), focused = None -> Down goes to 1
     let mut tree_model = Tree::default();
@@ -545,10 +585,19 @@ fn issue_459_views_use_selected_row_as_fallback_when_focus_is_none() {
         None,
         Theme::LIGHT.into(),
     );
-    assert_eq!(tree_view.key(ControlKey::Left, true, &mut tree_model), E::Ignored);
-    assert_eq!(tree_view.key(ControlKey::Down, true, &mut tree_model), E::Changed);
+    assert_eq!(
+        tree_view.key(ControlKey::Left, true, &mut tree_model),
+        E::Ignored
+    );
+    assert_eq!(
+        tree_view.key(ControlKey::Down, true, &mut tree_model),
+        E::Changed
+    );
     assert_eq!(tree_model.selected, Some(b));
-    assert_eq!(tree_view.key(ControlKey::Enter, true, &mut tree_model), E::Activated(b));
+    assert_eq!(
+        tree_view.key(ControlKey::Enter, true, &mut tree_model),
+        E::Activated(b)
+    );
 
     // DataTableView: selected_row = Some(0), focused = None -> Down goes to 1
     let mut table_model = DataTable::new(3, 1);
@@ -565,10 +614,19 @@ fn issue_459_views_use_selected_row_as_fallback_when_focus_is_none() {
         None,
         Theme::LIGHT.into(),
     );
-    assert_eq!(table_view.key(ControlKey::Enter, true, &mut table_model), E::Ignored);
-    assert_eq!(table_view.key(ControlKey::Down, true, &mut table_model), E::Changed);
+    assert_eq!(
+        table_view.key(ControlKey::Enter, true, &mut table_model),
+        E::Ignored
+    );
+    assert_eq!(
+        table_view.key(ControlKey::Down, true, &mut table_model),
+        E::Changed
+    );
     assert_eq!(table_model.selected_row, Some(1));
-    assert_eq!(table_view.key(ControlKey::Enter, true, &mut table_model), E::Activated(1));
+    assert_eq!(
+        table_view.key(ControlKey::Enter, true, &mut table_model),
+        E::Activated(1)
+    );
 }
 
 #[derive(Default)]
@@ -598,8 +656,14 @@ impl ButtonTextRenderer for RecordingText {
 
 fn render_viewport(host: &mut ContentHost, viewport: Rect) -> Vec<String> {
     let mut text = RecordingText::default();
-    host.render(&mut Scene::new(), &mut text, viewport, viewport, Theme::LIGHT.into())
-        .unwrap();
+    host.render(
+        &mut Scene::new(),
+        &mut text,
+        viewport,
+        viewport,
+        Theme::LIGHT.into(),
+    )
+    .unwrap();
     text.drawn
 }
 
@@ -647,11 +711,22 @@ fn issue_462_tree_keyboard_navigation_reveals_offscreen_rows_in_scroll_content()
     let parts_after_end = tree_parts(&host);
     let row1_after_end = &parts_after_end[0];
     let row16_after_end = &parts_after_end[15];
-    assert_eq!(row1_after_end.frame.size.width * row1_after_end.frame.size.height, 0.);
-    assert!(viewport.intersection(&row16_after_end.frame).is_some_and(|r| !r.is_empty()));
+    assert_eq!(
+        row1_after_end.frame.size.width * row1_after_end.frame.size.height,
+        0.
+    );
+    assert!(
+        viewport
+            .intersection(&row16_after_end.frame)
+            .is_some_and(|r| !r.is_empty())
+    );
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(row1_token), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(row1_token),
+                AccessibilityAction::Press
+            )
             .consumed
     );
     assert!(
@@ -680,14 +755,22 @@ fn issue_462_tree_keyboard_navigation_reveals_offscreen_rows_in_scroll_content()
     let parts_after_home = tree_parts(&host);
     let row1_after_home = &parts_after_home[0];
     let row16_after_home = &parts_after_home[15];
-    assert!(viewport.intersection(&row1_after_home.frame).is_some_and(|r| !r.is_empty()));
+    assert!(
+        viewport
+            .intersection(&row1_after_home.frame)
+            .is_some_and(|r| !r.is_empty())
+    );
     assert_eq!(
         row16_after_home.frame.size.width * row16_after_home.frame.size.height,
         0.
     );
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(row16_token), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(row16_token),
+                AccessibilityAction::Press
+            )
             .consumed
     );
     assert!(
@@ -922,12 +1005,20 @@ fn issue_463_inactive_window_preserves_tree_labels_icons_selection_and_rejects_i
 
     // Reject pointer, key, and AX interactions while inactive
     assert!(tree_parts(&host).is_empty());
-    assert!(!host.event(&ContentEvent::PointerDown(leaf_rect.center())).consumed);
+    assert!(
+        !host
+            .event(&ContentEvent::PointerDown(leaf_rect.center()))
+            .consumed
+    );
     assert!(!send_key(&mut host, ControlKey::Down).consumed);
     assert!(!send_key(&mut host, ControlKey::Enter).consumed);
     assert!(
         !host
-            .accessibility_action(ComponentId(10), Some(leaf_part.index), AccessibilityAction::Press)
+            .accessibility_action(
+                ComponentId(10),
+                Some(leaf_part.index),
+                AccessibilityAction::Press
+            )
             .consumed
     );
 
@@ -944,6 +1035,3 @@ fn issue_463_inactive_window_preserves_tree_labels_icons_selection_and_rejects_i
     assert_eq!(custom_rect3, custom_rect1);
     assert!(count_selection_fills(&scene3) >= 1);
 }
-
-
-

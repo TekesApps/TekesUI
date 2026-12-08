@@ -980,8 +980,7 @@ impl DataTableView {
                 .filter(|row| row.id < model.rows)
                 .map(|row| row.id)
                 .collect::<Vec<_>>();
-            let Some(target) =
-                row_key_target_from(key, None, model.selected_row, &visible_rows)
+            let Some(target) = row_key_target_from(key, None, model.selected_row, &visible_rows)
             else {
                 return CollectionEvent::Ignored;
             };
