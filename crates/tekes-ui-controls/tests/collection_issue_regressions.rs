@@ -720,4 +720,230 @@ fn issue_462_tree_keyboard_navigation_reveals_offscreen_rows_in_scroll_content()
     }
 }
 
+#[derive(Default)]
+struct CountingIcons {
+    prepared: Vec<(String, Rgba)>,
+}
+impl IconRenderer for CountingIcons {
+    fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: Rgba) {}
+    fn prepare_icon(
+        &mut self,
+        name: &str,
+        _: f32,
+        _: f32,
+        tint: Rgba,
+    ) -> Result<IconImage, IconRenderError> {
+        self.prepared.push((name.to_owned(), tint));
+        Ok(IconImage::new(
+            ImageId(self.prepared.len() as u32),
+            Rc::new(()),
+        ))
+    }
+}
+
+#[derive(Default)]
+struct TextOnly {
+    drawn: Vec<(String, Rect)>,
+}
+impl ButtonTextRenderer for TextOnly {
+    fn measure(&mut self, s: &str, _: proposal::TextRole, w: f32) -> Size {
+        Size::new((s.len() as f32 * 8.).min(w), 20.)
+    }
+    fn draw(
+        &mut self,
+        _: &mut Scene,
+        s: &str,
+        _: proposal::TextRole,
+        rect: Rect,
+        _: ButtonTextAlign,
+        _: Rgba,
+    ) {
+        self.drawn.push((s.to_owned(), rect));
+    }
+}
+
+#[test]
+fn issue_463_inactive_window_preserves_tree_labels_icons_selection_and_rejects_input() {
+    use tekes_ui_scene::Primitive;
+
+    let nodes = vec![
+        TreeContentNode {
+            row_id: ComponentId(1001),
+            node: KeyedTreeNode {
+                key: TreeNodeKey(1),
+                parent: None,
+                label: "Branch".into(),
+                disabled: false,
+                initially_expanded: true,
+            },
+            display: TreeDisplayUpdate::DefaultLabel,
+        },
+        TreeContentNode {
+            row_id: ComponentId(1002),
+            node: KeyedTreeNode {
+                key: TreeNodeKey(2),
+                parent: Some(TreeNodeKey(1)),
+                label: "Child".into(),
+                disabled: false,
+                initially_expanded: false,
+            },
+            display: TreeDisplayUpdate::DefaultLabel,
+        },
+        TreeContentNode {
+            row_id: ComponentId(1003),
+            node: KeyedTreeNode {
+                key: TreeNodeKey(3),
+                parent: None,
+                label: "Leaf".into(),
+                disabled: false,
+                initially_expanded: false,
+            },
+            display: TreeDisplayUpdate::DefaultLabel,
+        },
+        TreeContentNode {
+            row_id: ComponentId(1004),
+            node: KeyedTreeNode {
+                key: TreeNodeKey(4),
+                parent: None,
+                label: "CustomIgnored".into(),
+                disabled: false,
+                initially_expanded: false,
+            },
+            display: TreeDisplayUpdate::Replace(Content::new(
+                ComponentId(200),
+                TextContent::new("CustomRow"),
+            )),
+        },
+    ];
+    let tree = TreeContent::new("Tree", TreeDatasetKey(1), nodes).unwrap();
+    let mut host = ContentHost::new(Content::new(
+        ComponentId(1),
+        ListContent::new(
+            "root",
+            vec![
+                Content::new(ComponentId(10), tree),
+                Content::new(ComponentId(20), Button::new("Neighbor")),
+            ],
+        ),
+    ))
+    .unwrap();
+    host.set_action_events(true);
+
+    let frame = Rect::new(0., 0., 320., 300.);
+    let paint_frame = |h: &mut ContentHost| {
+        let mut scene = Scene::new();
+        let mut text = TextOnly::default();
+        let mut icons = CountingIcons::default();
+        {
+            let mut renderer = WithIconRenderer::new(&mut text, &mut icons);
+            h.render(&mut scene, &mut renderer, frame, frame, Theme::LIGHT.into())
+                .unwrap();
+        }
+        (scene, text.drawn, icons.prepared)
+    };
+
+    // Initial render, focus tree, move to Leaf (row 3) so it is both selected and keyboard-focused
+    paint_frame(&mut host);
+    assert!(host.focus(Some(ComponentId(10)), true));
+    assert!(send_key(&mut host, ControlKey::Down).consumed);
+    assert!(send_key(&mut host, ControlKey::Down).consumed);
+    let leaf_part = tree_parts(&host)[2].clone();
+    assert!(leaf_part.focused && leaf_part.semantics.selected);
+    let leaf_rect = leaf_part.frame;
+
+    let count_focus_rings = |scene: &Scene| {
+        scene
+            .primitives()
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p,
+                    Primitive::Quad(q)
+                        if q.border_width > 0.
+                            && q.rect.min_x() < leaf_rect.min_x()
+                            && q.rect.max_x() > leaf_rect.max_x()
+                            && q.rect.min_y() < leaf_rect.min_y()
+                            && q.rect.max_y() > leaf_rect.max_y()
+                )
+            })
+            .count()
+    };
+    let count_selection_fills = |scene: &Scene| {
+        scene
+            .primitives()
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p,
+                    Primitive::Quad(q)
+                        if q.fill.a > 0.
+                            && (q.rect.min_y() - leaf_rect.min_y()).abs() < 1.
+                            && (q.rect.size.height - leaf_rect.size.height).abs() < 1.
+                )
+            })
+            .count()
+    };
+
+    let count_images = |scene: &Scene| {
+        scene
+            .primitives()
+            .iter()
+            .filter(|p| matches!(p, Primitive::Image(_)))
+            .count()
+    };
+
+    // Frame 1 (active)
+    let (scene1, text1, icons1) = paint_frame(&mut host);
+    let custom_rect1 = host.get(ComponentId(200)).unwrap().frame();
+    let labels1: Vec<&str> = text1.iter().map(|(s, _)| s.as_str()).collect();
+    assert_eq!(
+        labels1,
+        vec!["Branch", "Child", "Leaf", "CustomRow", "Neighbor"]
+    );
+    assert_eq!(icons1.len(), 1);
+    assert_eq!(icons1[0].0, "tekes-expand");
+    assert_eq!(count_images(&scene1), 1);
+    assert!(count_focus_rings(&scene1) >= 1);
+    assert!(count_selection_fills(&scene1) >= 1);
+
+    // Frame 2 (inactive)
+    host.set_window_active(false);
+    let (scene2, text2, icons2) = paint_frame(&mut host);
+    let custom_rect2 = host.get(ComponentId(200)).unwrap().frame();
+    let labels2: Vec<&str> = text2.iter().map(|(s, _)| s.as_str()).collect();
+    assert_eq!(labels2, labels1);
+    assert_eq!(text2.len(), text1.len());
+    assert_eq!(icons2.len(), icons1.len());
+    assert_eq!(icons2[0].0, "tekes-expand");
+    assert_eq!(count_images(&scene2), 1);
+    assert_eq!(custom_rect2, custom_rect1);
+    assert_eq!(count_focus_rings(&scene2), 0);
+    assert!(count_selection_fills(&scene2) >= 1);
+
+    // Reject pointer, key, and AX interactions while inactive
+    assert!(tree_parts(&host).is_empty());
+    assert!(!host.event(&ContentEvent::PointerDown(leaf_rect.center())).consumed);
+    assert!(!send_key(&mut host, ControlKey::Down).consumed);
+    assert!(!send_key(&mut host, ControlKey::Enter).consumed);
+    assert!(
+        !host
+            .accessibility_action(ComponentId(10), Some(leaf_part.index), AccessibilityAction::Press)
+            .consumed
+    );
+
+    // Frame 3 (reactivated)
+    host.set_window_active(true);
+    let (scene3, text3, icons3) = paint_frame(&mut host);
+    let custom_rect3 = host.get(ComponentId(200)).unwrap().frame();
+    let labels3: Vec<&str> = text3.iter().map(|(s, _)| s.as_str()).collect();
+    assert_eq!(labels3, labels1);
+    assert_eq!(text3.len(), text1.len());
+    assert_eq!(icons3.len(), icons1.len());
+    assert_eq!(icons3[0].0, "tekes-expand");
+    assert_eq!(count_images(&scene3), 1);
+    assert_eq!(custom_rect3, custom_rect1);
+    assert!(count_selection_fills(&scene3) >= 1);
+}
+
+
 

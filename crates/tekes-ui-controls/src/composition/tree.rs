@@ -368,8 +368,11 @@ impl TreeContent {
                 .node_index(intent.key)
                 .is_some_and(|i| !self.model.nodes()[i].disabled && self.model.is_node_visible(i))
     }
+    fn paintable(&self) -> bool {
+        self.mounted && !self.exhausted && self.validate_rows_cached().is_ok()
+    }
     fn available(&self) -> bool {
-        self.mounted && self.window_active && !self.exhausted && self.validate_rows_cached().is_ok()
+        self.paintable() && self.window_active
     }
     fn validate_structure(&self) -> Result<(), TreeContentError> {
         let invalid = TreeContentError::InvalidStructure;
@@ -923,7 +926,7 @@ impl Component for TreeContent {
         theme: ContentTheme,
     ) {
         self.icon_error = None;
-        if !self.available() {
+        if !self.paintable() {
             return;
         }
         let surface = if theme.surface_declared {
