@@ -87,6 +87,9 @@ struct RowSlot {
     disabled: bool,
 }
 impl Component for RowSlot {
+    fn host_reveal_passthrough(&self) -> bool {
+        true
+    }
     fn child_theme(&self, theme: ContentTheme) -> ContentTheme {
         let colors = tekes_ui_tokens::surface_palette::resolve_surface(
             theme.palette,
@@ -218,6 +221,7 @@ pub struct TreeContent {
     icon_error: Option<IconRenderError>,
     icon_images: Vec<IconImage>,
     metrics_cache: Option<TreeMetricCache>,
+    pub(super) navigation_reveal: Option<Result<HostRevealOutcome, HostRevealError>>,
 }
 impl TreeContent {
     pub fn new(
@@ -243,6 +247,7 @@ impl TreeContent {
             icon_error: None,
             icon_images: Vec::new(),
             metrics_cache: None,
+            navigation_reveal: None,
         };
         let prepared = tree.prepare(dataset, nodes)?;
         tree.commit(dataset, prepared)?;
@@ -278,6 +283,39 @@ impl TreeContent {
     }
     pub fn selected_key(&self) -> Option<TreeNodeKey> {
         self.model.selected_key()
+    }
+    /// Last keyboard-navigation reveal attempt on this original owner.
+    pub fn navigation_reveal_result(&self) -> Option<Result<HostRevealOutcome, HostRevealError>> {
+        self.navigation_reveal
+    }
+    pub fn focused_key(&self) -> Option<TreeNodeKey> {
+        self.available()
+            .then(|| {
+                self.view
+                    .focused_index(&self.model)
+                    .and_then(|i| self.model.node_key(i))
+            })
+            .flatten()
+    }
+    pub(super) fn focused_row_id(&self) -> Option<ComponentId> {
+        let key = self.focused_key()?;
+        self.registered_rows.get(&key).map(|(id, _)| *id)
+    }
+    pub(super) fn row_reveal_frame(&self, row_id: ComponentId) -> Option<Rect> {
+        if !self.available() {
+            return None;
+        }
+        let layout = self.view.layout_for(&self.model)?;
+        let key = self
+            .registered_rows
+            .iter()
+            .find_map(|(key, (id, _))| (*id == row_id).then_some(*key))?;
+        let index = self.model.node_index(key)?;
+        layout
+            .items
+            .iter()
+            .find(|item| item.id == index)
+            .map(|item| item.frame)
     }
     pub fn select_key(&mut self, key: TreeNodeKey) -> bool {
         if self.validate_structure().is_err() {
@@ -330,8 +368,11 @@ impl TreeContent {
                 .node_index(intent.key)
                 .is_some_and(|i| !self.model.nodes()[i].disabled && self.model.is_node_visible(i))
     }
+    fn paintable(&self) -> bool {
+        self.mounted && !self.exhausted && self.validate_rows_cached().is_ok()
+    }
     fn available(&self) -> bool {
-        self.mounted && self.window_active && !self.exhausted && self.validate_rows_cached().is_ok()
+        self.paintable() && self.window_active
     }
     fn validate_structure(&self) -> Result<(), TreeContentError> {
         let invalid = TreeContentError::InvalidStructure;
@@ -717,6 +758,15 @@ impl TreeContent {
     }
 }
 impl Component for TreeContent {
+    fn host_reveal_passthrough(&self) -> bool {
+        self.available() && self.view.layout_for(&self.model).is_some()
+    }
+    fn host_reveal_local_clip(&self) -> Option<Rect> {
+        if !self.available() {
+            return None;
+        }
+        self.view.layout_for(&self.model).map(|layout| layout.frame)
+    }
     fn rectangular_input_geometry(&self) -> bool {
         // TreeView retains rectangular clipped rows; geometry_actionable validates the original row before mutation.
         true
@@ -778,6 +828,7 @@ impl Component for TreeContent {
             return;
         }
         if !active {
+            self.navigation_reveal = None;
             if let Some(epoch) = self.activity_epoch.checked_add(1) {
                 self.activity_epoch = epoch;
             } else {
@@ -797,6 +848,7 @@ impl Component for TreeContent {
             }
             Lifecycle::Unmounted => {
                 self.mounted = false;
+                self.navigation_reveal = None;
                 self.exposures.clear();
                 self.token_to_key.clear();
                 self.view.blur();
@@ -872,7 +924,7 @@ impl Component for TreeContent {
         theme: ContentTheme,
     ) {
         self.icon_error = None;
-        if !self.available() {
+        if !self.paintable() {
             return;
         }
         let surface = if theme.surface_declared {
@@ -954,6 +1006,7 @@ impl Component for TreeContent {
     fn set_focus(&mut self, focused: bool, visible: bool) {
         self.last_intent = None;
         if !focused {
+            self.navigation_reveal = None;
             self.view.blur();
             return;
         }
@@ -1092,6 +1145,7 @@ impl Component for TreeContent {
     fn event(&mut self, event: &ContentEvent) -> ContentResponse {
         self.last_intent = None;
         if matches!(event, ContentEvent::Cancel) {
+            self.navigation_reveal = None;
             self.view.cancel();
             return ContentResponse::default();
         }

@@ -719,3 +719,84 @@ fn context_menu_control_primary_retargets_original_owner_instead_of_dismissing()
     assert_eq!(host.focused(), Some(A));
     assert!(host.drain_actions().is_empty());
 }
+
+#[test]
+fn context_menu_semantics_publish_exclusive_menu_focus_while_host_focus_remains_on_a() {
+    let mut draft = Draft::default();
+    draft.input.insert("Draft belongs to A", None);
+    draft.input.set_selection(6, 13);
+    let menu_b = MenuContent::context_menu(
+        "Row actions",
+        vec![
+            MenuEntry::item("pin", "Pin"),
+            MenuEntry::item("archive", "Archive"),
+        ],
+    )
+    .unwrap();
+    let mut host = ContentHost::new(Content::new(
+        ROOT,
+        StackContent::vertical(
+            0.,
+            vec![
+                Content::new(A, draft),
+                Content::new(B, Button::new("Row B")),
+                Content::new(MENU_B, menu_b),
+            ],
+        ),
+    ))
+    .unwrap();
+    host.bind_context_menu(B, MENU_B).unwrap();
+    render(&mut host);
+    assert!(host.focus(Some(A), true));
+    render(&mut host);
+
+    let focused_semantic_targets = |host: &ContentHost| -> Vec<(ComponentId, String)> {
+        let mut out = Vec::new();
+        for node in host.semantics() {
+            let mut any_part = false;
+            for part in node.parts.iter().filter(|p| p.focused) {
+                any_part = true;
+                out.push((node.id, part.semantics.name.clone()));
+            }
+            if !any_part && node.focused {
+                out.push((node.id, node.semantics.name.clone()));
+            }
+        }
+        out
+    };
+
+    assert_eq!(focused_semantic_targets(&host), vec![(A, "Draft A".into())]);
+
+    assert!(
+        host.accessibility_action(B, None, AccessibilityAction::ShowMenu)
+            .consumed
+    );
+    render(&mut host);
+    assert_eq!(host.focused(), Some(A));
+    assert_eq!(
+        focused_semantic_targets(&host),
+        vec![(MENU_B, "Pin".into())]
+    );
+
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Down,
+        down: true,
+    });
+    render(&mut host);
+    assert_eq!(host.focused(), Some(A));
+    assert_eq!(
+        focused_semantic_targets(&host),
+        vec![(MENU_B, "Archive".into())]
+    );
+
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Escape,
+        down: true,
+    });
+    render(&mut host);
+    assert_eq!(host.focused(), Some(A));
+    assert_eq!(focused_semantic_targets(&host), vec![(A, "Draft A".into())]);
+    let draft = host.get(A).unwrap().component::<Draft>().unwrap();
+    assert_eq!(draft.input.text(), "Draft belongs to A");
+    assert_eq!(draft.input.selection(), 6..13);
+}

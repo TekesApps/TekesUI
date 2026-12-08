@@ -328,7 +328,12 @@ impl ContentHost {
                 && matches!(
                     routed,
                     ContentEvent::Key {
-                        key: ControlKey::Up | ControlKey::Down | ControlKey::Home | ControlKey::End,
+                        key: ControlKey::Up
+                            | ControlKey::Down
+                            | ControlKey::Home
+                            | ControlKey::End
+                            | ControlKey::Left
+                            | ControlKey::Right,
                         down: true,
                     }
                 )
@@ -1301,10 +1306,21 @@ impl ContentHost {
             parts_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
         }
     }
+    pub(super) fn active_menu_overlay_id(&self) -> Option<ComponentId> {
+        let id = self.scope().overlay_id()?;
+        self.scope()
+            .find_active(id)
+            .and_then(|node| node.component::<MenuContent>())
+            .is_some()
+            .then_some(id)
+    }
     /// Actual mounted tree projection; this is not a platform accessibility bridge.
     pub fn semantics(&self) -> Vec<SemanticNode> {
         let mut nodes = Vec::new();
-        self.scope().semantic_nodes(None, self.focused, &mut nodes);
+        let exclusive = self.active_menu_overlay_id();
+        let focused = exclusive.or(self.focused);
+        self.scope()
+            .semantic_nodes_with_exclusive(None, focused, exclusive, &mut nodes);
         nodes
     }
 }
@@ -1353,8 +1369,10 @@ impl<'a> SemanticScope<'a> {
     }
     pub fn semantics(&self) -> Vec<SemanticNode> {
         let mut nodes = Vec::new();
+        let exclusive = self.host.active_menu_overlay_id();
+        let focused = exclusive.or(self.host.focused);
         self.scope
-            .semantic_nodes(None, self.host.focused, &mut nodes);
+            .semantic_nodes_with_exclusive(None, focused, exclusive, &mut nodes);
         for node in &nodes {
             if !self.parts_cache.borrow().contains_key(&node.id) {
                 let entries = node

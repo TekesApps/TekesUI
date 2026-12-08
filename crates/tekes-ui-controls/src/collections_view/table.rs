@@ -2,7 +2,7 @@
 use super::{
     CollectionAction, CollectionEvent, CollectionInteraction, CollectionItemLayout,
     TableActionSnapshot, control_state, mounted_bounds, own_clip, paint_collection_focus,
-    render_quiet_button, row_gap, row_key_target, visible,
+    render_quiet_button, row_gap, row_key_target, row_key_target_from, visible,
 };
 use crate::{
     ButtonModel, ButtonSize, ButtonTextAlign, ButtonTextRenderer, ControlKey, extended::DataTable,
@@ -967,7 +967,26 @@ impl DataTableView {
             };
         }
         if self.state.focused.is_none() && self.focused_header.is_none() {
-            return CollectionEvent::Ignored;
+            if !matches!(
+                key,
+                ControlKey::Home | ControlKey::End | ControlKey::Up | ControlKey::Down
+            ) {
+                return CollectionEvent::Ignored;
+            }
+            let visible_rows = self
+                .layout
+                .rows
+                .iter()
+                .filter(|row| row.id < model.rows)
+                .map(|row| row.id)
+                .collect::<Vec<_>>();
+            let Some(target) = row_key_target_from(key, None, model.selected_row, &visible_rows)
+            else {
+                return CollectionEvent::Ignored;
+            };
+            self.state.focus(target, true);
+            model.select_row(target);
+            return CollectionEvent::Changed;
         }
         // Source membership alone is insufficient: the current consumer may
         // not have mounted this header/row. Clipped mounted rows remain valid.
