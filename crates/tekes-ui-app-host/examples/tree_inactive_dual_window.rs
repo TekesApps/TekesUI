@@ -286,8 +286,11 @@ mod native {
                     self.state.borrow_mut().secondary_wake = Some(window.wake_proxy());
                     window.request_redraw();
                 }
-                Event::Wake if self.state.borrow().close_secondary_requested => {
-                    window.close();
+                Event::Wake => {
+                    let should_close = self.state.borrow().close_secondary_requested;
+                    if should_close {
+                        window.close();
+                    }
                 }
                 Event::Redraw => {
                     let Some(renderer) = self.renderer.as_mut() else {
@@ -420,8 +423,10 @@ mod native {
             }
 
             if !self.host.is_window_active() {
-                self.inactive_renders += 1;
-                self.saw_inactive_phase = true;
+                if self.active_renders >= 1 {
+                    self.inactive_renders += 1;
+                    self.saw_inactive_phase = true;
+                }
             } else if self.saw_inactive_phase {
                 self.reactivated_renders += 1;
             } else {
@@ -575,9 +580,16 @@ mod native {
                     ]);
                 }
                 Event::Wake => {
-                    let mut state = self.state.borrow_mut();
-                    if state.open_secondary_requested && state.secondary.is_none() {
-                        state.open_secondary_requested = false;
+                    let should_open = {
+                        let mut state = self.state.borrow_mut();
+                        if state.open_secondary_requested && state.secondary.is_none() {
+                            state.open_secondary_requested = false;
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if should_open {
                         let handle = window.open_window(
                             WindowConfig {
                                 title: WIN2_TITLE.into(),
@@ -594,7 +606,7 @@ mod native {
                             },
                         );
                         handle.show();
-                        state.secondary = Some(handle);
+                        self.state.borrow_mut().secondary = Some(handle);
                     }
                 }
                 Event::Focus(active) => {
@@ -602,7 +614,7 @@ mod native {
                     state.host.set_window_active(active);
                     window.request_redraw();
                 }
-                Event::Redraw => {
+                Event::Redraw | Event::Resized { .. } => {
                     let mut state = self.state.borrow_mut();
                     state.render_frame(window);
                 }
