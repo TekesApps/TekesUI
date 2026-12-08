@@ -2,7 +2,7 @@
 use super::{
     CollectionEvent, CollectionInteraction, CollectionItemLayout, CollectionLayout, control_state,
     mounted_bounds, own_clip, paint_collection_focus, render_quiet_button, row_gap, row_height_for,
-    row_key_target,
+    row_key_target, row_key_target_from,
 };
 use crate::{
     ButtonModel, ButtonSize, ButtonTextAlign, ButtonTextRenderer, ControlKey,
@@ -747,7 +747,26 @@ impl TreeView {
             };
         }
         let Some(id) = self.state.focused else {
-            return CollectionEvent::Ignored;
+            if !matches!(
+                key,
+                ControlKey::Up | ControlKey::Down | ControlKey::Home | ControlKey::End
+            ) {
+                return CollectionEvent::Ignored;
+            }
+            let ids = model
+                .visible()
+                .into_iter()
+                .filter(|id| {
+                    !model.nodes()[*id].disabled
+                        && self.layout.items.iter().any(|item| item.id == *id)
+                })
+                .collect::<Vec<_>>();
+            let Some(target) = row_key_target_from(key, None, model.selected, &ids) else {
+                return CollectionEvent::Ignored;
+            };
+            self.state.focus(target, true);
+            model.select(target);
+            return CollectionEvent::Changed;
         };
         if model.nodes().get(id).is_none_or(|node| node.disabled)
             || !model.visible().contains(&id)

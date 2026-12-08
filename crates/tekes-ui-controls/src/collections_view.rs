@@ -228,6 +228,31 @@ pub(super) fn row_key_target(key: ControlKey, current: usize, ids: &[usize]) -> 
     }
 }
 
+pub(super) fn row_key_target_from(
+    key: ControlKey,
+    current: Option<usize>,
+    fallback_selected: Option<usize>,
+    ids: &[usize],
+) -> Option<usize> {
+    if ids.is_empty() {
+        return None;
+    }
+    if let Some(id) = current {
+        return row_key_target(key, id, ids);
+    }
+    match key {
+        ControlKey::Home => ids.first().copied(),
+        ControlKey::End => ids.last().copied(),
+        ControlKey::Down => fallback_selected
+            .and_then(|sel| row_key_target(ControlKey::Down, sel, ids))
+            .or_else(|| ids.first().copied()),
+        ControlKey::Up => fallback_selected
+            .and_then(|sel| row_key_target(ControlKey::Up, sel, ids))
+            .or_else(|| ids.last().copied()),
+        _ => None,
+    }
+}
+
 pub(crate) enum ListInput {
     Down(Point),
     Up(Point),

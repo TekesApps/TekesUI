@@ -2,7 +2,8 @@
 use super::{
     CollectionAction, CollectionEvent, CollectionInteraction, CollectionItemLayout,
     CollectionLayout, ListActionSnapshot, ListInput, control_state, mounted_bounds, own_clip,
-    paint_collection_focus, row_gap, row_height, row_height_for, row_key_target, visible,
+    paint_collection_focus, row_gap, row_height, row_height_for, row_key_target,
+    row_key_target_from, visible,
 };
 use crate::{
     ButtonModel, ButtonSize, ButtonTextAlign, ButtonTextRenderer, ControlKey, extended::List,
@@ -692,7 +693,25 @@ impl ListView {
             };
         }
         let Some(id) = self.state.focused else {
-            return CollectionEvent::Ignored;
+            if !matches!(
+                key,
+                ControlKey::Up | ControlKey::Down | ControlKey::Home | ControlKey::End
+            ) {
+                return CollectionEvent::Ignored;
+            }
+            let ids = self
+                .layout
+                .items
+                .iter()
+                .filter(|item| item.id < model.count)
+                .map(|item| item.id)
+                .collect::<Vec<_>>();
+            let Some(target) = row_key_target_from(key, None, model.selected, &ids) else {
+                return CollectionEvent::Ignored;
+            };
+            self.state.focus(target, true);
+            model.select(target);
+            return CollectionEvent::Changed;
         };
         if !self.layout.items.iter().any(|item| item.id == id) || id >= model.count {
             return CollectionEvent::Ignored;
