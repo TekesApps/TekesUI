@@ -571,3 +571,153 @@ fn issue_459_views_use_selected_row_as_fallback_when_focus_is_none() {
     assert_eq!(table_view.key(ControlKey::Enter, true, &mut table_model), E::Activated(1));
 }
 
+#[derive(Default)]
+struct RecordingText {
+    icons: Icons,
+    drawn: Vec<String>,
+}
+impl ButtonTextRenderer for RecordingText {
+    fn icon_renderer(&mut self) -> Option<&mut dyn IconRenderer> {
+        Some(&mut self.icons)
+    }
+    fn measure(&mut self, s: &str, _: proposal::TextRole, w: f32) -> Size {
+        Size::new((s.len() as f32 * 8.).min(w), 20.)
+    }
+    fn draw(
+        &mut self,
+        _: &mut Scene,
+        s: &str,
+        _: proposal::TextRole,
+        _: Rect,
+        _: ButtonTextAlign,
+        _: Rgba,
+    ) {
+        self.drawn.push(s.to_owned());
+    }
+}
+
+fn render_viewport(host: &mut ContentHost, viewport: Rect) -> Vec<String> {
+    let mut text = RecordingText::default();
+    host.render(&mut Scene::new(), &mut text, viewport, viewport, Theme::LIGHT.into())
+        .unwrap();
+    text.drawn
+}
+
+#[test]
+fn issue_462_tree_keyboard_navigation_reveals_offscreen_rows_in_scroll_content() {
+    use tekes_ui_controls::ScrollArea;
+
+    let viewport = Rect::new(0., 0., 320., 88.);
+    let keys: Vec<u64> = (1..=16).collect();
+    let tree = TreeContent::new("Tree", TreeDatasetKey(1), tree_nodes(&keys)).unwrap();
+    let mut host = ContentHost::new(Content::new(
+        ComponentId(1),
+        ScrollContent::new(ScrollArea::default(), Content::new(ComponentId(10), tree)),
+    ))
+    .unwrap();
+    host.set_action_events(true);
+
+    let drawn_initial = render_viewport(&mut host, viewport);
+    assert_eq!(drawn_initial, vec!["node1", "node2", "node3"]);
+    fn scroll_y(host: &ContentHost) -> f32 {
+        host.get(ComponentId(1))
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .offset()
+            .y
+    }
+    assert_eq!(scroll_y(&host), 0.);
+    let initial_parts = tree_parts(&host);
+    assert_eq!(initial_parts.len(), 16);
+    assert_eq!(
+        initial_parts[15].frame.size.width * initial_parts[15].frame.size.height,
+        0.
+    );
+    let row1_token = initial_parts[0].index;
+    let row16_token = initial_parts[15].index;
+
+    assert!(host.focus(Some(ComponentId(10)), true));
+    assert!(send_key(&mut host, ControlKey::End).consumed);
+    let drawn_after_end = render_viewport(&mut host, viewport);
+    let end_scroll_y = scroll_y(&host);
+    assert!(end_scroll_y > 0.);
+    assert!(drawn_after_end.iter().any(|s| s == "node16"));
+
+    let parts_after_end = tree_parts(&host);
+    let row1_after_end = &parts_after_end[0];
+    let row16_after_end = &parts_after_end[15];
+    assert_eq!(row1_after_end.frame.size.width * row1_after_end.frame.size.height, 0.);
+    assert!(viewport.intersection(&row16_after_end.frame).is_some_and(|r| !r.is_empty()));
+    assert!(
+        !host
+            .accessibility_action(ComponentId(10), Some(row1_token), AccessibilityAction::Press)
+            .consumed
+    );
+    assert!(
+        !host
+            .event(&ContentEvent::PointerDown(row1_after_end.frame.center()))
+            .consumed
+    );
+
+    host.drain_action_records();
+    let enter = send_key(&mut host, ControlKey::Enter);
+    assert!(enter.consumed && enter.activated);
+    let records = host.drain_action_records();
+    assert_eq!(records.len(), 1);
+    match records[0].payload.as_ref().unwrap() {
+        ContentActionPayload::TreeIntent(i) => {
+            assert_eq!(i.key, TreeNodeKey(16));
+            assert_eq!(i.kind, TreeIntentKind::Activated);
+        }
+        other => panic!("unexpected payload: {other:?}"),
+    }
+
+    assert!(send_key(&mut host, ControlKey::Home).consumed);
+    let drawn_after_home = render_viewport(&mut host, viewport);
+    assert!(scroll_y(&host) < end_scroll_y);
+    assert!(drawn_after_home.iter().any(|s| s == "node1"));
+    let parts_after_home = tree_parts(&host);
+    let row1_after_home = &parts_after_home[0];
+    let row16_after_home = &parts_after_home[15];
+    assert!(viewport.intersection(&row1_after_home.frame).is_some_and(|r| !r.is_empty()));
+    assert_eq!(
+        row16_after_home.frame.size.width * row16_after_home.frame.size.height,
+        0.
+    );
+    assert!(
+        !host
+            .accessibility_action(ComponentId(10), Some(row16_token), AccessibilityAction::Press)
+            .consumed
+    );
+    assert!(
+        !host
+            .event(&ContentEvent::PointerDown(row16_after_home.frame.center()))
+            .consumed
+    );
+
+    // Combined #459 + #462: delete focused row then End reveals and activates row 16
+    assert!(send_key(&mut host, ControlKey::Down).consumed);
+    let remaining: Vec<u64> = std::iter::once(1).chain(3..=16).collect();
+    host.replace_tree_nodes(ComponentId(10), TreeDatasetKey(1), tree_nodes(&remaining))
+        .unwrap();
+    render_viewport(&mut host, viewport);
+    assert!(send_key(&mut host, ControlKey::End).consumed);
+    let drawn_after_delete_end = render_viewport(&mut host, viewport);
+    assert!(scroll_y(&host) > 0.);
+    assert!(drawn_after_delete_end.iter().any(|s| s == "node16"));
+    host.drain_action_records();
+    let enter = send_key(&mut host, ControlKey::Enter);
+    assert!(enter.consumed && enter.activated);
+    let records = host.drain_action_records();
+    assert_eq!(records.len(), 1);
+    match records[0].payload.as_ref().unwrap() {
+        ContentActionPayload::TreeIntent(i) => {
+            assert_eq!(i.key, TreeNodeKey(16));
+            assert_eq!(i.kind, TreeIntentKind::Activated);
+        }
+        other => panic!("unexpected payload: {other:?}"),
+    }
+}
+
+

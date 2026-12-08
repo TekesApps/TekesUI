@@ -328,7 +328,12 @@ impl ContentHost {
                 && matches!(
                     routed,
                     ContentEvent::Key {
-                        key: ControlKey::Up | ControlKey::Down | ControlKey::Home | ControlKey::End,
+                        key: ControlKey::Up
+                            | ControlKey::Down
+                            | ControlKey::Home
+                            | ControlKey::End
+                            | ControlKey::Left
+                            | ControlKey::Right,
                         down: true,
                     }
                 )

@@ -1110,24 +1110,28 @@ impl ContentHost {
         let Some(node) = self.scope().find_active(owner) else {
             return false;
         };
-        let Some(row) = node
+        let row = node
             .component::<KeyedSelectableListContent>()
             .and_then(KeyedSelectableListContent::focused_row_id)
-        else {
+            .or_else(|| {
+                node.component::<TreeContent>()
+                    .and_then(TreeContent::focused_row_id)
+            });
+        let Some(row) = row else {
             return false;
         };
         let mount = node.mount;
         let row_mount = self
             .scope()
             .find_active(row)
-            .expect("registered List row")
+            .expect("registered collection row")
             .mount;
-        self.root
-            .find_mut(owner)
-            .unwrap()
-            .component_mut::<KeyedSelectableListContent>()
-            .unwrap()
-            .navigation_reveal = None;
+        let owner_node = self.root.find_mut(owner).unwrap();
+        if let Some(list) = owner_node.component_mut::<KeyedSelectableListContent>() {
+            list.navigation_reveal = None;
+        } else if let Some(tree) = owner_node.component_mut::<TreeContent>() {
+            tree.navigation_reveal = None;
+        }
         self.list_navigation_reveal = Some(ListNavigationReveal {
             owner,
             mount,
@@ -1163,25 +1167,36 @@ impl ContentHost {
     ) -> Option<Result<HostRevealOutcome, HostRevealError>> {
         self.reconcile_list_navigation_reveal();
         let request = self.list_navigation_reveal.take()?;
-        let result = self
-            .plan_host_reveal(
-                request.row,
-                crate::ScrollRevealOptions {
-                    animated: false,
-                    ..Default::default()
-                },
-                &[],
-                HostRevealBudget::default(),
-            )
-            .and_then(|plan| self.commit_host_reveal(plan));
+        let options = crate::ScrollRevealOptions {
+            animated: false,
+            ..Default::default()
+        };
+        let owner = self.scope().find_active(request.owner);
+        let result = if let Some(tree) = owner.and_then(|node| node.component::<TreeContent>()) {
+            if let Some(frame) = tree.row_reveal_frame(request.row) {
+                self.plan_host_reveal_rect(
+                    request.row,
+                    frame,
+                    options,
+                    &[],
+                    HostRevealBudget::default(),
+                )
+                .and_then(|plan| self.commit_host_reveal(plan))
+            } else {
+                Err(HostRevealError::UnavailableTarget)
+            }
+        } else {
+            self.plan_host_reveal(request.row, options, &[], HostRevealBudget::default())
+                .and_then(|plan| self.commit_host_reveal(plan))
+        };
         // Planning/commit invokes no callbacks: the authenticated owner is still
         // the same mount. Retain both precise refusals and complete outcomes.
-        self.root
-            .find_mut(request.owner)
-            .unwrap()
-            .component_mut::<KeyedSelectableListContent>()
-            .unwrap()
-            .navigation_reveal = Some(result);
+        let owner_node = self.root.find_mut(request.owner).unwrap();
+        if let Some(list) = owner_node.component_mut::<KeyedSelectableListContent>() {
+            list.navigation_reveal = Some(result);
+        } else if let Some(tree) = owner_node.component_mut::<TreeContent>() {
+            tree.navigation_reveal = Some(result);
+        }
         Some(result)
     }
 }
