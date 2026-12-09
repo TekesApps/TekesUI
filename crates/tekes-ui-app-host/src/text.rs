@@ -470,10 +470,13 @@ mod tests {
         let (larger, _) = text.paragraph_layout(source, role, 180.);
         assert!(larger.height > original.height);
         text.begin_frame(std::time::Duration::from_millis(1), false);
-        assert_eq!(text.frame_paragraph_count(), Some(0));
+        assert_eq!(text.frame_paragraph_count(), Some(1));
         let (next_frame, _) = text.paragraph_layout(source, role, 180.);
-        assert!(!Rc::ptr_eq(&larger, &next_frame));
+        assert!(Rc::ptr_eq(&larger, &next_frame));
         assert_eq!(larger, next_frame);
+        let next_stats = text.paragraph_layout_diagnostic().unwrap();
+        assert_eq!(next_stats.misses, 0);
+        assert_eq!(next_stats.hits, 1);
     }
     #[test]
     fn actual_scroll_stack_measure_and_paint_reuse_frame_layout_without_stale_reflow() {
