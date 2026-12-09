@@ -17,11 +17,11 @@ host.set_action_events(true);
 
 ## State and events
 
-The final TextSurface constructor flags mean multiline and read-only. Generic multiline inputs (`TextFieldContent::multiline`, `TextSurface::new(..., true, _)`) default to `TextRole::MultilineBody` (`"multiline-body"`, 14 pt / 20 pt / 400); explicit composer styling keeps `.with_role(TextRole::ComposerBody)` (`"composer-body"`). surface.input holds text, selection and marked text. Fixed, Grow and Fill viewport modes control height; Fill also needs remaining-space allocation from the parent Stack. Use apply_external_value for versioned external drafts.
+The final `TextSurface` constructor flags mean multiline and read-only. Generic multiline inputs (`TextFieldContent::multiline`, `TextSurface::new(..., true, _)`) default to `TextRole::MultilineBody` (`"multiline-body"`, 14 pt / 20 pt / 400); explicit composer styling keeps `.with_role(TextRole::ComposerBody)` (`"composer-body"`). `input()` and `surface()` read text, selection and marked text. `Fixed`, `Grow` and `Fill` viewport modes control height; `Fill` also needs remaining-space allocation from the parent `StackContent`. Use `apply_external_value` or `replace_value` for versioned external drafts.
 
-## Migrating exhaustive `TextRole` matches (`0.4.x` → `0.5.0`)
+## Migrating exhaustive `TextRole` matches (pre-`0.4.13` → `v0.4.13`)
 
-`0.5.0` adds `TextRole::MultilineBody` as a distinct variant alongside `TextRole::ComposerBody`. Downstream callers matching exhaustively on `TextRole` without `_` should add the new variant while keeping `"composer-body"` overrides keyed on `ComposerBody` (or `role.id() == "composer-body"`):
+`v0.4.13` adds `TextRole::MultilineBody` as a distinct variant alongside `TextRole::ComposerBody`. Downstream callers matching exhaustively on `TextRole` without `_` should add the new variant while keeping `"composer-body"` overrides keyed on `ComposerBody` (or `role.id() == "composer-body"`):
 
 ```rust
 use tekes_ui_tokens::proposal::TextRole;

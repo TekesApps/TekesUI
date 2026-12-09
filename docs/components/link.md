@@ -11,7 +11,7 @@ let link = Content::new(ComponentId(2), LinkContent::new("Open documentation"));
 
 ## State and events
 
-label supplies the visible and semantic name; model and view hold component state. Enter activates a link; Space remains available for scrolling. Enable host action records and handle Activate. Content::preserving_focus supports auxiliary actions beside editors.
+`label()` / `set_label()` supply the visible and semantic name; `model()` and `view()` read component state, and `set_disabled` / `set_loading` control availability. Enter activates a link; Space remains available for scrolling. Enable host action records and handle `Activate`. `Content::preserving_focus` supports auxiliary actions beside editors.
 
 ## Composition and limitations
 

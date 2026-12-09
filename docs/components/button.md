@@ -5,15 +5,16 @@ Use Button to perform an action. Text, images and composed decorative content sh
 ## Creating the content
 
 ```rust
-use tekes_ui_controls::{Button, composition::{ComponentId, Content, ContentHost}};
+use tekes_ui_controls::{Button, ButtonVariant, composition::{ComponentId, Content, ContentHost}};
 
-let mut host = ContentHost::new(Content::new(ComponentId(4), Button::new("Apply"))).unwrap();
+let button = Button::new("Apply").with_variant(ButtonVariant::Primary);
+let mut host = ContentHost::new(Content::new(ComponentId(4), button)).unwrap();
 host.set_action_events(true);
 ```
 
 ## State and events
 
-Configure contents with new and set_contents. Give image-only buttons an accessible name with with_accessible_name. variant selects visual meaning; pointer_activation_phase defaults to Release. image_position and content_alignment arrange the content. After enabling host.set_action_events(true), drain_action_records delivers Activate records with a stable target. Property updates and focus movement do not activate the button.
+Configure contents with `new` and `set_contents`. Give image-only buttons an accessible name with `with_accessible_name` / `set_accessible_name`. `with_variant` / `set_variant` select visual meaning; `with_pointer_activation_phase` / `set_pointer_activation_phase` default to `Release`. `with_image_position` and `with_content_alignment` (and their `set_*` counterparts) arrange the content. After enabling `host.set_action_events(true)`, `drain_action_records` delivers `Activate` records with a stable target. Property updates and focus movement do not activate the button.
 
 ## Composition and limitations
 

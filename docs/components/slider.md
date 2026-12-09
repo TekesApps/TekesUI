@@ -11,7 +11,7 @@ let slider = SliderContent::new("Volume", Slider::new(50., 0., 100., 5.).unwrap(
 
 ## State and events
 
-model.value and model.range read state; model.disabled controls availability and name supplies semantics. Handle the constructor Option. Pointer dragging, arrow keys, Home/End and accessibility adjustments use the component input route.
+`value()` / `set_value()` and `model().range()` read and update state; `is_disabled()` / `set_disabled()` (or `with_disabled`) control availability and `name()` / `set_name()` supply semantics. Handle the `Slider::new` `Option`. Pointer dragging, arrow keys, Home/End and accessibility adjustments use the component input route.
 
 ## Composition and limitations
 

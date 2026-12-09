@@ -1,6 +1,6 @@
 # Surface
 
-Use PanelContent to wrap a real component in a themed surface with shared rounded geometry. SurfaceView provides the lower-level drawing entry.
+Use `PanelContent` for a curved themed surface or `SurfaceContent` (`panel` / `canvas`) for a rectangular semantic surface container. `tekes_ui_controls::feedback_view::SurfaceView` provides the lower-level drawing entry.
 
 ## Creating the content
 

@@ -6,15 +6,15 @@ Use GridContent for an ordered collection arranged in a fixed number of columns.
 
 ```rust
 use tekes_ui_controls::{composition::*, extended::Grid};
-let grid = GridContent {
-    model: Grid::new(2),
-    children: vec![Content::new(ComponentId(2), TextContent::new("Cell"))],
-};
+let grid = GridContent::new(
+    Grid::new(2),
+    vec![Content::new(ComponentId(2), TextContent::new("Cell"))],
+);
 ```
 
 ## State and events
 
-columns sets the column count; gap_x and gap_y set spacing. Children retain their own state and events, and layout follows declaration order.
+`Grid::new(columns)` or `set_columns` sets the column count; `set_gaps(gap_x, gap_y)` sets spacing (`GridContent::with_columns` constructs both in one call). Children retain their own state and events, and layout follows declaration order.
 
 ## Composition and limitations
 
