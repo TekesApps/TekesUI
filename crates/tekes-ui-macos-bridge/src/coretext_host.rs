@@ -28,7 +28,7 @@ pub struct ParagraphLayoutDiagnostic {
     pub bounded_ns: u128,
 }
 
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct ParagraphLayoutKey {
     text: String,
     role: proposal::TextRole,
@@ -36,12 +36,121 @@ struct ParagraphLayoutKey {
     width: u32,
 }
 
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct SurfaceLayoutKey {
     text: String,
     role: proposal::TextRole,
     type_scale: u32,
     width: Option<u32>,
+}
+
+const FRAME_CACHE_CAPACITY: usize = 2048;
+const LRU_NONE: usize = usize::MAX;
+
+struct LruEntry<K, V> {
+    key: K,
+    value: V,
+    prev: usize,
+    next: usize,
+}
+
+/// Bounded O(1) cross-frame LRU cache keyed by layout/surface parameters.
+struct BoundedLruCache<K, V> {
+    capacity: usize,
+    map: HashMap<K, usize>,
+    entries: Vec<LruEntry<K, V>>,
+    head: usize,
+    tail: usize,
+}
+
+impl<K: Eq + std::hash::Hash + Clone, V> BoundedLruCache<K, V> {
+    fn with_capacity(capacity: usize) -> Self {
+        Self {
+            capacity: capacity.max(1),
+            map: HashMap::new(),
+            entries: Vec::new(),
+            head: LRU_NONE,
+            tail: LRU_NONE,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    fn clear(&mut self) {
+        self.map.clear();
+        self.entries.clear();
+        self.head = LRU_NONE;
+        self.tail = LRU_NONE;
+    }
+
+    fn unlink(&mut self, idx: usize) {
+        let prev = self.entries[idx].prev;
+        let next = self.entries[idx].next;
+        if prev != LRU_NONE {
+            self.entries[prev].next = next;
+        } else {
+            self.head = next;
+        }
+        if next != LRU_NONE {
+            self.entries[next].prev = prev;
+        } else {
+            self.tail = prev;
+        }
+        self.entries[idx].prev = LRU_NONE;
+        self.entries[idx].next = LRU_NONE;
+    }
+
+    fn push_front(&mut self, idx: usize) {
+        self.entries[idx].prev = LRU_NONE;
+        self.entries[idx].next = self.head;
+        if self.head != LRU_NONE {
+            self.entries[self.head].prev = idx;
+        } else {
+            self.tail = idx;
+        }
+        self.head = idx;
+    }
+
+    fn get(&mut self, key: &K) -> Option<&V> {
+        let idx = *self.map.get(key)?;
+        if idx != self.head {
+            self.unlink(idx);
+            self.push_front(idx);
+        }
+        Some(&self.entries[idx].value)
+    }
+
+    fn insert(&mut self, key: K, value: V) {
+        if let Some(&idx) = self.map.get(&key) {
+            self.entries[idx].value = value;
+            if idx != self.head {
+                self.unlink(idx);
+                self.push_front(idx);
+            }
+            return;
+        }
+        if self.entries.len() < self.capacity {
+            let idx = self.entries.len();
+            self.entries.push(LruEntry {
+                key: key.clone(),
+                value,
+                prev: LRU_NONE,
+                next: LRU_NONE,
+            });
+            self.push_front(idx);
+            self.map.insert(key, idx);
+        } else {
+            let idx = self.tail;
+            self.unlink(idx);
+            self.map.remove(&self.entries[idx].key);
+            self.entries[idx].key = key.clone();
+            self.entries[idx].value = value;
+            self.push_front(idx);
+            self.map.insert(key, idx);
+        }
+    }
 }
 
 /// Resolve the system or monospace [`TextStyle`] for a token [`proposal::TextRole`] at `type_scale`.
@@ -228,8 +337,8 @@ pub struct CoreTextHost {
     pub services_enabled: bool,
     pub caret_visible: bool,
     pub paragraph_diagnostic: Option<ParagraphLayoutDiagnostic>,
-    frame_paragraphs: Option<HashMap<ParagraphLayoutKey, (Rc<Paragraph>, f32)>>,
-    frame_surfaces: Option<HashMap<SurfaceLayoutKey, Rc<Paragraph>>>,
+    frame_paragraphs: Option<BoundedLruCache<ParagraphLayoutKey, (Rc<Paragraph>, f32)>>,
+    frame_surfaces: Option<BoundedLruCache<SurfaceLayoutKey, Rc<Paragraph>>>,
 }
 
 impl std::fmt::Debug for CoreTextHost {
@@ -275,7 +384,15 @@ impl CoreTextHost {
     }
 
     pub fn with_type_scale(mut self, type_scale: f32) -> Self {
-        self.type_scale = type_scale;
+        if self.type_scale != type_scale {
+            self.type_scale = type_scale;
+            if let Some(cache) = &mut self.frame_paragraphs {
+                cache.clear();
+            }
+            if let Some(cache) = &mut self.frame_surfaces {
+                cache.clear();
+            }
+        }
         self
     }
 
@@ -317,12 +434,15 @@ impl CoreTextHost {
         }
         if let Some(layout) = key
             .as_ref()
-            .and_then(|key| self.frame_paragraphs.as_ref()?.get(key))
+            .and_then(|key| self.frame_paragraphs.as_mut()?.get(key).cloned())
         {
             if let Some(stats) = &mut self.paragraph_diagnostic {
                 stats.hits += 1;
+                if let Some(cache) = &self.frame_paragraphs {
+                    stats.unique_entries = cache.len();
+                }
             }
-            return layout.clone();
+            return layout;
         }
         if let Some(stats) = &mut self.paragraph_diagnostic {
             stats.misses += 1;
@@ -376,7 +496,7 @@ impl CoreTextHost {
     }
 
     pub fn frame_paragraph_count(&self) -> Option<usize> {
-        self.frame_paragraphs.as_ref().map(HashMap::len)
+        self.frame_paragraphs.as_ref().map(BoundedLruCache::len)
     }
 
     pub fn begin_frame(&mut self, now: std::time::Duration, reduced_motion: bool) {
@@ -386,9 +506,9 @@ impl CoreTextHost {
         });
         self.animation_requested = false;
         self.frame_paragraphs
-            .get_or_insert_with(HashMap::new)
-            .clear();
-        self.frame_surfaces.get_or_insert_with(HashMap::new).clear();
+            .get_or_insert_with(|| BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY));
+        self.frame_surfaces
+            .get_or_insert_with(|| BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY));
         if let Some(stats) = &mut self.paragraph_diagnostic {
             *stats = ParagraphLayoutDiagnostic::default();
         }
@@ -572,9 +692,9 @@ impl TextSurfaceHost for CoreTextHost {
         });
         if let Some(paragraph) = key
             .as_ref()
-            .and_then(|key| self.frame_surfaces.as_ref()?.get(key))
+            .and_then(|key| self.frame_surfaces.as_mut()?.get(key).cloned())
         {
-            return paragraph.clone();
+            return paragraph;
         }
         let paragraph = shape_surface(&mut self.shaper, value, role, self.type_scale, width);
         if let (Some(cache), Some(key)) = (&mut self.frame_surfaces, key) {
