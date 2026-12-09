@@ -47,6 +47,7 @@ pub struct ComboBoxContent {
     window_active: bool,
     runnable: bool,
     compact: bool,
+    overlay_bounds: Option<Rect>,
     last_frame: Option<std::time::Duration>,
 }
 impl ComboBoxContent {
@@ -66,6 +67,7 @@ impl ComboBoxContent {
             window_active: true,
             runnable: true,
             compact: false,
+            overlay_bounds: None,
             last_frame: None,
         }
     }
@@ -370,6 +372,9 @@ impl ComboBoxContent {
     }
 }
 impl Component for ComboBoxContent {
+    fn set_overlay_bounds(&mut self, bounds: Option<Rect>) {
+        self.overlay_bounds = bounds;
+    }
     // Original single editor under ordinary rectangular hosts. Popup geometry
     // does not claim the newer curved Panel subtree contract.
     fn rectangular_input_geometry(&self) -> bool {
@@ -475,10 +480,15 @@ impl Component for ComboBoxContent {
         &mut self,
         scene: &mut Scene,
         mut text: &mut dyn ButtonTextRenderer,
-        _: Rect,
+        frame: Rect,
         clip: Rect,
         theme: ContentTheme,
     ) {
+        if frame.intersection(&clip).is_none_or(|r| r.is_empty()) {
+            self.model.open = false;
+            self.revoke_candidates();
+            return;
+        }
         if self.model.open && !self.overlay_open() {
             return;
         }
@@ -491,13 +501,14 @@ impl Component for ComboBoxContent {
             }
             self.last_frame = Some(clock.now);
         }
+        let overlay_clip = self.overlay_bounds.unwrap_or(clip);
         self.view.render(
             scene,
             &mut text,
             &mut self.model,
             self.editor.surface.outer,
-            clip,
-            Some(clip),
+            overlay_clip,
+            Some(overlay_clip),
             theme.palette,
             proposal::TextRole::UiBody,
             self.compact,
@@ -660,9 +671,7 @@ impl Component for ComboBoxContent {
                     crate::feedback_view::MenuWheelEvent::Consumed { scrolled } => {
                         ContentResponse::consumed(scrolled)
                     }
-                    crate::feedback_view::MenuWheelEvent::Ignored => {
-                        ContentResponse::consumed(false)
-                    }
+                    crate::feedback_view::MenuWheelEvent::Ignored => ContentResponse::default(),
                 }
             }
             ContentEvent::Key {

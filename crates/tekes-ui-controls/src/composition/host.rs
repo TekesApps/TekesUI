@@ -84,6 +84,12 @@ impl ContentHost {
         root.lifecycle(Lifecycle::Mounted);
         Ok(Self::from_mounted(root))
     }
+    /// Construct a host with semantic action recording enabled by default.
+    pub fn with_actions(root: Content) -> Result<Self, CompositionError> {
+        let mut host = Self::new(root)?;
+        host.set_action_events(true);
+        Ok(host)
+    }
     pub(super) fn from_mounted(root: Content) -> Self {
         Self {
             root,
@@ -557,7 +563,8 @@ impl ContentHost {
         let snapshot_current = self
             .geometry_snapshot()
             .is_some_and(|snapshot| snapshot.is_current());
-        if self.reveal_clock.pending
+        if self.dirty
+            || self.reveal_clock.pending
             || self.last_layout != Some((frame, clip))
             || self.last_render_stamp != Some(current_stamp)
             || self.last_palette != Some(palette)
@@ -691,7 +698,14 @@ impl ContentHost {
                     let (frame, clip) = (node.frame, node.clip);
                     node.component_mut::<DialogContent>()
                         .expect("dialog paint owner")
-                        .try_present(scene, text, frame, clip, palette, Some(current))
+                        .try_present(
+                            scene,
+                            text,
+                            frame,
+                            clip,
+                            dialog_theme.palette(),
+                            Some(current),
+                        )
                         .map_err(|error| {
                             scene.record_composition_error(error);
                             CompositionError::SceneFragment(error)
@@ -754,6 +768,8 @@ impl ContentHost {
         self.check_text_services(text)?;
         self.root.reset_label_layouts();
         self.prepare_split_layout(frame, clip);
+        let overlay_bounds = requested.0.intersection(&requested.1).unwrap_or_default();
+        propagate_overlay_bounds(&mut self.root, Some(overlay_bounds));
         let measured = self.root.measure(text, frame.size);
         self.check_text_services(text)?;
         if let Some(id) = self.root.label_failure() {

@@ -22,6 +22,9 @@ pub struct CommandPaletteContent {
     query_clip: Rect,
     trigger_layout: Option<crate::ButtonLayout>,
     compact: bool,
+    trigger_focused: bool,
+    focus_requested: bool,
+    overlay_bounds: Option<Rect>,
     last_frame: Option<std::time::Duration>,
     last_selection: Option<usize>,
 }
@@ -46,6 +49,9 @@ impl CommandPaletteContent {
             query_clip: Rect::default(),
             trigger_layout: None,
             compact: false,
+            trigger_focused: false,
+            focus_requested: false,
+            overlay_bounds: None,
             last_frame: None,
             last_selection: None,
         }
@@ -122,6 +128,8 @@ impl CommandPaletteContent {
             return false;
         }
         self.last_selection = None;
+        self.trigger_focused = false;
+        self.focus_requested = false;
         self.view.open(&mut self.model);
         self.sync_query_text();
         self.sync_child_activation();
@@ -146,6 +154,8 @@ impl CommandPaletteContent {
 
     fn sync_live_state(&mut self) {
         if self.model.combo.disabled {
+            self.trigger_focused = false;
+            self.focus_requested = false;
             self.view.cancel(&mut self.model);
         }
         self.sync_child_activation();
@@ -249,6 +259,9 @@ impl CommandPaletteContent {
 }
 
 impl Component for CommandPaletteContent {
+    fn set_overlay_bounds(&mut self, bounds: Option<Rect>) {
+        self.overlay_bounds = bounds;
+    }
     fn rectangular_input_geometry(&self) -> bool {
         true
     }
@@ -297,19 +310,20 @@ impl Component for CommandPaletteContent {
         // ordinary trigger slot. Both layout and painting use MenuRuntime's
         // shared header geometry and the existing viewport placement rules.
         self.sync_model_query();
+        let overlay_clip = self.overlay_bounds.unwrap_or(clip);
         let width = crate::feedback_view::MenuView::command_header_content_width(
             &mut FrameTextAdapter(text, None, true),
-            clip.size.width,
+            overlay_clip.size.width,
         );
         self.query_size = self.children[1]
-            .measure(text, Size::new(width, clip.size.height))
+            .measure(text, Size::new(width, overlay_clip.size.height))
             .size;
         self.query_frame = self.view.header_frame(
             &mut FrameTextAdapter(text, None, true),
             &self.model,
             self.query_size,
             self.trigger_frame,
-            clip,
+            overlay_clip,
             self.compact,
         );
         self.query_clip = clip;
@@ -321,14 +335,19 @@ impl Component for CommandPaletteContent {
             clip,
         );
         self.trigger_layout = Some(layout);
+        if self.model.combo.open && layout.visible.is_none_or(|r| r.is_empty()) {
+            self.last_selection = None;
+            self.view.cancel(&mut self.model);
+            self.sync_child_activation();
+        }
         self.children[0].arrange(
             text,
             layout.content,
             layout.content.intersection(&clip).unwrap_or_default(),
         );
-        // Retain the original ancestor clip so the field's focus decoration
-        // can use the popup's existing inset outside its content allocation.
-        self.children[1].arrange(text, self.query_frame, clip);
+        // Retain the overlay bounds so the floating query and its focus decoration
+        // render and accept input outside narrow ScrollContent viewports.
+        self.children[1].arrange(text, self.query_frame, overlay_clip);
     }
 
     fn paint(
@@ -358,10 +377,16 @@ impl Component for CommandPaletteContent {
         &mut self,
         scene: &mut Scene,
         text: &mut dyn ButtonTextRenderer,
-        _frame: Rect,
+        frame: Rect,
         clip: Rect,
         theme: ContentTheme,
     ) {
+        if frame.intersection(&clip).is_none_or(|r| r.is_empty()) {
+            self.last_selection = None;
+            self.view.cancel(&mut self.model);
+            self.sync_child_activation();
+            return;
+        }
         if !self.model.combo.open && !self.view.options.is_presented() {
             return;
         }
@@ -397,13 +422,14 @@ impl Component for CommandPaletteContent {
                         .paint(scene, text, frame, query.clip, resolved);
                 }
             };
+        let overlay_clip = self.overlay_bounds.unwrap_or(clip);
         let _ = self.view.render_with_header(
             crate::composite::MenuRenderContext {
                 scene,
                 text: &mut FrameTextAdapter(text, None, true),
                 anchor: self.trigger_frame,
-                visible: clip,
-                clip: Some(clip),
+                visible: overlay_clip,
+                clip: Some(overlay_clip),
                 palette: theme.palette,
                 role: proposal::TextRole::UiBody,
                 compact: self.compact,
@@ -460,7 +486,7 @@ impl Component for CommandPaletteContent {
             parts.push(SemanticPart {
                 index: usize::MAX,
                 frame: layout.frame,
-                focused: false,
+                focused: self.trigger_focused,
                 semantics,
             });
         }
@@ -490,12 +516,17 @@ impl Component for CommandPaletteContent {
         parts
     }
 
+    fn accessibility_focus_requested(&self) -> bool {
+        self.focus_requested
+    }
+
     fn accessibility_action(
         &mut self,
         part: Option<usize>,
         action: &AccessibilityAction,
     ) -> ContentResponse {
         self.last_selection = None;
+        self.focus_requested = false;
         if part.is_some_and(|index| !self.semantic_parts().iter().any(|part| part.index == index)) {
             return ContentResponse::default();
         }
@@ -509,9 +540,14 @@ impl Component for CommandPaletteContent {
                     ..Default::default()
                 }
             }
-            (Some(usize::MAX), AccessibilityAction::Focus) => {
+            (Some(usize::MAX) | None, AccessibilityAction::Focus)
+                if !self.model.combo.disabled && !self.model.combo.open =>
+            {
+                let changed = !self.trigger_focused;
+                self.trigger_focused = true;
+                self.focus_requested = true;
                 self.view.focus_trigger(true);
-                ContentResponse::consumed(false)
+                ContentResponse::consumed(changed)
             }
             (Some(index), AccessibilityAction::Focus) if index != usize::MAX => {
                 let changed = self.view.focus_option(index, &mut self.model);
@@ -542,6 +578,8 @@ impl Component for CommandPaletteContent {
     }
 
     fn set_focus(&mut self, focused: bool, visible: bool) {
+        self.focus_requested = false;
+        self.trigger_focused = focused && !self.model.combo.disabled && !self.model.combo.open;
         if focused {
             self.view.focus_trigger(visible);
         } else {
@@ -697,6 +735,7 @@ impl Component for CommandPaletteContent {
 
     fn event(&mut self, event: &ContentEvent) -> ContentResponse {
         self.last_selection = None;
+        self.focus_requested = false;
         if self.model.combo.open {
             match event {
                 ContentEvent::PointerDown(position) if self.popup_contains(*position) => {
@@ -732,6 +771,7 @@ impl Component for CommandPaletteContent {
                         .view
                         .pointer_up_trigger(pointer.position, &mut self.model);
                     if changed {
+                        self.trigger_focused = false;
                         self.sync_query_text();
                         self.sync_child_activation();
                     }
@@ -759,6 +799,7 @@ impl Component for CommandPaletteContent {
             ContentEvent::PointerUp(position) if !self.model.combo.open => {
                 let changed = self.view.pointer_up_trigger(*position, &mut self.model);
                 if changed {
+                    self.trigger_focused = false;
                     self.sync_query_text();
                     self.sync_child_activation();
                 }
@@ -773,6 +814,7 @@ impl Component for CommandPaletteContent {
                 self.last_selection = None;
                 let result = self.view.trigger_key(*key, *down, &mut self.model);
                 if result.changed {
+                    self.trigger_focused = false;
                     self.sync_query_text();
                     self.sync_child_activation();
                 }

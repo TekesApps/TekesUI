@@ -465,6 +465,8 @@ impl ContentTheme {
     }
     pub fn with_palette(mut self, palette: Palette) -> Self {
         self.palette = palette;
+        self.foreground = None;
+        self.icon_foreground = None;
         self
     }
     pub fn with_foreground(mut self, foreground: Option<Rgba>) -> Self {
@@ -975,6 +977,17 @@ pub trait Component: Debug + Any {
     }
     fn reveal(&mut self, descendant: Rect) -> Rect {
         descendant
+    }
+    /// Root/host overlay bounds available past intermediate `ScrollContent` viewports.
+    fn set_overlay_bounds(&mut self, _bounds: Option<Rect>) {}
+}
+
+pub(super) fn propagate_overlay_bounds(node: &mut Content, bounds: Option<Rect>) {
+    node.component.set_overlay_bounds(bounds);
+    if let Some(children) = node.component.children_mut() {
+        for child in children {
+            propagate_overlay_bounds(child, bounds);
+        }
     }
 }
 

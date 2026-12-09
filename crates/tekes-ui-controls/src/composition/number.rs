@@ -343,6 +343,36 @@ impl NumberFieldContent {
         self.sync_buttons();
         Ok(changed)
     }
+    /// Inject draft text into the editor without changing focus or emitting
+    /// numeric value changes. Rejects active IME composition.
+    pub fn set_draft_text(&mut self, text: &str) -> bool {
+        if self.composing() {
+            return false;
+        }
+        let end = text.encode_utf16().count();
+        let result = match self.editor.replace_value(
+            text,
+            crate::ExternalSelection::Set(end..end),
+            crate::ExternalUndo::Reset,
+        ) {
+            crate::ExternalValueResult::Conflict(crate::ExternalValueConflict::Selection) => {
+                self.editor.replace_value(
+                    text,
+                    crate::ExternalSelection::Reset,
+                    crate::ExternalUndo::Reset,
+                )
+            }
+            other => other,
+        };
+        let changed = matches!(
+            result,
+            crate::ExternalValueResult::Applied { changed: true, .. }
+        );
+        if !matches!(result, crate::ExternalValueResult::Conflict(_)) {
+            self.sync_buttons();
+        }
+        changed
+    }
     pub fn validation(&self) -> NumberValidation {
         match self.format.parse(&self.editor.surface.input.text) {
             Err(NumberParseError::Incomplete) => NumberValidation::Incomplete,

@@ -62,6 +62,7 @@ pub struct SelectContent {
     disabled: bool,
     error: bool,
     compact: bool,
+    overlay_bounds: Option<Rect>,
     last_frame: Option<std::time::Duration>,
 }
 impl SelectContent {
@@ -82,6 +83,7 @@ impl SelectContent {
             disabled: false,
             error: false,
             compact: false,
+            overlay_bounds: None,
             last_frame: None,
         }
     }
@@ -448,6 +450,9 @@ impl SelectContent {
     }
 }
 impl Component for SelectContent {
+    fn set_overlay_bounds(&mut self, bounds: Option<Rect>) {
+        self.overlay_bounds = bounds;
+    }
     fn rectangular_input_geometry(&self) -> bool {
         true
     }
@@ -503,10 +508,14 @@ impl Component for SelectContent {
         &mut self,
         scene: &mut Scene,
         text: &mut dyn ButtonTextRenderer,
-        _frame: Rect,
+        frame: Rect,
         clip: Rect,
         theme: ContentTheme,
     ) {
+        if frame.intersection(&clip).is_none_or(|r| r.is_empty()) {
+            self.revoke();
+            return;
+        }
         if let Some(context) = text.motion_context() {
             self.view.set_reduced_motion(context.reduced_motion);
             if let Some(previous) = self.last_frame.replace(context.now) {
@@ -515,13 +524,14 @@ impl Component for SelectContent {
             }
         }
         let labels = self.labels.iter().map(String::as_str).collect::<Vec<_>>();
+        let overlay_clip = self.overlay_bounds.unwrap_or(clip);
         self.view.render_options(
             scene,
             &mut TextAdapter(text),
             &mut self.model,
             &labels,
-            clip,
-            Some(clip),
+            overlay_clip,
+            Some(overlay_clip),
             theme.palette,
             proposal::TextRole::UiBody,
             self.compact,

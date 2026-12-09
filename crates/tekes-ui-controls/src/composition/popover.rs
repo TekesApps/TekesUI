@@ -408,16 +408,22 @@ impl Component for PopoverContent {
         part: Option<usize>,
         action: &AccessibilityAction,
     ) -> ContentResponse {
-        if self.model.open
-            && part == Some(0)
-            && self.view.logical_focus_target().is_some()
-            && matches!(action, AccessibilityAction::Press)
-        {
-            self.close(PopoverCloseReason::Dismiss);
-            ContentResponse::consumed(true)
-        } else {
-            ContentResponse::default()
+        if self.model.open && part == Some(0) && self.view.logical_focus_target().is_some() {
+            match action {
+                AccessibilityAction::Press => {
+                    self.close(PopoverCloseReason::Dismiss);
+                    return ContentResponse::consumed(true);
+                }
+                AccessibilityAction::Focus => {
+                    let changed = !self.dismiss_focused;
+                    self.dismiss_focused = true;
+                    self.view.focus_dismiss(true, true);
+                    return ContentResponse::consumed(changed);
+                }
+                _ => {}
+            }
         }
+        ContentResponse::default()
     }
     fn lifecycle(&mut self, event: Lifecycle) {
         if event == Lifecycle::Unmounted {

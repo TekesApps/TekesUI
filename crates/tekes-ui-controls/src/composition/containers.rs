@@ -485,6 +485,7 @@ pub struct ScrollContent {
     pub(super) children: Vec<Content>,
     pub(super) viewport: Rect,
     pub(super) clip: Rect,
+    pub(super) overlay_bounds: Option<Rect>,
     pub(super) scrollbar_pointer: Option<bool>,
     pub(super) pointer_hovered: bool,
     pub(super) content_insets: crate::layout::Insets,
@@ -542,6 +543,7 @@ impl ScrollContent {
             children: vec![child],
             viewport: Rect::default(),
             clip: Rect::default(),
+            overlay_bounds: None,
             scrollbar_pointer: None,
             pointer_hovered: false,
             content_insets: crate::layout::Insets::ZERO,
@@ -832,8 +834,10 @@ impl ScrollContent {
     ) -> Rect {
         let origin = self.scroll.geometry(frame, Some(clip)).content_origin();
         let child_clip = self.content_clip(frame, clip);
+        let child_overlay = self.overlay_bounds.unwrap_or(clip);
         let mut y = origin.y + insets.top;
         for (c, &h) in self.children.iter_mut().zip(heights) {
+            propagate_overlay_bounds(c, Some(child_overlay));
             c.arrange(
                 text,
                 Rect::new(origin.x + insets.left, y, width, h),
@@ -853,6 +857,9 @@ struct PreparedScrollContentPointer {
 }
 impl action_preparation::OriginalActionDecision for PreparedScrollContentPointer {}
 impl Component for ScrollContent {
+    fn set_overlay_bounds(&mut self, bounds: Option<Rect>) {
+        self.overlay_bounds = bounds;
+    }
     fn host_reveal_local_clip(&self) -> Option<Rect> {
         // Publish only the local boundary; the planner intersects the moving
         // ancestor clip, just as arrange does. Freezing that ancestor here would
@@ -1900,9 +1907,9 @@ impl Component for ThemeScopeContent {
         Some(&mut self.children)
     }
 
-    fn child_theme(&self, mut theme: ContentTheme) -> ContentTheme {
-        theme.palette = self.resolver.apply(theme.palette);
-        theme
+    fn child_theme(&self, theme: ContentTheme) -> ContentTheme {
+        let palette = self.resolver.apply(theme.palette);
+        theme.with_palette(palette)
     }
 
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {

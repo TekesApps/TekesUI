@@ -71,11 +71,23 @@ impl Component for SelectableListContent {
         self.model.count > 0
     }
     fn set_focus(&mut self, focused: bool, visible: bool) {
+        self.view.legacy_focus_requested = false;
         if focused {
-            self.view.focus(self.model.selected.unwrap_or(0), visible);
+            let target = self
+                .view
+                .legacy_focused_row
+                .filter(|&i| i < self.model.count)
+                .or(self.model.selected)
+                .unwrap_or(0);
+            self.view.focus(target, visible);
+            self.view.legacy_focused_row = (target < self.model.count).then_some(target);
         } else {
             self.view.blur();
+            self.view.legacy_focused_row = None;
         }
+    }
+    fn accessibility_focus_requested(&self) -> bool {
+        self.view.legacy_focus_requested
     }
     fn semantics(&self) -> ContentSemantics {
         ContentSemantics::new(ContentRole::List, &self.name)
@@ -92,7 +104,8 @@ impl Component for SelectableListContent {
                 Some(SemanticPart {
                     index: row.id,
                     frame: row.frame,
-                    focused: false,
+                    focused: self.view.legacy_focused_row == Some(row.id)
+                        && row.id < self.model.count,
                     semantics,
                 })
             })
@@ -103,22 +116,38 @@ impl Component for SelectableListContent {
         part: Option<usize>,
         action: &AccessibilityAction,
     ) -> ContentResponse {
-        if matches!(action, AccessibilityAction::Press)
-            && let Some(index) = part
-            && index < self.model.count
-        {
-            let changed = self.model.select(index);
-            self.view.focus(index, false);
-            return ContentResponse {
-                consumed: true,
-                changed,
-                activated: true,
-                ..Default::default()
-            };
+        self.view.legacy_focus_requested = false;
+        let Some(index) = part.filter(|&index| index < self.model.count) else {
+            return ContentResponse::default();
+        };
+        match action {
+            AccessibilityAction::Press => {
+                let changed = self.model.select(index);
+                self.view.focus(index, false);
+                self.view.legacy_focused_row = Some(index);
+                self.view.legacy_focus_requested = true;
+                ContentResponse {
+                    consumed: true,
+                    changed,
+                    activated: true,
+                    ..Default::default()
+                }
+            }
+            AccessibilityAction::Focus => {
+                if !self.view.layout().items.iter().any(|row| row.id == index) {
+                    return ContentResponse::default();
+                }
+                let changed = self.view.legacy_focused_row != Some(index);
+                self.view.focus(index, true);
+                self.view.legacy_focused_row = Some(index);
+                self.view.legacy_focus_requested = true;
+                ContentResponse::consumed(changed)
+            }
+            _ => ContentResponse::default(),
         }
-        ContentResponse::default()
     }
     fn event(&mut self, event: &ContentEvent) -> ContentResponse {
+        self.view.legacy_focus_requested = false;
         use crate::collections_view::CollectionEvent;
         let mut response = ContentResponse::default();
         let result = match event {
@@ -128,11 +157,26 @@ impl Component for SelectableListContent {
             }
             ContentEvent::PointerDown(point) => {
                 let result = self.view.pointer_down(*point, &mut self.model);
+                if result != CollectionEvent::Ignored {
+                    self.view.legacy_focused_row = self.model.selected;
+                }
                 response.capture_pointer = result != CollectionEvent::Ignored;
                 result
             }
             ContentEvent::PointerUp(point) => self.view.pointer_up(*point, &mut self.model),
-            ContentEvent::Key { key, down } => self.view.key(*key, *down, &mut self.model),
+            ContentEvent::Key { key, down } => {
+                let result = self.view.key(*key, *down, &mut self.model);
+                if *down
+                    && result != CollectionEvent::Ignored
+                    && matches!(
+                        key,
+                        ControlKey::Up | ControlKey::Down | ControlKey::Home | ControlKey::End
+                    )
+                {
+                    self.view.legacy_focused_row = self.model.selected;
+                }
+                result
+            }
             ContentEvent::Cancel => {
                 self.view.cancel();
                 return ContentResponse::consumed(true);

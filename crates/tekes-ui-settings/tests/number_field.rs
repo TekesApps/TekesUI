@@ -368,3 +368,74 @@ default = false
     assert!(toggle_form.host().get(ComponentId(5)).is_none());
     assert_eq!(toggle_form.host().focused(), None);
 }
+
+#[test]
+fn settings_form_loads_invalid_integer_and_decimal_drafts_without_focus_changes() {
+    let numeric_schema = Schema::parse(
+        r#"
+schema_version = 1
+namespace = "test.numeric.restore"
+provider = "test.numeric.restore.settings"
+
+[[pages]]
+id = "general"
+label = "General"
+
+[[groups]]
+id = "general"
+page = "general"
+label = "General"
+
+[[groups.items]]
+id = "limits"
+label = "Limits"
+
+[[groups.items.fields]]
+id = "threads"
+path = ["general", "threads"]
+label = "Threads"
+type = "integer"
+default = 4
+min = 1
+max = 16
+step = 1
+
+[[groups.items.fields]]
+id = "scale"
+path = ["general", "scale"]
+label = "Scale"
+type = "decimal"
+default = 1.5
+min = 0.5
+max = 4.0
+step = 0.25
+suffix = "x"
+"#,
+    )
+    .unwrap();
+
+    let mut draft = Draft::new(Snapshot::default());
+    draft.edit(&numeric_schema.settings[0], "1.5".into());
+    draft.edit(&numeric_schema.settings[1], "not-a-number".into());
+
+    let mut form = SettingsForm::new_autosave(&numeric_schema, &draft).unwrap();
+    form.with_host_mut(|host| {
+        assert_eq!(host.focused(), None);
+        for (index, expected_text, expected_default) in
+            [(0_u64, "1.5", 4.0), (1_u64, "not-a-number", 1.5)]
+        {
+            let id = ComponentId(100 + index);
+            let number = host
+                .get_mut(id)
+                .unwrap()
+                .component_mut::<NumberFieldContent>()
+                .unwrap();
+            let state = number.edit_state();
+            assert!(!state.focused, "draft restore must not focus field {index}");
+            assert!(!number.has_value_changes());
+            assert_eq!(state.text, expected_text);
+            assert_eq!(state.committed_value, expected_default);
+            assert_eq!(state.validation, NumberValidation::Invalid);
+        }
+    });
+}

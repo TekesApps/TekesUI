@@ -2,10 +2,10 @@ use crate::{Draft, FieldPresentation, FieldType, Result, Schema, SettingsError};
 use tekes_ui_controls::{
     ButtonTextRenderer, Insets, TextSurfaceAlignment, TextSurfacePresentation,
     composition::{
-        Component, ComponentId, Content, ContentActionPayload, ContentEvent, ContentHost,
-        DecimalNumberFormat, GroupedFormRowContent, MenuContent, MenuEntry, NumberCommitReason,
-        NumberFieldContent, NumberFormat, NumberParseError, NumberValidation, RadioGroupContent,
-        ScrollContent, StackContent, SwitchContent, TextContent, TextFieldContent,
+        ComponentId, Content, ContentActionPayload, ContentEvent, ContentHost, DecimalNumberFormat,
+        GroupedFormRowContent, MenuContent, MenuEntry, NumberCommitReason, NumberFieldContent,
+        NumberFormat, NumberParseError, NumberValidation, RadioGroupContent, ScrollContent,
+        StackContent, SwitchContent, TextContent, TextFieldContent,
     },
     extended::{Axis, Stack},
 };
@@ -265,16 +265,7 @@ impl SettingsForm {
                             number.set_alignment(TextSurfaceAlignment::Trailing);
                             number.set_borderless(true);
                             if parsed.is_none() {
-                                number.set_focus(true, false);
-                                number.event(&ContentEvent::TextCommand(
-                                    tekes_ui_controls::TextEditCommand::SelectAll,
-                                ));
-                                number.event(&ContentEvent::Commit {
-                                    text: raw.clone(),
-                                    replacement: None,
-                                });
-                                number.set_focus(false, false);
-                                let _ = number.drain_value_changes();
+                                number.set_draft_text(&raw);
                             }
                             Content::new(ids[index], number)
                         }
