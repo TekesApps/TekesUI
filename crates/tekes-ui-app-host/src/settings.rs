@@ -439,6 +439,11 @@ impl SettingsSurface {
     pub fn restoring(&self) -> bool {
         self.pending && self.restoring
     }
+    #[cfg(test)]
+    pub(crate) fn set_restoring_for_test(&mut self, restoring: bool) {
+        self.pending = restoring;
+        self.restoring = restoring;
+    }
     pub fn needs_frame(&self) -> bool {
         self.due.is_some() && !self.pending
     }
