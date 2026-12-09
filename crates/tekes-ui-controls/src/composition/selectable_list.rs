@@ -160,6 +160,54 @@ struct Prepared {
     ids: BTreeSet<ComponentId>,
     mounts: usize,
 }
+type ListMetricsKey = (u32, u32, u32, usize, u64, bool, bool, bool);
+
+const CACHE_DIRTY: u8 = 0;
+const CACHE_TRAVERSAL_CLEAN: u8 = 1;
+const CACHE_FULL_CLEAN: u8 = 2;
+
+struct ListValidationCache {
+    state: std::sync::atomic::AtomicU8,
+    revision: std::sync::atomic::AtomicU64,
+}
+impl ListValidationCache {
+    fn new() -> Self {
+        Self {
+            state: std::sync::atomic::AtomicU8::new(CACHE_DIRTY),
+            revision: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+    fn mark_dirty(&self) {
+        self.state
+            .store(CACHE_DIRTY, std::sync::atomic::Ordering::Release);
+    }
+    fn mark_traversal_clean(&self, revision: u64) {
+        self.revision
+            .store(revision, std::sync::atomic::Ordering::Release);
+        self.state
+            .store(CACHE_TRAVERSAL_CLEAN, std::sync::atomic::Ordering::Release);
+    }
+    fn mark_full_clean(&self, revision: u64) {
+        self.revision
+            .store(revision, std::sync::atomic::Ordering::Release);
+        self.state
+            .store(CACHE_FULL_CLEAN, std::sync::atomic::Ordering::Release);
+    }
+    fn is_traversal_clean(&self, revision: u64) -> bool {
+        self.state.load(std::sync::atomic::Ordering::Acquire) >= CACHE_TRAVERSAL_CLEAN
+            && self.revision.load(std::sync::atomic::Ordering::Acquire) == revision
+    }
+    fn is_full_clean(&self, revision: u64) -> bool {
+        self.state.load(std::sync::atomic::Ordering::Acquire) == CACHE_FULL_CLEAN
+            && self.revision.load(std::sync::atomic::Ordering::Acquire) == revision
+    }
+}
+impl std::fmt::Debug for ListValidationCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ListValidationCache")
+    }
+}
+
 /// All limits are one-dimensional. max_staging_units also caps target nodes,
 /// depth, parts and the conservative simultaneous structural staging peak.
 /// max_utf8_bytes bounds retained and staged text (not process memory/OOM).
@@ -178,8 +226,11 @@ pub struct KeyedSelectableListContent {
     needs_exposure: bool,
     activity_epoch: u64,
     exhausted: bool,
+    validation_cache: ListValidationCache,
+    custom_slots: Vec<usize>,
     last_intent: Option<ListIntent>,
     navigation_reveal: Option<Result<HostRevealOutcome, HostRevealError>>,
+    slot_metrics_cache: Option<(ListMetricsKey, f32, bool, Vec<Option<Size>>)>,
 }
 impl SelectableListContent {
     pub fn keyed(
@@ -221,8 +272,11 @@ impl KeyedSelectableListContent {
             needs_exposure: true,
             activity_epoch: 0,
             exhausted: false,
+            validation_cache: ListValidationCache::new(),
+            custom_slots: Vec::new(),
             last_intent: None,
             navigation_reveal: None,
+            slot_metrics_cache: None,
         };
         let p = c.prepare(s, rows, (0, 0))?;
         let mut range = actions::reserve_mounts(p.mounts).ok_or(ListContentError::MountCapacity)?;
@@ -232,6 +286,7 @@ impl KeyedSelectableListContent {
     /// Use the shared navigation row geometry without exposing collection state.
     pub fn set_navigation_layout(&mut self, value: bool) {
         self.view.set_navigation_layout(value);
+        self.slot_metrics_cache = None;
     }
     pub fn with_compact(mut self, compact: bool) -> Self {
         self.view.set_compact(compact);
@@ -241,6 +296,7 @@ impl KeyedSelectableListContent {
         if self.view.compact() != compact {
             self.view.set_compact(compact);
             self.view.invalidate_list_layout(&self.model);
+            self.slot_metrics_cache = None;
         }
     }
     pub fn compact(&self) -> bool {
@@ -279,7 +335,7 @@ impl KeyedSelectableListContent {
         &self.model
     }
     pub fn selected_key(&self) -> Option<K> {
-        self.validate_all().ok()?;
+        self.validate_all_cached().ok()?;
         self.model.selected_key()
     }
     /// Last keyboard-navigation reveal attempt on this original owner. A new
@@ -298,11 +354,11 @@ impl KeyedSelectableListContent {
             .flatten()
     }
     pub fn select_key(&mut self, k: K) -> Result<bool, ListContentError> {
-        self.validate_all()?;
+        self.validate_all_cached()?;
         Ok(self.model.select_key(k))
     }
     pub fn clear_selection(&mut self) -> Result<bool, ListContentError> {
-        self.validate_all()?;
+        self.validate_all_cached()?;
         Ok(self.model.clear_selection())
     }
     pub fn replace_keyed(
@@ -320,6 +376,13 @@ impl KeyedSelectableListContent {
         Ok(())
     }
     fn structure(&self) -> Result<(), ListContentError> {
+        let res = self.structure_impl();
+        if res.is_err() {
+            self.validation_cache.mark_dirty();
+        }
+        res
+    }
+    fn structure_impl(&self) -> Result<(), ListContentError> {
         if self.children.len() != self.model.original().count
             || self.registered.len() != self.children.len()
         {
@@ -405,6 +468,41 @@ impl KeyedSelectableListContent {
         }
         Ok(())
     }
+    fn traversal_cached(&self) -> Result<(), ListContentError> {
+        let revision = self.model.revision();
+        if self.validation_cache.is_traversal_clean(revision) {
+            return Ok(());
+        }
+        self.traversal()?;
+        self.validation_cache.mark_traversal_clean(revision);
+        Ok(())
+    }
+    fn validate_all_cached(&self) -> Result<(), ListContentError> {
+        let revision = self.model.revision();
+        if self.validation_cache.is_full_clean(revision) {
+            if !self.custom_slots.is_empty() {
+                let items = &self.model.snapshot().items;
+                for &idx in &self.custom_slots {
+                    let Some(c) = self.children.get(idx) else {
+                        self.validation_cache.mark_dirty();
+                        return Err(ListContentError::InvalidStructure);
+                    };
+                    let Some(item) = items.get(idx) else {
+                        self.validation_cache.mark_dirty();
+                        return Err(ListContentError::InvalidStructure);
+                    };
+                    if let Err(err) = self.passive(c, item.key, true, 1) {
+                        self.validation_cache.mark_dirty();
+                        return Err(err);
+                    }
+                }
+            }
+            return Ok(());
+        }
+        self.validate_all()?;
+        self.validation_cache.mark_full_clean(revision);
+        Ok(())
+    }
     fn validate_all(&self) -> Result<(), ListContentError> {
         self.structure()?;
         let mut ids = BTreeSet::new();
@@ -454,13 +552,14 @@ impl KeyedSelectableListContent {
     ) -> Result<(BTreeMap<K, Exposure>, usize), ListContentError> {
         let mut next = self.next;
         let mut map = BTreeMap::new();
+        let display_set: std::collections::HashSet<K> = s.display_items.iter().copied().collect();
         // All V capacity is checked before constructing the first replacement.
         let needed = s
             .items
             .iter()
             .zip(inc)
             .filter(|(i, n)| {
-                s.display_items.contains(&i.key)
+                display_set.contains(&i.key)
                     && (!reuse
                         || self
                             .exposures
@@ -472,7 +571,7 @@ impl KeyedSelectableListContent {
             .checked_add(needed)
             .ok_or(ListContentError::TokenCapacity)?;
         for (item, incarnation) in s.items.iter().zip(inc) {
-            if !s.display_items.contains(&item.key) {
+            if !display_set.contains(&item.key) {
                 continue;
             }
             let exposure = if reuse {
@@ -566,12 +665,17 @@ impl KeyedSelectableListContent {
         };
         let mut mounts = 0;
         if self.mounted {
+            let mut target_rows = std::collections::HashMap::new();
+            if same {
+                target_rows.reserve(rows.len());
+                for r in rows {
+                    target_rows.insert(r.key, r);
+                }
+            }
             for (item, c) in self.model.snapshot().items.iter().zip(&self.children) {
-                let retained = same && rows.iter().any(|r| r.key == item.key);
-                let kept = retained
-                    && rows
-                        .iter()
-                        .any(|r| r.key == item.key && matches!(r.display, ListDisplayUpdate::Keep));
+                let target_row = same.then(|| target_rows.get(&item.key).copied()).flatten();
+                let retained = target_row.is_some();
+                let kept = target_row.is_some_and(|r| matches!(r.display, ListDisplayUpdate::Keep));
                 if !retained {
                     mounts = add(mounts, 1)?;
                 }
@@ -617,6 +721,7 @@ impl KeyedSelectableListContent {
             .zip(std::mem::take(&mut self.children))
             .collect();
         let mut discarded = Vec::new();
+        let mut custom_slots = Vec::new();
         self.registered.clear();
         for row in rows {
             let retained = if same { old.remove(&row.key) } else { None };
@@ -654,6 +759,9 @@ impl KeyedSelectableListContent {
             slot.children = display.into_iter().collect();
             slot.ink = None;
             slot.arranged = false;
+            if slot.display.is_some() {
+                custom_slots.push(self.children.len());
+            }
             self.registered
                 .insert(row.key, (row.row_id, slot.owner.clone()));
             wrapper.suppress_semantics();
@@ -677,6 +785,9 @@ impl KeyedSelectableListContent {
         self.needs_exposure = !(self.mounted && self.window_active && !self.disabled);
         self.view = p.view;
         self.last_intent = None;
+        self.custom_slots = custom_slots;
+        self.validation_cache.mark_full_clean(self.model.revision());
+        self.slot_metrics_cache = None;
         for (item, c) in self.model.snapshot().items.iter().zip(&mut self.children) {
             c.set_composition_active(self.model.display_ordinal(item.key).is_some());
         }
@@ -684,6 +795,7 @@ impl KeyedSelectableListContent {
     }
     fn revoke(&mut self) {
         self.navigation_reveal = None;
+        self.slot_metrics_cache = None;
         self.exposures.clear();
         self.needs_exposure = true;
         self.view.blur();
@@ -698,7 +810,7 @@ impl KeyedSelectableListContent {
     /// Fallible full-V capacity reservation after mount/activity/enable. Failure
     /// leaves authorization withdrawn and never publishes a partial token map.
     pub fn prepare_exposure(&mut self) -> Result<(), ListContentError> {
-        self.validate_all()?;
+        self.validate_all_cached()?;
         if self.exhausted {
             return Err(ListContentError::TokenCapacity);
         }
@@ -718,7 +830,7 @@ impl KeyedSelectableListContent {
         Ok(())
     }
     pub fn set_disabled(&mut self, value: bool) -> Result<bool, ListContentError> {
-        self.validate_all()?;
+        self.validate_all_cached()?;
         if self.disabled == value {
             return Ok(false);
         }
@@ -735,7 +847,7 @@ impl KeyedSelectableListContent {
             && self.window_active
             && !self.exhausted
             && !self.needs_exposure
-            && self.validate_all().is_ok()
+            && self.validate_all_cached().is_ok()
     }
     fn available(&self) -> bool {
         self.publishable() && !self.disabled
@@ -783,16 +895,29 @@ impl KeyedSelectableListContent {
             ..Default::default()
         }
     }
+    fn slot_metrics_key(&self, text: &mut dyn ButtonTextRenderer, width: f32) -> ListMetricsKey {
+        (
+            width.max(0.).to_bits(),
+            text.resolved_font_size(proposal::TextRole::UiBody)
+                .to_bits(),
+            text.backing_scale().to_bits(),
+            Arc::as_ptr(&self.model.view_identity()) as usize,
+            self.model.revision(),
+            self.disabled,
+            self.view.compact(),
+            self.view.navigation_layout(),
+        )
+    }
     fn measured(&mut self, text: &mut dyn ButtonTextRenderer, a: Size) -> Vec<Option<Size>> {
         let w = ListView::content_width(&mut TextAdapter(text), a.width);
-        self.children
-            .iter_mut()
-            .map(|c| {
-                c.component_mut::<ListRowSlot>()
-                    .and_then(|w| w.children.first_mut())
-                    .map(|c| c.measure(text, Size::new(w, a.height)).size)
-            })
-            .collect()
+        let mut sizes = vec![None; self.children.len()];
+        for &idx in self.model.display_indices() {
+            sizes[idx] = self.children[idx]
+                .component_mut::<ListRowSlot>()
+                .and_then(|slot| slot.children.first_mut())
+                .map(|c| c.measure(text, Size::new(w, a.height)).size);
+        }
+        sizes
     }
 }
 impl Prepared {
@@ -825,9 +950,7 @@ impl KeyedSelectableListContent {
 }
 impl Component for KeyedSelectableListContent {
     fn host_reveal_passthrough(&self) -> bool {
-        self.publishable()
-            && self.validate_all().is_ok()
-            && self.view.layout_keyed(&self.model).is_some()
+        self.publishable() && self.view.layout_keyed(&self.model).is_some()
     }
     fn host_reveal_local_clip(&self) -> Option<Rect> {
         if !self.publishable() {
@@ -845,18 +968,21 @@ impl Component for KeyedSelectableListContent {
         true
     }
     fn validate(&self) -> Result<(), CompositionError> {
-        self.validate_all()
+        self.validate_all_cached()
             .map_err(|_| CompositionError::InvalidSlotCount)
     }
     fn children(&self) -> &[Content] {
-        if self.traversal().is_ok() {
+        if self.traversal_cached().is_ok() {
             &self.children
         } else {
             &[]
         }
     }
     fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
-        self.traversal().is_ok().then_some(&mut self.children)
+        self.traversal_cached().is_ok().then(|| {
+            self.validation_cache.mark_dirty();
+            &mut self.children
+        })
     }
     fn focusable(&self) -> bool {
         self.available() && !self.model.display_indices().is_empty()
@@ -910,21 +1036,16 @@ impl Component for KeyedSelectableListContent {
         }
     }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
-        if self.validate_all().is_err() {
+        if self.validate_all_cached().is_err() {
             return MeasuredChild::new(Size::default());
         }
+        let key = self.slot_metrics_key(text, a.width);
         let sizes = self.measured(text, a);
-        let labels = self
-            .model
-            .snapshot()
-            .items
-            .iter()
-            .map(|i| i.name.clone())
-            .collect::<Vec<_>>();
-        MeasuredChild::new(self.view.measure_current_content_rows(
+        let has_custom = sizes.iter().any(Option::is_some);
+        self.slot_metrics_cache = Some((key, a.height, has_custom, sizes.clone()));
+        MeasuredChild::new(self.view.measure_content_keyed(
             &mut TextAdapter(text),
-            &labels,
-            self.model.display_indices(),
+            &self.model,
             a.width,
             &sizes,
         ))
@@ -939,7 +1060,21 @@ impl Component for KeyedSelectableListContent {
             self.view.invalidate_list_layout(&self.model);
             return;
         }
-        let sizes = self.measured(text, f.size);
+        let key = self.slot_metrics_key(text, f.size.width);
+        // Single-pass handoff only: consume the pending measurement from this
+        // pass so subsequent renders with updated text renderers re-measure.
+        let sizes = if let Some((cached_key, cached_height, has_custom, cached)) =
+            self.slot_metrics_cache.take()
+            && cached_key == key
+            && (!has_custom
+                || cached_height >= 1e8
+                || !cached_height.is_finite()
+                || cached_height.max(0.).to_bits() == f.size.height.max(0.).to_bits())
+        {
+            cached
+        } else {
+            self.measured(text, f.size)
+        };
         self.view
             .arrange_content_keyed(&mut TextAdapter(text), &self.model, f, Some(c), &sizes);
         let Some(layout) = self.view.layout_keyed(&self.model) else {
@@ -947,13 +1082,13 @@ impl Component for KeyedSelectableListContent {
         };
         let layout = layout.clone();
         let clip = c.intersection(&f).unwrap_or_default();
-        for row in &layout.items {
+        for (ordinal, row) in layout.items.iter().enumerate() {
             let wrapper = &mut self.children[row.id];
             wrapper.frame = row.frame;
             wrapper.clip = clip;
             if let Some(slot) = wrapper.component_mut::<ListRowSlot>()
                 && let Some(child) = slot.children.first_mut()
-                && let Some(frame) = self.view.list_content_frame(row.id)
+                && let Some(frame) = self.view.list_content_frame_at(ordinal)
             {
                 child.arrange(
                     text,
@@ -972,20 +1107,27 @@ impl Component for KeyedSelectableListContent {
         _: Rect,
         t: ContentTheme,
     ) {
-        if !self.mounted || self.exhausted || self.validate_all().is_err() {
+        if !self.mounted || self.exhausted || self.validate_all_cached().is_err() {
             return;
         }
         let surface = t.surface_declared.then_some(t.surface());
         self.view
             .paint_content_keyed(s, &mut TextAdapter(text), &self.model, t.palette, surface);
-        for (i, c) in self.children.iter_mut().enumerate() {
-            if let Some(w) = c.component_mut::<ListRowSlot>() {
-                w.ink = self.view.list_row_ink(i, t.palette, surface);
+        let visible_range = self.view.visible_row_range();
+        let display_indices = self.model.display_indices();
+        for ordinal in visible_range {
+            if let Some(&item_idx) = display_indices.get(ordinal)
+                && let Some(w) = self
+                    .children
+                    .get_mut(item_idx)
+                    .and_then(|c| c.component_mut::<ListRowSlot>())
+            {
+                w.ink = self.view.list_row_ink_at(ordinal, t.palette, surface);
             }
         }
     }
     fn semantic_hidden(&self) -> bool {
-        self.validate_all().is_err()
+        self.validate_all_cached().is_err()
             || self
                 .view
                 .layout_keyed(&self.model)
@@ -1110,24 +1252,26 @@ impl ContentHost {
         let Some(node) = self.scope().find_active(owner) else {
             return false;
         };
-        let Some(row) = node
+        let row = node
             .component::<KeyedSelectableListContent>()
             .and_then(KeyedSelectableListContent::focused_row_id)
-        else {
+            .or_else(|| {
+                node.component::<DataTableContent>()
+                    .and_then(DataTableContent::focused_row_id)
+            });
+        let Some(row) = row else {
             return false;
         };
         let mount = node.mount;
-        let row_mount = self
-            .scope()
-            .find_active(row)
-            .expect("registered List row")
-            .mount;
-        self.root
-            .find_mut(owner)
-            .unwrap()
-            .component_mut::<KeyedSelectableListContent>()
-            .unwrap()
-            .navigation_reveal = None;
+        let Some(row_mount) = self.scope().find_active(row).map(|n| n.mount) else {
+            return false;
+        };
+        let owner_node = self.root.find_mut(owner).unwrap();
+        if let Some(list) = owner_node.component_mut::<KeyedSelectableListContent>() {
+            list.navigation_reveal = None;
+        } else if let Some(table) = owner_node.component_mut::<DataTableContent>() {
+            table.set_navigation_reveal(None);
+        }
         self.list_navigation_reveal = Some(ListNavigationReveal {
             owner,
             mount,
@@ -1156,8 +1300,8 @@ impl ContentHost {
     }
     // Consume only after normal layout has published the latest row frames.
     // Repeated keys coalesce into the latest original row identity. Keep that
-    // identity across a layout becoming empty-clipped: ListView may then clear
-    // its visual focus, but the planner must report the precise clip refusal.
+    // identity across a layout becoming empty-clipped: ListView/DataTableView may
+    // then clear its visual focus, but the planner must report the precise clip refusal.
     pub(super) fn apply_list_navigation_reveal(
         &mut self,
     ) -> Option<Result<HostRevealOutcome, HostRevealError>> {
@@ -1176,12 +1320,12 @@ impl ContentHost {
             .and_then(|plan| self.commit_host_reveal(plan));
         // Planning/commit invokes no callbacks: the authenticated owner is still
         // the same mount. Retain both precise refusals and complete outcomes.
-        self.root
-            .find_mut(request.owner)
-            .unwrap()
-            .component_mut::<KeyedSelectableListContent>()
-            .unwrap()
-            .navigation_reveal = Some(result);
+        let owner_node = self.root.find_mut(request.owner).unwrap();
+        if let Some(list) = owner_node.component_mut::<KeyedSelectableListContent>() {
+            list.navigation_reveal = Some(result);
+        } else if let Some(table) = owner_node.component_mut::<DataTableContent>() {
+            table.set_navigation_reveal(Some(result));
+        }
         Some(result)
     }
 }

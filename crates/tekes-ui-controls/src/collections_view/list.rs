@@ -20,6 +20,57 @@ struct ListViewIdentity {
     arranged: bool,
     items: Vec<(crate::extended::ListItemKey, u64)>,
 }
+#[derive(Clone, Copy)]
+enum ListLabels<'a> {
+    Strings(&'a [String]),
+    Keyed(&'a [crate::extended::KeyedListItem]),
+}
+impl ListLabels<'_> {
+    fn get(&self, index: usize) -> &str {
+        match self {
+            Self::Strings(labels) => labels.get(index).map_or("", String::as_str),
+            Self::Keyed(items) => items.get(index).map_or("", |i| i.name.as_str()),
+        }
+    }
+}
+#[derive(Clone, Debug)]
+struct ListMeasureKey {
+    width_bits: u32,
+    font_size_bits: u32,
+    backing_scale_bits: u32,
+    compact: bool,
+    navigation_layout: bool,
+    keyed_revision: (std::sync::Arc<()>, u64),
+    sizes: Vec<Option<tekes_ui_scene::Size>>,
+}
+impl ListMeasureKey {
+    fn matches(
+        &self,
+        width: f32,
+        font_size: f32,
+        backing_scale: f32,
+        compact: bool,
+        navigation_layout: bool,
+        keyed: (&std::sync::Arc<()>, u64),
+        sizes: &[Option<tekes_ui_scene::Size>],
+    ) -> bool {
+        self.width_bits == width.to_bits()
+            && self.font_size_bits == font_size.to_bits()
+            && self.backing_scale_bits == backing_scale.to_bits()
+            && self.compact == compact
+            && self.navigation_layout == navigation_layout
+            && std::sync::Arc::ptr_eq(&self.keyed_revision.0, keyed.0)
+            && self.keyed_revision.1 == keyed.1
+            && self.sizes.as_slice() == sizes
+    }
+}
+#[derive(Clone, Debug)]
+struct ListMeasureResult {
+    key: ListMeasureKey,
+    extents: Vec<tekes_ui_scene::Size>,
+    heights: Vec<f32>,
+    content_height: f32,
+}
 #[derive(Clone, Debug)]
 pub struct ListView {
     pub(super) layout: CollectionLayout,
@@ -35,6 +86,9 @@ pub struct ListView {
     pub(super) row_custom: Vec<bool>,
     pub(super) list_ancestor_clip: Option<Rect>,
     pub(super) unavailable_layout: CollectionLayout,
+    pending_measure: Option<ListMeasureResult>,
+    pub(crate) legacy_focused_row: Option<usize>,
+    pub(crate) legacy_focus_requested: bool,
 }
 impl Default for ListView {
     fn default() -> Self {
@@ -55,6 +109,9 @@ impl Default for ListView {
             row_custom: Vec::new(),
             list_ancestor_clip: None,
             unavailable_layout: CollectionLayout::default(),
+            pending_measure: None,
+            legacy_focused_row: None,
+            legacy_focus_requested: false,
         }
     }
 }
@@ -84,6 +141,7 @@ impl ListView {
         if self.navigation_layout != navigation {
             self.cancel();
             self.navigation_layout = navigation;
+            self.pending_measure = None;
         }
     }
     pub fn with_compact(mut self, compact: bool) -> Self {
@@ -94,10 +152,14 @@ impl ListView {
         if self.compact != compact {
             self.cancel();
             self.compact = compact;
+            self.pending_measure = None;
         }
     }
     pub fn compact(&self) -> bool {
         self.compact
+    }
+    pub(crate) fn navigation_layout(&self) -> bool {
+        self.navigation_layout
     }
     fn metrics(&self) -> (f32, f32) {
         if self.navigation_layout {
@@ -177,7 +239,17 @@ impl ListView {
     ) -> CollectionLayout {
         self.leave_keyed();
         let ids = (0..model.count.min(labels.len())).collect::<Vec<_>>();
-        self.render_rows(scene, text, model, labels, &ids, frame, clip, palette, 1.0)
+        self.render_rows(
+            scene,
+            text,
+            model,
+            ListLabels::Strings(labels),
+            &ids,
+            frame,
+            clip,
+            palette,
+            1.0,
+        )
     }
     pub fn render_scaled(
         &mut self,
@@ -193,7 +265,15 @@ impl ListView {
         self.leave_keyed();
         let ids = (0..model.count.min(labels.len())).collect::<Vec<_>>();
         self.render_rows(
-            scene, text, model, labels, &ids, frame, clip, palette, scale,
+            scene,
+            text,
+            model,
+            ListLabels::Strings(labels),
+            &ids,
+            frame,
+            clip,
+            palette,
+            scale,
         )
     }
     fn render_rows(
@@ -201,14 +281,14 @@ impl ListView {
         scene: &mut Scene,
         text: &mut impl ButtonTextRenderer,
         model: &List,
-        labels: &[String],
+        labels: ListLabels<'_>,
         ids: &[usize],
         frame: Rect,
         clip: Option<Rect>,
         palette: Palette,
         scale: f32,
     ) -> CollectionLayout {
-        self.arrange_rows(text, labels, ids, frame, clip, scale, &[]);
+        self.arrange_rows(text, labels, ids, frame, clip, scale, &[], None);
         self.paint_rows(scene, text, model, labels, palette, None, frame, clip);
         self.layout.clone()
     }
@@ -267,18 +347,6 @@ impl ListView {
             row_gap(),
         )
     }
-    /// Measure keyed rows with the same configured metrics as arrangement.
-    pub(crate) fn measure_current_content_rows(
-        &self,
-        text: &mut impl ButtonTextRenderer,
-        labels: &[String],
-        ids: &[usize],
-        width: f32,
-        sizes: &[Option<tekes_ui_scene::Size>],
-    ) -> tekes_ui_scene::Size {
-        let (height, gap) = self.metrics();
-        Self::measure_content_rows_with_metrics(text, labels, ids, width, sizes, height, gap)
-    }
     fn measure_content_rows_with_metrics(
         text: &mut impl ButtonTextRenderer,
         labels: &[String],
@@ -299,15 +367,71 @@ impl ListView {
             + gap * ids.len().saturating_sub(1) as f32;
         tekes_ui_scene::Size::new(width, h)
     }
+    pub(crate) fn measure_content_keyed(
+        &mut self,
+        text: &mut impl ButtonTextRenderer,
+        model: &crate::extended::KeyedList,
+        width: f32,
+        sizes: &[Option<tekes_ui_scene::Size>],
+    ) -> tekes_ui_scene::Size {
+        let (minimum, gap) = self.metrics();
+        let labels = ListLabels::Keyed(&model.snapshot().items);
+        let ids = model.display_indices();
+        let width = width.max(0.);
+        let content_width = Self::content_width(text, width);
+        let mut extents = Vec::with_capacity(ids.len());
+        let mut heights = Vec::with_capacity(ids.len());
+        for &id in ids {
+            let custom = sizes.get(id).copied().flatten();
+            let extent = custom.unwrap_or_else(|| {
+                let label = labels.get(id);
+                if label.is_empty() {
+                    tekes_ui_scene::Size::default()
+                } else {
+                    text.measure(label, proposal::TextRole::UiBody, content_width)
+                }
+            });
+            let h = ButtonModel::measure_content(
+                text,
+                extent,
+                width,
+                ButtonSize::Body,
+                proposal::TextRole::UiBody,
+            )
+            .height
+            .max(minimum);
+            extents.push(extent);
+            heights.push(h);
+        }
+        let content_height = heights.iter().sum::<f32>() + gap * ids.len().saturating_sub(1) as f32;
+        self.pending_measure = Some(ListMeasureResult {
+            key: ListMeasureKey {
+                width_bits: width.to_bits(),
+                font_size_bits: text
+                    .resolved_font_size(proposal::TextRole::UiBody)
+                    .to_bits(),
+                backing_scale_bits: text.backing_scale().to_bits(),
+                compact: self.compact,
+                navigation_layout: self.navigation_layout,
+                keyed_revision: (model.view_identity(), model.revision()),
+                sizes: sizes.to_vec(),
+            },
+            extents,
+            heights,
+            content_height,
+        });
+        tekes_ui_scene::Size::new(width, content_height)
+    }
     fn arrange_rows(
         &mut self,
         text: &mut impl ButtonTextRenderer,
-        labels: &[String],
+        labels: ListLabels<'_>,
         ids: &[usize],
         frame: Rect,
         clip: Option<Rect>,
         scale: f32,
         sizes: &[Option<tekes_ui_scene::Size>],
+        keyed: Option<(&std::sync::Arc<()>, u64)>,
     ) {
         self.list_ancestor_clip = clip;
         self.state.retain_ids(ids);
@@ -320,23 +444,60 @@ impl ListView {
             } else {
                 1.
             };
-        let heights = ids
-            .iter()
-            .map(|i| {
-                Self::row_size(
+        let frame_width = frame.size.width.max(0.);
+        let pending = self.pending_measure.take();
+        let cached = if let Some((id, rev)) = keyed
+            && let Some(cache) = pending
+            && (scale - 1.0).abs() <= f32::EPSILON
+            && cache.key.matches(
+                frame_width,
+                text.resolved_font_size(proposal::TextRole::UiBody),
+                text.backing_scale(),
+                self.compact,
+                self.navigation_layout,
+                (id, rev),
+                sizes,
+            ) {
+            Some(cache)
+        } else {
+            None
+        };
+        let (extents, heights, content_height) = if let Some(cache) = cached {
+            (cache.extents, cache.heights, cache.content_height)
+        } else {
+            let content_width = Self::content_width(text, frame_width);
+            let mut extents = Vec::with_capacity(ids.len());
+            let mut heights = Vec::with_capacity(ids.len());
+            for &id in ids {
+                let custom = sizes.get(id).copied().flatten();
+                let extent = custom.unwrap_or_else(|| {
+                    let label = labels.get(id);
+                    if label.is_empty() {
+                        tekes_ui_scene::Size::default()
+                    } else {
+                        text.measure(label, proposal::TextRole::UiBody, content_width)
+                    }
+                });
+                let h = ButtonModel::measure_content(
                     text,
-                    &labels[*i],
-                    sizes.get(*i).copied().flatten(),
-                    frame.size.width,
+                    extent,
+                    frame_width,
+                    ButtonSize::Body,
+                    proposal::TextRole::UiBody,
                 )
                 .height
-                .max(rh)
-            })
-            .collect::<Vec<_>>();
+                .max(rh);
+                extents.push(extent);
+                heights.push(h);
+            }
+            let content_height =
+                heights.iter().sum::<f32>() + gap * ids.len().saturating_sub(1) as f32;
+            (extents, heights, content_height)
+        };
         self.layout = CollectionLayout {
             frame,
             visible: own_clip(frame, clip),
-            content_height: heights.iter().sum::<f32>() + gap * ids.len().saturating_sub(1) as f32,
+            content_height,
             items: Vec::with_capacity(ids.len()),
         };
         if !mounted_bounds(frame, clip) {
@@ -349,17 +510,10 @@ impl ListView {
         }
         self.buttons.resize_with(ids.len(), ButtonModel::default);
         self.buttons.truncate(ids.len());
-        let width = Self::content_width(text, frame.size.width);
         let mut y = frame.min_y();
         for (ordinal, &id) in ids.iter().enumerate() {
             let custom = sizes.get(id).copied().flatten();
-            let extent = custom.unwrap_or_else(|| {
-                if labels[id].is_empty() {
-                    tekes_ui_scene::Size::default()
-                } else {
-                    text.measure(&labels[id], proposal::TextRole::UiBody, width)
-                }
-            });
+            let extent = extents[ordinal];
             let r = Rect::new(frame.min_x(), y, frame.size.width, heights[ordinal]);
             let mut layout = crate::ButtonLayout::resolve_with_text(
                 text,
@@ -389,7 +543,7 @@ impl ListView {
         scene: &mut Scene,
         text: &mut impl ButtonTextRenderer,
         model: &List,
-        labels: &[String],
+        labels: ListLabels<'_>,
         palette: Palette,
         surface: Option<&'static str>,
         frame: Rect,
@@ -398,8 +552,15 @@ impl ListView {
         let Some(own) = self.layout.visible else {
             return;
         };
+        let start = self
+            .layout
+            .items
+            .partition_point(|item| item.frame.max_y() <= own.min_y());
+        let end = start
+            + self.layout.items[start..].partition_point(|item| item.frame.min_y() < own.max_y());
         scene.push_clip(own);
-        for (ordinal, row) in self.layout.items.iter().enumerate() {
+        for (offset, row) in self.layout.items[start..end].iter().enumerate() {
+            let ordinal = start + offset;
             let button = &mut self.buttons[ordinal];
             button.set_selection_fill_only(self.navigation_selection_fill_only);
             button.state = control_state(
@@ -418,7 +579,7 @@ impl ListView {
                 if self.row_custom[ordinal] {
                     ""
                 } else {
-                    &labels[row.id]
+                    labels.get(row.id)
                 },
                 self.row_placements[ordinal],
                 Some(own),
@@ -434,9 +595,7 @@ impl ListView {
         if !self.disabled
             && self.state.window_active
             && self.state.focus_visible
-            && let Some(row) = self
-                .layout
-                .items
+            && let Some(row) = self.layout.items[start..end]
                 .iter()
                 .find(|i| Some(i.id) == self.state.focused)
         {
@@ -448,6 +607,7 @@ impl ListView {
         self.cancel();
         self.layout = CollectionLayout::default();
         self.row_placements.clear();
+        self.pending_measure = None;
         if let Some(k) = &mut self.keyed {
             k.arranged = false;
         }
@@ -461,20 +621,16 @@ impl ListView {
         sizes: &[Option<tekes_ui_scene::Size>],
     ) {
         self.guard_list(model);
-        let labels = model
-            .snapshot()
-            .items
-            .iter()
-            .map(|i| i.name.clone())
-            .collect::<Vec<_>>();
+        let keyed_id = model.view_identity();
         self.arrange_rows(
             text,
-            &labels,
+            ListLabels::Keyed(&model.snapshot().items),
             model.display_indices(),
             frame,
             clip,
             1.,
             sizes,
+            Some((&keyed_id, model.revision())),
         );
         self.keyed.as_mut().expect("guarded list").arranged = true;
     }
@@ -489,39 +645,39 @@ impl ListView {
         if !self.list_current(model) {
             return;
         }
-        let labels = model
-            .snapshot()
-            .items
-            .iter()
-            .map(|i| i.name.clone())
-            .collect::<Vec<_>>();
         self.paint_rows(
             scene,
             text,
             model.original(),
-            &labels,
+            ListLabels::Keyed(&model.snapshot().items),
             palette,
             surface,
             self.layout.frame,
             self.list_ancestor_clip,
         );
     }
-    pub(crate) fn list_content_frame(&self, source: usize) -> Option<Rect> {
-        self.layout
-            .items
-            .iter()
-            .position(|r| r.id == source)
-            .and_then(|j| self.row_placements.get(j))
-            .map(|p| p.content)
+    pub(crate) fn list_content_frame_at(&self, ordinal: usize) -> Option<Rect> {
+        self.row_placements.get(ordinal).map(|p| p.content)
     }
-    pub(crate) fn list_row_ink(
+    pub(crate) fn visible_row_range(&self) -> std::ops::Range<usize> {
+        let Some(own) = self.layout.visible else {
+            return 0..0;
+        };
+        let start = self
+            .layout
+            .items
+            .partition_point(|item| item.frame.max_y() <= own.min_y());
+        let end = start
+            + self.layout.items[start..].partition_point(|item| item.frame.min_y() < own.max_y());
+        start..end
+    }
+    pub(crate) fn list_row_ink_at(
         &self,
-        source: usize,
+        ordinal: usize,
         palette: Palette,
         surface: Option<&str>,
     ) -> Option<(tekes_ui_tokens::Rgba, tekes_ui_tokens::Rgba)> {
-        let j = self.layout.items.iter().position(|r| r.id == source)?;
-        let b = self.buttons.get(j)?;
+        let b = self.buttons.get(ordinal)?;
         let c = b.surface_colors(palette, ButtonVariant::Quiet, surface.unwrap_or("canvas"));
         Some((c.text, c.icon))
     }
@@ -741,6 +897,7 @@ impl ListView {
             self.state.blur();
             self.layout = CollectionLayout::default();
             self.buttons.clear();
+            self.pending_measure = None;
         }
     }
     fn guard_list(&mut self, model: &crate::extended::KeyedList) {
@@ -786,6 +943,7 @@ impl ListView {
         self.state.hovered = None;
         self.layout = CollectionLayout::default();
         self.row_placements.clear();
+        self.pending_measure = None;
         for b in &mut self.buttons {
             b.clear_layout();
         }
@@ -858,17 +1016,11 @@ impl ListView {
         scale: f32,
     ) -> CollectionLayout {
         self.guard_list(model);
-        let labels = model
-            .snapshot()
-            .items
-            .iter()
-            .map(|r| r.name.clone())
-            .collect::<Vec<_>>();
         let layout = self.render_rows(
             scene,
             text,
             model.original(),
-            &labels,
+            ListLabels::Keyed(&model.snapshot().items),
             model.display_indices(),
             frame,
             clip,

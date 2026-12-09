@@ -113,6 +113,25 @@ pub(crate) enum TableInput {
     Up(Point),
     Key(ControlKey, bool),
 }
+#[derive(Clone, Copy)]
+enum TableRowCells<'a> {
+    Slices(&'a [Vec<String>]),
+    Keyed(&'a [crate::extended::KeyedTableRow]),
+}
+impl TableRowCells<'_> {
+    fn cell(&self, row: usize, col: usize) -> &str {
+        match self {
+            Self::Slices(rows) => rows
+                .get(row)
+                .and_then(|r| r.get(col))
+                .map_or("", String::as_str),
+            Self::Keyed(rows) => rows
+                .get(row)
+                .and_then(|r| r.cells.get(col))
+                .map_or("", String::as_str),
+        }
+    }
+}
 #[derive(Clone, Debug)]
 pub struct DataTableView {
     pub(super) layout: DataTableLayout,
@@ -611,7 +630,7 @@ impl DataTableView {
         scene: &mut Scene,
         text: &mut impl ButtonTextRenderer,
         model: &DataTable,
-        rows: &[Vec<String>],
+        rows: TableRowCells<'_>,
         clip: Option<Rect>,
         palette: Palette,
     ) {
@@ -628,7 +647,14 @@ impl DataTableView {
         let header_labels = m.header_labels.clone();
         let header_label_sizes = m.header_label_sizes.clone();
         let headers_layout = self.layout.headers.clone();
-        let rows_layout = self.layout.rows.clone();
+        let start = self
+            .layout
+            .rows
+            .partition_point(|item| item.frame.max_y() <= own_clip.min_y());
+        let end = start
+            + self.layout.rows[start..]
+                .partition_point(|item| item.frame.min_y() < own_clip.max_y());
+        let rows_layout = self.layout.rows[start..end].to_vec();
         let frame = self.layout.frame;
 
         scene.push_clip(own_clip);
@@ -721,7 +747,7 @@ impl DataTableView {
                     scene.push_clip(v);
                     text.draw(
                         scene,
-                        rows[id].get(col).map(String::as_str).unwrap_or(""),
+                        rows.cell(id, col),
                         proposal::TextRole::UiBody,
                         cell,
                         ButtonTextAlign::Leading,
@@ -736,8 +762,7 @@ impl DataTableView {
             let focused = if let Some(column) = self.focused_header {
                 self.layout.headers.iter().find(|i| i.id == column)
             } else {
-                self.layout
-                    .rows
+                self.layout.rows[start..end]
                     .iter()
                     .find(|i| Some(i.id) == self.state.focused)
             };
@@ -759,7 +784,14 @@ impl DataTableView {
         palette: Palette,
     ) -> DataTableLayout {
         let layout = self.arrange_impl(text, model, headers, rows, row_order, frame, clip, None);
-        self.paint_impl(scene, text, model, rows, clip, palette);
+        self.paint_impl(
+            scene,
+            text,
+            model,
+            TableRowCells::Slices(rows),
+            clip,
+            palette,
+        );
         layout
     }
     pub fn pointer_move(&mut self, point: Point) -> bool {
@@ -1189,7 +1221,14 @@ impl DataTableView {
             clip,
             Some((&keyed_id, model.revision())),
         );
-        self.paint_impl(scene, text, model.original(), &rows, clip, palette);
+        self.paint_impl(
+            scene,
+            text,
+            model.original(),
+            TableRowCells::Keyed(&model.snapshot().rows),
+            clip,
+            palette,
+        );
         self.keyed.as_mut().expect("guarded table").arranged = true;
         layout
     }
@@ -1277,15 +1316,31 @@ impl DataTableView {
         if !self.table_current(model) {
             return;
         }
-        let rows = model
-            .snapshot()
-            .rows
-            .iter()
-            .map(|r| r.cells.clone())
-            .collect::<Vec<_>>();
         self.content_metrics = Some(metrics);
-        self.paint_impl(scene, text, model.original(), &rows, clip, palette);
+        self.paint_impl(
+            scene,
+            text,
+            model.original(),
+            TableRowCells::Keyed(&model.snapshot().rows),
+            clip,
+            palette,
+        );
         self.content_metrics = None;
+    }
+    pub(crate) fn visible_row_ids(&self) -> impl Iterator<Item = usize> + '_ {
+        let range = if let Some(own) = self.layout.visible {
+            let start = self
+                .layout
+                .rows
+                .partition_point(|item| item.frame.max_y() <= own.min_y());
+            let end = start
+                + self.layout.rows[start..]
+                    .partition_point(|item| item.frame.min_y() < own.max_y());
+            start..end
+        } else {
+            0..0
+        };
+        self.layout.rows[range].iter().map(|r| r.id)
     }
     pub(crate) fn invalidate_content_layout(&mut self) {
         self.layout = DataTableLayout::default();
