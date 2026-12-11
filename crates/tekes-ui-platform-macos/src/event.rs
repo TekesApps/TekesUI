@@ -17,6 +17,7 @@ pub struct Point {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorIcon {
     IBeam,
+    PointingHand,
     ResizeHorizontal,
     ResizeVertical,
 }

@@ -4422,7 +4422,28 @@ pub fn window_menu_replacement_contract() {
     let application = main.itemAtIndex(0).unwrap();
     let file_item = main.itemAtIndex(1).unwrap();
     assert_eq!(file_item.title().to_string(), "File");
-    let window = main.itemAtIndex(3).unwrap();
+    let edit_item = main.itemAtIndex(2).unwrap();
+    assert_eq!(edit_item.title().to_string(), "Edit");
+    let edit_actions: Vec<_> = edit_item
+        .submenu()
+        .unwrap()
+        .itemArray()
+        .iter()
+        .filter(|item| !item.isSeparatorItem())
+        .map(|item| (item.title().to_string(), item.action()))
+        .collect();
+    assert_eq!(
+        edit_actions,
+        vec![
+            ("Undo".to_owned(), Some(objc2::sel!(undo:))),
+            ("Redo".to_owned(), Some(objc2::sel!(redo:))),
+            ("Cut".to_owned(), Some(objc2::sel!(cut:))),
+            ("Copy".to_owned(), Some(objc2::sel!(copy:))),
+            ("Paste".to_owned(), Some(objc2::sel!(paste:))),
+            ("Select All".to_owned(), Some(objc2::sel!(selectAll:))),
+        ]
+    );
+    let window = main.itemAtIndex(4).unwrap();
     let window_menu = app.windowsMenu().unwrap();
     crate::menu_build::replace_engine_menus(mtm, &bar(42), target).unwrap();
     assert_eq!(
@@ -4438,8 +4459,12 @@ pub fn window_menu_replacement_contract() {
         Retained::as_ptr(&main.itemAtIndex(1).unwrap())
     );
     assert_eq!(
+        Retained::as_ptr(&edit_item),
+        Retained::as_ptr(&main.itemAtIndex(2).unwrap())
+    );
+    assert_eq!(
         Retained::as_ptr(&window),
-        Retained::as_ptr(&main.itemAtIndex(3).unwrap())
+        Retained::as_ptr(&main.itemAtIndex(4).unwrap())
     );
     assert_eq!(
         Retained::as_ptr(&window_menu),
@@ -4451,7 +4476,7 @@ pub fn window_menu_replacement_contract() {
         true
     ));
     let command = main
-        .itemAtIndex(2)
+        .itemAtIndex(3)
         .unwrap()
         .submenu()
         .unwrap()
@@ -4467,10 +4492,10 @@ pub fn window_menu_replacement_contract() {
         Some(target as *const AnyObject)
     );
     crate::menu_build::replace_engine_menus(mtm, &MenuBar::default(), target).unwrap();
-    assert_eq!(main.numberOfItems(), 3);
+    assert_eq!(main.numberOfItems(), 4);
     assert_eq!(
         Retained::as_ptr(&window),
-        Retained::as_ptr(&main.itemAtIndex(2).unwrap())
+        Retained::as_ptr(&main.itemAtIndex(3).unwrap())
     );
     app.setMainMenu(old_main.as_deref());
     app.setWindowsMenu(old_windows.as_deref());
