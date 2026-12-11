@@ -549,6 +549,15 @@ impl Shaper for CoreTextShaper {
         self.shape_prepared(&self.prepare(text, style), options)
     }
 
+    fn shape_tabular(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        options: &ShapeOptions,
+    ) -> Paragraph {
+        self.shape_prepared(&self.prepare_tabular(text, style), options)
+    }
+
     fn shape_label(
         &mut self,
         text: &str,
@@ -584,7 +593,15 @@ impl crate::PreparedShaper for CoreTextShaper {
 
 impl CoreTextShaper {
     pub fn prepare(&self, text: &str, style: &TextStyle) -> PreparedText {
-        let base = self.fonts.create_font(style);
+        self.prepare_with_font(text, self.fonts.create_font(style))
+    }
+
+    /// Prepare `text` using tabular (monospaced) digits for `style`.
+    pub fn prepare_tabular(&self, text: &str, style: &TextStyle) -> PreparedText {
+        self.prepare_with_font(text, self.fonts.create_tabular_font(style))
+    }
+
+    fn prepare_with_font(&self, text: &str, base: CFRetained<CTFont>) -> PreparedText {
         let typeset = typeset(text, &base);
         let mut grapheme_lengths = vec![0; typeset.utf16_len];
         let mut index = 0;

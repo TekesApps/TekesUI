@@ -14,10 +14,11 @@ use std::ffi::c_void;
 use std::ptr;
 use std::rc::Rc;
 
-use objc2_core_foundation::{CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_text::{
-    CTFont, CTFontDescriptor, CTFontSymbolicTraits, CTFontUIFontType, kCTFontTraitsAttribute,
-    kCTFontWeightTrait,
+    CTFont, CTFontDescriptor, CTFontSymbolicTraits, CTFontUIFontType,
+    kCTFontFeatureSelectorIdentifierKey, kCTFontFeatureSettingsAttribute,
+    kCTFontFeatureTypeIdentifierKey, kCTFontTraitsAttribute, kCTFontWeightTrait,
 };
 
 use crate::model::FontInfo;
@@ -32,6 +33,8 @@ struct Identity {
     matrix: [u64; 6],
     /// (轴标识, 取值的 f64 位模式)，按轴标识排序。
     variation: Vec<(i64, u64)>,
+    /// (feature type id, feature selector id), sorted.
+    feature_settings: Vec<(i64, i64)>,
 }
 
 const MAX_CACHED_FONTS: usize = 512;
@@ -82,6 +85,11 @@ fn weight_trait(weight: u16) -> f64 {
     }
 }
 
+/// AAT `kNumberSpacingType` feature type identifier.
+const NUMBER_SPACING_TYPE: i64 = 6;
+/// AAT `kMonospacedNumbersSelector` feature selector identifier (`tnum`).
+const MONOSPACED_NUMBERS_SELECTOR: i64 = 0;
+
 impl CoreTextFonts {
     pub fn new() -> CoreTextFonts {
         CoreTextFonts::default()
@@ -92,6 +100,19 @@ impl CoreTextFonts {
     /// 系统界面字体用 `CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, size, nil)`，
     /// 失败时退回 `.AppleSystemUIFont`。字重不是 400 时，用字重特征生成变体。
     pub fn create_font(&self, style: &TextStyle) -> CFRetained<CTFont> {
+        self.create_font_with_features(style, false)
+    }
+
+    /// Create a `CTFont` for `style` with OpenType/AAT tabular (monospaced) digits enabled.
+    pub fn create_tabular_font(&self, style: &TextStyle) -> CFRetained<CTFont> {
+        self.create_font_with_features(style, true)
+    }
+
+    fn create_font_with_features(
+        &self,
+        style: &TextStyle,
+        tabular_numbers: bool,
+    ) -> CFRetained<CTFont> {
         let size = f64::from(style.size);
         let base = match &style.family {
             FontFamily::SystemUi => {
@@ -109,18 +130,38 @@ impl CoreTextFonts {
                 unsafe { CTFont::with_name(&name, size, ptr::null()) }
             }
         };
-        if style.weight == 400 {
+        if style.weight == 400 && !tabular_numbers {
             return base;
         }
-        let weight = CFNumber::new_f64(weight_trait(style.weight));
-        let traits = CFDictionary::<CFString, CFType>::from_slices(
-            &[unsafe { kCTFontWeightTrait }],
-            &[weight.as_ref()],
-        );
-        let attrs = CFDictionary::<CFString, CFType>::from_slices(
-            &[unsafe { kCTFontTraitsAttribute }],
-            &[traits.as_ref()],
-        );
+        let weight_traits = (style.weight != 400).then(|| {
+            let weight = CFNumber::new_f64(weight_trait(style.weight));
+            CFDictionary::<CFString, CFType>::from_slices(
+                &[unsafe { kCTFontWeightTrait }],
+                &[weight.as_ref()],
+            )
+        });
+        let feature_settings = tabular_numbers.then(|| {
+            let feature_type = CFNumber::new_i64(NUMBER_SPACING_TYPE);
+            let feature_selector = CFNumber::new_i64(MONOSPACED_NUMBERS_SELECTOR);
+            let feature_dict = CFDictionary::<CFString, CFType>::from_slices(
+                &[unsafe { kCTFontFeatureTypeIdentifierKey }, unsafe {
+                    kCTFontFeatureSelectorIdentifierKey
+                }],
+                &[feature_type.as_ref(), feature_selector.as_ref()],
+            );
+            CFArray::<CFDictionary>::from_objects(&[feature_dict.as_ref()])
+        });
+        let mut attr_keys: Vec<&CFString> = Vec::with_capacity(2);
+        let mut attr_vals: Vec<&CFType> = Vec::with_capacity(2);
+        if let Some(traits) = &weight_traits {
+            attr_keys.push(unsafe { kCTFontTraitsAttribute });
+            attr_vals.push(traits.as_ref());
+        }
+        if let Some(features) = &feature_settings {
+            attr_keys.push(unsafe { kCTFontFeatureSettingsAttribute });
+            attr_vals.push(features.as_ref());
+        }
+        let attrs = CFDictionary::<CFString, CFType>::from_slices(&attr_keys, &attr_vals);
         // SAFETY: attrs 是 CFString 到 CFType 的字典，符合描述符属性的要求。
         let descriptor = unsafe { CTFontDescriptor::with_attributes(attrs.as_opaque()) };
         // SAFETY: matrix 为空指针，size 保持原值，descriptor 有效。
@@ -264,12 +305,43 @@ fn identity_of(font: &CTFont) -> Identity {
                 variation.sort_unstable();
             }
         }
+        let mut feature_settings = Vec::new();
+        if let Some(array) = font.feature_settings() {
+            let count = array.count();
+            for index in 0..count {
+                let ptr = array.value_at_index(index);
+                if ptr.is_null() {
+                    continue;
+                }
+                let item = &*(ptr as *const CFType);
+                if let Some(dict) = item.downcast_ref::<CFDictionary>() {
+                    let type_ptr = dict
+                        .value(kCTFontFeatureTypeIdentifierKey as *const CFString as *const c_void);
+                    let sel_ptr = dict.value(
+                        kCTFontFeatureSelectorIdentifierKey as *const CFString as *const c_void,
+                    );
+                    if !type_ptr.is_null() && !sel_ptr.is_null() {
+                        let type_cf = &*(type_ptr as *const CFType);
+                        let sel_cf = &*(sel_ptr as *const CFType);
+                        if let (Some(t), Some(s)) = (
+                            type_cf.downcast_ref::<CFNumber>(),
+                            sel_cf.downcast_ref::<CFNumber>(),
+                        ) && let (Some(t), Some(s)) = (t.as_i64(), s.as_i64())
+                        {
+                            feature_settings.push((t, s));
+                        }
+                    }
+                }
+            }
+            feature_settings.sort_unstable();
+        }
         Identity {
             post_script_name,
             size_bits,
             traits,
             matrix,
             variation,
+            feature_settings,
         }
     }
 }
@@ -289,6 +361,27 @@ mod tests {
         assert_eq!(bold_key, fonts.key_for(&bold));
         let _ = identity_of(&regular);
         let _ = identity_of(&bold);
+    }
+
+    #[test]
+    fn tabular_font_distinct_identity_and_monospaced_digits() {
+        use crate::{ShapeOptions, Shaper, coretext::CoreTextShaper};
+        let fonts = CoreTextFonts::new();
+        let style = TextStyle::system(14.0);
+        let default_font = fonts.create_font(&style);
+        let tnum_font = fonts.create_tabular_font(&style);
+        assert_ne!(
+            fonts.key_for(&default_font),
+            fonts.key_for(&tnum_font),
+            "tabular font must not alias default proportional font key"
+        );
+        let mut shaper = CoreTextShaper::new(fonts);
+        let ones = shaper.shape_tabular("1111", &style, &ShapeOptions::default());
+        let eights = shaper.shape_tabular("8888", &style, &ShapeOptions::default());
+        assert_eq!(
+            ones.lines[0].width_trimmed, eights.lines[0].width_trimmed,
+            "tabular digits 1111 and 8888 must have identical trimmed width"
+        );
     }
 
     #[test]
