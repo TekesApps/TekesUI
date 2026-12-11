@@ -143,7 +143,7 @@ impl TickingNumber {
     pub fn measure(&self, text: &mut dyn ButtonTextRenderer, role: proposal::TextRole) -> Size {
         let mut cell = Size::new(0.0, 0.0);
         for digit in '0'..='9' {
-            let size = text.measure(&digit.to_string(), role, f32::MAX);
+            let size = text.measure_tabular(&digit.to_string(), role, f32::MAX);
             cell.width = cell.width.max(size.width);
             cell.height = cell.height.max(size.height);
         }
@@ -163,7 +163,7 @@ impl TickingNumber {
         let size = self.measure(text, role);
         let width = size.width / self.digits as f32;
         for (index, digit) in self.text().chars().enumerate() {
-            text.draw(
+            text.draw_tabular(
                 scene,
                 &digit.to_string(),
                 role,

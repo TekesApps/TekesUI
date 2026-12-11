@@ -1,9 +1,11 @@
 //! Passive Progress over the original scalar model and presentation View.
 use super::*;
+use crate::control_motion::LoadingPresence;
 use crate::{
     extended::Progress,
     feedback_view::{ProgressView, ViewLayout},
 };
+use std::time::Duration;
 
 /// A visible, noninteractive progress indicator with token-based intrinsic bar height.
 /// Label and host loading/error/success text remain ordinary siblings.
@@ -17,6 +19,7 @@ pub struct ProgressContent {
     height: Option<f32>,
     max_width: Option<f32>,
     indeterminate_label: Option<String>,
+    loading: LoadingPresence,
 }
 impl ProgressContent {
     pub const DEFAULT_HEIGHT: f32 = 12.0;
@@ -30,6 +33,7 @@ impl ProgressContent {
             height: None,
             max_width: None,
             indeterminate_label: None,
+            loading: LoadingPresence::default(),
         }
     }
     pub fn value(&self) -> f32 {
@@ -82,6 +86,38 @@ impl ProgressContent {
         self.indeterminate_label = Some(label.into());
         self
     }
+    /// Defer painting until loading exceeds `delay` (anti-flicker). Default is `Duration::ZERO`.
+    pub fn with_show_delay(mut self, delay: Duration) -> Self {
+        self.loading.show_delay = delay;
+        self
+    }
+    pub fn set_show_delay(&mut self, delay: Duration) {
+        self.loading.show_delay = delay;
+    }
+    pub fn show_delay(&self) -> Duration {
+        self.loading.show_delay
+    }
+    /// Once shown, keep painting for at least `duration` even after `set_active(false)`.
+    pub fn with_min_display(mut self, duration: Duration) -> Self {
+        self.loading.min_display = duration;
+        self
+    }
+    pub fn set_min_display(&mut self, duration: Duration) {
+        self.loading.min_display = duration;
+    }
+    pub fn min_display(&self) -> Duration {
+        self.loading.min_display
+    }
+    pub fn with_active(mut self, active: bool) -> Self {
+        self.loading.set_active(active);
+        self
+    }
+    pub fn set_active(&mut self, active: bool) {
+        self.loading.set_active(active);
+    }
+    pub fn is_active(&self) -> bool {
+        self.loading.active
+    }
     pub fn layout(&self) -> ViewLayout {
         self.view.layout()
     }
@@ -133,16 +169,25 @@ impl Component for ProgressContent {
     fn paint(
         &mut self,
         scene: &mut Scene,
-        _text: &mut dyn ButtonTextRenderer,
+        text: &mut dyn ButtonTextRenderer,
         frame: Rect,
         clip: Rect,
         theme: ContentTheme,
     ) {
+        if !self.loading.should_paint(text) {
+            self.view = ProgressView::default();
+            return;
+        }
         self.view
             .set_surface(theme.surface())
             .expect("validated inherited Surface");
         self.view
             .render(scene, self.model, frame, Some(clip), theme.palette);
+    }
+    fn lifecycle(&mut self, event: Lifecycle) {
+        if event == Lifecycle::Unmounted {
+            self.loading.reset();
+        }
     }
     fn semantics(&self) -> ContentSemantics {
         let mut semantics = ContentSemantics::new(ContentRole::ProgressIndicator, &self.name);

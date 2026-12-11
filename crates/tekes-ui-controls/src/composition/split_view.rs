@@ -191,6 +191,7 @@ pub(super) struct OriginalDivider {
     view: SplitViewView,
     axis: Axis,
     focused: bool,
+    focus_visible: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 struct PreparedSplitterAction {
@@ -314,6 +315,8 @@ impl Component for OriginalDivider {
         theme: ContentTheme,
     ) {
         self.view
+            .set_focus_visible(self.focused && self.focus_visible);
+        self.view
             .paint(s, &self.model, theme.palette, t.backing_scale());
     }
     fn interactive(&self) -> bool {
@@ -322,10 +325,18 @@ impl Component for OriginalDivider {
     fn focusable(&self) -> bool {
         !self.view.layout().frame.frame().is_empty()
     }
-    fn set_focus(&mut self, f: bool, _: bool) {
+    fn focus_boundary_visible(&self) -> bool {
+        self.focused && self.focus_visible
+    }
+    fn set_focus(&mut self, f: bool, visible: bool) {
         self.focused = f;
+        self.focus_visible = f && visible;
+        self.view.set_focus_visible(self.focus_visible);
     }
     fn window_active_changed(&mut self, active: bool) {
+        if !active {
+            self.focus_visible = false;
+        }
         self.view.set_window_active(active, &mut self.model);
     }
     fn semantic_hidden(&self) -> bool {
@@ -528,6 +539,7 @@ impl SplitViewContent {
             view: SplitViewView::new(config.axis),
             axis: config.axis,
             focused: false,
+            focus_visible: false,
         };
         Ok(Self {
             children: vec![
@@ -575,6 +587,16 @@ impl SplitViewContent {
                 .view
                 .layout()
         })
+    }
+    /// Disjoint resize cursor/hit regions for the active divider in parent coordinates.
+    pub fn resize_regions(&self) -> Vec<(Rect, Axis)> {
+        if !self.intact() {
+            return Vec::new();
+        }
+        let Some(divider) = self.children[2].component::<OriginalDivider>() else {
+            return Vec::new();
+        };
+        divider.view.resize_regions(&divider.model)
     }
     pub fn config(&self) -> Option<SplitViewConfig> {
         if !self.intact() {

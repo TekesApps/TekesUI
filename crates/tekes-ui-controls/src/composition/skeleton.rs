@@ -1,6 +1,8 @@
 //! Static passive Content over the original SkeletonView.
 use super::*;
+use crate::control_motion::LoadingPresence;
 use crate::feedback_view::{SkeletonView, ViewLayout};
+use std::time::Duration;
 
 /// Passive skeleton placeholder with token-based intrinsic height; no animation clock.
 /// Decorative by default. A caller may opt into a named Group; loading/result
@@ -12,6 +14,7 @@ pub struct SkeletonContent {
     description: Option<String>,
     height: Option<f32>,
     max_width: Option<f32>,
+    loading: LoadingPresence,
 }
 impl SkeletonContent {
     pub const DEFAULT_HEIGHT: f32 = tekes_ui_tokens::ControlSize::InlineBadge.value();
@@ -25,6 +28,38 @@ impl SkeletonContent {
     pub fn with_max_width(mut self, max_width: f32) -> Self {
         self.max_width = Some(max_width);
         self
+    }
+    /// Defer painting until loading exceeds `delay` (anti-flicker). Default is `Duration::ZERO`.
+    pub fn with_show_delay(mut self, delay: Duration) -> Self {
+        self.loading.show_delay = delay;
+        self
+    }
+    pub fn set_show_delay(&mut self, delay: Duration) {
+        self.loading.show_delay = delay;
+    }
+    pub fn show_delay(&self) -> Duration {
+        self.loading.show_delay
+    }
+    /// Once shown, keep painting for at least `duration` even after `set_active(false)`.
+    pub fn with_min_display(mut self, duration: Duration) -> Self {
+        self.loading.min_display = duration;
+        self
+    }
+    pub fn set_min_display(&mut self, duration: Duration) {
+        self.loading.min_display = duration;
+    }
+    pub fn min_display(&self) -> Duration {
+        self.loading.min_display
+    }
+    pub fn with_active(mut self, active: bool) -> Self {
+        self.loading.set_active(active);
+        self
+    }
+    pub fn set_active(&mut self, active: bool) {
+        self.loading.set_active(active);
+    }
+    pub fn is_active(&self) -> bool {
+        self.loading.active
     }
     pub fn layout(&self) -> ViewLayout {
         self.view.layout()
@@ -77,15 +112,24 @@ impl Component for SkeletonContent {
     fn paint(
         &mut self,
         scene: &mut Scene,
-        _: &mut dyn ButtonTextRenderer,
+        text: &mut dyn ButtonTextRenderer,
         frame: Rect,
         clip: Rect,
         theme: ContentTheme,
     ) {
+        if !self.loading.should_paint(text) {
+            self.view = SkeletonView::default();
+            return;
+        }
         self.view
             .set_surface(theme.surface())
             .expect("validated inherited Surface");
         self.view.render(scene, frame, Some(clip), theme.palette);
+    }
+    fn lifecycle(&mut self, event: Lifecycle) {
+        if event == Lifecycle::Unmounted {
+            self.loading.reset();
+        }
     }
     fn semantics(&self) -> ContentSemantics {
         let mut semantics =

@@ -173,6 +173,38 @@ impl MenuRuntime {
         palette: Palette,
         role: proposal::TextRole,
         compact: bool,
+        header: Option<MenuHeader<'_>>,
+    ) -> Option<MenuLayout> {
+        self.render_model_with_shortcuts(
+            model,
+            scene,
+            text,
+            labels,
+            &[],
+            anchor,
+            visible_bounds,
+            ancestor_clip,
+            palette,
+            role,
+            compact,
+            header,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn render_model_with_shortcuts(
+        &mut self,
+        model: &mut Menu,
+        scene: &mut Scene,
+        text: &mut impl ButtonTextRenderer,
+        labels: &[&str],
+        shortcuts: &[Option<&str>],
+        anchor: Rect,
+        visible_bounds: Rect,
+        ancestor_clip: Option<Rect>,
+        palette: Palette,
+        role: proposal::TextRole,
+        compact: bool,
         mut header: Option<MenuHeader<'_>>,
     ) -> Option<MenuLayout> {
         if safe_rect(anchor) != anchor
@@ -187,7 +219,7 @@ impl MenuRuntime {
         }
         let header_size = header.as_ref().map(|(size, _)| *size);
         let paint_context = format!(
-            "{header_size:?}{anchor:?}{visible_bounds:?}{ancestor_clip:?}{palette:?}{role:?}{compact:?}{}{labels:?}{:?}{:?}{:?}",
+            "{header_size:?}{anchor:?}{visible_bounds:?}{ancestor_clip:?}{palette:?}{role:?}{compact:?}{}{labels:?}{shortcuts:?}{:?}{:?}{:?}",
             text.backing_scale(),
             self.row_styles,
             self.popup_min_width,
@@ -246,11 +278,30 @@ impl MenuRuntime {
         } else {
             0.0
         };
+        let shortcut_width = shortcuts
+            .iter()
+            .take(count)
+            .flatten()
+            .filter(|shortcut| !shortcut.is_empty())
+            .map(|shortcut| text.measure(shortcut, role, f32::MAX).width)
+            .fold(0.0_f32, f32::max);
+        let shortcut_gap = if shortcut_width > 0.0 {
+            proposal::metric("spacing", "space-relaxed").expect("canonical menu shortcut spacing")
+                * type_scale
+        } else {
+            0.0
+        };
+        let shortcut_gutter = if shortcut_width > 0.0 {
+            shortcut_gap + shortcut_width
+        } else {
+            0.0
+        };
+        let measure_trailing = trailing + shortcut_gutter;
         let (mut natural_size, mut heights) = MenuView::measured_rows_bounded(
             &mut MenuRowText {
                 text,
                 leading,
-                trailing,
+                trailing: measure_trailing,
                 gap: indicator_gap,
                 style: MenuRowStyle::default(),
             },
@@ -274,7 +325,7 @@ impl MenuRuntime {
                 let mut row_text = MenuRowText {
                     text,
                     leading,
-                    trailing,
+                    trailing: measure_trailing,
                     gap: indicator_gap,
                     style: MenuRowStyle::default(),
                 };
@@ -416,12 +467,17 @@ impl MenuRuntime {
                 model.items.selected == index && !style.disabled,
             );
             let label = labels.get(index).copied().unwrap_or("");
+            let row_trailing = if style.submenu {
+                trailing
+            } else {
+                trailing + shortcut_gutter
+            };
             let layout = button.render(
                 scene,
                 &mut MenuRowText {
                     text,
                     leading,
-                    trailing,
+                    trailing: row_trailing,
                     gap: indicator_gap,
                     style,
                 },
@@ -434,6 +490,77 @@ impl MenuRuntime {
                 role,
                 ButtonTextAlign::Leading,
             );
+            if layout.visible.is_some()
+                && let Some(Some(shortcut)) = shortcuts.get(index)
+                && !shortcut.is_empty()
+            {
+                let content_min_x = item.min_x() + horiz_inset;
+                let reserved_right = if style.submenu { trailing } else { 0.0 };
+                let right_edge = (item.max_x() - horiz_inset - reserved_right).max(content_min_x);
+                let avail_w = (right_edge - content_min_x).max(0.0);
+                let measured_w = text.measure(shortcut, role, avail_w).width.min(avail_w);
+                if measured_w > 0.0 {
+                    let shortcut_rect = Rect::new(
+                        right_edge - measured_w,
+                        item.min_y(),
+                        measured_w,
+                        item.size.height,
+                    );
+                    let shortcut_ink = if self.disabled || style.disabled {
+                        paint::button_surface_colors_with_tone_and_selection_progress(
+                            palette,
+                            "popover",
+                            button.state,
+                            paint::ButtonVariant::Quiet,
+                            0.0,
+                            0.0,
+                            button.tone,
+                            button.transparent_rest,
+                            button.selection_progress_override,
+                        )
+                        .text
+                    } else {
+                        tekes_ui_tokens::surface_palette::resolve_surface(
+                            palette,
+                            "popover",
+                            "data-category-label",
+                            "rest",
+                        )
+                        .map(|packet| packet.text)
+                        .unwrap_or_else(|_| {
+                            paint::button_surface_colors_with_tone_and_selection_progress(
+                                palette,
+                                "popover",
+                                button.state,
+                                paint::ButtonVariant::Quiet,
+                                0.0,
+                                0.0,
+                                button.tone,
+                                button.transparent_rest,
+                                button.selection_progress_override,
+                            )
+                            .text
+                        })
+                    };
+                    let pushed = if let Some(clip) = rows_visible {
+                        scene.push_clip(clip);
+                        true
+                    } else {
+                        false
+                    };
+                    text.draw(
+                        scene,
+                        shortcut,
+                        role,
+                        shortcut_rect,
+                        ButtonTextAlign::Leading,
+                        shortcut_ink,
+                    );
+                    if pushed {
+                        scene.pop_clip();
+                    }
+                }
+            }
             if layout.visible.is_some()
                 && button.state.focused
                 && button.state.focus_visible
@@ -499,19 +626,24 @@ impl MenuRuntime {
         Some(self.placement.clone())
     }
 
-    pub(super) fn pointer_move_model(&mut self, model: &mut Menu, point: Point) {
+    pub(super) fn hovered_enabled_row(&self, model: &Menu, point: Point) -> Option<usize> {
         if !model.open || !self.window_active || self.disabled {
-            return;
+            return None;
         }
-        let hovered = self
-            .placement
+        self.placement
             .items
             .iter()
             .enumerate()
             .find_map(|(index, item)| {
                 (self.item_enabled(index) && item.hit_test(point)).then_some(index)
-            });
-        if let Some(index) = hovered {
+            })
+    }
+
+    pub(super) fn pointer_move_model(&mut self, model: &mut Menu, point: Point) {
+        if !model.open || !self.window_active || self.disabled {
+            return;
+        }
+        if let Some(index) = self.hovered_enabled_row(model, point) {
             model.items.selected = index;
             self.focus_visible = false;
             self.sync_focus(index);
@@ -764,5 +896,45 @@ impl MenuRuntime {
         for button in &mut self.buttons {
             button.blur();
         }
+    }
+}
+
+impl super::menu::MenuView {
+    pub(crate) fn hovered_enabled_row(&self, point: Point) -> Option<usize> {
+        self.runtime.hovered_enabled_row(&self.model, point)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render_with_shortcuts(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut impl ButtonTextRenderer,
+        labels: &[&str],
+        shortcuts: &[Option<&str>],
+        anchor: Rect,
+        visible_bounds: Rect,
+        ancestor_clip: Option<Rect>,
+        palette: Palette,
+        role: proposal::TextRole,
+        compact: bool,
+    ) -> Option<MenuLayout> {
+        assert!(
+            !self.bound_external,
+            "MenuView is bound to an external Menu model"
+        );
+        self.runtime.render_model_with_shortcuts(
+            &mut self.model,
+            scene,
+            text,
+            labels,
+            shortcuts,
+            anchor,
+            visible_bounds,
+            ancestor_clip,
+            palette,
+            role,
+            compact,
+            None,
+        )
     }
 }

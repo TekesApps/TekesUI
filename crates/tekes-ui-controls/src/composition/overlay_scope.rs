@@ -16,6 +16,7 @@ pub(super) struct ScopedOverlay {
     mount: u64,
     pub(super) focus_pending: bool,
     pub(super) restore: Option<(ComponentId, u64)>,
+    pub(super) restore_fallbacks: Vec<(ComponentId, u64)>,
 }
 
 impl Content {
@@ -176,10 +177,12 @@ impl ContentHost {
             .take_while(|((id, mount, _), previous)| *id == previous.id && *mount == previous.mount)
             .count();
         let mut restore = None;
+        let mut restore_fallbacks = Vec::new();
         let mut closed = None;
         while self.overlay_scopes.len() > common {
             let scope = self.overlay_scopes.pop().unwrap();
             restore = Some(scope.restore);
+            restore_fallbacks = scope.restore_fallbacks;
             closed = Some((scope.id, scope.mount));
         }
         // Only an actual close finishes an old intent. Switching directly to a
@@ -204,17 +207,23 @@ impl ContentHost {
                 eligible && !belonged_to_closed
             });
             if !newer_outside_focus {
-                self.restore_focus(restore);
+                self.restore_focus_with_fallbacks(restore, &restore_fallbacks);
             }
         }
         for (id, mount, _) in path.iter().skip(common) {
-            let restore = self
+            let (restore, restore_fallbacks) = self
                 .root
                 .find(*id)
                 .and_then(|node| node.component::<PopoverContent>())
-                .and_then(PopoverContent::return_focus)
-                .or_else(|| {
-                    self.focused.and_then(|focused| {
+                .map(|popup| {
+                    (
+                        popup.return_focus(),
+                        popup.return_focus_fallbacks().to_vec(),
+                    )
+                })
+                .filter(|(restore, _)| restore.is_some())
+                .unwrap_or_else(|| {
+                    let restore = self.focused.and_then(|focused| {
                         self.base_scope()
                             .find_active(focused)
                             .filter(|node| {
@@ -222,13 +231,18 @@ impl ContentHost {
                                     && !node.component.semantics().disabled
                             })
                             .map(|node| (focused, node.mount))
-                    })
+                    });
+                    let fallbacks = restore
+                        .map(|target| self.capture_focus_fallbacks_in(self.base_scope(), target))
+                        .unwrap_or_default();
+                    (restore, fallbacks)
                 });
             self.overlay_scopes.push(ScopedOverlay {
                 id: *id,
                 mount: *mount,
                 focus_pending: true,
                 restore,
+                restore_fallbacks,
             });
         }
         let Some(&(id, _, declaration)) = path.last() else {

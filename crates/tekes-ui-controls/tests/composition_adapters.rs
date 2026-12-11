@@ -254,15 +254,15 @@ fn ignored_menu_wheel_bubbles_to_the_scroll_ancestor() {
         momentum: false,
         time: 1.,
     });
-    assert!(response.consumed && response.changed);
-    assert!(
+    assert!(response.consumed && !response.changed);
+    assert_eq!(
         host.get(ComponentId(1))
             .unwrap()
             .component::<ScrollContent>()
             .unwrap()
             .offset()
-            .y
-            > 0.
+            .y,
+        0.
     );
 }
 

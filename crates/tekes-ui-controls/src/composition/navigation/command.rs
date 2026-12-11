@@ -27,6 +27,7 @@ pub struct CommandPaletteContent {
     overlay_bounds: Option<Rect>,
     last_frame: Option<std::time::Duration>,
     last_selection: Option<usize>,
+    fuzzy_matching: bool,
 }
 
 impl CommandPaletteContent {
@@ -54,7 +55,26 @@ impl CommandPaletteContent {
             overlay_bounds: None,
             last_frame: None,
             last_selection: None,
+            fuzzy_matching: true,
         }
+    }
+
+    pub fn with_fuzzy_matching(mut self, enabled: bool) -> Self {
+        self.fuzzy_matching = enabled;
+        self
+    }
+
+    pub fn with_empty_label(mut self, label: impl Into<String>) -> Self {
+        self.view.options.set_empty_label(Some(label.into()));
+        self
+    }
+
+    pub fn set_empty_label(&mut self, label: Option<String>) {
+        self.view.options.set_empty_label(label);
+    }
+
+    pub fn empty_label(&self) -> Option<&str> {
+        self.view.options.empty_label()
     }
 
     pub fn with_compact(mut self, compact: bool) -> Self {
@@ -102,7 +122,12 @@ impl CommandPaletteContent {
         if self.model.combo.query != query {
             self.model.combo.query = query;
             if self.model.combo.open {
-                self.model.combo.active = self.model.combo.filtered().first().copied();
+                self.model.combo.active = self
+                    .model
+                    .combo
+                    .filtered_with_fuzzy(self.fuzzy_matching)
+                    .first()
+                    .copied();
             }
         }
     }

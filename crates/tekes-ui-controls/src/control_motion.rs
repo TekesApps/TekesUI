@@ -6,7 +6,10 @@
 use std::time::Duration;
 
 use tekes_ui_motion::state_transition::StateTransition;
-use tekes_ui_motion::{CancelBehavior, CancelReason, Motion, MotionError, MotionSpec, TimingCurve};
+use tekes_ui_motion::{
+    CancelBehavior, CancelReason, Motion, MotionError, MotionSpec, Spring, TimingCurve,
+};
+use tekes_ui_scene::Point;
 use tekes_ui_tokens::proposal;
 
 #[derive(Clone, Debug)]
@@ -45,6 +48,12 @@ impl ProgressTransition {
         self.target
     }
 
+    pub(super) fn velocity(&self) -> f64 {
+        self.channel
+            .as_ref()
+            .map_or(0.0, |channel| channel.current().velocity)
+    }
+
     pub(super) fn needs_animation(&self) -> bool {
         self.channel
             .as_ref()
@@ -54,6 +63,28 @@ impl ProgressTransition {
     pub(super) fn retarget(
         &mut self,
         target: f64,
+        motion: Motion,
+        now: Duration,
+        reduced_motion: bool,
+    ) -> Result<f64, MotionError> {
+        self.retarget_inner(target, None, motion, now, reduced_motion)
+    }
+
+    pub(super) fn retarget_with_velocity(
+        &mut self,
+        target: f64,
+        velocity: f64,
+        motion: Motion,
+        now: Duration,
+        reduced_motion: bool,
+    ) -> Result<f64, MotionError> {
+        self.retarget_inner(target, Some(velocity), motion, now, reduced_motion)
+    }
+
+    fn retarget_inner(
+        &mut self,
+        target: f64,
+        velocity: Option<f64>,
         motion: Motion,
         now: Duration,
         reduced_motion: bool,
@@ -69,8 +100,12 @@ impl ProgressTransition {
             channel.set_reduced_motion(reduced_motion, now)?;
             self.reduced_motion = reduced_motion;
         }
-        if target != self.target {
-            channel.animate_to(target, motion, now)?;
+        if target != self.target || velocity.is_some() {
+            if let Some(velocity) = velocity {
+                channel.animate_to_with_velocity(target, velocity, motion, now)?;
+            } else {
+                channel.animate_to(target, motion, now)?;
+            }
             self.target = target;
         }
         let frame = channel.advance(now)?;
@@ -132,16 +167,107 @@ pub(super) fn motion_for(role: &str) -> Motion {
     let seconds = proposal::control_duration(role).expect("component motion duration role");
     let [x1, y1, x2, y2] =
         proposal::control_easing(role).expect("component Design System motion easing");
-    Motion::new(MotionSpec::Tween {
-        duration: Duration::from_secs_f64(f64::from(seconds.max(0.0))),
-        curve: TimingCurve::cubic_bezier(
-            f64::from(x1),
-            f64::from(y1),
-            f64::from(x2),
-            f64::from(y2),
-        )
-        .expect("validated Design System easing"),
-    })
+    let spring_duration = Duration::from_secs_f64(f64::from(seconds.max(0.001)));
+    let spring_options = tekes_ui_motion::MotionOptions {
+        logical_duration: Some(spring_duration),
+        max_duration: spring_duration,
+        ..tekes_ui_motion::MotionOptions::default()
+    };
+    match role {
+        // Physical spatial/thumb roles use critically damped springs so mid-flight
+        // retargeting preserves instantaneous velocity without endpoint overshoot.
+        // Bounds match each Design System transition duration so animations always
+        // settle cleanly within their component deadline.
+        "switch_thumb" => Motion::new(MotionSpec::Spring(
+            Spring::new(15.0, 1.0).expect("validated switch_thumb spring"),
+        ))
+        .with_options(spring_options),
+        "disclosure_reveal" => Motion::new(MotionSpec::Spring(
+            Spring::new(8.0, 1.0).expect("validated disclosure_reveal spring"),
+        ))
+        .with_options(spring_options),
+        "overlay_presence" => Motion::new(MotionSpec::Spring(
+            Spring::new(11.5, 1.0).expect("validated overlay_presence spring"),
+        ))
+        .with_options(spring_options),
+        _ => Motion::new(MotionSpec::Tween {
+            duration: Duration::from_secs_f64(f64::from(seconds.max(0.0))),
+            curve: TimingCurve::cubic_bezier(
+                f64::from(x1),
+                f64::from(y1),
+                f64::from(x2),
+                f64::from(y2),
+            )
+            .expect("validated Design System easing"),
+        }),
+    }
+}
+
+/// Opt-in anti-flicker show delay and minimum display window for passive loading
+/// indicators. Defaults to `Duration::ZERO` so immediate-paint callers stay unchanged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct LoadingPresence {
+    pub(super) show_delay: Duration,
+    pub(super) min_display: Duration,
+    pub(super) active: bool,
+    started_at: Option<Duration>,
+    shown_at: Option<Duration>,
+}
+
+impl Default for LoadingPresence {
+    fn default() -> Self {
+        Self {
+            show_delay: Duration::ZERO,
+            min_display: Duration::ZERO,
+            active: true,
+            started_at: None,
+            shown_at: None,
+        }
+    }
+}
+
+impl LoadingPresence {
+    pub(super) fn set_active(&mut self, active: bool) {
+        if self.active == active {
+            return;
+        }
+        self.active = active;
+        if active {
+            self.started_at = None;
+            self.shown_at = None;
+        }
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.started_at = None;
+        self.shown_at = None;
+    }
+
+    pub(super) fn should_paint(&mut self, text: &mut dyn crate::ButtonTextRenderer) -> bool {
+        if self.show_delay.is_zero() && self.min_display.is_zero() {
+            return self.active;
+        }
+        let clock = text.motion_context();
+        if !self.active {
+            if let (Some(shown), Some(ctx)) = (self.shown_at, clock)
+                && ctx.now.saturating_sub(shown) < self.min_display
+            {
+                text.request_animation_frame();
+                return true;
+            }
+            return false;
+        }
+        let Some(ctx) = clock else {
+            return self.show_delay.is_zero();
+        };
+        let started = *self.started_at.get_or_insert(ctx.now);
+        if ctx.now.saturating_sub(started) < self.show_delay {
+            text.request_animation_frame();
+            return false;
+        }
+        self.shown_at.get_or_insert(ctx.now);
+        true
+    }
 }
 
 /// Retains only paint after semantic dismissal. Input and focus remain owned by
@@ -250,10 +376,19 @@ impl OverlayPresence {
         .unwrap_or(target)
         .clamp(0.0, 1.0) as f32;
         if value > 0.0 {
+            let emerge_y = if clock.is_some_and(|c| !c.reduced_motion)
+                && !Self::has_modal_backdrop(retained)
+                && !Self::has_keyed_shape(retained)
+            {
+                (1.0 - value) * -4.0
+            } else {
+                0.0
+            };
             destination.try_append_fragment(
                 retained,
                 tekes_ui_scene::FragmentBudget::default(),
                 tekes_ui_scene::FragmentTransform {
+                    translation: Point::new(0.0, emerge_y),
                     opacity: value,
                     ..Default::default()
                 },
@@ -274,6 +409,53 @@ impl OverlayPresence {
         }
 
         Ok(())
+    }
+
+    fn is_scrim_quad(quad: &tekes_ui_scene::Quad) -> bool {
+        quad.corner_radii == tekes_ui_scene::CornerRadii::ZERO
+            && quad.border_width == 0.0
+            && quad.fill.a > 0.0
+            && quad.fill.a < 1.0
+    }
+
+    fn has_modal_backdrop(scene: &tekes_ui_scene::Scene) -> bool {
+        let mut last_clip: Option<tekes_ui_scene::Rect> = None;
+        for primitive in scene.primitives() {
+            match primitive {
+                tekes_ui_scene::Primitive::PushClip(clip) => {
+                    last_clip = Some(match last_clip {
+                        Some(prev) => prev.intersection(clip).unwrap_or(*clip),
+                        None => *clip,
+                    });
+                }
+                tekes_ui_scene::Primitive::Quad(quad) => {
+                    if !Self::is_scrim_quad(quad) {
+                        return false;
+                    }
+                    return match last_clip {
+                        Some(clip) => {
+                            quad.rect.min_x() <= clip.min_x()
+                                && quad.rect.min_y() <= clip.min_y()
+                                && quad.rect.max_x() >= clip.max_x()
+                                && quad.rect.max_y() >= clip.max_y()
+                        }
+                        None => quad.rect.size.width >= 100.0 && quad.rect.size.height >= 100.0,
+                    };
+                }
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    fn has_keyed_shape(scene: &tekes_ui_scene::Scene) -> bool {
+        scene.primitives().iter().any(|p| {
+            matches!(
+                p,
+                tekes_ui_scene::Primitive::KeyedQuad { .. }
+                    | tekes_ui_scene::Primitive::PushShapeClip(_)
+            )
+        })
     }
 }
 

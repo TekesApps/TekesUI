@@ -169,12 +169,32 @@ impl ComboBox {
         decision.index
     }
     pub fn filtered(&self) -> Vec<usize> {
-        let q = self.query.to_lowercase();
-        self.items
+        self.filtered_with_fuzzy(true)
+    }
+    pub fn filtered_with_fuzzy(&self, fuzzy: bool) -> Vec<usize> {
+        let q = self.query.trim().to_lowercase();
+        if q.is_empty() {
+            return (0..self.items.len()).collect();
+        }
+        if !fuzzy {
+            return self
+                .items
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| s.to_lowercase().contains(&q).then_some(i))
+                .collect();
+        }
+        let tokens: Vec<&str> = q.split_whitespace().collect();
+        let mut ranked: Vec<(u8, usize, usize)> = self
+            .items
             .iter()
             .enumerate()
-            .filter_map(|(i, s)| s.to_lowercase().contains(&q).then_some(i))
-            .collect()
+            .filter_map(|(i, s)| {
+                combo_match_rank(&q, &tokens, s).map(|(tier, score)| (tier, score, i))
+            })
+            .collect();
+        ranked.sort_by_key(|&(tier, score, i)| (tier, score, i));
+        ranked.into_iter().map(|(_, _, i)| i).collect()
     }
     pub fn set_query(&mut self, query: impl Into<String>) {
         if !self.disabled {
@@ -235,6 +255,58 @@ impl CommandPalette {
     pub fn key(&mut self, key: ControlKey) -> Option<usize> {
         self.combo.key(key)
     }
+}
+
+fn combo_match_rank(q: &str, tokens: &[&str], item: &str) -> Option<(u8, usize)> {
+    let lower = item.to_lowercase();
+    if lower == q {
+        return Some((0, 0));
+    }
+    if lower.starts_with(q) {
+        return Some((1, 0));
+    }
+    if let Some(pos) = lower.find(q) {
+        return Some((2, pos));
+    }
+    if tokens.len() > 1 && tokens.iter().all(|token| lower.contains(token)) {
+        let first_pos = tokens
+            .iter()
+            .filter_map(|token| lower.find(token))
+            .min()
+            .unwrap_or(0);
+        return Some((3, first_pos));
+    }
+    let mut total_penalty = 0usize;
+    for token in tokens {
+        total_penalty = total_penalty.saturating_add(fuzzy_subsequence_penalty(token, &lower)?);
+    }
+    Some((4, total_penalty))
+}
+
+fn fuzzy_subsequence_penalty(needle: &str, haystack: &str) -> Option<usize> {
+    let mut hay_chars = haystack.char_indices().peekable();
+    let mut prev_matched_pos: Option<usize> = None;
+    let mut prev_hay_char: Option<char> = None;
+    let mut penalty = 0usize;
+    for needle_ch in needle.chars() {
+        let mut matched = None;
+        for (byte_pos, hay_ch) in hay_chars.by_ref() {
+            if hay_ch == needle_ch {
+                let word_start = prev_hay_char
+                    .is_none_or(|c| c.is_whitespace() || matches!(c, '-' | '_' | '/' | '.' | ':'));
+                let gap =
+                    prev_matched_pos.map_or(byte_pos, |prev| byte_pos.saturating_sub(prev + 1));
+                let step_penalty = if word_start { 0 } else { 10 } + gap;
+                prev_matched_pos = Some(byte_pos);
+                prev_hay_char = Some(hay_ch);
+                matched = Some(step_penalty);
+                break;
+            }
+            prev_hay_char = Some(hay_ch);
+        }
+        penalty = penalty.saturating_add(matched?);
+    }
+    Some(penalty)
 }
 
 /// A deliberately bounded Markdown subset: headings, paragraphs, bullet lines, and fenced code.

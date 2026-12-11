@@ -639,18 +639,15 @@ impl Button {
             self.image_position,
             ButtonImagePosition::Above | ButtonImagePosition::Below
         );
+        let label_max_w = if vertical {
+            body.size.width
+        } else {
+            (body.size.width - side - gap).max(0.)
+        };
         let label_size = if self.label.is_empty() {
             Size::default()
         } else {
-            text.measure(
-                &self.label,
-                proposal::TextRole::UiBody,
-                if vertical {
-                    body.size.width
-                } else {
-                    (body.size.width - side - gap).max(0.)
-                },
-            )
+            text.measure(&self.label, proposal::TextRole::UiBody, label_max_w)
         };
         let leading = matches!(
             self.image_position,
@@ -676,11 +673,29 @@ impl Button {
                 cross_axis: Some(proposal::layout::CrossAxisAlignment::Center),
             },
         );
-        if leading {
+        let (mut icon_rect, label_rect) = if leading {
             (placed[0].frame, placed[1].frame)
         } else {
             (placed[1].frame, placed[0].frame)
+        };
+        if !vertical
+            && has_icon
+            && !self.label.is_empty()
+            && let (Some(cap_height), Some(baseline_y)) = (
+                text.cap_height(proposal::TextRole::UiBody),
+                text.first_baseline(&self.label, proposal::TextRole::UiBody, label_max_w),
+            )
+            && label_size.height
+                <= text.first_line_height(&self.label, proposal::TextRole::UiBody, label_max_w)
+                    + 0.5
+        {
+            let optical_center_y = label_rect.min_y() + baseline_y - cap_height * 0.5;
+            let min_y = body.min_y();
+            let max_y = (body.max_y() - icon_rect.size.height).max(min_y);
+            icon_rect.origin.y =
+                (optical_center_y - icon_rect.size.height * 0.5).clamp(min_y, max_y);
         }
+        (icon_rect, label_rect)
     }
     fn body_frame(&self, layout: crate::ButtonLayout) -> Rect {
         action_content_frame(self, layout, self.measured)

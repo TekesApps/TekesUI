@@ -125,6 +125,40 @@ pub struct MenuContent {
     pub(crate) selected: Option<usize>,
     pub(crate) popup: Option<crate::feedback_view::MenuLayout>,
 }
+const SUBMENU_HOVER_DWELL: std::time::Duration = std::time::Duration::from_millis(150);
+
+#[derive(Clone, Copy, Debug)]
+struct PendingSubmenuHover {
+    level: usize,
+    point: Point,
+    hovered: Option<usize>,
+    deadline: std::time::Duration,
+}
+
+fn point_in_safe_triangle(point: Point, origin: Point, popup: Rect, parent_row: Rect) -> bool {
+    if popup.is_empty() || parent_row.is_empty() {
+        return false;
+    }
+    let edge_x = if popup.center().x >= parent_row.center().x {
+        popup.min_x()
+    } else {
+        popup.max_x()
+    };
+    let a = origin;
+    let b = Point::new(edge_x, popup.min_y());
+    let c = Point::new(edge_x, popup.max_y());
+    let cross = |p1: Point, p2: Point, p3: Point| -> f64 {
+        (f64::from(p1.x) - f64::from(p3.x)) * (f64::from(p2.y) - f64::from(p3.y))
+            - (f64::from(p2.x) - f64::from(p3.x)) * (f64::from(p1.y) - f64::from(p3.y))
+    };
+    let d1 = cross(point, a, b);
+    let d2 = cross(point, b, c);
+    let d3 = cross(point, c, a);
+    let has_neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+    let has_pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+    !(has_neg && has_pos)
+}
+
 #[derive(Debug)]
 pub(crate) struct MenuContentState {
     model_labels: Vec<String>,
@@ -132,6 +166,7 @@ pub(crate) struct MenuContentState {
     values: Option<Vec<String>>,
     selection_event: Option<MenuSelection>,
     entries: Option<Vec<MenuEntry>>,
+    shortcuts: std::collections::BTreeMap<Vec<String>, String>,
     panels: Vec<MenuPanel>,
     retiring: Vec<MenuPanel>,
     root_parts: Vec<usize>,
@@ -140,6 +175,8 @@ pub(crate) struct MenuContentState {
     trigger_content: Vec<Content>,
     trigger_measured: Size,
     last_frame: Option<std::time::Duration>,
+    corridor_origin: Option<Point>,
+    pending_hover: Option<PendingSubmenuHover>,
     context: Option<ContextMenuState>,
     popup_viewport: Option<Rect>,
     compact: bool,
@@ -152,6 +189,7 @@ impl MenuContentState {
             values: None,
             selection_event: None,
             entries: None,
+            shortcuts: std::collections::BTreeMap::new(),
             panels: Vec::new(),
             retiring: Vec::new(),
             root_parts: Vec::new(),
@@ -160,6 +198,8 @@ impl MenuContentState {
             trigger_content: Vec::new(),
             trigger_measured: Size::default(),
             last_frame: None,
+            corridor_origin: None,
+            pending_hover: None,
             context: None,
             popup_viewport: None,
             compact: false,
@@ -171,15 +211,66 @@ impl MenuContentState {
             context.request = None;
         }
         let content = std::mem::take(&mut self.trigger_content);
+        let shortcuts = std::mem::take(&mut self.shortcuts);
         let measured = self.trigger_measured;
         let popup_viewport = self.popup_viewport;
         let compact = self.compact;
         *self = Self::new(labels);
         self.popup_viewport = popup_viewport;
         self.compact = compact;
+        self.shortcuts = shortcuts;
         self.context = context;
         self.trigger_content = content;
         self.trigger_measured = measured;
+    }
+    fn panel_shortcuts(&self, path: &[usize], labels: &[String]) -> Vec<Option<String>> {
+        if self.shortcuts.is_empty() {
+            return Vec::new();
+        }
+        if let Some(entries) = self.entries_at(path) {
+            let mut prefix = Vec::with_capacity(path.len());
+            let mut current = self.entries.as_deref().unwrap_or(&[]);
+            for &index in path {
+                if let Some(entry) = current.get(index)
+                    && let Some(value) = entry.value()
+                {
+                    prefix.push(value.to_owned());
+                }
+                if let Some(MenuEntry::Submenu {
+                    entries: children, ..
+                }) = current.get(index)
+                {
+                    current = children;
+                } else {
+                    break;
+                }
+            }
+            return entries
+                .iter()
+                .map(|entry| {
+                    let value = entry.value()?;
+                    let mut full = prefix.clone();
+                    full.push(value.to_owned());
+                    self.shortcuts
+                        .get(&full)
+                        .or_else(|| self.shortcuts.get(&[value.to_owned()][..]))
+                        .cloned()
+                })
+                .collect();
+        }
+        if !path.is_empty() {
+            return Vec::new();
+        }
+        (0..labels.len())
+            .map(|index| {
+                self.values
+                    .as_ref()
+                    .and_then(|values| values.get(index))
+                    .and_then(|value| self.shortcuts.get(&[value.clone()][..]))
+                    .or_else(|| self.shortcuts.get(&[labels[index].clone()][..]))
+                    .cloned()
+            })
+            .collect()
     }
     fn entries_at(&self, path: &[usize]) -> Option<&[MenuEntry]> {
         let mut entries = self.entries.as_deref()?;
@@ -253,6 +344,8 @@ impl MenuContent {
             state.selection_event = None;
             state.panels.clear();
             state.retiring.clear();
+            state.corridor_origin = None;
+            state.pending_hover = None;
             if let Some(context) = &mut state.context {
                 context.request = None;
             }
@@ -299,6 +392,55 @@ impl MenuContent {
             .content_state
             .as_ref()
             .is_some_and(|state| state.compact)
+    }
+    /// Attach a right-aligned shortcut hint (e.g. `"⌘K"`) to the menu item
+    /// identified by `value` (or by label for legacy flat menus).
+    pub fn with_shortcut(mut self, value: impl Into<String>, shortcut: impl Into<String>) -> Self {
+        self.set_shortcut(value, Some(shortcut.into()));
+        self
+    }
+    pub fn set_shortcut(&mut self, value: impl Into<String>, shortcut: Option<String>) {
+        self.set_shortcut_path([value.into()], shortcut);
+    }
+    pub fn with_shortcuts<I, K, V>(mut self, shortcuts: I) -> Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<String>,
+        V: Into<String>,
+    {
+        for (value, shortcut) in shortcuts {
+            self.set_shortcut(value, Some(shortcut.into()));
+        }
+        self
+    }
+    pub fn with_shortcut_path<I, S>(mut self, path: I, shortcut: impl Into<String>) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.set_shortcut_path(path, Some(shortcut.into()));
+        self
+    }
+    pub fn set_shortcut_path<I, S>(&mut self, path: I, shortcut: Option<String>)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.reconcile_model();
+        let path = path.into_iter().map(Into::into).collect::<Vec<_>>();
+        let state = self
+            .menu
+            .content_state
+            .as_mut()
+            .expect("reconciled declaration");
+        match shortcut.filter(|s| !s.trim().is_empty()) {
+            Some(s) => {
+                state.shortcuts.insert(path, s);
+            }
+            None => {
+                state.shortcuts.remove(&path);
+            }
+        }
     }
     pub fn set_trigger_label(&mut self, label: impl Into<String>) {
         self.trigger.set_label(label);
@@ -496,6 +638,8 @@ impl MenuContent {
     }
     fn retire_after(&mut self, level: usize) {
         let state = self.menu.content_state.as_mut().expect("declaration");
+        state.pending_hover = None;
+        state.corridor_origin = None;
         for mut panel in state.panels.split_off(level.min(state.panels.len())) {
             panel.view.deactivate();
             state.retiring.push(panel);
@@ -503,6 +647,8 @@ impl MenuContent {
     }
     fn close_panels(&mut self) {
         if let Some(state) = &mut self.menu.content_state {
+            state.pending_hover = None;
+            state.corridor_origin = None;
             for panel in &mut state.panels {
                 panel.view.deactivate();
             }
@@ -724,7 +870,7 @@ impl MenuContent {
         ContentResponse {
             text_key: None,
             consumed: if matches!(e, ContentEvent::Scroll { .. }) {
-                wheel
+                was_open || wheel
             } else {
                 !matches!(
                     e,
@@ -734,7 +880,11 @@ impl MenuContent {
                     }
                 )
             },
-            changed: !matches!(e, ContentEvent::Scroll { .. }) || wheel,
+            changed: if matches!(e, ContentEvent::Scroll { .. }) {
+                wheel
+            } else {
+                true
+            },
             activated: matches!(result, MenuEvent::Activated { .. }),
             capture_pointer: false,
         }
@@ -1061,6 +1211,33 @@ impl MenuContent {
                     .map(|_| 0)
             })
     }
+    fn apply_declared_pointer_move(&mut self, level: usize, point: Point) -> ContentResponse {
+        let move_event = ContentEvent::PointerMove(point);
+        let (result, _) = deliver_menu_input(self.panel_mut(level).unwrap(), &move_event);
+        let response = self.finish_declared_event(level, result, false);
+        let index = self.panel_mut(level).unwrap().menu().items.selected;
+        let path = self.panel_path(level);
+        let submenu = self
+            .menu
+            .content_state
+            .as_ref()
+            .unwrap()
+            .entries_at(&path)
+            .and_then(|entries| entries.get(index))
+            .is_some_and(|entry| {
+                matches!(
+                    entry,
+                    MenuEntry::Submenu {
+                        disabled: false,
+                        ..
+                    }
+                )
+            });
+        if !submenu {
+            self.retire_after(level);
+        }
+        response
+    }
     fn handle_declared(&mut self, event: &ContentEvent) -> ContentResponse {
         if matches!(event, ContentEvent::Cancel) {
             self.menu.deactivate();
@@ -1117,6 +1294,103 @@ impl MenuContent {
                 }
             }
         }
+        if let ContentEvent::PointerMove(p) = event {
+            if let Some(hit_level) = hit {
+                let open_child = self
+                    .menu
+                    .content_state
+                    .as_ref()
+                    .and_then(|state| state.panels.get(hit_level))
+                    .filter(|panel| panel.view.is_open())
+                    .and_then(|panel| {
+                        Some((
+                            *panel.path.last()?,
+                            panel.layout.as_ref().map(|layout| layout.popup),
+                        ))
+                    });
+                if let Some((open_parent_idx, child_popup)) = open_child {
+                    let hovered = self
+                        .panel_mut(hit_level)
+                        .and_then(|view| view.hovered_enabled_row(*p));
+                    if hovered == Some(open_parent_idx) {
+                        let state = self.menu.content_state.as_mut().unwrap();
+                        state.corridor_origin = Some(*p);
+                        state.pending_hover = None;
+                        return self.apply_declared_pointer_move(hit_level, *p);
+                    }
+                    let state = self.menu.content_state.as_ref().unwrap();
+                    if let Some(now) = state.last_frame {
+                        let parent_row = if hit_level == 0 {
+                            self.popup
+                                .as_ref()
+                                .and_then(|layout| layout.items.get(open_parent_idx))
+                                .map(|row| row.frame)
+                        } else {
+                            state.panels[hit_level - 1]
+                                .layout
+                                .as_ref()
+                                .and_then(|layout| layout.items.get(open_parent_idx))
+                                .map(|row| row.frame)
+                        };
+                        let in_triangle =
+                            parent_row.zip(child_popup).is_some_and(|(row, popup)| {
+                                let origin = state.corridor_origin.unwrap_or_else(|| row.center());
+                                point_in_safe_triangle(*p, origin, popup, row)
+                            });
+                        let pending = state.pending_hover;
+                        let same_target = pending.is_some_and(|pending| {
+                            pending.level == hit_level && pending.hovered == hovered
+                        });
+                        if !in_triangle
+                            && same_target
+                            && pending.is_some_and(|pending| now >= pending.deadline)
+                        {
+                            let state = self.menu.content_state.as_mut().unwrap();
+                            state.pending_hover = None;
+                            state.corridor_origin = None;
+                            return self.apply_declared_pointer_move(hit_level, *p);
+                        }
+                        let deadline = if in_triangle {
+                            now + SUBMENU_HOVER_DWELL
+                        } else if same_target {
+                            pending.unwrap().deadline
+                        } else {
+                            now + SUBMENU_HOVER_DWELL
+                        };
+                        self.menu.content_state.as_mut().unwrap().pending_hover =
+                            Some(PendingSubmenuHover {
+                                level: hit_level,
+                                point: *p,
+                                hovered,
+                                deadline,
+                            });
+                        return ContentResponse::consumed(true);
+                    }
+                } else if let Some(state) = self.menu.content_state.as_mut() {
+                    state.pending_hover = None;
+                    state.corridor_origin = None;
+                }
+                let response = self.apply_declared_pointer_move(hit_level, *p);
+                let state = self.menu.content_state.as_mut().unwrap();
+                if state
+                    .panels
+                    .get(hit_level)
+                    .is_some_and(|panel| panel.view.is_open())
+                {
+                    state.corridor_origin = Some(*p);
+                }
+                return response;
+            } else if let Some(state) = self.menu.content_state.as_mut() {
+                state.pending_hover = None;
+            }
+        }
+        if matches!(
+            event,
+            ContentEvent::PointerDown(_) | ContentEvent::Key { .. } | ContentEvent::Scroll { .. }
+        ) && let Some(state) = self.menu.content_state.as_mut()
+        {
+            state.pending_hover = None;
+        }
         if matches!(
             event,
             ContentEvent::Key {
@@ -1136,7 +1410,7 @@ impl MenuContent {
             if wheel {
                 self.retire_after(level);
             }
-            response.consumed = wheel;
+            response.consumed = true;
             response.changed = wheel;
         }
         if hit.is_some()
@@ -1196,6 +1470,7 @@ impl MenuContent {
                 .iter()
                 .map(|entry| entry.label().to_owned())
                 .collect::<Vec<_>>();
+            let shortcuts = state.panel_shortcuts(&panel.path, &labels);
             let anchor = panel
                 .layout
                 .as_ref()
@@ -1204,6 +1479,7 @@ impl MenuContent {
             render_menu_panel(
                 &mut state.retiring[index],
                 &labels,
+                &shortcuts,
                 anchor,
                 scene,
                 text,
@@ -1246,9 +1522,11 @@ impl MenuContent {
                 .iter()
                 .map(|entry| entry.label().to_owned())
                 .collect::<Vec<_>>();
+            let shortcuts = state.panel_shortcuts(&state.panels[level].path, &labels);
             render_menu_panel(
                 &mut state.panels[level],
                 &labels,
+                &shortcuts,
                 anchor,
                 scene,
                 text,
@@ -1363,6 +1641,7 @@ impl MenuContent {
 fn render_menu_panel(
     panel: &mut MenuPanel,
     labels: &[String],
+    shortcuts: &[Option<String>],
     anchor: Rect,
     scene: &mut Scene,
     text: &mut dyn ButtonTextRenderer,
@@ -1374,10 +1653,12 @@ fn render_menu_panel(
         panel.view.set_reduced_motion(context.reduced_motion);
     }
     let labels = labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let layout = panel.view.render(
+    let shortcut_refs = shortcuts.iter().map(|s| s.as_deref()).collect::<Vec<_>>();
+    let layout = panel.view.render_with_shortcuts(
         scene,
         &mut TextAdapter(text),
         &labels,
+        &shortcut_refs,
         anchor,
         clip,
         Some(clip),
@@ -1642,6 +1923,8 @@ impl Component for MenuContent {
                     *context = ContextMenuState::default();
                 }
                 state.last_frame = None;
+                state.corridor_origin = None;
+                state.pending_hover = None;
                 for panel in state.panels.iter_mut().chain(&mut state.retiring) {
                     panel.view.deactivate();
                     panel.view.clear_presentation();
@@ -1817,6 +2100,19 @@ impl Component for MenuContent {
                     panel.view.tick(dt);
                 }
             }
+            let due = if state.entries.is_some()
+                && let Some(pending) = state.pending_hover
+                && context.now >= pending.deadline
+            {
+                state.pending_hover = None;
+                state.corridor_origin = None;
+                Some((pending.level, pending.point))
+            } else {
+                None
+            };
+            if let Some((level, point)) = due {
+                self.apply_declared_pointer_move(level, point);
+            }
         }
         let popup_viewport = self
             .menu
@@ -1829,10 +2125,18 @@ impl Component for MenuContent {
         });
         let compact = self.compact();
         let labels = self.labels.iter().map(String::as_str).collect::<Vec<_>>();
-        self.popup = self.menu.render(
+        let shortcuts = self
+            .menu
+            .content_state
+            .as_ref()
+            .map(|state| state.panel_shortcuts(&[], &self.labels))
+            .unwrap_or_default();
+        let shortcut_refs = shortcuts.iter().map(|s| s.as_deref()).collect::<Vec<_>>();
+        self.popup = self.menu.render_with_shortcuts(
             s,
             &mut TextAdapter(t),
             &labels,
+            &shortcut_refs,
             f,
             c,
             Some(c),
@@ -1843,7 +2147,12 @@ impl Component for MenuContent {
         if self.declared() {
             self.paint_declared_panels(s, t, c, theme);
         }
-        if self.menu.needs_animation() {
+        let pending_hover = self
+            .menu
+            .content_state
+            .as_ref()
+            .is_some_and(|state| state.pending_hover.is_some());
+        if self.menu.needs_animation() || pending_hover {
             t.request_animation_frame();
         }
     }
@@ -2310,6 +2619,7 @@ impl ContentHost {
             }
         }
         if let ContentEvent::Scroll { position, .. } = event {
+            let mut retired = false;
             for binding in &bindings {
                 let menu = self
                     .root
@@ -2317,9 +2627,13 @@ impl ContentHost {
                     .unwrap()
                     .component_mut::<MenuContent>()
                     .unwrap();
-                if !menu.context_contains_popup(*position) {
+                if menu.menu.is_open() && !menu.context_contains_popup(*position) {
                     menu.retire_context();
+                    retired = true;
                 }
+            }
+            if retired {
+                return Some(ContentResponse::consumed(true));
             }
         }
         let (binding, point) = match event {

@@ -54,6 +54,7 @@ pub struct ContentHost {
     pub(super) inherited_surface_declared: bool,
     pub(super) modal: Option<(ComponentId, Option<(ComponentId, u64)>)>,
     pub(super) modal_focus_pending: bool,
+    pub(super) modal_destructive_guard: Option<ComponentId>,
     // Paint-only owner after close. It is never used as the event/focus scope.
     pub(super) presented_dialog: Option<ComponentId>,
     pub(super) text_keys: Vec<key::KeyFrame>,
@@ -115,6 +116,7 @@ impl ContentHost {
             inherited_surface_declared: false,
             modal: None,
             modal_focus_pending: false,
+            modal_destructive_guard: None,
             presented_dialog: None,
             text_keys: Vec::new(),
             deferred_text_key: None,
@@ -299,6 +301,50 @@ impl ContentHost {
         collect(self.scope(), &mut regions);
         regions
     }
+    /// Visible resize hit regions for mounted `SplitViewContent` dividers in the active scope.
+    pub fn resize_cursor_regions(&self) -> Vec<(Rect, Axis)> {
+        if !self.window_active {
+            return Vec::new();
+        }
+        fn collect(node: &Content, regions: &mut Vec<(Rect, Axis)>) {
+            if !node.active() || node.component.semantic_subtree_hidden() {
+                return;
+            }
+            if let Some(split) = node.component::<SplitViewContent>() {
+                regions.extend(split.resize_regions());
+            }
+            for child in node.component.children() {
+                collect(child, regions);
+            }
+        }
+        let mut regions = Vec::new();
+        collect(self.scope(), &mut regions);
+        regions
+    }
+    /// Visible pointer-hand hit regions for mounted enabled `LinkContent` controls in the active scope.
+    pub fn pointer_hand_cursor_regions(&self) -> Vec<Rect> {
+        if !self.window_active {
+            return Vec::new();
+        }
+        fn collect(node: &Content, regions: &mut Vec<Rect>) {
+            if !node.active() || node.component.semantic_subtree_hidden() {
+                return;
+            }
+            if node.visible().is_some()
+                && let Some(link) = node.component::<LinkContent>()
+                && let Some(rect) = link.pointer_hand_rect()
+                && !rect.is_empty()
+            {
+                regions.push(rect);
+            }
+            for child in node.component.children() {
+                collect(child, regions);
+            }
+        }
+        let mut regions = Vec::new();
+        collect(self.scope(), &mut regions);
+        regions
+    }
     /// Current actual-layout focus result of the retained original owner.
     pub fn required_focus_result(&self, id: ComponentId) -> Option<RequiredFocusResult> {
         self.scope()
@@ -411,20 +457,95 @@ impl ContentHost {
                 .map(|caller| (id, caller.mount))
         })
     }
+    pub(super) fn capture_focus_fallbacks_in(
+        &self,
+        scope: &Content,
+        trigger: (ComponentId, u64),
+    ) -> Vec<(ComponentId, u64)> {
+        fn find_parent(node: &Content, target: ComponentId) -> Option<&Content> {
+            if node
+                .component
+                .children()
+                .iter()
+                .any(|child| child.id == target)
+            {
+                return Some(node);
+            }
+            node.component
+                .children()
+                .iter()
+                .find_map(|child| find_parent(child, target))
+        }
+        fn outward_neighbors(ids: &[ComponentId], pivot: ComponentId, out: &mut Vec<ComponentId>) {
+            let Some(pos) = ids.iter().position(|&id| id == pivot) else {
+                return;
+            };
+            let max_dist = pos.max(ids.len().saturating_sub(pos + 1));
+            for dist in 1..=max_dist {
+                if let Some(&next) = ids.get(pos + dist)
+                    && !out.contains(&next)
+                {
+                    out.push(next);
+                }
+                if let Some(prev_idx) = pos.checked_sub(dist)
+                    && let Some(&prev) = ids.get(prev_idx)
+                    && !out.contains(&prev)
+                {
+                    out.push(prev);
+                }
+            }
+        }
+        let mut ordered = Vec::new();
+        if let Some(parent) = find_parent(scope, trigger.0) {
+            let mut sibling_ids = Vec::new();
+            parent.focus_ids(&mut sibling_ids);
+            outward_neighbors(&sibling_ids, trigger.0, &mut ordered);
+        }
+        let mut scope_ids = Vec::new();
+        scope.focus_ids(&mut scope_ids);
+        outward_neighbors(&scope_ids, trigger.0, &mut ordered);
+        ordered
+            .into_iter()
+            .filter_map(|id| {
+                scope
+                    .find_active(id)
+                    .filter(|node| {
+                        node.component.focusable() && !node.component.semantics().disabled
+                    })
+                    .map(|node| (id, node.mount))
+            })
+            .collect()
+    }
     /// Explicitly finish a temporary presentation's return-focus intent.
     /// Reorder preserves identity; replacement/remount/unavailability clears
     /// focus instead. Returns whether the focus owner changed, like `focus`.
     pub fn restore_focus(&mut self, captured: Option<(ComponentId, u64)>) -> bool {
-        let target = captured.and_then(|(id, mount)| {
-            self.scope()
-                .find_active(id)
-                .filter(|caller| {
-                    caller.mount == mount
-                        && caller.component.focusable()
-                        && !caller.component.semantics().disabled
+        self.restore_focus_with_fallbacks(captured, &[])
+    }
+    pub(super) fn restore_focus_with_fallbacks(
+        &mut self,
+        captured: Option<(ComponentId, u64)>,
+        fallbacks: &[(ComponentId, u64)],
+    ) -> bool {
+        let eligible = |id: ComponentId, mount: u64| {
+            self.scope().find_active(id).is_some_and(|caller| {
+                caller.mount == mount
+                    && caller.component.focusable()
+                    && !caller.component.semantics().disabled
+            })
+        };
+        let target = captured
+            .filter(|&(id, mount)| eligible(id, mount))
+            .map(|(id, _)| id)
+            .or_else(|| {
+                captured.and_then(|_| {
+                    fallbacks
+                        .iter()
+                        .copied()
+                        .find(|&(id, mount)| eligible(id, mount))
+                        .map(|(id, _)| id)
                 })
-                .map(|_| id)
-        });
+            });
         self.focus(target, true)
     }
     fn check_text_services(
@@ -653,7 +774,33 @@ impl ContentHost {
             self.modal_focus_pending = false;
             let mut ids = Vec::new();
             self.scope().focus_ids(&mut ids);
-            self.focus(ids.first().copied(), true);
+            let (target, auto_destructive) = self
+                .modal
+                .and_then(|(dialog_id, _)| self.root.find(dialog_id))
+                .and_then(|node| node.component::<DialogContent>())
+                .map_or_else(
+                    || (ids.first().copied(), None),
+                    |dialog| {
+                        if let Some(explicit) = dialog.initial_focus().filter(|id| ids.contains(id))
+                        {
+                            (Some(explicit), None)
+                        } else if let Some(safe) = ids
+                            .iter()
+                            .copied()
+                            .find(|&id| !dialog.is_destructive_target(id))
+                        {
+                            (Some(safe), None)
+                        } else {
+                            let first = ids.first().copied();
+                            let guard = first.filter(|&id| dialog.is_destructive_target(id));
+                            (first, guard)
+                        }
+                    },
+                );
+            self.focus(target, true);
+            if self.focused == auto_destructive {
+                self.modal_destructive_guard = auto_destructive;
+            }
         }
         self.paint_current_frame(scene, overlays, text, frame, clip, palette)
     }
@@ -869,6 +1016,7 @@ impl ContentHost {
         self.reconcile_list_navigation_reveal();
     }
     pub fn focus(&mut self, id: Option<ComponentId>, visible: bool) -> bool {
+        self.modal_destructive_guard = None;
         let changed = matches!(
             self.admit_ordinary_focus(id, visible, None, action_preparation::FocusOrigin::Direct),
             action_preparation::FocusAdmission::Accepted { changed: true }
@@ -958,6 +1106,37 @@ impl ContentHost {
         }
         if self.search_pointer_blocked(event) {
             return ContentResponse::default();
+        }
+        if self.modal.is_none() {
+            self.modal_destructive_guard = None;
+        } else if let Some(guarded) = self.modal_destructive_guard {
+            if self.focused != Some(guarded) {
+                self.modal_destructive_guard = None;
+            } else {
+                let routed_guard = event.routing_event();
+                match routed_guard.as_ref() {
+                    ContentEvent::Key {
+                        key: ControlKey::Enter,
+                        down: true,
+                    }
+                    | ContentEvent::TextCommand(
+                        TextEditCommand::InsertNewline | TextEditCommand::InsertLineBreak,
+                    ) if !self.is_composing() => {
+                        self.modal_destructive_guard = None;
+                        self.event_bubbled = Some(false);
+                        return ContentResponse::consumed(false);
+                    }
+                    ContentEvent::Key {
+                        key: ControlKey::Tab { .. },
+                        down: true,
+                    }
+                    | ContentEvent::PointerDown(_)
+                    | ContentEvent::Cancel => {
+                        self.modal_destructive_guard = None;
+                    }
+                    _ => {}
+                }
+            }
         }
         let passive_noop_candidate = matches!(
             event,

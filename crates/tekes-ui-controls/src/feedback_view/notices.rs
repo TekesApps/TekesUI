@@ -30,6 +30,61 @@ fn notice_marker_diameter() -> f32 {
     proposal::metric("size", "size-dot").expect("notice marker dot size token")
 }
 
+fn paint_notice_marker(
+    scene: &mut Scene,
+    marker: Rect,
+    tone: NoticeTone,
+    color: tekes_ui_tokens::Rgba,
+    cutout: tekes_ui_tokens::Rgba,
+) {
+    let w = marker.size.width;
+    let h = marker.size.height;
+    let cx = marker.center().x;
+    let cy = marker.center().y;
+    match tone {
+        NoticeTone::Info => {
+            scene.push_quad(Quad::new(marker, color).with_corner_radius(h * 0.5));
+            scene.push_quad(
+                Quad::new(Rect::new(cx - 0.75, marker.min_y() + 1.1, 1.5, 1.2), cutout)
+                    .with_corner_radius(0.5),
+            );
+            scene.push_quad(Quad::new(
+                Rect::new(cx - 0.75, marker.min_y() + 2.8, 1.5, (h - 3.8).max(1.5)),
+                cutout,
+            ));
+        }
+        NoticeTone::Success => {
+            scene.push_quad(Quad::new(marker, color).with_corner_radius(h * 0.5));
+            scene.push_quad(Quad::new(
+                Rect::new(marker.min_x() + 1.3, cy - 0.2, 1.2, 2.0),
+                cutout,
+            ));
+            scene.push_quad(Quad::new(
+                Rect::new(marker.min_x() + 2.1, cy + 0.6, 2.5, 1.2),
+                cutout,
+            ));
+        }
+        NoticeTone::Warning => {
+            scene.push_quad(Quad::new(marker, color).with_corner_radius((h * 0.25).min(1.5)));
+            scene.push_quad(Quad::new(
+                Rect::new(cx - 0.8, marker.min_y() + 1.0, 1.6, (h - 3.6).max(1.8)),
+                cutout,
+            ));
+            scene.push_quad(
+                Quad::new(Rect::new(cx - 0.8, marker.max_y() - 2.1, 1.6, 1.2), cutout)
+                    .with_corner_radius(0.5),
+            );
+        }
+        NoticeTone::Error => {
+            scene.push_quad(Quad::new(marker, color).with_corner_radius((w * 0.1).min(0.5)));
+            scene.push_quad(Quad::new(
+                Rect::new(marker.min_x() + 1.2, cy - 0.75, (w - 2.4).max(2.0), 1.5),
+                cutout,
+            ));
+        }
+    }
+}
+
 fn notice_min_row_height() -> f32 {
     proposal::metric("size", "size-row-height").expect("notice minimum row height token")
 }
@@ -307,9 +362,12 @@ impl ToastView {
                 frame_colors,
             );
             overlay_scene.push_clip(v);
-            overlay_scene.push_quad(
-                Quad::new(p.marker, marker.marker.expect("notice marker"))
-                    .with_corner_radius(p.marker.size.height * 0.5),
+            paint_notice_marker(
+                &mut overlay_scene,
+                p.marker,
+                model.tone,
+                marker.marker.expect("notice marker"),
+                frame_colors.background,
             );
             if !p.message.is_empty() && !model.message.is_empty() {
                 text.draw(
@@ -681,9 +739,12 @@ impl BannerView {
             frame_colors,
         );
         scene.push_clip(v);
-        scene.push_quad(
-            Quad::new(p.marker, marker.marker.expect("notice marker"))
-                .with_corner_radius(p.marker.size.height * 0.5),
+        paint_notice_marker(
+            scene,
+            p.marker,
+            model.tone,
+            marker.marker.expect("notice marker"),
+            frame_colors.background,
         );
         if !p.message.is_empty() && !model.message.is_empty() {
             text.draw(

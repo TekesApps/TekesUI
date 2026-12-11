@@ -9,6 +9,8 @@ pub struct LinkContent {
     model: Link,
     view: LinkView,
     label: String,
+    mounted: bool,
+    window_active: bool,
 }
 impl LinkContent {
     pub fn new(label: impl Into<String>) -> Self {
@@ -16,6 +18,8 @@ impl LinkContent {
             model: Link::default(),
             view: LinkView::default(),
             label: label.into(),
+            mounted: false,
+            window_active: true,
         }
     }
     pub fn with_disabled(mut self, disabled: bool) -> Self {
@@ -57,6 +61,13 @@ impl LinkContent {
     }
     pub fn view(&self) -> &LinkView {
         &self.view
+    }
+    /// Returns the visible, clipped hit rectangle when this link is mounted and interactive.
+    pub fn pointer_hand_rect(&self) -> Option<Rect> {
+        if !self.mounted || !self.window_active || !self.focusable() {
+            return None;
+        }
+        self.view.layout().visible.filter(|rect| !rect.is_empty())
     }
 }
 impl Component for LinkContent {
@@ -119,7 +130,14 @@ impl Component for LinkContent {
         result
     }
     fn lifecycle(&mut self, event: Lifecycle) {
-        self.view.set_window_active(event == Lifecycle::Mounted);
+        self.mounted = event == Lifecycle::Mounted;
+        self.view
+            .set_window_active(self.mounted && self.window_active);
+    }
+    fn window_active_changed(&mut self, active: bool) {
+        self.window_active = active;
+        self.view
+            .set_window_active(self.mounted && self.window_active);
     }
     fn accessibility_action(
         &mut self,
@@ -197,5 +215,57 @@ mod tests {
         let mut link = LinkContent::new("Details");
         let measured = link.measure(&mut DummyText, Size::new(200., 100.)).size;
         assert_eq!(measured.height, 24.0);
+    }
+
+    #[test]
+    fn pointer_hand_rect_requires_mounted_active_visible_and_interactive() {
+        let mut link = LinkContent::new("Details");
+        let frame = Rect::new(10., 20., 80., 24.);
+        let clip = Rect::new(0., 0., 50., 40.);
+        let theme: ContentTheme =
+            tekes_ui_tokens::Palette::from(tekes_ui_tokens::Theme::LIGHT).into();
+        link.paint(&mut Scene::new(), &mut DummyText, frame, clip, theme);
+        assert_eq!(link.pointer_hand_rect(), None);
+
+        link.lifecycle(Lifecycle::Mounted);
+        assert_eq!(
+            link.pointer_hand_rect(),
+            Some(Rect::new(10., 20., 40., 20.))
+        );
+
+        link.set_disabled(true);
+        assert_eq!(link.pointer_hand_rect(), None);
+        link.set_disabled(false);
+        assert_eq!(
+            link.pointer_hand_rect(),
+            Some(Rect::new(10., 20., 40., 20.))
+        );
+
+        link.set_loading(true);
+        assert_eq!(link.pointer_hand_rect(), None);
+        link.set_loading(false);
+
+        link.window_active_changed(false);
+        assert_eq!(link.pointer_hand_rect(), None);
+        link.window_active_changed(true);
+        assert_eq!(
+            link.pointer_hand_rect(),
+            Some(Rect::new(10., 20., 40., 20.))
+        );
+
+        link.paint(
+            &mut Scene::new(),
+            &mut DummyText,
+            frame,
+            Rect::new(200., 200., 20., 20.),
+            theme,
+        );
+        assert_eq!(link.pointer_hand_rect(), None);
+
+        link.paint(&mut Scene::new(), &mut DummyText, frame, frame, theme);
+        assert_eq!(link.pointer_hand_rect(), Some(frame));
+
+        link.lifecycle(Lifecycle::Unmounted);
+        assert_eq!(link.pointer_hand_rect(), None);
     }
 }

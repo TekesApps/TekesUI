@@ -17,6 +17,7 @@ pub struct FilteredMenuView {
     pub(super) mapping: Vec<usize>,
     pub(super) labels: Vec<String>,
     pub(super) layout: Option<MenuLayout>,
+    pub(super) empty_label: Option<String>,
 }
 impl FilteredMenuView {
     pub fn is_presented(&self) -> bool {
@@ -47,7 +48,18 @@ impl FilteredMenuView {
             mapping: Vec::new(),
             labels: Vec::new(),
             layout: None,
+            empty_label: None,
         }
+    }
+    pub fn with_empty_label(mut self, label: impl Into<String>) -> Self {
+        self.empty_label = Some(label.into());
+        self
+    }
+    pub fn set_empty_label(&mut self, label: Option<String>) {
+        self.empty_label = label;
+    }
+    pub fn empty_label(&self) -> Option<&str> {
+        self.empty_label.as_deref()
     }
     /// `items` and `mapping` are parallel rendered-candidate snapshots. Each
     /// mapping entry is an index in the original source; `active` is a filtered
@@ -112,21 +124,43 @@ impl FilteredMenuView {
         }
         self.mapping = mapping.to_vec();
         self.labels = items.to_vec();
-        // An open query with no candidates belongs to the caller's empty
-        // feedback. No phantom option surface may paint or intercept input.
-        if items.is_empty() && header.is_none() {
+        // An open query with no candidates collapses unless an explicit empty-state
+        // row or header is present. Empty-state rows stay disabled & non-selectable.
+        let empty_row = items
+            .is_empty()
+            .then_some(self.empty_label.as_deref())
+            .flatten()
+            .filter(|label| !label.is_empty());
+        if items.is_empty() && empty_row.is_none() && header.is_none() {
             self.cancel();
             return None;
         }
-        self.menu.items.count = items.len();
-        self.menu.items.selected = active.unwrap_or(0).min(items.len().saturating_sub(1));
+        let labels: Vec<&str> = if let Some(label) = empty_row {
+            vec![label]
+        } else {
+            items.iter().map(String::as_str).collect()
+        };
+        if empty_row.is_some() {
+            self.menu_view
+                .set_row_styles(vec![crate::composite::MenuRowStyle {
+                    disabled: true,
+                    ..Default::default()
+                }]);
+        } else {
+            self.menu_view.set_row_styles(Vec::new());
+        }
+        self.menu.items.count = labels.len();
+        self.menu.items.selected = if empty_row.is_some() {
+            0
+        } else {
+            active.unwrap_or(0).min(labels.len().saturating_sub(1))
+        };
         self.menu.open = open;
         if open {
             let _ = self
                 .menu_view
                 .set_window_active_with_model(&mut self.menu, true);
         }
-        let labels: Vec<&str> = items.iter().map(String::as_str).collect();
         self.layout = None;
         let l = if let Some((header, paint)) = header {
             self.menu_view.render_with_header(

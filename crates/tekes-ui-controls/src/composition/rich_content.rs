@@ -830,14 +830,29 @@ pub(super) fn shape_block_sequence(
     let has_gutter = specs
         .iter()
         .any(|block| matches!(block.kind, RichBlockKind::Code | RichBlockKind::Diff { .. }));
+    let has_diff = specs
+        .iter()
+        .any(|block| matches!(block.kind, RichBlockKind::Diff { .. }));
     let code_gutter = if has_gutter {
-        host.shape_surface(
-            &line_number_sample_str(text),
-            proposal::TextRole::UiCaption,
-            None,
-        )
-        .width
-            + proposal::metric("spacing", "space-relaxed").unwrap_or(12.) as f64
+        let number_w = host
+            .shape_surface(
+                &line_number_sample_str(text),
+                proposal::TextRole::UiCaption,
+                None,
+            )
+            .width;
+        let diff_signifier_w = if has_diff {
+            host.shape_surface("−", proposal::TextRole::UiCaption, None)
+                .width
+                + f64::from(tekes_ui_tokens::Spacing::Tight.value() * host.type_scale())
+        } else {
+            0.0
+        };
+        number_w
+            + diff_signifier_w
+            + f64::from(
+                proposal::metric("spacing", "space-relaxed").unwrap_or(12.) * host.type_scale(),
+            )
     } else {
         0.
     };
@@ -1103,6 +1118,23 @@ pub(super) fn paint_code_line_numbers(
     } else {
         t.measure(&sample, caption, f32::MAX).width
     };
+    let has_diff = blocks
+        .iter()
+        .any(|(_, kind)| matches!(kind, RichBlockKind::Diff { .. }));
+    let (signifier_w, signifier_gap) = if has_diff {
+        let type_scale = t
+            .text_surface_host()
+            .map_or(1.0, |host| host.type_scale())
+            .max(0.0);
+        let w = if let Some(host) = t.text_surface_host() {
+            host.shape_surface("−", caption, None).width as f32
+        } else {
+            t.measure("−", caption, f32::MAX).width
+        };
+        (w, tekes_ui_tokens::Spacing::Tight.value() * type_scale)
+    } else {
+        (0.0, 0.0)
+    };
     let gutter_ink = tekes_ui_tokens::surface_palette::resolve_surface(
         theme.palette,
         "code",
@@ -1149,6 +1181,40 @@ pub(super) fn paint_code_line_numbers(
                         );
                     }
                     s.pop_clip();
+                }
+                if let RichBlockKind::Diff { kind: diff_kind } = *kind
+                    && let Some((prefix, ink_token)) = match diff_kind {
+                        crate::extended::DiffKind::Added => Some(("+", "status-succeeded")),
+                        crate::extended::DiffKind::Removed => Some(("−", "status-failed")),
+                        crate::extended::DiffKind::Equal => None,
+                    }
+                {
+                    let signifier_frame = Rect::new(
+                        frame.max_x() + signifier_gap,
+                        frame.min_y(),
+                        signifier_w,
+                        frame.size.height,
+                    );
+                    if let Some(visible) = signifier_frame.intersection(&content_clip)
+                        && let Some(signifier_ink) = theme.palette.color(ink_token)
+                    {
+                        s.push_clip(visible);
+                        if let Some(host) = t.text_surface_host() {
+                            let sig_para = host.shape_surface(prefix, caption, None);
+                            let sig_origin = sig_para.origin_in(signifier_frame, true);
+                            host.push_visible(s, &sig_para, sig_origin, signifier_ink, visible);
+                        } else {
+                            t.draw(
+                                s,
+                                prefix,
+                                caption,
+                                signifier_frame,
+                                ButtonTextAlign::Leading,
+                                signifier_ink,
+                            );
+                        }
+                        s.pop_clip();
+                    }
                 }
                 number += 1;
             }

@@ -34,15 +34,55 @@ pub struct SliderLayout {
 pub struct SliderView {
     surface: &'static str,
     layout: SliderLayout,
+    clip: Option<Rect>,
     hovered: bool,
     focused: bool,
     focus_visible: bool,
     captured: bool,
     window_active: bool,
+    last_drag_x: Option<f32>,
+    fine_t: f64,
 }
 impl SliderView {
+    const MIN_HIT_HEIGHT: f32 = 32.0;
+    const TRACK_HIT_SLOP_Y: f32 = 14.0;
+    const FINE_SCRUB_FACTOR: f64 = 0.1;
+
     pub fn new() -> Self {
         Self::default()
+    }
+    fn hit_rect(&self) -> Option<Rect> {
+        let visible = self.layout.visible?;
+        let track = self.layout.track;
+        let cy = if track.size.height > 0.0 {
+            track.center().y
+        } else {
+            visible.center().y
+        };
+        let min_y = if track.size.height > 0.0 {
+            (track.min_y() - Self::TRACK_HIT_SLOP_Y)
+                .min(cy - Self::MIN_HIT_HEIGHT * 0.5)
+                .min(visible.min_y())
+        } else {
+            (cy - Self::MIN_HIT_HEIGHT * 0.5).min(visible.min_y())
+        };
+        let max_y = if track.size.height > 0.0 {
+            (track.max_y() + Self::TRACK_HIT_SLOP_Y)
+                .max(cy + Self::MIN_HIT_HEIGHT * 0.5)
+                .max(visible.max_y())
+        } else {
+            (cy + Self::MIN_HIT_HEIGHT * 0.5).max(visible.max_y())
+        };
+        let expanded = Rect::new(
+            visible.min_x(),
+            min_y,
+            visible.size.width,
+            (max_y - min_y).max(0.0),
+        );
+        match self.clip {
+            Some(clip) => expanded.intersection(&clip),
+            None => Some(expanded),
+        }
     }
     pub fn surface(&self) -> &'static str {
         self.surface
@@ -64,9 +104,11 @@ impl SliderView {
     ) -> SliderLayout {
         if invalid_rect(frame) || invalid_clip(clip) {
             self.layout = SliderLayout::default();
+            self.clip = None;
             self.blur();
             return self.layout;
         }
+        self.clip = clip;
         if model.disabled {
             self.blur();
         }
@@ -139,6 +181,7 @@ impl SliderView {
     }
     pub(crate) fn clear_layout(&mut self) {
         self.layout = SliderLayout::default();
+        self.clip = None;
         self.blur();
     }
     /// Semantic value update on the current visible mount. `None` rejects the
@@ -170,6 +213,17 @@ impl SliderView {
         !model.disabled && self.window_active && self.layout.visible.is_some()
     }
     pub fn pointer_move(&mut self, point: Point, model: &mut Slider) -> bool {
+        self.pointer_move_with_precision(point, model, false)
+    }
+
+    /// Update hover and captured drag position. When `fine` is `true` (e.g. Shift held),
+    /// horizontal pointer deltas move the value at fine-scrub scale (`0.1x`).
+    pub fn pointer_move_with_precision(
+        &mut self,
+        point: Point,
+        model: &mut Slider,
+        fine: bool,
+    ) -> bool {
         if model.disabled {
             let changed = self.captured || self.hovered || self.focused;
             self.blur();
@@ -178,13 +232,27 @@ impl SliderView {
 
         let hovered = self.window_active
             && !model.disabled
-            && self.layout.visible.is_some_and(|r| r.contains(point));
+            && self.hit_rect().is_some_and(|r| r.contains(point));
         let mut changed = std::mem::replace(&mut self.hovered, hovered) != hovered;
         if self.captured && (!self.window_active || model.disabled) {
             self.cancel();
         }
         if self.captured && self.window_active && !model.disabled {
-            changed |= model.drag(point.x, self.layout.track);
+            if fine && self.layout.track.size.width > 0.0 && point.x.is_finite() {
+                let prev_x = self.last_drag_x.replace(point.x).unwrap_or(point.x);
+                let dt = (f64::from(point.x - prev_x) / f64::from(self.layout.track.size.width))
+                    * Self::FINE_SCRUB_FACTOR;
+                if dt.is_finite() {
+                    self.fine_t = (self.fine_t + dt).clamp(0.0, 1.0);
+                    let range = model.range();
+                    let next = *range.start() * (1.0 - self.fine_t) + *range.end() * self.fine_t;
+                    changed |= model.set(next);
+                }
+            } else {
+                changed |= model.drag(point.x, self.layout.track);
+                self.last_drag_x = Some(point.x);
+                self.fine_t = model.normalized_value();
+            }
         }
         changed
     }
@@ -197,7 +265,7 @@ impl SliderView {
 
         if !self.window_active
             || model.disabled
-            || !self.layout.visible.is_some_and(|r| r.contains(point))
+            || !self.hit_rect().is_some_and(|r| r.contains(point))
         {
             return false;
         }
@@ -205,6 +273,8 @@ impl SliderView {
         self.focused = true;
         self.focus_visible = false;
         model.drag(point.x, self.layout.track);
+        self.last_drag_x = Some(point.x);
+        self.fine_t = model.normalized_value();
         true
     }
     pub fn pointer_up(&mut self, _point: Point, model: &Slider) -> bool {
@@ -254,6 +324,7 @@ impl SliderView {
         }
     }
     pub fn cancel(&mut self) -> bool {
+        self.last_drag_x = None;
         std::mem::replace(&mut self.captured, false)
     }
     pub fn layout(&self) -> SliderLayout {
@@ -272,11 +343,14 @@ impl Default for SliderView {
         Self {
             surface: "canvas",
             layout: SliderLayout::default(),
+            clip: None,
             hovered: false,
             focused: false,
             focus_visible: false,
             captured: false,
             window_active: true,
+            last_drag_x: None,
+            fine_t: 0.0,
         }
     }
 }
@@ -1004,6 +1078,7 @@ pub struct SwitchView {
     surface: &'static str,
     error: bool,
     placement: ControlFrame,
+    row_visible: Option<Rect>,
     hovered: bool,
     focused: bool,
     focus_visible: bool,
@@ -1120,6 +1195,7 @@ impl SwitchView {
     ) -> ControlFrame {
         if invalid_rect(frame) || invalid_clip(clip) {
             self.placement = ControlFrame::default();
+            self.row_visible = None;
             self.blur();
             let _ = self
                 .thumb_transition
@@ -1130,6 +1206,7 @@ impl SwitchView {
             self.blur();
         }
         self.placement = model.layout(frame, clip);
+        self.row_visible = self.placement.visible_frame();
         if self.placement.visible_frame().is_some() {
             if let Some(clip) = clip {
                 scene.push_clip(clip);
@@ -1292,6 +1369,7 @@ impl SwitchView {
     ) -> SwitchLayout {
         if invalid_rect(frame) || invalid_clip(clip) {
             self.placement = ControlFrame::default();
+            self.row_visible = None;
             self.blur();
             let _ = self
                 .thumb_transition
@@ -1305,15 +1383,15 @@ impl SwitchView {
         let pad_y = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
         let label_offset = Self::label_offset();
         let label_width = (frame.size.width - label_offset).max(0.0);
-        let (measured, first_line) = if label_text.is_empty() {
-            (0.0, 0.0)
+        let (measured_size, first_line) = if label_text.is_empty() {
+            (Size::default(), 0.0)
         } else {
             (
-                text.measure(label_text, proposal::TextRole::UiBody, label_width)
-                    .height,
+                text.measure(label_text, proposal::TextRole::UiBody, label_width),
                 text.first_line_height(label_text, proposal::TextRole::UiBody, label_width),
             )
         };
+        let measured = measured_size.height;
         let row_height = min_row.max(measured.max(first_line).max(0.0) + pad_y);
         let outer = ControlFrame::new(
             Rect::new(frame.min_x(), frame.min_y(), frame.size.width, row_height),
@@ -1340,6 +1418,21 @@ impl SwitchView {
             (None, Some(_)) => None,
         };
         self.placement = ControlFrame::new(toggle_frame, paint_clip);
+        let hit_frame = if label_text.is_empty() {
+            toggle_frame
+        } else {
+            let hit_width =
+                (label_offset + measured_size.width.max(0.0)).min(normalized.size.width);
+            Rect::new(
+                normalized.min_x(),
+                normalized.min_y(),
+                hit_width,
+                normalized.size.height,
+            )
+        };
+        self.row_visible = ControlFrame::new(hit_frame, paint_clip)
+            .visible_frame()
+            .filter(|_| self.placement.visible_frame().is_some());
         if self.placement.visible_frame().is_some() {
             if let Some(clip) = clip {
                 scene.push_clip(clip);
@@ -1448,11 +1541,17 @@ impl SwitchView {
             self.blur();
         }
     }
+    fn hit_contains(&self, point: Point) -> bool {
+        self.row_visible.map_or_else(
+            || self.placement.contains(point),
+            |rect| rect.contains(point),
+        )
+    }
     pub fn pointer_move(&mut self, point: Point) -> bool {
         self.pointer_move_in_region(point, true)
     }
     pub(crate) fn pointer_move_in_region(&mut self, point: Point, inside: bool) -> bool {
-        let next = inside && self.window_active && self.placement.contains(point);
+        let next = inside && self.window_active && self.hit_contains(point);
         let changed = self.hovered != next;
         self.hovered = next;
         changed
@@ -1463,11 +1562,7 @@ impl SwitchView {
             return false;
         }
 
-        if !self.window_active
-            || model.disabled
-            || self.space_armed
-            || !self.placement.contains(point)
-        {
+        if !self.window_active || model.disabled || self.space_armed || !self.hit_contains(point) {
             return false;
         }
         self.pointer_armed = true;
@@ -1499,7 +1594,7 @@ impl SwitchView {
         if !self.window_active || model.disabled {
             return SelectionEvent::Handled;
         }
-        if inside && self.placement.contains(point) && model.toggle() {
+        if inside && self.hit_contains(point) && model.toggle() {
             SelectionEvent::Changed
         } else {
             SelectionEvent::Handled
@@ -1561,6 +1656,7 @@ impl Default for SwitchView {
             surface: "canvas",
             error: false,
             placement: ControlFrame::default(),
+            row_visible: None,
             hovered: false,
             focused: false,
             focus_visible: false,
