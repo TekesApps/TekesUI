@@ -1074,6 +1074,7 @@ mod tests {
                     Content::new(SCROLL, scroll),
                     Content::new(OLD, Button::new("old")),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -1249,6 +1250,7 @@ mod tests {
                     Content::new(TARGET, button),
                     Content::new(OLD, Button::new("old")),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -1337,6 +1339,7 @@ mod tests {
                         Content::new(TARGET, Owner { calls: 0 }),
                         Content::new(OLD, Button::new("old")),
                     ],
+                    layout_direction: None,
                 },
             ))
             .unwrap();
@@ -1455,6 +1458,7 @@ mod tests {
                     },
                     flexible_child: None,
                     children: vec![Content::new(SCROLL, scroll), old],
+                    layout_direction: None,
                 },
             ))
             .unwrap();
@@ -1829,6 +1833,7 @@ mod overlay_focus_admission_tests {
                         },
                     ),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -1910,6 +1915,7 @@ mod overlay_focus_admission_tests {
                         },
                     ),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -2073,6 +2079,7 @@ mod overlay_focus_admission_tests {
                         ),
                     ),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -2192,6 +2199,7 @@ mod overlay_focus_admission_tests {
                         ),
                     ),
                 ],
+                layout_direction: None,
             },
         );
         let mut host = ContentHost::new(Content::new(
@@ -2206,6 +2214,7 @@ mod overlay_focus_admission_tests {
                     Content::new(caller, Button::new("Caller")),
                     Content::new(outer, PopoverContent::new("Outer", body)),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -2310,6 +2319,7 @@ mod overlay_focus_admission_tests {
                         ),
                     ),
                 ],
+                layout_direction: None,
             },
         );
         let mut host = ContentHost::new(Content::new(
@@ -2332,6 +2342,7 @@ mod overlay_focus_admission_tests {
                         ),
                     ),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -2407,6 +2418,7 @@ mod overlay_focus_admission_tests {
                         ),
                     ),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();

@@ -41,6 +41,7 @@ impl ListContent {
                     gap: Self::SECTION_GAP,
                 },
                 children,
+                layout_direction: None,
             },
         }
     }
@@ -285,6 +286,7 @@ impl DialogContent {
             },
             flexible_child: None,
             children: actions,
+            layout_direction: None,
         }
         .into_content_with_distribution(id, proposal::layout::MainAxisDistribution::End)
     }
@@ -593,6 +595,23 @@ impl SliderContent {
     pub fn view(&self) -> &crate::layout_view::SliderView {
         &self.view
     }
+    pub fn with_detents(
+        mut self,
+        detents: impl IntoIterator<Item = f64>,
+        snap_radius: f64,
+    ) -> Self {
+        self.set_detents(detents, snap_radius);
+        self
+    }
+    pub fn set_detents(&mut self, detents: impl IntoIterator<Item = f64>, snap_radius: f64) {
+        self.view.set_detents(detents, snap_radius);
+    }
+    pub fn detents(&self) -> &[f64] {
+        self.view.detents()
+    }
+    pub fn take_detent_triggered(&mut self) -> Option<f64> {
+        self.view.take_detent_triggered()
+    }
 }
 impl Component for SliderContent {
     fn curve_subtree_capability(&self) -> CurveSubtreeCapability {
@@ -838,6 +857,7 @@ impl ListContent {
                         Content::new(header_id, heading).with_secondary_foreground(),
                         items,
                     ],
+                    layout_direction: None,
                 },
                 arranged: false,
             },
@@ -867,6 +887,7 @@ impl ListContent {
             },
             flexible_child: None,
             children: vec![header],
+            layout_direction: None,
         }
         .into_content_with_padding(
             header_frame_id,
@@ -886,6 +907,7 @@ impl ListContent {
                 },
                 flexible_child: Some(scroll_id),
                 children: vec![header_wrap, scroll],
+                layout_direction: None,
             },
         )
     }
@@ -1087,6 +1109,7 @@ mod dialog_geometry_tests {
                 Content::new(ComponentId(10), Button::new("Header Action")),
                 Content::new(ComponentId(11), Button::new("Search")),
             ],
+            layout_direction: None,
         }
         .into_content_with_distribution(
             ComponentId(9),

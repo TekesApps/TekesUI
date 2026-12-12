@@ -114,6 +114,10 @@ pub trait ButtonTextRenderer {
     fn reduce_transparency(&self) -> bool {
         false
     }
+    /// Logical layout direction for layout and directional placement.
+    fn layout_direction(&self) -> crate::layout::LayoutDirection {
+        crate::layout::LayoutDirection::Ltr
+    }
     /// Window-level permission for a descendant to request another frame.
     fn animation_frames_allowed(&self) -> bool {
         true
@@ -192,6 +196,9 @@ impl<T: ButtonTextRenderer + ?Sized> ButtonTextRenderer for &mut T {
     }
     fn reduce_transparency(&self) -> bool {
         (**self).reduce_transparency()
+    }
+    fn layout_direction(&self) -> crate::layout::LayoutDirection {
+        (**self).layout_direction()
     }
     fn animation_frames_allowed(&self) -> bool {
         (**self).animation_frames_allowed()

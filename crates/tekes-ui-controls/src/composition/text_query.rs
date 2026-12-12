@@ -287,6 +287,7 @@ mod tests {
                         Content::new(ComponentId(83000 + i), TextContent::new(format!("row {i}")))
                     })
                     .collect(),
+                layout_direction: None,
             },
         );
         let mut owner = ScrollContent::new(ScrollArea::default(), rows);
@@ -321,6 +322,7 @@ mod tests {
                 },
                 flexible_child: None,
                 children: vec![scroll(), field()],
+                layout_direction: None,
             },
         ))
         .unwrap();

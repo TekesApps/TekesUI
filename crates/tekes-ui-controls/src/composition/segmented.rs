@@ -810,6 +810,7 @@ mod tests {
                         Content::new(OLD, Button::new("Old")),
                         Content::new(ComponentId(110903), scroll),
                     ],
+                    layout_direction: None,
                 },
             ))
             .unwrap();

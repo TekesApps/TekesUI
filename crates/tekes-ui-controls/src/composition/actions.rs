@@ -491,6 +491,7 @@ mod issue102_original_allocator_tests {
                 },
                 flexible_child: None,
                 children,
+                layout_direction: None,
             },
         )
     }
@@ -1071,6 +1072,7 @@ mod issue102_sequence_tests {
                         Content::new(ComponentId(1202), TextContent::new("history")),
                     ),
                 )],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -1248,6 +1250,7 @@ mod checkbox_mount_tests {
                         CheckboxContent::new("", crate::CheckState::Unchecked),
                     ),
                 ],
+                layout_direction: None,
             },
         );
         let mut h = ContentHost::new(root).unwrap();

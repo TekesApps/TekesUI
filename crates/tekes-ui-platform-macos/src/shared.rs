@@ -1387,6 +1387,33 @@ impl Window {
     pub fn redraw_count(&self) -> u64 {
         self.shared.redraw_count.get()
     }
+
+    /// Perform native macOS haptic feedback for subtle tactile detents or alignments.
+    pub fn perform_haptic_feedback(&self, pattern: crate::HapticFeedbackPattern) {
+        if self.shared.is_inactive_surface() {
+            return;
+        }
+        use objc2_app_kit::NSHapticFeedbackPerformer;
+        objc2_app_kit::NSHapticFeedbackManager::defaultPerformer()
+            .performFeedbackPattern_performanceTime(
+                native_haptic_pattern(pattern),
+                objc2_app_kit::NSHapticFeedbackPerformanceTime::Default,
+            );
+    }
+}
+
+fn native_haptic_pattern(
+    pattern: crate::HapticFeedbackPattern,
+) -> objc2_app_kit::NSHapticFeedbackPattern {
+    match pattern {
+        crate::HapticFeedbackPattern::Generic => objc2_app_kit::NSHapticFeedbackPattern::Generic,
+        crate::HapticFeedbackPattern::Alignment => {
+            objc2_app_kit::NSHapticFeedbackPattern::Alignment
+        }
+        crate::HapticFeedbackPattern::LevelChange => {
+            objc2_app_kit::NSHapticFeedbackPattern::LevelChange
+        }
+    }
 }
 
 struct DispatchGuard<'a>(&'a Cell<bool>);
@@ -1571,5 +1598,21 @@ mod tests {
         finish_redraw_request(&pending, &generation, captured_before_invalidation);
         assert!(pending.get());
         assert_eq!(generation.get(), 3);
+    }
+
+    #[test]
+    fn native_haptic_pattern_maps_all_variants() {
+        assert_eq!(
+            native_haptic_pattern(crate::HapticFeedbackPattern::Generic).0,
+            0
+        );
+        assert_eq!(
+            native_haptic_pattern(crate::HapticFeedbackPattern::Alignment).0,
+            1
+        );
+        assert_eq!(
+            native_haptic_pattern(crate::HapticFeedbackPattern::LevelChange).0,
+            2
+        );
     }
 }

@@ -753,6 +753,7 @@ mod frozen_generation_tests {
                     },
                     flexible_child: None,
                     children: vec![button],
+                    layout_direction: None,
                 },
             ))
             .unwrap(),
@@ -784,6 +785,7 @@ mod frozen_generation_tests {
                     },
                     flexible_child: None,
                     children: vec![switch],
+                    layout_direction: None,
                 },
             ))
             .unwrap(),
@@ -840,6 +842,7 @@ mod frozen_generation_tests {
                     },
                     flexible_child: None,
                     children: vec![Content::new(child_id, Button::new("scoped child"))],
+                    layout_direction: None,
                 },
             ))
             .unwrap(),
@@ -1146,6 +1149,7 @@ mod frozen_generation_tests {
                         Content::new(TARGET, Button::new("target")),
                         Content::new(ComponentId(9952), TextContent::new("pad")),
                     ],
+                    layout_direction: None,
                 },
             );
             let mut rows: Vec<_> = (9960..9968)
@@ -1162,6 +1166,7 @@ mod frozen_generation_tests {
                     },
                     flexible_child: None,
                     children: rows,
+                    layout_direction: None,
                 },
             );
             let mut inner = ScrollContent::new(ScrollArea::default(), body);
@@ -1175,6 +1180,7 @@ mod frozen_generation_tests {
                     },
                     flexible_child: None,
                     children: vec![Content::new(INNER, inner)],
+                    layout_direction: None,
                 },
             );
             let mut panel = PanelContent::new(scope).unwrap();
@@ -1464,6 +1470,7 @@ mod frozen_generation_tests {
                     },
                     flexible_child: None,
                     children: vec![button, label],
+                    layout_direction: None,
                 },
             ))
             .unwrap(),
@@ -1597,6 +1604,7 @@ mod frozen_generation_tests {
                         },
                         flexible_child: None,
                         children: vec![field, button],
+                        layout_direction: None,
                     },
                 ))
                 .unwrap(),

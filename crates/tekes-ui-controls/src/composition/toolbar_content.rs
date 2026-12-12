@@ -163,7 +163,7 @@ impl ToolbarGroup {
             }
         }
     }
-    fn sync_segment_specs(&mut self, text: &mut dyn ButtonTextRenderer, radius: f32) {
+    fn sync_segment_specs(&mut self, text: &mut dyn ButtonTextRenderer, radius: f32, rtl: bool) {
         if !self.is_capsule() {
             Self::clear_segment_specs(&mut self.children);
             return;
@@ -195,11 +195,12 @@ impl ToolbarGroup {
             let radii = if active_len == 1 {
                 tekes_ui_scene::CornerRadii::uniform(radius)
             } else if self.axis == Axis::Horizontal {
+                let (round_left, round_right) = if rtl { (last, first) } else { (first, last) };
                 tekes_ui_scene::CornerRadii {
-                    top_left: if first { radius } else { 0. },
-                    top_right: if last { radius } else { 0. },
-                    bottom_right: if last { radius } else { 0. },
-                    bottom_left: if first { radius } else { 0. },
+                    top_left: if round_left { radius } else { 0. },
+                    top_right: if round_right { radius } else { 0. },
+                    bottom_right: if round_right { radius } else { 0. },
+                    bottom_left: if round_left { radius } else { 0. },
                 }
             } else {
                 tekes_ui_scene::CornerRadii {
@@ -259,7 +260,11 @@ impl ToolbarGroup {
                 let [left, right] = pair else { continue };
                 if !segment_active(left) && !segment_active(right) {
                     dividers.push(if self.axis == Axis::Horizontal {
-                        right.frame().min_x()
+                        if text.layout_direction().is_rtl() {
+                            right.frame().max_x()
+                        } else {
+                            right.frame().min_x()
+                        }
                     } else {
                         right.frame().min_y()
                     });
@@ -428,7 +433,8 @@ impl Component for ToolbarGroup {
         }
         let box_size = crate::toolbar::metrics(text, proposal::TextRole::UiBody).box_size;
         let pill = proposal::metric("radius", "radius-pill").unwrap_or(999.0);
-        self.sync_segment_specs(text, (box_size * 0.5).min(pill));
+        let rtl = text.layout_direction().is_rtl();
+        self.sync_segment_specs(text, (box_size * 0.5).min(pill), rtl);
         let mut size = Size::default();
         let mut count: usize = 0;
         let scale = text.backing_scale();
@@ -468,7 +474,7 @@ impl Component for ToolbarGroup {
                 .iter_mut()
                 .map(|c| measure_plain_toolbar_child(c, text, frame.size, self.axis, box_size))
                 .collect();
-            let placements = layout_measured_children(
+            let placements = crate::layout::layout_measured_children_with_direction(
                 frame,
                 self.axis,
                 &measured,
@@ -482,6 +488,7 @@ impl Component for ToolbarGroup {
                     cross_axis: Some(proposal::layout::CrossAxisAlignment::Center),
                     ..Default::default()
                 },
+                text.layout_direction(),
             );
             let natural_main = if self.axis == Axis::Horizontal {
                 measured.iter().map(|m| m.size.width).sum::<f32>()
@@ -511,9 +518,11 @@ impl Component for ToolbarGroup {
             return;
         }
 
+        let direction = text.layout_direction();
+        let rtl = direction.is_rtl();
         let box_size = crate::toolbar::metrics(text, proposal::TextRole::UiBody).box_size;
         let pill = proposal::metric("radius", "radius-pill").unwrap_or(999.0);
-        self.sync_segment_specs(text, (box_size * 0.5).min(pill));
+        self.sync_segment_specs(text, (box_size * 0.5).min(pill), rtl);
 
         let active_indices: Vec<usize> = self
             .children
@@ -616,7 +625,7 @@ impl Component for ToolbarGroup {
             Rect::new(cap_x, cap_y, cap_w, total_h)
         };
         let radius = (capsule_rect.size.width.min(capsule_rect.size.height) * 0.5).min(pill);
-        self.sync_segment_specs(text, radius);
+        self.sync_segment_specs(text, radius, rtl);
         self.capsule_frame =
             (capsule_rect.size.width > 0. && capsule_rect.size.height > 0.).then_some(capsule_rect);
         self.reveal_passthrough = natural_main <= available_main;
@@ -626,6 +635,11 @@ impl Component for ToolbarGroup {
             clip
         };
         for (idx, seg_frame) in active_indices.into_iter().zip(segment_frames) {
+            let seg_frame = if rtl && self.axis == Axis::Horizontal {
+                direction.mirror_rect(capsule_rect, seg_frame)
+            } else {
+                seg_frame
+            };
             self.children[idx].arrange(text, seg_frame, child_clip);
         }
     }
@@ -930,17 +944,29 @@ impl Component for ToolbarContent {
         };
         let left = widths[0] * factor;
         let right = widths[2] * factor;
-        let center_start = inner.min_x() + left + if left > 0. { gap } else { 0. };
+        let direction = text.layout_direction();
+        let rtl = direction.is_rtl();
+        let (leading_edge, trailing_edge) = if rtl { (right, left) } else { (left, right) };
+        let center_start = inner.min_x() + leading_edge + if leading_edge > 0. { gap } else { 0. };
         let center_end =
-            (inner.max_x() - right - if right > 0. { gap } else { 0. }).max(center_start);
+            (inner.max_x() - trailing_edge - if trailing_edge > 0. { gap } else { 0. })
+                .max(center_start);
         let center_width = widths[1].min((center_end - center_start).max(0.));
         let center_x = (inner.center().x - center_width * 0.5)
             .clamp(center_start, (center_end - center_width).max(center_start));
-        let regions = [
-            Rect::new(inner.min_x(), inner.min_y(), left, row),
-            Rect::new(center_x, inner.min_y(), center_width, row),
-            Rect::new(inner.max_x() - right, inner.min_y(), right, row),
-        ];
+        let regions = if rtl {
+            [
+                Rect::new(inner.max_x() - left, inner.min_y(), left, row),
+                Rect::new(center_x, inner.min_y(), center_width, row),
+                Rect::new(inner.min_x(), inner.min_y(), right, row),
+            ]
+        } else {
+            [
+                Rect::new(inner.min_x(), inner.min_y(), left, row),
+                Rect::new(center_x, inner.min_y(), center_width, row),
+                Rect::new(inner.max_x() - right, inner.min_y(), right, row),
+            ]
+        };
         self.reveal_passthrough = true;
         for (section, (items, region)) in members.iter().zip(regions).enumerate() {
             let gap = section_gaps[section];
@@ -960,11 +986,13 @@ impl Component for ToolbarContent {
             let mut x = region.min_x();
             for &(index, width) in items {
                 let width = width * factor;
-                self.children[index].arrange(
-                    text,
-                    Rect::new(x, region.min_y(), width, row),
-                    group_clip,
-                );
+                let item_rect = Rect::new(x, region.min_y(), width, row);
+                let placed = if rtl {
+                    direction.mirror_rect(region, item_rect)
+                } else {
+                    item_rect
+                };
+                self.children[index].arrange(text, placed, group_clip);
                 x += width + gap;
             }
         }

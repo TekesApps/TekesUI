@@ -22,6 +22,14 @@ pub enum CursorIcon {
     ResizeVertical,
 }
 
+/// Platform-neutral haptic feedback pattern mapped to AppKit's `NSHapticFeedbackPattern`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HapticFeedbackPattern {
+    Generic,
+    Alignment,
+    LevelChange,
+}
+
 /// A cursor hit region in view coordinates (points, top-left origin).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CursorRegion {
@@ -1201,5 +1209,29 @@ mod issue102_no_geometry_tests {
             TextEditCommand::from_objc_selector("unknownSelector:"),
             None
         );
+    }
+
+    #[test]
+    fn haptic_feedback_pattern_covers_all_variants() {
+        let patterns = [
+            HapticFeedbackPattern::Generic,
+            HapticFeedbackPattern::Alignment,
+            HapticFeedbackPattern::LevelChange,
+        ];
+        assert_eq!(patterns.len(), 3);
+        assert_ne!(
+            HapticFeedbackPattern::Generic,
+            HapticFeedbackPattern::Alignment
+        );
+        assert_ne!(
+            HapticFeedbackPattern::Alignment,
+            HapticFeedbackPattern::LevelChange
+        );
+        assert_ne!(
+            HapticFeedbackPattern::Generic,
+            HapticFeedbackPattern::LevelChange
+        );
+        let set: std::collections::HashSet<_> = patterns.into_iter().collect();
+        assert_eq!(set.len(), 3);
     }
 }

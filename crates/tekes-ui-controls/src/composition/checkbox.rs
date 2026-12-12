@@ -517,6 +517,7 @@ mod tests {
                     ComponentId(2),
                     CheckboxContent::new("label", crate::CheckState::Mixed),
                 )],
+                layout_direction: None,
             },
         );
         let mut h = ContentHost::new(root).unwrap();

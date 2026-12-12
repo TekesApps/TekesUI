@@ -37,6 +37,29 @@ pub struct AlignmentOverride {
     pub cross_axis: Option<CrossAxisAlignment>,
 }
 
+/// Logical layout direction for containers, toolbars, and directional controls.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LayoutDirection {
+    #[default]
+    Ltr,
+    Rtl,
+}
+
+impl LayoutDirection {
+    pub const fn is_rtl(self) -> bool {
+        matches!(self, Self::Rtl)
+    }
+
+    pub fn mirror_rect(self, container: Rect, rect: Rect) -> Rect {
+        if !self.is_rtl() {
+            return rect;
+        }
+        let container = normalized_rect(container);
+        let mirrored_x = container.max_x() - (rect.origin.x - container.origin.x) - rect.size.width;
+        Rect::new(mirrored_x, rect.origin.y, rect.size.width, rect.size.height)
+    }
+}
+
 /// The full child frame and the part visible inside the parent bounds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AlignedChild {
@@ -58,6 +81,29 @@ pub fn layout_measured_children(
     policy: AlignmentPolicy,
     overrides: AlignmentOverride,
 ) -> Vec<AlignedChild> {
+    layout_measured_children_with_direction(
+        bounds,
+        axis,
+        children,
+        gap,
+        policy,
+        overrides,
+        LayoutDirection::Ltr,
+    )
+}
+
+/// Positions measured children on a shared axis using Design System policy and
+/// an explicit [`LayoutDirection`]. When `direction` is `LayoutDirection::Ltr`,
+/// output is identical to [`layout_measured_children`].
+pub fn layout_measured_children_with_direction(
+    bounds: Rect,
+    axis: crate::extended::Axis,
+    children: &[MeasuredChild],
+    gap: f32,
+    policy: AlignmentPolicy,
+    overrides: AlignmentOverride,
+    direction: LayoutDirection,
+) -> Vec<AlignedChild> {
     let bounds = normalized_rect(bounds);
     if children.is_empty() {
         return Vec::new();
@@ -65,6 +111,16 @@ pub fn layout_measured_children(
     let main_alignment = overrides.main_axis.unwrap_or(policy.main_axis);
     let cross_alignment = overrides.cross_axis.unwrap_or(policy.cross_axis);
     let horizontal = matches!(axis, crate::extended::Axis::Horizontal);
+    let effective_cross_alignment = if !horizontal && direction.is_rtl() {
+        match cross_alignment {
+            CrossAxisAlignment::Leading => CrossAxisAlignment::Trailing,
+            CrossAxisAlignment::Trailing => CrossAxisAlignment::Leading,
+            CrossAxisAlignment::Center => CrossAxisAlignment::Center,
+            CrossAxisAlignment::FirstBaseline => CrossAxisAlignment::FirstBaseline,
+        }
+    } else {
+        cross_alignment
+    };
     let main_length = if horizontal {
         bounds.size.width
     } else {
@@ -125,7 +181,7 @@ pub fn layout_measured_children(
         .zip(main_sizes)
         .map(|((child, size), main_size)| {
             let cross_size = if horizontal { size.height } else { size.width };
-            let cross_offset = match cross_alignment {
+            let cross_offset = match effective_cross_alignment {
                 CrossAxisAlignment::Leading => 0.0,
                 CrossAxisAlignment::Center => (cross_length - cross_size) * 0.5,
                 CrossAxisAlignment::Trailing => cross_length - cross_size,
@@ -141,12 +197,17 @@ pub fn layout_measured_children(
                 CrossAxisAlignment::FirstBaseline => 0.0,
             };
             let frame = if horizontal {
-                Rect::new(
+                let frame = Rect::new(
                     bounds.origin.x + cursor,
                     bounds.origin.y + cross_offset,
                     size.width,
                     size.height,
-                )
+                );
+                if direction.is_rtl() {
+                    direction.mirror_rect(bounds, frame)
+                } else {
+                    frame
+                }
             } else {
                 Rect::new(
                     bounds.origin.x + cross_offset,
