@@ -792,6 +792,23 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         &mut actual,
         "tekes_ui_controls::ToolbarIconAction",
     );
+    public_type::<tekes_ui_controls::VirtualAnchor>(
+        &mut actual,
+        "tekes_ui_controls::VirtualAnchor",
+    );
+    public_type::<tekes_ui_controls::VirtualHeightIndex>(
+        &mut actual,
+        "tekes_ui_controls::VirtualHeightIndex",
+    );
+    public_type::<tekes_ui_controls::VirtualItemKey>(
+        &mut actual,
+        "tekes_ui_controls::VirtualItemKey",
+    );
+    public_type::<tekes_ui_controls::VirtualRange>(&mut actual, "tekes_ui_controls::VirtualRange");
+    public_type::<tekes_ui_controls::VirtualViewport>(
+        &mut actual,
+        "tekes_ui_controls::VirtualViewport",
+    );
     public_type::<tekes_ui_controls::collections_view::ChartOwnerCapacity>(
         &mut actual,
         "tekes_ui_controls::collections_view::ChartOwnerCapacity",
@@ -853,7 +870,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::collections_view::MarkdownView",
     );
     #[allow(dead_code)]
-    fn public_trait_86<T: tekes_ui_controls::collections_view::PassiveCollectionView + ?Sized>() {}
+    fn public_trait_91<T: tekes_ui_controls::collections_view::PassiveCollectionView + ?Sized>() {}
     actual.push("tekes_ui_controls::collections_view::PassiveCollectionView");
     public_type::<tekes_ui_controls::collections_view::TreeView>(
         &mut actual,
@@ -928,7 +945,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::composition::CommandPaletteContent",
     );
     #[allow(dead_code)]
-    fn public_trait_105<T: tekes_ui_controls::composition::Component + ?Sized>() {}
+    fn public_trait_110<T: tekes_ui_controls::composition::Component + ?Sized>() {}
     actual.push("tekes_ui_controls::composition::Component");
     public_type::<tekes_ui_controls::composition::ComponentId>(
         &mut actual,
@@ -1402,7 +1419,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::composition::NumberFieldContent",
     );
     #[allow(dead_code)]
-    fn public_trait_211<T: tekes_ui_controls::composition::NumberFormat + ?Sized>() {}
+    fn public_trait_216<T: tekes_ui_controls::composition::NumberFormat + ?Sized>() {}
     actual.push("tekes_ui_controls::composition::NumberFormat");
     public_type::<tekes_ui_controls::composition::NumberParseError>(
         &mut actual,
@@ -2311,7 +2328,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::layout_view::IconLayout",
     );
     #[allow(dead_code)]
-    fn public_trait_437<T: tekes_ui_controls::layout_view::IconRenderer + ?Sized>() {}
+    fn public_trait_442<T: tekes_ui_controls::layout_view::IconRenderer + ?Sized>() {}
     actual.push("tekes_ui_controls::layout_view::IconRenderer");
     public_type::<tekes_ui_controls::layout_view::IconView>(
         &mut actual,
@@ -2396,6 +2413,74 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
     public_type::<tekes_ui_controls::layout_view::TabsView>(
         &mut actual,
         "tekes_ui_controls::layout_view::TabsView",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::ChoiceDescriptor>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::ChoiceDescriptor",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::ChoiceSymmetryIssue>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::ChoiceSymmetryIssue",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::LocalEditQueue>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::LocalEditQueue",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::LwwMap>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::LwwMap",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::LwwRegister>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::LwwRegister",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::OptimisticState>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::OptimisticState",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::OptimisticToken>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::OptimisticToken",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::PendingEdit>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::PendingEdit",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::PrefetchIntent>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::PrefetchIntent",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::ResourcePhase>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::ResourcePhase",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::RevalidatingResource>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::RevalidatingResource",
+    );
+    public_type::<tekes_ui_controls::ux_primitives::UrlQueryState>(
+        &mut actual,
+        "tekes_ui_controls::ux_primitives::UrlQueryState",
+    );
+    public_type::<tekes_ui_controls::virtualization::VirtualAnchor>(
+        &mut actual,
+        "tekes_ui_controls::virtualization::VirtualAnchor",
+    );
+    public_type::<tekes_ui_controls::virtualization::VirtualHeightIndex>(
+        &mut actual,
+        "tekes_ui_controls::virtualization::VirtualHeightIndex",
+    );
+    public_type::<tekes_ui_controls::virtualization::VirtualItemKey>(
+        &mut actual,
+        "tekes_ui_controls::virtualization::VirtualItemKey",
+    );
+    public_type::<tekes_ui_controls::virtualization::VirtualRange>(
+        &mut actual,
+        "tekes_ui_controls::virtualization::VirtualRange",
+    );
+    public_type::<tekes_ui_controls::virtualization::VirtualViewport>(
+        &mut actual,
+        "tekes_ui_controls::virtualization::VirtualViewport",
     );
     let surface: serde_json::Value = serde_json::from_str(include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
