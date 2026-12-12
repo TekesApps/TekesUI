@@ -430,13 +430,17 @@ impl TreeView {
         let per_level = tree_indent_step();
         let slot =
             proposal::metric("size", "size-inline-action").expect("Tree expand action slot token");
+        let dir = text.layout_direction();
         let mut y = frame.min_y();
         for &(id, size, custom) in metrics {
             let depth = depths.get(id).copied().unwrap_or(0);
             let indent = depth as f32 * per_level;
             let width = (frame.size.width - indent).max(0.);
             let height = Self::resolved_row_height(text, size, custom, width, self.compact);
-            let r = Rect::new(frame.min_x() + indent, y, width, height);
+            let mut r = Rect::new(frame.min_x() + indent, y, width, height);
+            if dir.is_rtl() {
+                r = dir.mirror_rect(frame, r);
+            }
             let button = crate::ButtonLayout::resolve_with_text(
                 text,
                 r,
@@ -455,12 +459,17 @@ impl TreeView {
             let side = slot.min(content.size.width);
             let text_width = (content.size.width - side).max(0.);
             let label_height = size.height.min(r.size.height);
-            let display = Rect::new(
+            let mut display = Rect::new(
                 content.min_x() + side,
                 r.center().y - label_height * 0.5,
                 text_width,
                 label_height,
             );
+            let mut icon = Rect::new(content.min_x(), r.min_y(), side, r.size.height);
+            if dir.is_rtl() {
+                display = dir.mirror_rect(r, display);
+                icon = dir.mirror_rect(r, icon);
+            }
             self.layout.items.push(CollectionItemLayout {
                 id,
                 frame: r,
@@ -470,7 +479,7 @@ impl TreeView {
             self.rows.push(TreeContentRow {
                 id,
                 content: display,
-                icon: Rect::new(content.min_x(), r.min_y(), side, r.size.height),
+                icon,
                 size,
                 custom,
             });

@@ -594,6 +594,7 @@ impl TabsView {
         } else {
             vec![None; self.model.count]
         };
+        let dir = text.layout_direction();
         let mut items = Vec::with_capacity(self.model.count);
         let mut close_layouts = Vec::with_capacity(self.model.count);
         let mut x = frame.min_x();
@@ -608,12 +609,17 @@ impl TabsView {
                 continue;
             }
             let label = labels.get(index).copied().unwrap_or("");
-            let item = Rect::new(
+            let raw_item = Rect::new(
                 x,
                 frame.min_y(),
                 (lanes[index] - lane_gap).max(0.),
                 measured_height,
             );
+            let item = if dir.is_rtl() {
+                dir.mirror_rect(frame, raw_item)
+            } else {
+                raw_item
+            };
             // The Tabs frame is an internal layout boundary, not a clipping
             // viewport. Keep focus-ring AA inside the true ancestor clip.
             let item_clip = clip;
@@ -693,10 +699,14 @@ impl TabsView {
             }
             let close_layout = if self.closable[index] {
                 let width = close_width.min((item.size.width * 0.5).max(0.));
-                let close_frame =
+                let mut close_frame =
                     Rect::new(item.max_x() - width, item.min_y(), width, item.size.height);
                 layout.content.size.width =
                     (close_frame.min_x() - close_gap - layout.content.min_x()).max(0.);
+                if dir.is_rtl() {
+                    close_frame = dir.mirror_rect(item, close_frame);
+                    layout.content = dir.mirror_rect(item, layout.content);
+                }
                 let close = &mut self.close_buttons[index];
                 close.set_surface(self.surface);
                 close.frame_policy = crate::ButtonFramePolicy::Exact;

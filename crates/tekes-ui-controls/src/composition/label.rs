@@ -3,12 +3,13 @@ use super::*;
 use std::rc::Rc;
 use tekes_ui_text::{
     LabelForeground, LabelLayout, LabelOptions, LabelOverflow, LabelSourceVersion, SemanticLabel,
-    SemanticLabelError,
+    SemanticLabelError, TypographyOptions,
 };
 
 #[derive(Debug)]
 pub(super) struct LabelState {
     options: LabelOptions,
+    typography: TypographyOptions,
     cached: Option<(String, proposal::TextRole, f32, Rc<LabelLayout>)>,
     pub failed: bool,
     pub toolbar: bool,
@@ -18,11 +19,23 @@ impl LabelState {
     pub fn new(options: LabelOptions) -> Self {
         Self {
             options,
+            typography: TypographyOptions::default(),
             cached: None,
             failed: false,
             toolbar: false,
             semantic: None,
         }
+    }
+    pub fn set_typography(&mut self, typography: TypographyOptions) {
+        if self.typography != typography {
+            self.typography = typography;
+            self.cached = None;
+            self.failed = false;
+        }
+    }
+    #[allow(dead_code)]
+    pub fn typography(&self) -> TypographyOptions {
+        self.typography
     }
     pub fn toolbar(&mut self) {
         self.options.max_lines = std::num::NonZeroUsize::new(1);
@@ -92,7 +105,16 @@ impl<'a> LabelRenderer<'a> {
                     Some(label) => {
                         host.shape_semantic_label(label, role, width, self.state.options)
                     }
-                    None => host.shape_label(text, role, width, self.state.options),
+                    None if self.state.typography == TypographyOptions::default() => {
+                        host.shape_label(text, role, width, self.state.options)
+                    }
+                    None => host.shape_label_with_typography(
+                        text,
+                        role,
+                        width,
+                        self.state.options,
+                        self.state.typography,
+                    ),
                 });
         if let Some(layout) = &result {
             self.state.cached = Some((text.to_owned(), role, width, layout.clone()));
@@ -297,6 +319,9 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
     }
     fn motion_context(&self) -> Option<ControlMotionContext> {
         self.host.motion_context()
+    }
+    fn layout_direction(&self) -> crate::layout::LayoutDirection {
+        self.host.layout_direction()
     }
     fn animation_frames_allowed(&self) -> bool {
         self.host.animation_frames_allowed()

@@ -222,6 +222,25 @@ impl Content {
         self.label = Some(label::LabelState::new(options));
         Ok(self)
     }
+    /// Opt in to typographic craft options for this TextContent or Button label.
+    /// Reuses existing label layout options if present, or initializes defaults.
+    pub fn with_typography(
+        mut self,
+        typography: tekes_ui_text::TypographyOptions,
+    ) -> Result<Self, CompositionError> {
+        if self.component::<TextContent>().is_none()
+            && !self
+                .component::<Button>()
+                .is_some_and(Button::supports_label_layout)
+        {
+            return Err(CompositionError::UnsupportedLabelLayout(self.id));
+        }
+        let state = self
+            .label
+            .get_or_insert_with(|| label::LabelState::new(tekes_ui_text::LabelOptions::default()));
+        state.set_typography(typography);
+        Ok(self)
+    }
     // Toolbar owns a single-line presentation policy, while every descendant
     // retains its source, semantics, mount identity and interaction state.
     pub(super) fn toolbar_label_layouts(&mut self) {
