@@ -1,6 +1,8 @@
 //! 三个平台无关的 trait。mac 用 CoreText 实现，以后 Windows 用 DirectWrite，Linux 用 Parley。
 
-use crate::label::{LabelLayout, LabelOptions, SemanticLabel};
+use crate::label::{
+    LabelLayout, LabelOptions, SemanticLabel, TypographyOptions, finish_typography_label,
+};
 use crate::model::{FontRun, Paragraph, ShapeOptions};
 use crate::style::TextStyle;
 use tekes_ui_scene::{FontKey, RasterGlyph};
@@ -52,6 +54,21 @@ pub trait Shaper {
         options: LabelOptions,
     ) -> LabelLayout {
         self.shape_label(label.text(), style, shape, options)
+    }
+
+    /// Format an opt-in read-only label with optional typographic craft
+    /// (widow suppression, hanging punctuation, optical sizing).
+    fn shape_label_with_typography(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        shape: &ShapeOptions,
+        options: LabelOptions,
+        typography: TypographyOptions,
+    ) -> LabelLayout {
+        finish_typography_label(text, typography, |effective, _| {
+            self.shape_label(effective, style, shape, options)
+        })
     }
 }
 

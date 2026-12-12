@@ -18,7 +18,8 @@ use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFStrin
 use objc2_core_text::{
     CTFont, CTFontDescriptor, CTFontSymbolicTraits, CTFontUIFontType,
     kCTFontFeatureSelectorIdentifierKey, kCTFontFeatureSettingsAttribute,
-    kCTFontFeatureTypeIdentifierKey, kCTFontTraitsAttribute, kCTFontWeightTrait,
+    kCTFontFeatureTypeIdentifierKey, kCTFontOpticalSizeAttribute, kCTFontTraitsAttribute,
+    kCTFontWeightTrait,
 };
 
 use crate::model::FontInfo;
@@ -100,18 +101,24 @@ impl CoreTextFonts {
     /// 系统界面字体用 `CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, size, nil)`，
     /// 失败时退回 `.AppleSystemUIFont`。字重不是 400 时，用字重特征生成变体。
     pub fn create_font(&self, style: &TextStyle) -> CFRetained<CTFont> {
-        self.create_font_with_features(style, false)
+        self.create_font_with_features(style, false, false)
     }
 
     /// Create a `CTFont` for `style` with OpenType/AAT tabular (monospaced) digits enabled.
     pub fn create_tabular_font(&self, style: &TextStyle) -> CFRetained<CTFont> {
-        self.create_font_with_features(style, true)
+        self.create_font_with_features(style, true, false)
+    }
+
+    /// Create a `CTFont` for `style` with CoreText automatic optical sizing (`"auto"`) enabled.
+    pub fn create_optical_font(&self, style: &TextStyle) -> CFRetained<CTFont> {
+        self.create_font_with_features(style, false, true)
     }
 
     fn create_font_with_features(
         &self,
         style: &TextStyle,
         tabular_numbers: bool,
+        optical_sizing: bool,
     ) -> CFRetained<CTFont> {
         let size = f64::from(style.size);
         let base = match &style.family {
@@ -130,7 +137,7 @@ impl CoreTextFonts {
                 unsafe { CTFont::with_name(&name, size, ptr::null()) }
             }
         };
-        if style.weight == 400 && !tabular_numbers {
+        if style.weight == 400 && !tabular_numbers && !optical_sizing {
             return base;
         }
         let weight_traits = (style.weight != 400).then(|| {
@@ -151,8 +158,9 @@ impl CoreTextFonts {
             );
             CFArray::<CFDictionary>::from_objects(&[feature_dict.as_ref()])
         });
-        let mut attr_keys: Vec<&CFString> = Vec::with_capacity(2);
-        let mut attr_vals: Vec<&CFType> = Vec::with_capacity(2);
+        let optical_size = optical_sizing.then(|| CFString::from_str("auto"));
+        let mut attr_keys: Vec<&CFString> = Vec::with_capacity(3);
+        let mut attr_vals: Vec<&CFType> = Vec::with_capacity(3);
         if let Some(traits) = &weight_traits {
             attr_keys.push(unsafe { kCTFontTraitsAttribute });
             attr_vals.push(traits.as_ref());
@@ -160,6 +168,10 @@ impl CoreTextFonts {
         if let Some(features) = &feature_settings {
             attr_keys.push(unsafe { kCTFontFeatureSettingsAttribute });
             attr_vals.push(features.as_ref());
+        }
+        if let Some(optical) = &optical_size {
+            attr_keys.push(unsafe { kCTFontOpticalSizeAttribute });
+            attr_vals.push(optical.as_ref());
         }
         let attrs = CFDictionary::<CFString, CFType>::from_slices(&attr_keys, &attr_vals);
         // SAFETY: attrs 是 CFString 到 CFType 的字典，符合描述符属性的要求。
@@ -410,5 +422,25 @@ mod tests {
         let new_key = fonts.key_for(&recycled_font);
         assert!(new_key.0 > prev_raw.unwrap());
         assert_eq!(fonts.len(), MAX_CACHED_FONTS);
+    }
+
+    #[test]
+    fn optical_font_creates_and_registers_cleanly_at_small_and_display_sizes() {
+        let fonts = CoreTextFonts::new();
+        let small = fonts.create_optical_font(&TextStyle::system(11.0));
+        let display = fonts.create_optical_font(&TextStyle::system(36.0));
+        let small_key = fonts.key_for(&small);
+        let display_key = fonts.key_for(&display);
+        assert_ne!(small_key, display_key);
+        assert_eq!(small_key, fonts.key_for(&small));
+        assert_eq!(display_key, fonts.key_for(&display));
+        let small_info = fonts
+            .info(small_key)
+            .expect("small optical font registered");
+        let display_info = fonts
+            .info(display_key)
+            .expect("display optical font registered");
+        assert_eq!(small_info.size, 11.0);
+        assert_eq!(display_info.size, 36.0);
     }
 }
