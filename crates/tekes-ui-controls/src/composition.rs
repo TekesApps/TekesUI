@@ -142,6 +142,8 @@ pub use search::{
 };
 mod text_field;
 pub use text_field::{TextFieldContent, TextSubmitPolicy, TextTabPolicy, TextViewport};
+mod diff_review;
+pub use diff_review::DiffReviewContent;
 mod select;
 pub use select::{SelectContent, SelectUpdateError};
 mod number;
@@ -452,6 +454,7 @@ pub struct ContentTheme {
     pub(crate) icon_foreground: Option<Rgba>,
     surface: &'static str,
     surface_declared: bool,
+    pub(crate) reduce_transparency: bool,
 }
 impl ContentTheme {
     pub fn palette(self) -> Palette {
@@ -480,6 +483,13 @@ impl ContentTheme {
     pub fn surface(self) -> &'static str {
         self.surface
     }
+    pub fn reduce_transparency(self) -> bool {
+        self.reduce_transparency
+    }
+    pub fn with_reduce_transparency(mut self, reduced: bool) -> Self {
+        self.reduce_transparency = reduced;
+        self
+    }
     pub fn with_surface(
         mut self,
         name: &str,
@@ -499,6 +509,7 @@ impl From<Palette> for ContentTheme {
             icon_foreground: None,
             surface: "canvas",
             surface_declared: false,
+            reduce_transparency: false,
         }
     }
 }

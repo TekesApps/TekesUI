@@ -14,7 +14,7 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSString};
 
 use crate::event::Modifiers;
-use crate::menu::{CommandId, MenuBar, MenuCommand, MenuItem};
+use crate::menu::{CommandId, Menu, MenuBar, MenuCommand, MenuItem};
 
 /// 引擎命令项的 action。
 pub(crate) fn command_action() -> Sel {
@@ -211,6 +211,46 @@ fn window_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
 
 const ENGINE_MENU_TAG: isize = -0x544b;
 
+fn build_menu_item(
+    mtm: MainThreadMarker,
+    item: &MenuItem,
+    target: &AnyObject,
+    tag_engine: bool,
+) -> Retained<NSMenuItem> {
+    match item {
+        MenuItem::Command(command) => command_item(mtm, target, command),
+        MenuItem::Separator => {
+            let item = NSMenuItem::separatorItem(mtm);
+            if tag_engine {
+                item.setTag(ENGINE_MENU_TAG);
+            }
+            item
+        }
+        MenuItem::Submenu(sub) => {
+            let submenu = new_menu(mtm, &sub.title);
+            populate_menu_items(mtm, &submenu, &sub.items, target, tag_engine);
+            let item = top_level(mtm, &submenu);
+            item.setTitle(&NSString::from_str(&sub.title));
+            if tag_engine {
+                item.setTag(ENGINE_MENU_TAG);
+            }
+            item
+        }
+    }
+}
+
+fn populate_menu_items(
+    mtm: MainThreadMarker,
+    menu: &NSMenu,
+    items: &[MenuItem],
+    target: &AnyObject,
+    tag_engine: bool,
+) {
+    for item in items {
+        menu.addItem(&build_menu_item(mtm, item, target, tag_engine));
+    }
+}
+
 /// Only our command action and tagged separators belong to engine contributions;
 /// standard About/Hide/Quit items retain their identity and responder-chain actions.
 fn replace_application_items(
@@ -235,14 +275,7 @@ fn replace_application_items(
         .filter(|menu| menu.application_menu)
         .flat_map(|menu| &menu.items)
     {
-        let item = match item {
-            MenuItem::Command(command) => command_item(mtm, target, command),
-            MenuItem::Separator => {
-                let item = NSMenuItem::separatorItem(mtm);
-                item.setTag(ENGINE_MENU_TAG);
-                item
-            }
-        };
+        let item = build_menu_item(mtm, item, target, true);
         menu.insertItem_atIndex(&item, index);
         index += 1;
     }
@@ -274,12 +307,7 @@ pub(crate) fn install(mtm: MainThreadMarker, app_name: &str, bar: &MenuBar, targ
 
     for m in bar.menus.iter().filter(|menu| !menu.application_menu) {
         let submenu = new_menu(mtm, &m.title);
-        for item in &m.items {
-            match item {
-                MenuItem::Command(c) => submenu.addItem(&command_item(mtm, target, c)),
-                MenuItem::Separator => submenu.addItem(&NSMenuItem::separatorItem(mtm)),
-            }
-        }
+        populate_menu_items(mtm, &submenu, &m.items, target, false);
         let top = top_level(mtm, &submenu);
         top.setTitle(&NSString::from_str(&m.title));
         top.setTag(ENGINE_MENU_TAG);
@@ -325,12 +353,7 @@ pub(crate) fn replace_engine_menus(
         .enumerate()
     {
         let submenu = new_menu(mtm, &menu.title);
-        for item in &menu.items {
-            match item {
-                MenuItem::Command(command) => submenu.addItem(&command_item(mtm, target, command)),
-                MenuItem::Separator => submenu.addItem(&NSMenuItem::separatorItem(mtm)),
-            }
-        }
+        populate_menu_items(mtm, &submenu, &menu.items, target, false);
         let top = top_level(mtm, &submenu);
         top.setTitle(&NSString::from_str(&menu.title));
         top.setTag(ENGINE_MENU_TAG);
@@ -432,36 +455,70 @@ pub(crate) fn is_command_checked(mtm: MainThreadMarker, command: CommandId) -> O
     find_command(&main, command.0 as isize).map(|i| i.state() == NSControlStateValueOn)
 }
 
+fn first_command_id(menu: &Menu) -> Option<isize> {
+    menu.items.iter().find_map(|item| match item {
+        MenuItem::Command(c) => Some(c.command.0 as isize),
+        MenuItem::Separator => None,
+        MenuItem::Submenu(sub) => first_command_id(sub),
+    })
+}
+
+fn update_item_titles(scope: &NSMenu, items: &[MenuItem]) {
+    for item in items {
+        match item {
+            MenuItem::Command(c) => {
+                if let Some(native) = find_command(scope, c.command.0 as isize) {
+                    native.setTitle(&NSString::from_str(&c.title));
+                }
+            }
+            MenuItem::Separator => {}
+            MenuItem::Submenu(sub) => {
+                let mut next_scope = None;
+                if let Some(anchor) = first_command_id(sub) {
+                    for candidate in scope.itemArray() {
+                        if let Some(submenu) = candidate.submenu()
+                            && find_command(&submenu, anchor).is_some()
+                        {
+                            candidate.setTitle(&NSString::from_str(&sub.title));
+                            submenu.setTitle(&NSString::from_str(&sub.title));
+                            next_scope = Some(submenu);
+                            break;
+                        }
+                    }
+                }
+                if let Some(submenu) = next_scope {
+                    update_item_titles(&submenu, &sub.items);
+                } else {
+                    update_item_titles(scope, &sub.items);
+                }
+            }
+        }
+    }
+}
+
 /// Update engine-owned copy without reinstalling menus or changing targets/keys.
 pub(crate) fn update_titles(mtm: MainThreadMarker, bar: &MenuBar) {
     let Some(main) = NSApplication::sharedApplication(mtm).mainMenu() else {
         return;
     };
     for menu in &bar.menus {
-        let anchor = menu.items.iter().find_map(|item| {
-            if let MenuItem::Command(c) = item {
-                Some(c.command.0 as isize)
-            } else {
-                None
-            }
-        });
-        if let Some(anchor) = anchor.filter(|_| !menu.application_menu) {
+        let mut target_scope = None;
+        if let Some(anchor) = first_command_id(menu).filter(|_| !menu.application_menu) {
             for root in main.itemArray() {
                 if let Some(submenu) = root.submenu()
                     && find_command(&submenu, anchor).is_some()
                 {
                     root.setTitle(&NSString::from_str(&menu.title));
                     submenu.setTitle(&NSString::from_str(&menu.title));
+                    target_scope = Some(submenu);
                     break;
                 }
             }
         }
-        for item in &menu.items {
-            if let MenuItem::Command(c) = item
-                && let Some(native) = find_command(&main, c.command.0 as isize)
-            {
-                native.setTitle(&NSString::from_str(&c.title));
-            }
+        if let Some(submenu) = target_scope {
+            update_item_titles(&submenu, &menu.items);
+        } else {
+            update_item_titles(&main, &menu.items);
         }
     }
 }

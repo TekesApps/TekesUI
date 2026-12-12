@@ -49,7 +49,18 @@ impl StatusBadgeView {
         let pad_y = tekes_ui_tokens::Spacing::Tight.value();
         let max_text_w = (available.width - pad_x * 2.).max(0.);
         let measured = text.measure(label, proposal::TextRole::UiCaption, max_text_w);
-        let min_text_h = proposal::TextRole::UiCaption.style().line_height;
+        let base_size = proposal::TextRole::UiCaption.style().size;
+        let scale = if base_size > 0. {
+            let resolved = text.resolved_font_size(proposal::TextRole::UiCaption);
+            if resolved.is_finite() && resolved > 0. {
+                resolved / base_size
+            } else {
+                1.
+            }
+        } else {
+            1.
+        };
+        let min_text_h = proposal::TextRole::UiCaption.style().line_height * scale;
         Ok(Size::new(
             (measured.width + pad_x * 2.).min(available.width).max(0.),
             (measured.height.max(min_text_h) + pad_y * 2.)

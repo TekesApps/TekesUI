@@ -73,6 +73,7 @@ impl MenuCommand {
 pub enum MenuItem {
     Command(MenuCommand),
     Separator,
+    Submenu(Menu),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,6 +97,14 @@ impl Menu {
         self.application_menu = true;
         self
     }
+
+    pub fn find_command_by_title(&self, title: &str) -> Option<CommandId> {
+        self.items.iter().find_map(|item| match item {
+            MenuItem::Command(command) if command.title == title => Some(command.command),
+            MenuItem::Command(_) | MenuItem::Separator => None,
+            MenuItem::Submenu(submenu) => submenu.find_command_by_title(title),
+        })
+    }
 }
 
 /// 引擎提供的菜单栏描述。可以为空，空时只有标准的应用菜单和窗口菜单。
@@ -109,6 +118,7 @@ pub enum MenuError {
     /// 同一个 `CommandId` 出现了不止一次，`set_command_checked` 会有歧义。
     DuplicateCommand(CommandId),
     EmptyTitle,
+    MaxDepthExceeded,
 }
 
 impl fmt::Display for MenuError {
@@ -116,39 +126,74 @@ impl fmt::Display for MenuError {
         match self {
             MenuError::DuplicateCommand(id) => write!(f, "菜单里命令 {} 出现了多次", id.0),
             MenuError::EmptyTitle => write!(f, "菜单或菜单项的标题为空"),
+            MenuError::MaxDepthExceeded => write!(f, "菜单子菜单嵌套层级超过上限"),
         }
     }
 }
 
 impl std::error::Error for MenuError {}
 
+const MAX_SUBMENU_DEPTH: usize = 16;
+
+fn collect_menu_commands<'a>(menu: &'a Menu, out: &mut Vec<&'a MenuCommand>) {
+    for item in &menu.items {
+        match item {
+            MenuItem::Command(command) => out.push(command),
+            MenuItem::Separator => {}
+            MenuItem::Submenu(submenu) => collect_menu_commands(submenu, out),
+        }
+    }
+}
+
+fn validate_menu(
+    menu: &Menu,
+    seen: &mut HashSet<CommandId>,
+    depth: usize,
+) -> Result<(), MenuError> {
+    if depth > MAX_SUBMENU_DEPTH {
+        return Err(MenuError::MaxDepthExceeded);
+    }
+    if menu.title.is_empty() {
+        return Err(MenuError::EmptyTitle);
+    }
+    for item in &menu.items {
+        match item {
+            MenuItem::Command(command) => {
+                if command.title.is_empty() {
+                    return Err(MenuError::EmptyTitle);
+                }
+                if !seen.insert(command.command) {
+                    return Err(MenuError::DuplicateCommand(command.command));
+                }
+            }
+            MenuItem::Separator => {}
+            MenuItem::Submenu(submenu) => validate_menu(submenu, seen, depth + 1)?,
+        }
+    }
+    Ok(())
+}
+
 impl MenuBar {
     /// 依次遍历所有命令项。
     pub fn commands(&self) -> impl Iterator<Item = &MenuCommand> {
-        self.menus
-            .iter()
-            .flat_map(|m| m.items.iter())
-            .filter_map(|i| match i {
-                MenuItem::Command(c) => Some(c),
-                MenuItem::Separator => None,
-            })
+        let mut out = Vec::new();
+        for menu in &self.menus {
+            collect_menu_commands(menu, &mut out);
+        }
+        out.into_iter()
     }
 
-    /// 检查描述是否自洽：标题非空、命令编号唯一。
+    pub fn find_command_by_title(&self, title: &str) -> Option<CommandId> {
+        self.menus
+            .iter()
+            .find_map(|menu| menu.find_command_by_title(title))
+    }
+
+    /// 检查描述是否自洽：标题非空、命令编号唯一、嵌套深度不超过上限。
     pub fn validate(&self) -> Result<(), MenuError> {
         let mut seen = HashSet::new();
         for menu in &self.menus {
-            if menu.title.is_empty() {
-                return Err(MenuError::EmptyTitle);
-            }
-        }
-        for c in self.commands() {
-            if c.title.is_empty() {
-                return Err(MenuError::EmptyTitle);
-            }
-            if !seen.insert(c.command) {
-                return Err(MenuError::DuplicateCommand(c.command));
-            }
+            validate_menu(menu, &mut seen, 0)?;
         }
         Ok(())
     }
@@ -248,5 +293,90 @@ mod tests {
     fn key_equivalent_is_lowercase() {
         assert_eq!(KeyEquivalent::command('K').ns_key(), "k");
         assert_eq!(KeyEquivalent::command('1').ns_key(), "1");
+    }
+
+    #[test]
+    fn submenu_validation_commands_and_find_by_title() {
+        let bar = MenuBar {
+            menus: vec![Menu::new(
+                "Containers",
+                vec![
+                    MenuItem::Command(MenuCommand::new("Show / Hide Others", CommandId(10))),
+                    MenuItem::Separator,
+                    MenuItem::Submenu(Menu::new(
+                        "Tools",
+                        vec![
+                            MenuItem::Command(MenuCommand::new("Select logs", CommandId(11))),
+                            MenuItem::Submenu(Menu::new(
+                                "Nested",
+                                vec![MenuItem::Command(MenuCommand::new(
+                                    "Inspect trace",
+                                    CommandId(12),
+                                ))],
+                            )),
+                        ],
+                    )),
+                ],
+            )],
+        };
+        assert_eq!(bar.validate(), Ok(()));
+        let ids: Vec<_> = bar.commands().map(|c| c.command.0).collect();
+        assert_eq!(ids, [10, 11, 12]);
+        assert_eq!(
+            bar.find_command_by_title("Show / Hide Others"),
+            Some(CommandId(10))
+        );
+        assert_eq!(
+            bar.find_command_by_title("Select logs"),
+            Some(CommandId(11))
+        );
+        assert_eq!(
+            bar.find_command_by_title("Inspect trace"),
+            Some(CommandId(12))
+        );
+        assert_eq!(bar.find_command_by_title("Missing"), None);
+
+        let mut dup = bar.clone();
+        if let MenuItem::Submenu(sub) = &mut dup.menus[0].items[2] {
+            sub.items.push(MenuItem::Command(MenuCommand::new(
+                "Duplicate",
+                CommandId(10),
+            )));
+        }
+        assert_eq!(
+            dup.validate(),
+            Err(MenuError::DuplicateCommand(CommandId(10)))
+        );
+
+        let mut empty_sub_title = bar.clone();
+        if let MenuItem::Submenu(sub) = &mut empty_sub_title.menus[0].items[2] {
+            sub.title.clear();
+        }
+        assert_eq!(empty_sub_title.validate(), Err(MenuError::EmptyTitle));
+
+        let mut empty_sub_cmd = bar;
+        if let MenuItem::Submenu(sub) = &mut empty_sub_cmd.menus[0].items[2] {
+            sub.items
+                .push(MenuItem::Command(MenuCommand::new("", CommandId(99))));
+        }
+        assert_eq!(empty_sub_cmd.validate(), Err(MenuError::EmptyTitle));
+
+        // Depth 16 passes, depth 17 is rejected.
+        let mut deep = Menu::new(
+            "Leaf",
+            vec![MenuItem::Command(MenuCommand::new("Deep", CommandId(1)))],
+        );
+        for level in (1..=16).rev() {
+            deep = Menu::new(format!("L{level}"), vec![MenuItem::Submenu(deep)]);
+        }
+        let ok_bar = MenuBar {
+            menus: vec![deep.clone()],
+        };
+        assert_eq!(ok_bar.validate(), Ok(()));
+
+        let too_deep = MenuBar {
+            menus: vec![Menu::new("L0", vec![MenuItem::Submenu(deep)])],
+        };
+        assert_eq!(too_deep.validate(), Err(MenuError::MaxDepthExceeded));
     }
 }

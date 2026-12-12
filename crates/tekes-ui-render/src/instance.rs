@@ -1,7 +1,7 @@
 //! GPU 实例数据：scene 的 Quad 打包成 `#[repr(C)]` 的 POD 结构。
 
 use bytemuck::{Pod, Zeroable};
-use tekes_ui_scene::{Quad, ShadowQuad};
+use tekes_ui_scene::{CornerCurve, Quad, ShadowQuad};
 
 /// 一个 quad 实例；shadow-only 图元沿用同一实例/管线以保留 painter's order。
 ///
@@ -15,7 +15,7 @@ pub(crate) struct QuadInstance {
     pub border_color: [f32; 4],
     /// 左上、右上、右下、左下，单位 pt，已钳到短边的一半。
     pub radii: [f32; 4],
-    /// x：描边宽度（pt），已钳到非负；其余保留。
+    /// x：描边宽度（pt），已钳到非负；y：角曲线类型（0.0 圆形，1.0 连续超椭圆）；其余保留。
     pub params: [f32; 4],
     /// 非预乘 sRGB RGBA；alpha 为阴影峰值不透明度。非阴影实例全零。
     pub shadow_color: [f32; 4],
@@ -32,13 +32,17 @@ impl QuadInstance {
         // 圆角钳到短边的一半：同一条边上两个角的半径之和不超过这条边的长度。
         let radii = sanitized_radii(q.corner_radii, w, h);
         let bw = finite_nonnegative(q.border_width);
+        let curve = match q.corner_curve {
+            CornerCurve::Circular => 0.0,
+            CornerCurve::Continuous => 1.0,
+        };
         let c = |c: tekes_ui_tokens::Rgba| [c.r, c.g, c.b, c.a];
         QuadInstance {
             rect: [finite(q.rect.origin.x), finite(q.rect.origin.y), w, h],
             fill: c(q.fill),
             border_color: c(q.border_color),
             radii,
-            params: [bw, 0.0, 0.0, 0.0],
+            params: [bw, curve, 0.0, 0.0],
             shadow_color: [0.0; 4],
             shadow_params: [0.0; 4],
             clip_meta: [0; 4],
@@ -175,5 +179,15 @@ mod tests {
         assert_eq!(inst.rect, [0.0, 0.0, 0.0, 0.0]);
         assert_eq!(inst.radii, [0.0, 0.0, 0.0, 0.0]);
         assert_eq!(inst.params[0], 0.0);
+    }
+
+    #[test]
+    fn corner_curve_encodes_into_params_y() {
+        let base =
+            Quad::new(Rect::new(0.0, 0.0, 32.0, 32.0), Rgba::gray(1.0)).with_corner_radius(8.0);
+        assert_eq!(QuadInstance::from_quad(&base).params[1], 0.0);
+
+        let squircle = base.with_corner_curve(CornerCurve::Continuous);
+        assert_eq!(QuadInstance::from_quad(&squircle).params[1], 1.0);
     }
 }

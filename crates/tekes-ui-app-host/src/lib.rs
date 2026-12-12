@@ -176,16 +176,20 @@ impl HostedWindow {
         self.0.set_reduced_motion(reduced);
     }
 
+    pub fn set_reduce_transparency(&mut self, reduced: bool) {
+        self.0.set_reduce_transparency(reduced);
+    }
+
+    pub fn reduce_transparency(&self) -> bool {
+        self.0.reduce_transparency()
+    }
+
     pub fn set_motion_elapsed(&mut self, elapsed: std::time::Duration) {
         self.0.set_headless_motion_elapsed(elapsed);
     }
 
     pub fn set_type_scale(&mut self, type_scale: f32) {
-        if type_scale.is_finite() && type_scale > 0. {
-            let baseline = tekes_ui_tokens::proposal::TextRole::UiBody.style().size;
-            self.0.text.set_body_size(baseline * type_scale);
-            self.0.text.type_scale = type_scale;
-        }
+        self.0.set_type_scale(type_scale);
     }
 
     pub fn navigation_status(&self) -> Option<&NavigationStatus> {

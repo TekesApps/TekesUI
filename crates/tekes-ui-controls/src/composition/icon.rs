@@ -435,6 +435,9 @@ impl ButtonTextRenderer for WithIconRenderer<'_> {
     fn motion_context(&self) -> Option<ControlMotionContext> {
         self.text.motion_context()
     }
+    fn reduce_transparency(&self) -> bool {
+        self.text.reduce_transparency()
+    }
     fn animation_frames_allowed(&self) -> bool {
         self.text.animation_frames_allowed()
     }

@@ -1,6 +1,6 @@
 //! Shared token-driven control geometry; clients supply text shaping via their adapter.
 use crate::{CheckState, ControlState};
-use tekes_ui_scene::{CornerRadii, Point, Quad, Rect, Scene, ShadowQuad};
+use tekes_ui_scene::{CornerCurve, CornerRadii, Point, Quad, Rect, Scene, ShadowQuad};
 use tekes_ui_tokens::{Palette, Rgba, proposal};
 
 /// Semantic foreground tone for quiet/toolbar actions.
@@ -104,18 +104,39 @@ pub(crate) fn surface_kind_at_scale(
     kind: SurfaceKind,
     backing_scale: f32,
 ) {
+    surface_kind_with_curve(
+        scene,
+        rect,
+        theme,
+        kind,
+        backing_scale,
+        CornerCurve::Circular,
+    );
+}
+
+/// Opt-in helper to paint a semantic surface role with an explicit corner
+/// curve profile (e.g. [`CornerCurve::Continuous`] for squircle surfaces).
+pub(crate) fn surface_kind_with_curve(
+    scene: &mut Scene,
+    rect: Rect,
+    theme: impl Into<Palette>,
+    kind: SurfaceKind,
+    backing_scale: f32,
+    curve: CornerCurve,
+) {
     let elevation_role = match kind {
         SurfaceKind::Floating => "popover",
         SurfaceKind::Dialog => "dialog",
         _ => "panel",
     };
-    surface_kind_with_elevation_at_scale(
+    surface_kind_with_elevation_and_curve_at_scale(
         scene,
         rect,
         theme.into(),
         kind,
         backing_scale,
         elevation_role,
+        curve,
     );
 }
 
@@ -126,6 +147,26 @@ pub(crate) fn surface_kind_with_elevation_at_scale(
     kind: SurfaceKind,
     backing_scale: f32,
     elevation_role: &str,
+) {
+    surface_kind_with_elevation_and_curve_at_scale(
+        scene,
+        rect,
+        theme,
+        kind,
+        backing_scale,
+        elevation_role,
+        CornerCurve::Circular,
+    );
+}
+
+fn surface_kind_with_elevation_and_curve_at_scale(
+    scene: &mut Scene,
+    rect: Rect,
+    theme: Palette,
+    kind: SurfaceKind,
+    backing_scale: f32,
+    elevation_role: &str,
+    curve: CornerCurve,
 ) {
     let (fill, radius, boundary) = match kind {
         SurfaceKind::Canvas => ("surface-1", "radius-panel", false),
@@ -151,7 +192,9 @@ pub(crate) fn surface_kind_with_elevation_at_scale(
                 .with_outset(layer.spread),
         );
     }
-    let mut q = Quad::new(rect, color(theme, fill)).with_corner_radius(radius);
+    let mut q = Quad::new(rect, color(theme, fill))
+        .with_corner_radius(radius)
+        .with_corner_curve(curve);
     if boundary {
         let (width, ink) = decorative_border(theme, backing_scale);
         q = q.with_border(width, ink);
@@ -1451,9 +1494,30 @@ mod boundary_tests {
                     } else {
                         assert_eq!(q.border_width, 0.0);
                     }
+                    assert_eq!(q.corner_curve, CornerCurve::Circular);
                 }
             }
         }
+    }
+
+    #[test]
+    fn surface_kind_with_curve_applies_continuous_curve_opt_in() {
+        let frame = Rect::new(10.0, 20.0, 180.0, 90.0);
+        let mut scene = Scene::new();
+        surface_kind_with_curve(
+            &mut scene,
+            frame,
+            Theme::LIGHT,
+            SurfaceKind::Panel,
+            2.0,
+            CornerCurve::Continuous,
+        );
+        let tekes_ui_scene::Primitive::Quad(q) = scene.primitives().last().unwrap() else {
+            panic!("semantic surface quad")
+        };
+        assert_eq!(q.rect, frame);
+        assert_eq!(q.corner_curve, CornerCurve::Continuous);
+        assert_eq!(q.fill, color(Theme::LIGHT, "surface-panel"));
     }
 }
 

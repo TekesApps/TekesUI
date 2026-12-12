@@ -1039,6 +1039,14 @@
       "reason": "Experimental composition adapter for the existing component family, exercised by the independent composition consumer; does not imply every family has migrated or native acceptance passed."
     },
     {
+      "api": "tekes_ui_controls::composition::DiffReviewContent",
+      "category": "component-adapter",
+      "components": [
+        "tui.diff-view"
+      ],
+      "reason": "Per-hunk interactive diff review composition adapter backed by the existing DiffView model and DiffViewRuntime; binds to existing tui.diff-view family rather than adding a new Gallery component."
+    },
+    {
       "api": "tekes_ui_controls::composition::DisclosureContent",
       "category": "component-adapter",
       "components": [
@@ -2505,6 +2513,22 @@
         "tui.data-table"
       ],
       "reason": "Registered component model or production View; identity and route are owned by workbench.json."
+    },
+    {
+      "api": "tekes_ui_controls::extended::DiffHunk",
+      "category": "component-support",
+      "components": [
+        "tui.diff-view"
+      ],
+      "reason": "Diff document hunk range and review state data; not an independent UI node."
+    },
+    {
+      "api": "tekes_ui_controls::extended::DiffHunkDecision",
+      "category": "component-support",
+      "components": [
+        "tui.diff-view"
+      ],
+      "reason": "Per-hunk diff review decision enum (Pending/Accepted/Rejected); not an independent UI node."
     },
     {
       "api": "tekes_ui_controls::extended::DiffKind",

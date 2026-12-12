@@ -117,6 +117,8 @@ pub struct TextFieldContent {
     pub(super) preserve_focus: bool,
     pub(super) placeholder: Option<String>,
     placeholder_cache: Option<CachedPlaceholder>,
+    pub(super) ghost_text: Option<String>,
+    pub(super) ghost_text_cache: Option<CachedPlaceholder>,
     last_activation: Option<FieldActivation>,
     inline_width_em: Option<f32>,
     pub(super) focused: bool,
@@ -182,6 +184,8 @@ impl TextFieldContent {
             preserve_focus: false,
             placeholder: None,
             placeholder_cache: None,
+            ghost_text: None,
+            ghost_text_cache: None,
             last_activation: None,
             inline_width_em: None,
             focused: false,
@@ -460,31 +464,44 @@ impl TextFieldContent {
     }
 
     pub fn insert_text(&mut self, text: &str, replacement: Option<Range<usize>>) -> bool {
+        let before_text = self.snapshot_ghost_before_edit();
         let changed = self.surface.input.insert(text, replacement);
         self.surface.clauses.clear();
+        self.reconcile_ghost_after_edit(before_text);
         self.sync_clear();
         changed
     }
 
     pub fn append_text(&mut self, suffix: &str) {
+        let before_text = self.snapshot_ghost_before_edit();
         self.surface.append_text(suffix);
+        self.reconcile_ghost_after_edit(before_text);
         self.sync_clear();
     }
 
     pub fn undo(&mut self) -> bool {
+        let before_text = self.snapshot_ghost_before_edit();
         let changed = self.surface.input.undo();
+        self.reconcile_ghost_after_edit(before_text);
         self.sync_clear();
         changed
     }
 
     pub fn redo(&mut self) -> bool {
+        let before_text = self.snapshot_ghost_before_edit();
         let changed = self.surface.input.redo();
+        self.reconcile_ghost_after_edit(before_text);
         self.sync_clear();
         changed
     }
 
     pub fn set_marked_range(&mut self, range: Option<Range<usize>>) -> bool {
-        self.surface.input.set_marked_range(range)
+        let changed = self.surface.input.set_marked_range(range);
+        if self.surface.input.marked.is_some() {
+            self.ghost_text = None;
+            self.ghost_text_cache = None;
+        }
+        changed
     }
 
     pub fn set_composition_preview(
@@ -496,6 +513,10 @@ impl TextFieldContent {
     ) -> bool {
         let changed = self.surface.input.preedit(text, selected, replacement);
         self.surface.clauses = clauses;
+        if self.surface.input.marked.is_some() {
+            self.ghost_text = None;
+            self.ghost_text_cache = None;
+        }
         changed
     }
 
@@ -620,6 +641,109 @@ impl TextFieldContent {
         self.placeholder_cache = None;
     }
 
+    /// Configure inline ghost-text completion shown after the end caret when focused.
+    pub fn with_ghost_text(mut self, suggestion: impl Into<String>) -> Self {
+        let suggestion = suggestion.into();
+        self.ghost_text = (!suggestion.is_empty()).then_some(suggestion);
+        self.ghost_text_cache = None;
+        self
+    }
+
+    /// Update or clear the inline ghost-text suggestion. Empty strings normalize to `None`.
+    pub fn set_ghost_text(&mut self, suggestion: Option<&str>) {
+        self.ghost_text = suggestion.filter(|s| !s.is_empty()).map(str::to_owned);
+        self.ghost_text_cache = None;
+    }
+
+    /// Return the raw configured ghost-text suggestion regardless of focus or caret state.
+    pub fn ghost_text(&self) -> Option<&str> {
+        self.ghost_text.as_deref()
+    }
+
+    /// Return the currently visible ghost-text suggestion when the editor is focused,
+    /// editable, not composing IME text, has no selection, and the caret is at the end.
+    pub fn active_ghost_text(&self) -> Option<&str> {
+        let ghost = self.ghost_text.as_deref()?;
+        (!ghost.is_empty()
+            && self.focused
+            && !self.surface.input.disabled
+            && !self.surface.input.read_only
+            && self.surface.input.marked.is_none()
+            && self.surface.input.selection().is_empty()
+            && self.surface.input.caret == self.surface.input.len())
+        .then_some(ghost)
+    }
+
+    /// Accept the full active ghost-text suggestion into the field's undoable text input.
+    pub fn accept_ghost_text(&mut self) -> bool {
+        let Some(suggestion) = self.active_ghost_text().map(str::to_owned) else {
+            return false;
+        };
+        let changed = self.surface.input.insert(&suggestion, None);
+        self.ghost_text = None;
+        self.ghost_text_cache = None;
+        self.surface.clauses.clear();
+        self.surface.reveal();
+        self.sync_clear();
+        changed
+    }
+
+    /// Accept leading whitespace plus the next word/punctuation run from active ghost text.
+    pub fn accept_ghost_word(&mut self) -> bool {
+        let Some(suggestion) = self.active_ghost_text().map(str::to_owned) else {
+            return false;
+        };
+        let end = next_ghost_word_end(&suggestion);
+        let accepted = &suggestion[..end];
+        if accepted.is_empty() {
+            return false;
+        }
+        let changed = self.surface.input.insert(accepted, None);
+        let rest = &suggestion[end..];
+        self.ghost_text = (!rest.is_empty()).then(|| rest.to_owned());
+        self.ghost_text_cache = None;
+        self.surface.clauses.clear();
+        self.surface.reveal();
+        self.sync_clear();
+        changed
+    }
+
+    /// Dismiss any configured ghost-text suggestion without modifying field text.
+    pub fn dismiss_ghost_text(&mut self) -> bool {
+        let dismissed = self.ghost_text.take().is_some();
+        if dismissed {
+            self.ghost_text_cache = None;
+        }
+        dismissed
+    }
+
+    pub(super) fn snapshot_ghost_before_edit(&self) -> Option<String> {
+        (self.ghost_text.is_some() && self.surface.input.marked.is_none())
+            .then(|| self.text().to_owned())
+    }
+
+    pub(super) fn reconcile_ghost_after_edit(&mut self, before_text: Option<String>) {
+        if self.surface.input.marked.is_some() {
+            self.ghost_text = None;
+            self.ghost_text_cache = None;
+            return;
+        }
+        let Some(before_text) = before_text else {
+            return;
+        };
+        let after_text = self.text();
+        if after_text == before_text {
+            return;
+        }
+        let next = self.ghost_text.as_deref().and_then(|ghost| {
+            let typed = after_text.strip_prefix(&before_text)?;
+            let rest = ghost.strip_prefix(typed)?;
+            (!rest.is_empty()).then(|| rest.to_owned())
+        });
+        self.ghost_text = next;
+        self.ghost_text_cache = None;
+    }
+
     pub fn set_clear_label(&mut self, label: impl Into<String>) -> Result<(), CompositionError> {
         let label = label.into();
         if label.trim().is_empty() {
@@ -643,12 +767,14 @@ impl TextFieldContent {
         selection: ExternalSelection,
         undo: ExternalUndo,
     ) -> ExternalValueResult {
+        let before_text = self.snapshot_ghost_before_edit();
         let result = self
             .surface
             .apply_external_value(expected, value, selection, undo);
         if matches!(result, ExternalValueResult::Applied { .. }) {
             // A newly authorized publication invalidates a clear press over the
             // previous document. Original Surface owns editor/navigation cleanup.
+            self.reconcile_ghost_after_edit(before_text);
             self.clear.button.cancel();
             self.clear_captured = false;
             self.sync_clear();
@@ -736,6 +862,8 @@ impl TextFieldContent {
         let changed = if kind == FieldActivationKind::Clear {
             let len = self.input().len();
             let changed = self.surface.input.insert("", Some(0..len));
+            self.ghost_text = None;
+            self.ghost_text_cache = None;
             self.surface.clauses.clear();
             self.surface.reveal();
             self.sync_clear();
@@ -924,6 +1052,8 @@ impl TextFieldContent {
                 self.clear.button.apply_content_action(button);
                 self.clear.activations = activations + 1;
                 self.surface.input.apply_insert(insert);
+                self.ghost_text = None;
+                self.ghost_text_cache = None;
                 self.surface.clauses.clear();
                 self.surface.reveal();
                 self.sync_clear();
@@ -1086,17 +1216,21 @@ impl TextFieldContent {
             return ContentResponse::default();
         }
         if let AccessibilityAction::ReplaceSelectedText(value) = action {
+            let before_text = self.snapshot_ghost_before_edit();
             let changed = self.surface.input.insert(value, None);
             self.surface.clauses.clear();
+            self.reconcile_ghost_after_edit(before_text);
             if changed {
                 self.surface.reveal();
             }
             return ContentResponse::consumed(changed);
         }
         if let AccessibilityAction::SetValue(value) = action {
+            let before_text = self.snapshot_ghost_before_edit();
             let len = self.surface.input.len();
             let changed = self.surface.input.insert(value, Some(0..len));
             self.surface.clauses.clear();
+            self.reconcile_ghost_after_edit(before_text);
             if changed {
                 self.surface.reveal();
             }
@@ -1209,7 +1343,13 @@ impl TextFieldContent {
         s.disabled = self.surface.input.disabled;
         s.invalid = self.field.error.is_some();
         s.required = self.field.required;
-        s.description = (!self.field.message().is_empty()).then(|| self.field.message().to_owned());
+        let base_description =
+            (!self.field.message().is_empty()).then(|| self.field.message().to_owned());
+        s.description = match (base_description, self.active_ghost_text()) {
+            (Some(help), Some(ghost)) => Some(format!("{help} — Suggestion: {ghost}")),
+            (None, Some(ghost)) => Some(format!("Suggestion: {ghost}")),
+            (base, None) => base,
+        };
         s
     }
 
@@ -1256,6 +1396,32 @@ impl TextFieldContent {
         let mut result = ContentResponse::default();
         let modifiers = key.modifiers;
         let plain = !modifiers.command && !modifiers.alt && !modifiers.control;
+        if self.active_ghost_text().is_some() {
+            match key.key {
+                Some(ControlKey::Tab { reverse: false }) if plain && !modifiers.shift => {
+                    let changed = self.accept_ghost_text();
+                    return ContentResponse::consumed(changed);
+                }
+                Some(ControlKey::Right) if plain && !modifiers.shift => {
+                    let changed = self.accept_ghost_text();
+                    return ContentResponse::consumed(changed);
+                }
+                Some(ControlKey::Right)
+                    if modifiers.alt
+                        && !modifiers.shift
+                        && !modifiers.command
+                        && !modifiers.control =>
+                {
+                    let changed = self.accept_ghost_word();
+                    return ContentResponse::consumed(changed);
+                }
+                Some(ControlKey::Escape) if plain && !modifiers.shift => {
+                    let changed = self.dismiss_ghost_text();
+                    return ContentResponse::consumed(changed);
+                }
+                _ => {}
+            }
+        }
         match key.key {
             Some(ControlKey::Enter) => {
                 if self.surface.input.marked.is_some() {
@@ -1281,25 +1447,27 @@ impl TextFieldContent {
                         ..ContentResponse::consumed(false)
                     };
                 }
-                result = ContentResponse::consumed(
-                    plain
-                        && self
-                            .surface
-                            .command(TextEditCommand::InsertNewline)
-                            .unwrap_or(false),
-                );
+                let before_text = self.snapshot_ghost_before_edit();
+                let changed = plain
+                    && self
+                        .surface
+                        .command(TextEditCommand::InsertNewline)
+                        .unwrap_or(false);
+                self.reconcile_ghost_after_edit(before_text);
+                result = ContentResponse::consumed(changed);
             }
             Some(ControlKey::Tab { reverse })
                 if self.tab_policy == TextTabPolicy::Insert
                     && self.surface.input.multiline
                     && plain =>
             {
-                result = ContentResponse::consumed(
-                    !reverse
-                        && !self.surface.input.read_only
-                        && self.surface.input.marked.is_none()
-                        && self.surface.input.insert("\t", None),
-                );
+                let before_text = self.snapshot_ghost_before_edit();
+                let changed = !reverse
+                    && !self.surface.input.read_only
+                    && self.surface.input.marked.is_none()
+                    && self.surface.input.insert("\t", None);
+                self.reconcile_ghost_after_edit(before_text);
+                result = ContentResponse::consumed(changed);
             }
             Some(ControlKey::Left | ControlKey::Right | ControlKey::Up | ControlKey::Down) => {
                 if self.surface.input.marked.is_some() {
@@ -1392,6 +1560,7 @@ impl TextFieldContent {
         if self.surface.input.disabled && !matches!(e, ContentEvent::Cancel) {
             return r;
         }
+        let before_ghost_text = self.snapshot_ghost_before_edit();
         match e {
             ContentEvent::PointerMove(p) => {
                 r.changed = self.surface.pointer_drag(
@@ -1445,6 +1614,24 @@ impl TextFieldContent {
                     false,
                 );
             }
+            ContentEvent::TextCommand(TextEditCommand::CancelOperation)
+                if self.active_ghost_text().is_some() =>
+            {
+                let changed = self.dismiss_ghost_text();
+                return ContentResponse::consumed(changed);
+            }
+            ContentEvent::TextCommand(TextEditCommand::MoveRight)
+                if self.active_ghost_text().is_some() =>
+            {
+                let changed = self.accept_ghost_text();
+                return ContentResponse::consumed(changed);
+            }
+            ContentEvent::TextCommand(TextEditCommand::MoveWordRight)
+                if self.active_ghost_text().is_some() =>
+            {
+                let changed = self.accept_ghost_word();
+                return ContentResponse::consumed(changed);
+            }
             ContentEvent::TextCommand(c) => {
                 if (c.is_movement() || *c == TextEditCommand::SelectAll)
                     && let Some(reading) = &mut self.reading
@@ -1466,6 +1653,20 @@ impl TextFieldContent {
                 let changed = self.surface.input.cancel_composition();
                 self.surface.clauses.clear();
                 r = ContentResponse::consumed(changed);
+            }
+            ContentEvent::Key {
+                key: ControlKey::Escape,
+                down: true,
+            } if self.active_ghost_text().is_some() => {
+                let changed = self.dismiss_ghost_text();
+                return ContentResponse::consumed(changed);
+            }
+            ContentEvent::Key {
+                key: ControlKey::Right,
+                down: true,
+            } if self.active_ghost_text().is_some() => {
+                let changed = self.accept_ghost_text();
+                return ContentResponse::consumed(changed);
             }
             ContentEvent::Key {
                 key:
@@ -1529,6 +1730,7 @@ impl TextFieldContent {
             ContentEvent::Cancel => self.surface.cancel_interaction(),
             _ => {}
         }
+        self.reconcile_ghost_after_edit(before_ghost_text);
         // Wheel scrolling owns the viewport; revealing the old insertion caret
         // here would undo a user's scroll, including read-only history reading.
         if r.changed && !matches!(e, ContentEvent::Scroll { .. }) {
@@ -1536,4 +1738,26 @@ impl TextFieldContent {
         }
         r
     }
+}
+
+fn next_ghost_word_end(s: &str) -> usize {
+    let mut chars = s.char_indices();
+    let mut first_non_ws = None;
+    for (_, ch) in chars.by_ref() {
+        if !ch.is_whitespace() {
+            first_non_ws = Some(ch);
+            break;
+        }
+    }
+    let Some(first) = first_non_ws else {
+        return s.len();
+    };
+    let is_word_char = |ch: char| ch.is_alphanumeric() || ch == '_';
+    let first_is_word = is_word_char(first);
+    for (idx, ch) in chars {
+        if ch.is_whitespace() || is_word_char(ch) != first_is_word {
+            return idx;
+        }
+    }
+    s.len()
 }

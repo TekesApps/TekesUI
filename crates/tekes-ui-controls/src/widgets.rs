@@ -110,6 +110,10 @@ pub trait ButtonTextRenderer {
     fn motion_context(&self) -> Option<ControlMotionContext> {
         None
     }
+    /// Whether the host or user requested reduced transparency (opaque modal scrims).
+    fn reduce_transparency(&self) -> bool {
+        false
+    }
     /// Window-level permission for a descendant to request another frame.
     fn animation_frames_allowed(&self) -> bool {
         true
@@ -185,6 +189,9 @@ impl<T: ButtonTextRenderer + ?Sized> ButtonTextRenderer for &mut T {
     }
     fn motion_context(&self) -> Option<ControlMotionContext> {
         (**self).motion_context()
+    }
+    fn reduce_transparency(&self) -> bool {
+        (**self).reduce_transparency()
     }
     fn animation_frames_allowed(&self) -> bool {
         (**self).animation_frames_allowed()

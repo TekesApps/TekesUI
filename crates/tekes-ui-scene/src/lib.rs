@@ -60,7 +60,7 @@ pub use glyph::{
     AtlasGlyph, FontKey, GlyphKey, GlyphRun, ImageId, ImageQuad, PositionedGlyph, RasterFormat,
     RasterGlyph, TransformedImageQuad,
 };
-pub use quad::{CornerRadii, Quad};
+pub use quad::{CornerCurve, CornerRadii, Quad};
 pub use scene::{
     FragmentBudget, FragmentError, FragmentTransform, OpaqueImageLease, Primitive, Scene,
 };

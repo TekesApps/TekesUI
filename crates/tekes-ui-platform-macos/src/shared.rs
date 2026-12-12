@@ -145,6 +145,8 @@ pub(crate) struct Shared {
     pub redraw_generation: Cell<u64>,
     pub last_geometry: Cell<Option<GeometryState>>,
     pub last_motion: Cell<Option<bool>>,
+    pub last_reduce_transparency: Cell<Option<bool>>,
+    pub last_font_scale: Cell<Option<u32>>,
     pub last_appearance: Cell<Option<(bool, bool)>>,
     objects: RefCell<Option<Objects>>,
     /// 窗口摆放的选择结果（autosave 恢复了位置时为 None）。
@@ -213,6 +215,8 @@ impl Shared {
             redraw_generation: Cell::new(0),
             last_geometry: Cell::new(None),
             last_motion: Cell::new(None),
+            last_reduce_transparency: Cell::new(None),
+            last_font_scale: Cell::new(None),
             last_appearance: Cell::new(None),
             objects: RefCell::new(None),
             placement: RefCell::new(None),
@@ -621,6 +625,17 @@ impl Shared {
         if force || self.last_motion.get() != Some(reduce) {
             self.last_motion.set(Some(reduce));
             self.dispatch(Event::SystemMotionChanged(reduce));
+        }
+        let reduce_transparency = crate::appearance::reduce_transparency();
+        if force || self.last_reduce_transparency.get() != Some(reduce_transparency) {
+            self.last_reduce_transparency.set(Some(reduce_transparency));
+            self.dispatch(Event::SystemReduceTransparencyChanged(reduce_transparency));
+        }
+        let font_scale = crate::appearance::font_scale();
+        let font_scale_bits = font_scale.to_bits();
+        if force || self.last_font_scale.get() != Some(font_scale_bits) {
+            self.last_font_scale.set(Some(font_scale_bits));
+            self.dispatch(Event::SystemFontScaleChanged(font_scale));
         }
         let now = crate::appearance::read(&o.view);
         if !force && self.last_appearance.get() == Some(now) {

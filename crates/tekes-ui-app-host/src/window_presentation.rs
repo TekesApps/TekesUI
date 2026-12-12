@@ -1068,27 +1068,64 @@ impl Host {
             )));
         }
 
-        if self
+        if let Some(others) = self
             .layout
             .presentation
             .as_ref()
-            .is_some_and(|state| state.others().is_some())
+            .and_then(|state| state.others())
         {
             entries.push(MenuItem::Command(MenuCommand::new(
                 "Show / Hide Others",
                 CommandId(COMMAND_BASE),
             )));
-            for (index, id) in self.panel_mgr.module_ids.iter().enumerate() {
+            fn container_commands(index: usize, id: &str) -> Vec<MenuItem> {
                 let base = COMMAND_BASE + 1 + index as u32 * 6;
-                for (offset, action) in
-                    ["Select", "Promote", "Open", "Close", "Move up", "Move down"]
+                ["Select", "Promote", "Open", "Close", "Move up", "Move down"]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(offset, action)| {
+                        MenuItem::Command(MenuCommand::new(
+                            format!("{action} {id}"),
+                            CommandId(base + offset as u32),
+                        ))
+                    })
+                    .collect()
+            }
+            let mut grouped = vec![false; self.panel_mgr.module_ids.len()];
+            let mut group_submenus = Vec::new();
+            for group in &others.groups {
+                let mut group_items = Vec::new();
+                for container_id in &group.containers {
+                    if let Some(index) = self
+                        .panel_mgr
+                        .module_ids
                         .iter()
-                        .enumerate()
-                {
-                    entries.push(MenuItem::Command(MenuCommand::new(
-                        format!("{action} {id}"),
-                        CommandId(base + offset as u32),
-                    )));
+                        .position(|id| id == container_id)
+                        && !grouped[index]
+                    {
+                        grouped[index] = true;
+                        if !group_items.is_empty() {
+                            group_items.push(MenuItem::Separator);
+                        }
+                        group_items.extend(container_commands(index, container_id));
+                    }
+                }
+                if !group_items.is_empty() {
+                    let title = if group.title.is_empty() {
+                        group.id.clone()
+                    } else {
+                        group.title.clone()
+                    };
+                    group_submenus.push(MenuItem::Submenu(Menu::new(title, group_items)));
+                }
+            }
+            if !group_submenus.is_empty() {
+                entries.push(MenuItem::Separator);
+                entries.extend(group_submenus);
+            }
+            for (index, id) in self.panel_mgr.module_ids.iter().enumerate() {
+                if !grouped[index] {
+                    entries.extend(container_commands(index, id));
                 }
             }
             entries.push(MenuItem::Command(MenuCommand::new(
@@ -4364,6 +4401,86 @@ mod tests {
                 .flat_map(|node| node.parts)
                 .any(|(_, part)| part.semantics.name == "Show Others"),
             "an explicitly declared title/Toolbar may host the restore action"
+        );
+    }
+
+    #[test]
+    fn presentation_menu_renders_others_groups_as_submenus_with_unchanged_command_ids() {
+        let members: Vec<Container> = vec![
+            local("focus", 1, Rc::new(Cell::new(0))).into(),
+            local("logs", 2, Rc::new(Cell::new(0))).into(),
+            local("metrics", 3, Rc::new(Cell::new(0))).into(),
+            local("notes", 4, Rc::new(Cell::new(0))).into(),
+        ];
+        let options = PresentationOptions::new("focus").nav_bar("notes").others(
+            OthersOptions::new(vec!["logs".into(), "metrics".into()]).groups(vec![
+                crate::OthersGroup::new(
+                    "tools",
+                    "Tools",
+                    "tekes-files",
+                    vec!["logs".into(), "metrics".into()],
+                ),
+            ]),
+        );
+        let mut host = Host::from_containers(members, false, None, Some(options));
+        assert!(host.mount_columns());
+
+        let menu = host.presentation_menu();
+        assert_eq!(menu.title, "Containers");
+        assert!(menu.items.iter().any(|item| matches!(
+            item,
+            MenuItem::Command(command)
+                if command.title == "Show / Hide NavBar" && command.command == CommandId(COMMAND_BASE - 2)
+        )));
+        assert!(menu.items.iter().any(|item| matches!(
+            item,
+            MenuItem::Command(command)
+                if command.title == "Show / Hide Others" && command.command == CommandId(COMMAND_BASE)
+        )));
+        assert!(menu.items.iter().any(|item| matches!(
+            item,
+            MenuItem::Command(command)
+                if command.title == "Select List" && command.command == CommandId(COMMAND_BASE - 1)
+        )));
+
+        let tools = menu
+            .items
+            .iter()
+            .find_map(|item| match item {
+                MenuItem::Submenu(sub) if sub.title == "Tools" => Some(sub),
+                _ => None,
+            })
+            .expect("OthersGroup should render as MenuItem::Submenu");
+        assert!(
+            tools
+                .items
+                .iter()
+                .any(|item| matches!(item, MenuItem::Separator))
+        );
+
+        let logs_index = host
+            .panel_mgr
+            .module_ids
+            .iter()
+            .position(|id| id == "logs")
+            .unwrap();
+        let metrics_index = host
+            .panel_mgr
+            .module_ids
+            .iter()
+            .position(|id| id == "metrics")
+            .unwrap();
+        assert_eq!(
+            menu.find_command_by_title("Select logs"),
+            Some(CommandId(COMMAND_BASE + 1 + logs_index as u32 * 6))
+        );
+        assert_eq!(
+            menu.find_command_by_title("Close metrics"),
+            Some(CommandId(COMMAND_BASE + 1 + metrics_index as u32 * 6 + 3))
+        );
+        assert_eq!(
+            tekes_ui_platform_macos::MenuBar { menus: vec![menu] }.validate(),
+            Ok(())
         );
     }
 }

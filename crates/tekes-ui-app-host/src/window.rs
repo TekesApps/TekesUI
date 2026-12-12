@@ -1483,12 +1483,13 @@ impl Host {
         }
         let baseline = tekes_ui_tokens::proposal::TextRole::UiBody.style().size;
         let current = baseline * self.text.type_scale();
-        let next = match key.characters_ignoring_modifiers.as_str() {
-            "+" | "=" => current + 1.,
-            "-" => (current - 1.).max(1.),
-            "0" => baseline,
+        let (next, explicit) = match key.characters_ignoring_modifiers.as_str() {
+            "+" | "=" => (current + 1., true),
+            "-" => ((current - 1.).max(1.), true),
+            "0" => (baseline * self.layout.system_font_scale, false),
             _ => return false,
         };
+        self.layout.explicit_type_scale = explicit;
         if self.text.set_body_size(next) {
             // Layout changes invalidate old pointer/Space geometry, but keep
             // the original focused component and worker processes.
@@ -2424,7 +2425,11 @@ impl Host {
             Event::Accessibility { .. } => {
                 w.request_redraw();
             }
-            Event::SystemMotionChanged(_) | Event::Focus(_) | Event::CloseRequested => {
+            Event::SystemMotionChanged(_)
+            | Event::SystemReduceTransparencyChanged(_)
+            | Event::SystemFontScaleChanged(_)
+            | Event::Focus(_)
+            | Event::CloseRequested => {
                 return Ok(false);
             }
             _ => {}
@@ -2434,10 +2439,30 @@ impl Host {
 }
 
 impl Host {
-    fn handle_non_core_tail(&mut self, event: Event, w: &mut Window) -> Result<()> {
-        match event {
+    pub(crate) fn apply_system_preference_event(&mut self, event: &Event) -> bool {
+        match *event {
             Event::SystemMotionChanged(reduced) => {
                 self.layout.reduced_motion = reduced;
+                true
+            }
+            Event::SystemReduceTransparencyChanged(reduced) => {
+                self.set_reduce_transparency(reduced);
+                true
+            }
+            Event::SystemFontScaleChanged(scale) => {
+                self.apply_system_font_scale(scale);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn handle_non_core_tail(&mut self, event: Event, w: &mut Window) -> Result<()> {
+        match event {
+            Event::SystemMotionChanged(_)
+            | Event::SystemReduceTransparencyChanged(_)
+            | Event::SystemFontScaleChanged(_) => {
+                self.apply_system_preference_event(&event);
                 w.request_redraw();
             }
             Event::Focus(true) => {
@@ -3015,6 +3040,59 @@ impl Host {
 
     pub(crate) fn set_reduced_motion(&mut self, reduced: bool) {
         self.layout.reduced_motion = reduced;
+    }
+
+    pub(crate) fn set_reduce_transparency(&mut self, reduced: bool) {
+        self.layout.reduce_transparency = reduced;
+        self.text.set_reduce_transparency(reduced);
+        for panel in &mut self.panel_mgr.panels {
+            if let Some(local) = &mut panel.local {
+                local.with_host(&mut |host| {
+                    host.set_reduce_transparency(reduced);
+                });
+            }
+        }
+        if let Some(grid) = &mut self.layout.presentation_creation_grid {
+            grid.host.set_reduce_transparency(reduced);
+        }
+        if let Some(recovery) = &mut self.nav_mgr.recovery_surface {
+            recovery.host.set_reduce_transparency(reduced);
+        }
+        if let Some(settings) = &self.settings_mgr.settings {
+            let mut state = settings.borrow_mut();
+            state.sidebar.with_host_mut(|host| {
+                host.set_reduce_transparency(reduced);
+            });
+            state.form.with_host_mut(|host| {
+                host.set_reduce_transparency(reduced);
+            });
+        }
+    }
+
+    pub(crate) fn reduce_transparency(&self) -> bool {
+        self.layout.reduce_transparency
+    }
+
+    pub(crate) fn set_type_scale(&mut self, type_scale: f32) {
+        if type_scale.is_finite() && type_scale > 0. {
+            let baseline = tekes_ui_tokens::proposal::TextRole::UiBody.style().size;
+            self.text.set_body_size(baseline * type_scale);
+            self.text.type_scale = type_scale;
+            self.layout.explicit_type_scale = true;
+        }
+    }
+
+    pub(crate) fn apply_system_font_scale(&mut self, scale: f32) {
+        if !scale.is_finite() || scale <= 0. {
+            return;
+        }
+        self.layout.system_font_scale = scale;
+        if !self.layout.explicit_type_scale {
+            let baseline = tekes_ui_tokens::proposal::TextRole::UiBody.style().size;
+            if self.text.set_body_size(baseline * scale) {
+                self.cancel_toolbar_input();
+            }
+        }
     }
 
     pub(crate) fn set_headless_motion_elapsed(&mut self, elapsed: std::time::Duration) {
@@ -5653,5 +5731,73 @@ mod shared_settings_owner_tests {
                 .iter()
                 .any(|r| r.icon == CursorIcon::PointingHand)
         );
+    }
+
+    #[test]
+    fn system_reduce_transparency_and_font_scale_events_update_host_and_cmd_zero_resets_to_os_scale()
+     {
+        use crate::{AppWindow, LocalContainer};
+        use tekes_ui_controls::composition::{Content, TextContent};
+
+        let container = LocalContainer::new(
+            "panel",
+            Content::new(ComponentId(1), TextContent::new("body")),
+        )
+        .unwrap();
+        let mut host = AppWindow::from_columns(vec![container.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        assert!(!host.reduce_transparency());
+        assert!(!host.text.reduce_transparency());
+        assert_eq!(host.text.type_scale(), 1.0);
+
+        assert!(host.apply_system_preference_event(&Event::SystemReduceTransparencyChanged(true)));
+        assert!(host.reduce_transparency());
+        assert!(host.text.reduce_transparency());
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |content_host| {
+                assert!(content_host.reduce_transparency());
+            });
+
+        assert!(host.apply_system_preference_event(&Event::SystemFontScaleChanged(1.5)));
+        assert!((host.text.type_scale() - 1.5).abs() < 1e-6);
+
+        let cmd_key = |ch: &str| KeyEvent {
+            kind: KeyEventKind::Down,
+            key_code: 0,
+            characters: ch.to_owned(),
+            characters_ignoring_modifiers: ch.to_owned(),
+            is_repeat: false,
+            modifiers: tekes_ui_platform_macos::Modifiers::COMMAND,
+        };
+
+        assert!(host.typography_key_input(&cmd_key("=")));
+        let zoomed_scale = host.text.type_scale();
+        assert!(zoomed_scale > 1.5);
+        assert!(host.layout.explicit_type_scale);
+
+        // Live OS font scale changes do not clobber explicit user zoom,
+        // but update the OS baseline used by Cmd+0 reset.
+        assert!(host.apply_system_preference_event(&Event::SystemFontScaleChanged(1.25)));
+        assert!((host.text.type_scale() - zoomed_scale).abs() < 1e-6);
+
+        assert!(host.typography_key_input(&cmd_key("0")));
+        assert!(!host.layout.explicit_type_scale);
+        assert!((host.text.type_scale() - 1.25).abs() < 1e-6);
+
+        // Subsequent OS font scale changes apply automatically again after Cmd+0.
+        assert!(host.apply_system_preference_event(&Event::SystemFontScaleChanged(1.75)));
+        assert!((host.text.type_scale() - 1.75).abs() < 1e-6);
+
+        // Explicit HostedWindow::set_type_scale sets explicit_type_scale = true.
+        host.set_type_scale(2.0);
+        assert!(host.layout.explicit_type_scale);
+        assert!((host.text.type_scale() - 2.0).abs() < 1e-6);
+        assert!(host.apply_system_preference_event(&Event::SystemFontScaleChanged(1.1)));
+        assert!((host.text.type_scale() - 2.0).abs() < 1e-6);
     }
 }

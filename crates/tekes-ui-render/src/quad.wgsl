@@ -13,7 +13,7 @@ struct Instance {
     @location(2) border_color: vec4<f32>,
     // 圆角半径，顺序 左上、右上、右下、左下，单位 pt。
     @location(3) radii: vec4<f32>,
-    // x: 描边宽度（pt），yzw 保留。
+    // x: 描边宽度（pt），y: 角曲线类型（0.0 圆形，1.0 连续超椭圆），zw 保留。
     @location(4) params: vec4<f32>,
     // 可选阴影颜色及 offset x/y、CSS blur radius、outset，单位 pt。
     @location(5) shadow_color: vec4<f32>,
@@ -26,7 +26,7 @@ struct VsOut {
     @location(0) @interpolate(flat) center_px: vec2<f32>,
     @location(1) @interpolate(flat) half_px: vec2<f32>,
     @location(2) @interpolate(flat) radii_px: vec4<f32>,
-    @location(3) @interpolate(flat) border_px: f32,
+    @location(3) @interpolate(flat) border_params: vec2<f32>,
     @location(4) @interpolate(flat) fill: vec4<f32>,
     @location(5) @interpolate(flat) border_color: vec4<f32>,
     @location(6) @interpolate(flat) shadow_center_px: vec2<f32>,
@@ -66,7 +66,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
     out.center_px = center_px;
     out.half_px = half_px;
     out.radii_px = inst.radii * s;
-    out.border_px = inst.params.x * s;
+    out.border_params = vec2<f32>(inst.params.x * s, inst.params.y);
     out.fill = inst.fill;
     out.border_color = inst.border_color;
     out.shadow_center_px = center_px + shadow_offset_px;
@@ -81,6 +81,33 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
 // 圆角矩形的有符号距离：p 相对矩形中心，b 是半宽高，r 是当前象限的圆角半径。
 // 外部为正，内部为负，单位与输入相同（这里是设备像素）。
 // b 允许为负（描边吃满整个矩形时内矩形退化），此时处处为正。
+
+// 连续 G2 超椭圆（n = 4 squircle）矩形的有符号距离。
+// 直边段与 sd_round_rect 一致，圆角象限内通过归一化梯度近似到边界的欧氏像素距离。
+fn sd_squircle_rect(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {
+    if b.x <= 0.0 || b.y <= 0.0 || r <= 0.0 {
+        return sd_round_rect(p, b, r);
+    }
+    let q = abs(p) - b + vec2<f32>(r);
+    if q.x <= 0.0 || q.y <= 0.0 {
+        return max(q.x, q.y) - r;
+    }
+    let uv = q / r;
+    let uv2 = uv * uv;
+    let uv4 = uv2 * uv2;
+    let s4 = uv4.x + uv4.y;
+    let g = sqrt(sqrt(s4));
+    let uv6 = uv4 * uv2;
+    let denom = max(sqrt(uv6.x + uv6.y) / pow(max(s4, 1e-8), 0.75), 1e-4);
+    return r * (g - 1.0) / denom;
+}
+
+fn sd_quad_rect(p: vec2<f32>, b: vec2<f32>, r: f32, curve: f32) -> f32 {
+    if curve > 0.5 {
+        return sd_squircle_rect(p, b, r);
+    }
+    return sd_round_rect(p, b, r);
+}
 
 
 fn premultiply(c: vec4<f32>) -> vec4<f32> {
@@ -162,16 +189,19 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         right,
     );
 
+    let border_px = in.border_params.x;
+    let curve = in.border_params.y;
+
     // 覆盖率：距离边界 0.5 像素以内线性过渡，总宽约 1 个设备像素。
-    let d_outer = sd_round_rect(p, in.half_px, r);
+    let d_outer = sd_quad_rect(p, in.half_px, r, curve);
     var outer_cov = clamp(0.5 - d_outer, 0.0, 1.0);
     if globals.clip_mode!=0u && in.clip_meta.z!=0u {outer_cov=0.0;}
 
     // 描边带：外形内缩 border_px，圆角半径也相应缩小。
     var border_cov = 0.0;
     var inner_cov = 0.0;
-    if in.border_px > 0.0 {
-        let d_inner = sd_round_rect(p, in.half_px - vec2<f32>(in.border_px), max(r - in.border_px, 0.0));
+    if border_px > 0.0 {
+        let d_inner = sd_quad_rect(p, in.half_px - vec2<f32>(border_px), max(r - border_px, 0.0), curve);
         inner_cov = clamp(0.5 - d_inner, 0.0, 1.0);
         border_cov = 1.0 - inner_cov;
     }
@@ -188,10 +218,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         if in.shadow_color.a<=0.0 {k=clip_coverage(in.position.xy,in.clip_meta.x);}
         let u=min(outer_cov,k);
         var i=outer_cov;
-        if in.border_px>0.0 {
+        if border_px>0.0 {
             i=0.0;
             if in.clip_meta.y==0u {
-                let d=sd_round_rect(p,in.half_px-vec2<f32>(in.border_px),max(r-in.border_px,0.0));
+                let d=sd_quad_rect(p,in.half_px-vec2<f32>(border_px),max(r-border_px,0.0),curve);
                 i=clamp(0.5-d,0.0,1.0);
             }
         }
@@ -200,7 +230,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let v=min(min(i,k),u);
         let ring=max(u-v,0.0);
         foreground=fill*u;
-        if in.border_px>0.0 {
+        if border_px>0.0 {
             let b=premultiply(in.border_color);
             foreground=b*ring+fill*(u-b.a*ring);
         }
@@ -223,7 +253,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             select(in.shadow_radii_px.y, in.shadow_radii_px.z, shadow_p.y > 0.0),
             shadow_p.x > 0.0,
         );
-        shadow_coverage = clamp(0.5 - sd_round_rect(shadow_p, in.shadow_half_px, shadow_r), 0.0, 1.0);
+        shadow_coverage = clamp(0.5 - sd_quad_rect(shadow_p, in.shadow_half_px, shadow_r, curve), 0.0, 1.0);
     } else {
         let shadow_p = in.position.xy - in.shadow_center_px;
         let max_radius = min(in.shadow_half_px.x, in.shadow_half_px.y);

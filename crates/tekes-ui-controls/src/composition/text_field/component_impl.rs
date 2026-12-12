@@ -477,6 +477,68 @@ impl Component for TextFieldContent {
                 scene.pop_clip();
             }
         }
+        if let Some(ghost) = self.active_ghost_text().map(str::to_owned)
+            && let Some(visible) = self
+                .surface
+                .visible_content()
+                .and_then(|vc| vc.intersection(&clip))
+        {
+            let first_line = ghost.split('\n').next().unwrap_or("");
+            if !first_line.is_empty()
+                && let Some(host) = text.text_surface_host()
+            {
+                let ink = tekes_ui_tokens::surface_palette::resolve_surface_with_options(
+                    theme.palette,
+                    theme.surface(),
+                    "input",
+                    "rest",
+                    tekes_ui_tokens::surface_palette::SurfaceOptions {
+                        error: self.surface.error,
+                        read_only: self.input().read_only,
+                    },
+                )
+                .expect("validated original Field Surface")
+                .helper
+                .expect("original input helper ink");
+                let role = self.surface.role;
+                let type_scale = host.type_scale();
+                let type_scale_bits = type_scale.to_bits();
+                let cached = self.ghost_text_cache.as_ref().is_some_and(|c| {
+                    c.text == first_line
+                        && c.role == role
+                        && c.width_bits.is_none()
+                        && c.type_scale_bits == type_scale_bits
+                });
+                if !cached {
+                    let paragraph = host.shape_surface(first_line, role, None);
+                    self.ghost_text_cache = Some(CachedPlaceholder {
+                        text: first_line.to_owned(),
+                        role,
+                        width_bits: None,
+                        type_scale_bits,
+                        paragraph,
+                    });
+                }
+                let paragraph = &self
+                    .ghost_text_cache
+                    .as_ref()
+                    .expect("populated ghost text cache")
+                    .paragraph;
+                let caret = self.surface.caret();
+                let caret_y = if self.surface.paragraph.is_some() {
+                    self.surface.origin().y
+                        + self.surface.caret_doc(self.surface.input.caret).min_y()
+                } else {
+                    paragraph
+                        .origin_in(self.surface.inner, !self.surface.input.multiline)
+                        .y
+                };
+                let origin = Point::new(caret.min_x().round(), caret_y.round());
+                scene.push_clip(visible);
+                host.push_visible(scene, paragraph, origin, ink, visible);
+                scene.pop_clip();
+            }
+        }
     }
 
     fn pointer_event(&mut self, pointer: &PointerEvent) -> ContentResponse {

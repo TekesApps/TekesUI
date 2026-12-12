@@ -10,11 +10,11 @@ use tekes_ui_tokens::{Rgba, proposal};
 
 /// Shared CoreText host adapter for AppHost windows, delegating shaping,
 /// glyph atlas rasterization, and composition text-service traits to [`CoreTextHost`].
-pub struct Text(pub CoreTextHost);
+pub struct Text(pub CoreTextHost, pub(crate) bool);
 
 impl std::fmt::Debug for Text {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("Text").field(&self.0).finish()
+        f.debug_tuple("Text").field(&self.0).field(&self.1).finish()
     }
 }
 
@@ -40,7 +40,16 @@ impl DerefMut for Text {
 impl Text {
     pub fn new() -> Self {
         let diagnostic = std::env::var("TEKESUI_APPHOST_DRAW_DIAGNOSTIC").as_deref() == Ok("1");
-        Self(CoreTextHost::new().with_diagnostic(diagnostic))
+        Self(CoreTextHost::new().with_diagnostic(diagnostic), false)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reduce_transparency(&self) -> bool {
+        self.1
+    }
+
+    pub fn set_reduce_transparency(&mut self, reduced: bool) {
+        self.1 = reduced;
     }
 
     pub fn animation_requested(&self) -> bool {
@@ -67,6 +76,9 @@ impl ButtonTextRenderer for Text {
     }
     fn motion_context(&self) -> Option<ControlMotionContext> {
         self.0.motion_context()
+    }
+    fn reduce_transparency(&self) -> bool {
+        self.1
     }
     fn request_animation_frame(&mut self) {
         self.0.request_animation_frame();

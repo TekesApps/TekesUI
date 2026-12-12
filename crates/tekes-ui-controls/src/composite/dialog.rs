@@ -4,7 +4,7 @@ use super::{
 };
 use crate::control_motion::OverlayPresence;
 use tekes_ui_scene::{Point, Quad, Rect, Scene};
-use tekes_ui_tokens::{Palette, proposal};
+use tekes_ui_tokens::{Palette, Rgba, proposal};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DialogLayout {
@@ -96,11 +96,41 @@ impl DialogView {
         palette: Palette,
         scale: f32,
     ) {
+        Self::paint_content_frame_with_transparency(
+            scene, viewport, modal, clip, palette, scale, false,
+        );
+    }
+
+    /// Shared modal surface with optional Reduce Transparency (opaque scrim).
+    pub fn paint_content_frame_with_transparency(
+        scene: &mut Scene,
+        viewport: Rect,
+        modal: Rect,
+        clip: Rect,
+        palette: Palette,
+        scale: f32,
+        reduce_transparency: bool,
+    ) {
+        let mut scrim = palette.color("scrim").expect("scrim token");
+        if reduce_transparency {
+            let ground = tekes_ui_tokens::surface_palette::resolve_surface(
+                palette, "canvas", "content", "rest",
+            )
+            .map(|packet| packet.background)
+            .or_else(|_| palette.color("surface-0").ok_or(()))
+            .or_else(|_| palette.color("surface-1").ok_or(()))
+            .unwrap_or(Rgba::new(0., 0., 0., 1.));
+            let a = scrim.a.clamp(0.0, 1.0);
+            let inv = 1.0 - a;
+            scrim = Rgba::new(
+                scrim.r * a + ground.r * inv,
+                scrim.g * a + ground.g * inv,
+                scrim.b * a + ground.b * inv,
+                1.0,
+            );
+        }
         scene.push_clip(clip);
-        scene.push_quad(Quad::new(
-            viewport,
-            palette.color("scrim").expect("scrim token"),
-        ));
+        scene.push_quad(Quad::new(viewport, scrim));
         paint::surface_kind_at_scale(scene, modal, palette, paint::SurfaceKind::Dialog, scale);
         scene.pop_clip();
     }
@@ -264,8 +294,9 @@ impl DialogView {
             }
             return Ok(None);
         }
+        let reduce_transparency = text.reduce_transparency();
         let paint_context = format!(
-            "{title}{preview:?}{ancestor_clip:?}{palette:?}{role:?}{compact:?}{}",
+            "{title}{preview:?}{ancestor_clip:?}{palette:?}{role:?}{compact:?}{}:{reduce_transparency}",
             text.backing_scale()
         );
         if !self.model.open && !self.presence.is_presented() {
@@ -418,13 +449,14 @@ impl DialogView {
         };
         let visible_modal = visible.and_then(|clip| modal.intersection(&clip));
         if let Some(visible) = visible {
-            Self::paint_content_frame(
+            Self::paint_content_frame_with_transparency(
                 scene,
                 preview,
                 modal,
                 visible,
                 palette,
                 text.backing_scale(),
+                reduce_transparency,
             );
         }
         let title_clip = Rect::new(

@@ -363,7 +363,11 @@ impl Host {
             return Ok(());
         }
         let mut scrim = super::surface_ground(palette, "canvas");
-        scrim.a = 0.72;
+        scrim.a = if self.layout.reduce_transparency {
+            1.0
+        } else {
+            0.72
+        };
         for rect in &surface.scrims {
             scene.push_quad(Quad::new(*rect, scrim));
         }
