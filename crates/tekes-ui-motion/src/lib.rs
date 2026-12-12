@@ -19,6 +19,7 @@
 pub mod apple_defaults;
 mod channel;
 mod curve;
+pub mod flip;
 pub mod linear_rotation;
 mod model;
 pub mod presets;
@@ -30,6 +31,7 @@ mod value;
 
 pub use channel::{Animated, CancelBehavior, CancelReason, Event, EventKind, FinishReason, Frame};
 pub use curve::TimingCurve;
+pub use flip::{FlipDelta, FlipRect, FlipTransition};
 pub use model::{Motion, MotionOptions, MotionSpec, Sample, Spring};
 pub use value::MotionValue;
 

@@ -89,19 +89,130 @@ fn notice_min_row_height() -> f32 {
     proposal::metric("size", "size-row-height").expect("notice minimum row height token")
 }
 
+fn notice_button_metrics(
+    text: &mut impl ButtonTextRenderer,
+    label: &str,
+    available_width: f32,
+    role: proposal::TextRole,
+    min_row: f32,
+) -> (f32, f32) {
+    let width = ButtonModel::measure(text, label, f32::MAX, ButtonSize::Body, role)
+        .width
+        .min(available_width);
+    let height = ButtonModel::measure(text, label, width, ButtonSize::Body, role)
+        .height
+        .max(min_row);
+    (width, height)
+}
+
 fn notice_dismiss_metrics(
     text: &mut impl ButtonTextRenderer,
     available_width: f32,
     role: proposal::TextRole,
     min_row: f32,
 ) -> (f32, f32) {
-    let width = ButtonModel::measure(text, "Dismiss", f32::MAX, ButtonSize::Body, role)
-        .width
-        .min(available_width);
-    let height = ButtonModel::measure(text, "Dismiss", width, ButtonSize::Body, role)
-        .height
-        .max(min_row);
-    (width, height)
+    notice_button_metrics(text, "Dismiss", available_width, role, min_row)
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ToastButtonMetrics {
+    stacked: bool,
+    pad: f32,
+    gap: f32,
+    tight_gap: f32,
+    leading_inset: f32,
+    min_row: f32,
+    dismiss_w: f32,
+    dismiss_h: f32,
+    action: Option<(f32, f32)>,
+    side_by_side: bool,
+}
+
+fn measure_toast_buttons(
+    text: &mut impl ButtonTextRenderer,
+    action_label: Option<&str>,
+    width: f32,
+    role: proposal::TextRole,
+) -> ToastButtonMetrics {
+    let width = width.max(0.0);
+    let stacked = width < NOTICE_STACK_WIDTH;
+    let pad = tekes_ui_tokens::Spacing::Relaxed.value();
+    let gap = tekes_ui_tokens::Spacing::Regular.value();
+    let tight_gap = tekes_ui_tokens::Spacing::Tight.value();
+    let marker_diameter = notice_marker_diameter();
+    let min_row = notice_min_row_height();
+    let leading_inset = pad + marker_diameter + gap;
+    let available_action_width = if stacked {
+        (width - pad * 2.0).max(0.0)
+    } else {
+        (width - leading_inset - gap - pad).max(0.0)
+    };
+    let normalized_action = action_label.filter(|l| !l.trim().is_empty());
+    match normalized_action {
+        None => {
+            let (dismiss_w, dismiss_h) =
+                notice_dismiss_metrics(text, available_action_width, role, min_row);
+            ToastButtonMetrics {
+                stacked,
+                pad,
+                gap,
+                tight_gap,
+                leading_inset,
+                min_row,
+                dismiss_w,
+                dismiss_h,
+                action: None,
+                side_by_side: false,
+            }
+        }
+        Some(label) if !stacked => {
+            let (dismiss_w, dismiss_h) = notice_button_metrics(
+                text,
+                "Dismiss",
+                (available_action_width - tight_gap).max(0.0),
+                role,
+                min_row,
+            );
+            let (action_w, action_h) = notice_button_metrics(
+                text,
+                label,
+                (available_action_width - dismiss_w - tight_gap).max(0.0),
+                role,
+                min_row,
+            );
+            ToastButtonMetrics {
+                stacked,
+                pad,
+                gap,
+                tight_gap,
+                leading_inset,
+                min_row,
+                dismiss_w,
+                dismiss_h,
+                action: Some((action_w, action_h)),
+                side_by_side: true,
+            }
+        }
+        Some(label) => {
+            let (action_w, action_h) =
+                notice_button_metrics(text, label, available_action_width, role, min_row);
+            let (dismiss_w, dismiss_h) =
+                notice_dismiss_metrics(text, available_action_width, role, min_row);
+            let side_by_side = action_w + tight_gap + dismiss_w <= available_action_width;
+            ToastButtonMetrics {
+                stacked,
+                pad,
+                gap,
+                tight_gap,
+                leading_inset,
+                min_row,
+                dismiss_w,
+                dismiss_h,
+                action: Some((action_w, action_h)),
+                side_by_side,
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -111,14 +222,33 @@ pub struct ToastView {
     pub(super) dismiss_layout: Option<crate::ButtonLayout>,
     exit_dismiss_layout: Option<crate::ButtonLayout>,
     pub(super) logical_dismiss_frame: Option<Rect>,
+    action_label: Option<String>,
+    action: ButtonModel,
+    action_layout: Option<crate::ButtonLayout>,
+    exit_action_layout: Option<crate::ButtonLayout>,
+    logical_action_frame: Option<Rect>,
     pub(super) inactive: bool,
     pub(super) surface: Option<&'static str>,
     prepared: Option<NoticePrepared>,
     presence: crate::control_motion::OverlayPresence,
 }
 impl ToastView {
-    fn stacked(frame: Rect) -> bool {
-        frame.size.width < NOTICE_STACK_WIDTH
+    pub fn set_action_label(&mut self, label: Option<String>) {
+        let normalized = label.and_then(|l| (!l.trim().is_empty()).then_some(l));
+        if normalized.is_none() {
+            self.action_layout = None;
+            self.exit_action_layout = None;
+            self.logical_action_frame = None;
+            self.action.clear_layout();
+        } else if self.action_label != normalized {
+            self.action_layout = None;
+            self.logical_action_frame = None;
+            self.action.clear_layout();
+        }
+        self.action_label = normalized;
+    }
+    pub fn action_label(&self) -> Option<&str> {
+        self.action_label.as_deref()
     }
     /// Measures the toast's content and dismiss action using the same text backend
     /// and width constraint used by `render`. Hosts can size the outer frame before
@@ -129,33 +259,42 @@ impl ToastView {
         width: f32,
         role: proposal::TextRole,
     ) -> Size {
+        Self::measure_with_action(text, message, None, width, role)
+    }
+
+    pub fn measure_with_action(
+        text: &mut impl ButtonTextRenderer,
+        message: &str,
+        action_label: Option<&str>,
+        width: f32,
+        role: proposal::TextRole,
+    ) -> Size {
         let width = width.max(0.0);
-        let stacked = width < NOTICE_STACK_WIDTH;
-        let pad = tekes_ui_tokens::Spacing::Relaxed.value();
-        let gap = tekes_ui_tokens::Spacing::Regular.value();
-        let marker_diameter = notice_marker_diameter();
-        let min_row = notice_min_row_height();
-        let leading_inset = pad + marker_diameter + gap;
-        let available_action_width = if stacked {
-            (width - pad * 2.0).max(0.0)
+        let m = measure_toast_buttons(text, action_label, width, role);
+        let content_width = if m.stacked {
+            (width - m.leading_inset - m.pad).max(0.0)
         } else {
-            (width - leading_inset - gap - pad).max(0.0)
-        };
-        let (action_width, action_height) =
-            notice_dismiss_metrics(text, available_action_width, role, min_row);
-        let content_width = if stacked {
-            (width - leading_inset - pad).max(0.0)
-        } else {
-            (width - leading_inset - gap - action_width - pad).max(0.0)
+            let buttons_w = match m.action {
+                Some((action_w, _)) => action_w + m.tight_gap + m.dismiss_w,
+                None => m.dismiss_w,
+            };
+            (width - m.leading_inset - m.gap - buttons_w - m.pad).max(0.0)
         };
         let content_height = text
             .measure(message, role, content_width)
             .height
-            .max(min_row);
-        let height = if stacked {
-            pad + content_height + gap + action_height + pad
+            .max(m.min_row);
+        let buttons_height = match m.action {
+            Some((_, action_h)) if m.stacked && !m.side_by_side => {
+                action_h + m.tight_gap + m.dismiss_h
+            }
+            Some((_, action_h)) => action_h.max(m.dismiss_h),
+            None => m.dismiss_h,
+        };
+        let height = if m.stacked {
+            m.pad + content_height + m.gap + buttons_height + m.pad
         } else {
-            pad + content_height.max(action_height) + pad
+            m.pad + content_height.max(buttons_height) + m.pad
         };
         Size::new(width, height)
     }
@@ -169,54 +308,113 @@ impl ToastView {
         role: proposal::TextRole,
     ) -> ViewLayout {
         let visible = clipped(frame, clip);
-        let stacked = Self::stacked(frame);
-        let pad = tekes_ui_tokens::Spacing::Relaxed.value();
-        let gap = tekes_ui_tokens::Spacing::Regular.value();
-        let marker_diameter = notice_marker_diameter();
-        let min_row = notice_min_row_height();
-        let leading_inset = pad + marker_diameter + gap;
-        let available_action_width = if stacked {
-            (frame.size.width - pad * 2.0).max(0.0)
+        let m = measure_toast_buttons(text, self.action_label.as_deref(), frame.size.width, role);
+        let dismiss_h = m.dismiss_h.min(frame.size.height.max(0.0));
+        let (dismiss_x, action_x, action_w, action_h, content_width) = if m.stacked {
+            let content_w = (frame.size.width - m.leading_inset - m.pad).max(0.0);
+            match m.action {
+                Some((action_w, raw_action_h)) if m.side_by_side => {
+                    let row_w = action_w + m.tight_gap + m.dismiss_w;
+                    let start_x = frame.min_x() + (frame.size.width - row_w) * 0.5;
+                    (
+                        start_x + action_w + m.tight_gap,
+                        start_x,
+                        action_w,
+                        raw_action_h.min(frame.size.height.max(0.0)),
+                        content_w,
+                    )
+                }
+                Some((action_w, raw_action_h)) => (
+                    frame.min_x() + (frame.size.width - m.dismiss_w) * 0.5,
+                    frame.min_x() + (frame.size.width - action_w) * 0.5,
+                    action_w,
+                    raw_action_h.min(frame.size.height.max(0.0)),
+                    content_w,
+                ),
+                None => (
+                    frame.min_x() + (frame.size.width - m.dismiss_w) * 0.5,
+                    0.0,
+                    0.0,
+                    0.0,
+                    content_w,
+                ),
+            }
         } else {
-            (frame.size.width - leading_inset - gap - pad).max(0.0)
-        };
-        let (dismiss_w, raw_dismiss_h) =
-            notice_dismiss_metrics(text, available_action_width, role, min_row);
-        let dismiss_h = raw_dismiss_h.min(frame.size.height.max(0.));
-        let dismiss_x = if stacked {
-            frame.min_x() + (frame.size.width - dismiss_w) * 0.5
-        } else {
-            frame.min_x() + (frame.size.width - pad - dismiss_w).max(0.0)
-        };
-        let content_width = if stacked {
-            (frame.size.width - leading_inset - pad).max(0.0)
-        } else {
-            (dismiss_x - gap - (frame.min_x() + leading_inset)).max(0.0)
+            let dismiss_x = frame.min_x() + (frame.size.width - m.pad - m.dismiss_w).max(0.0);
+            match m.action {
+                Some((action_w, raw_action_h)) => {
+                    let action_x = frame.min_x()
+                        + (frame.size.width - m.pad - m.dismiss_w - m.tight_gap - action_w)
+                            .max(0.0);
+                    let content_w = (action_x - m.gap - (frame.min_x() + m.leading_inset)).max(0.0);
+                    (
+                        dismiss_x,
+                        action_x,
+                        action_w,
+                        raw_action_h.min(frame.size.height.max(0.0)),
+                        content_w,
+                    )
+                }
+                None => {
+                    let content_w =
+                        (dismiss_x - m.gap - (frame.min_x() + m.leading_inset)).max(0.0);
+                    (dismiss_x, 0.0, 0.0, 0.0, content_w)
+                }
+            }
         };
         let content_height = text
             .measure(&model.message, role, content_width)
             .height
-            .max(min_row);
+            .max(m.min_row);
         self.layout = ViewLayout {
             frame,
             content: Rect::new(
-                frame.min_x() + leading_inset,
-                frame.min_y() + pad,
+                frame.min_x() + m.leading_inset,
+                frame.min_y() + m.pad,
                 content_width,
                 content_height,
             ),
             visible: model.visible.then_some(visible).flatten(),
         };
         self.dismiss_layout = None;
-        let dismiss_y = if stacked {
-            self.layout.content.max_y() + gap
+        self.action_layout = None;
+        let (dismiss_y, logical_action_frame) = if m.stacked {
+            let buttons_top = self.layout.content.max_y() + m.gap;
+            match m.action {
+                Some(_) if m.side_by_side => {
+                    let row_h = action_h.max(dismiss_h);
+                    let action_y = buttons_top + (row_h - action_h).max(0.0) * 0.5;
+                    let dismiss_y = buttons_top + (row_h - dismiss_h).max(0.0) * 0.5;
+                    (
+                        dismiss_y,
+                        Some(Rect::new(action_x, action_y, action_w, action_h)),
+                    )
+                }
+                Some(_) => {
+                    let action_y = buttons_top;
+                    let dismiss_y = action_y + action_h + m.tight_gap;
+                    (
+                        dismiss_y,
+                        Some(Rect::new(action_x, action_y, action_w, action_h)),
+                    )
+                }
+                None => (buttons_top, None),
+            }
         } else {
-            frame.min_y() + (frame.size.height - dismiss_h).max(0.0) * 0.5
+            let dismiss_y = frame.min_y() + (frame.size.height - dismiss_h).max(0.0) * 0.5;
+            let action_frame = m.action.map(|_| {
+                let action_y = frame.min_y() + (frame.size.height - action_h).max(0.0) * 0.5;
+                Rect::new(action_x, action_y, action_w, action_h)
+            });
+            (dismiss_y, action_frame)
         };
-        let logical_dismiss_frame = Rect::new(dismiss_x, dismiss_y, dismiss_w, dismiss_h);
+        let logical_dismiss_frame = Rect::new(dismiss_x, dismiss_y, m.dismiss_w, dismiss_h);
         self.logical_dismiss_frame =
             (model.visible && !self.inactive && valid_logical_target(logical_dismiss_frame, clip))
                 .then_some(logical_dismiss_frame);
+        self.logical_action_frame = logical_action_frame.filter(|&action_frame| {
+            model.visible && !self.inactive && valid_logical_target(action_frame, clip)
+        });
 
         let message = self.layout.content;
         let marker = notice_marker_frame(
@@ -224,8 +422,8 @@ impl ToastView {
             &model.message,
             role,
             message,
-            frame.min_x() + pad,
-            marker_diameter,
+            frame.min_x() + m.pad,
+            notice_marker_diameter(),
         );
         let h = text
             .measure(&model.message, role, message.size.width)
@@ -247,13 +445,29 @@ impl ToastView {
         } else {
             None
         };
+        self.action_layout = if model.visible
+            && let (Some(label), Some(action_frame)) =
+                (self.action_label.as_deref(), logical_action_frame)
+        {
+            visible.map(|v| {
+                self.action
+                    .prepare_label(text, label, action_frame, Some(v), role)
+            })
+        } else {
+            None
+        };
         if model.visible {
             self.exit_dismiss_layout = self.dismiss_layout;
+            self.exit_action_layout = self.action_layout;
         } else if !self.presence.is_presented() {
             self.exit_dismiss_layout = None;
+            self.exit_action_layout = None;
         }
         if self.dismiss_layout.is_none() {
             self.dismiss.clear_layout();
+        }
+        if self.action_layout.is_none() {
+            self.action.clear_layout();
         }
         self.layout
     }
@@ -266,6 +480,7 @@ impl ToastView {
     pub fn clear_presentation(&mut self) {
         self.presence.clear();
         self.exit_dismiss_layout = None;
+        self.exit_action_layout = None;
     }
     pub fn set_surface(
         &mut self,
@@ -279,6 +494,9 @@ impl ToastView {
         self.dismiss_layout = None;
         self.logical_dismiss_frame = None;
         self.dismiss.clear_layout();
+        self.action_layout = None;
+        self.logical_action_frame = None;
+        self.action.clear_layout();
     }
     pub fn activate_dismiss(&mut self, model: &mut Toast) -> bool {
         if !model.visible || self.focus_target().is_none() {
@@ -289,11 +507,28 @@ impl ToastView {
         if activated {
             model.dismiss();
             self.dismiss.blur();
+            self.action.blur();
+        }
+        activated
+    }
+    pub fn activate_action(&mut self, model: &mut Toast) -> bool {
+        if !model.visible || self.action_focus_target().is_none() {
+            return false;
+        }
+        self.action.pointer_down();
+        let activated = self.action.pointer_up(true);
+        if activated {
+            model.dismiss();
+            self.action.blur();
+            self.dismiss.blur();
         }
         activated
     }
     pub fn pointer_move_button(&mut self, p: Point) {
         self.dismiss.pointer_move_at(p);
+    }
+    pub fn pointer_move_action(&mut self, p: Point) {
+        self.action.pointer_move_at(p);
     }
     pub fn paint_prepared(
         &mut self,
@@ -305,32 +540,34 @@ impl ToastView {
         let open = model.visible && !self.inactive;
         if !open && !self.presence.is_presented() {
             self.exit_dismiss_layout = None;
+            self.exit_action_layout = None;
             return;
         }
         let surface = self.surface.unwrap_or("panel");
         let paint_context = format!(
-            "{:?}{:?}{:?}{:?}{}{:?}{}",
+            "{:?}{:?}{:?}{:?}{}{:?}{}{:?}",
             self.layout.frame,
             self.prepared.and_then(|p| p.clip),
             palette,
             surface,
             text.backing_scale(),
             model.tone,
-            model.message
+            model.message,
+            self.action_label
         );
         let paint_frame = if open {
             match (self.prepared, self.layout.visible) {
-                (Some(p), Some(v)) => Some((p, v, self.dismiss_layout)),
+                (Some(p), Some(v)) => Some((p, v, self.dismiss_layout, self.action_layout)),
                 _ => None,
             }
         } else if let Some(p) = self.prepared
             && let Some(v) = clipped(self.layout.frame, p.clip)
         {
-            Some((p, v, self.exit_dismiss_layout))
+            Some((p, v, self.exit_dismiss_layout, self.exit_action_layout))
         } else {
             None
         };
-        let overlay = paint_frame.map(|(p, v, dismiss_layout)| {
+        let overlay = paint_frame.map(|(p, v, dismiss_layout, action_layout)| {
             let mut overlay_scene = scene.fragment();
             let usage = notice_usage(model.tone, true);
             let marker =
@@ -351,6 +588,12 @@ impl ToastView {
             let _action =
                 self.dismiss
                     .surface_colors(palette, paint::ButtonVariant::Quiet, surface);
+            if self.action_label.is_some() {
+                self.action.set_surface(surface);
+                let _ = self
+                    .action
+                    .surface_colors(palette, paint::ButtonVariant::Panel, surface);
+            }
             paint_notice_background(
                 &mut overlay_scene,
                 self.layout.frame,
@@ -379,6 +622,18 @@ impl ToastView {
                     body.text,
                 );
             }
+            if let (Some(label), Some(layout)) = (self.action_label.as_deref(), action_layout) {
+                self.action.paint_prepared_label_variant(
+                    &mut overlay_scene,
+                    text,
+                    label,
+                    layout,
+                    Some(v),
+                    palette,
+                    p.role,
+                    paint::ButtonVariant::Panel,
+                );
+            }
             if let Some(layout) = dismiss_layout {
                 self.dismiss.paint_prepared_label_variant(
                     &mut overlay_scene,
@@ -401,6 +656,7 @@ impl ToastView {
             .paint(scene, text, open, paint_context, overlay);
         if !open && !self.presence.is_presented() {
             self.exit_dismiss_layout = None;
+            self.exit_action_layout = None;
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -426,10 +682,23 @@ impl ToastView {
             self.dismiss.cancel();
         }
     }
+    pub fn focus_action(&mut self, focused: bool, focus_visible: bool) {
+        let enabled = focused && self.logical_action_frame.is_some() && !self.inactive;
+        self.action.state.focused = enabled;
+        self.action.state.focus_visible = enabled && focus_visible;
+        if !enabled {
+            self.action.cancel();
+        }
+    }
     pub fn pointer_down(&mut self, p: Point) -> bool {
         !self.inactive
             && self.dismiss_layout.is_some_and(|l| l.hit_test(p))
             && self.dismiss.pointer_down_at(p)
+    }
+    pub fn pointer_down_action(&mut self, p: Point) -> bool {
+        !self.inactive
+            && self.action_layout.is_some_and(|l| l.hit_test(p))
+            && self.action.pointer_down_at(p)
     }
     pub fn pointer_up(&mut self, model: &mut Toast, p: Point) -> bool {
         // Always deliver pointer-up to the child so it can release a press
@@ -437,10 +706,28 @@ impl ToastView {
         let activated = self.dismiss.pointer_up_at(p);
         if self.inactive || !model.visible {
             self.dismiss.blur();
+            self.action.blur();
             return false;
         }
         if activated && self.dismiss_layout.is_some_and(|l| l.hit_test(p)) {
             model.dismiss();
+            self.dismiss.blur();
+            self.action.blur();
+            true
+        } else {
+            false
+        }
+    }
+    pub fn pointer_up_action(&mut self, model: &mut Toast, p: Point) -> bool {
+        let activated = self.action.pointer_up_at(p);
+        if self.inactive || !model.visible {
+            self.action.blur();
+            self.dismiss.blur();
+            return false;
+        }
+        if activated && self.action_layout.is_some_and(|l| l.hit_test(p)) {
+            model.dismiss();
+            self.action.blur();
             self.dismiss.blur();
             true
         } else {
@@ -455,6 +742,21 @@ impl ToastView {
         {
             model.dismiss();
             self.dismiss.blur();
+            self.action.blur();
+            true
+        } else {
+            false
+        }
+    }
+    pub fn key_action(&mut self, model: &mut Toast, key: ControlKey, down: bool) -> bool {
+        if !self.inactive
+            && model.visible
+            && self.action.state.focused
+            && self.action.key(key, down)
+        {
+            model.dismiss();
+            self.action.blur();
+            self.dismiss.blur();
             true
         } else {
             false
@@ -462,18 +764,21 @@ impl ToastView {
     }
     pub fn cancel(&mut self) {
         self.dismiss.cancel();
+        self.action.cancel();
     }
     pub fn set_window_active(&mut self, active: bool) {
         self.inactive = !active;
         if !active {
             self.cancel();
             self.dismiss.blur();
+            self.action.blur();
             self.clear_presentation();
         }
     }
     pub fn pointer_move(&mut self, model: &mut Toast, p: Point) {
         model.paused = model.visible && self.layout.hit_test(p);
         self.dismiss.pointer_move_at(p);
+        self.action.pointer_move_at(p);
     }
     pub fn advance(&mut self, model: &mut Toast, elapsed_ms: u32) -> bool {
         model.advance(elapsed_ms)
@@ -491,6 +796,17 @@ impl ToastView {
     /// currently disjoint. Pointer handling still uses the clipped target.
     pub fn logical_focus_target(&self) -> Option<Rect> {
         (!self.inactive).then_some(self.logical_dismiss_frame?)
+    }
+    /// Clipped focus target for the visible secondary action button.
+    pub fn action_focus_target(&self) -> Option<Rect> {
+        (!self.inactive)
+            .then_some(self.action_layout?)
+            .and_then(|layout| layout.visible)
+    }
+    /// Full mounted secondary action frame, even when its ancestor clip is
+    /// currently disjoint. Pointer handling still uses the clipped target.
+    pub fn logical_action_focus_target(&self) -> Option<Rect> {
+        (!self.inactive).then_some(self.logical_action_frame?)
     }
 }
 /// Banner presentation owns its message and dismiss hit target.
