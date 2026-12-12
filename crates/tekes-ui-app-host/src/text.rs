@@ -150,6 +150,17 @@ impl tekes_ui_controls::TextSurfaceHost for Text {
     ) -> Option<std::rc::Rc<tekes_ui_text::LabelLayout>> {
         self.0.shape_label(value, role, width, options)
     }
+    fn shape_label_with_typography(
+        &mut self,
+        value: &str,
+        role: proposal::TextRole,
+        width: f32,
+        options: tekes_ui_text::LabelOptions,
+        typography: tekes_ui_text::TypographyOptions,
+    ) -> Option<std::rc::Rc<tekes_ui_text::LabelLayout>> {
+        self.0
+            .shape_label_with_typography(value, role, width, options, typography)
+    }
     fn shape_semantic_label(
         &mut self,
         value: &tekes_ui_text::SemanticLabel,

@@ -8,6 +8,7 @@ use tekes_ui_controls::{
 use tekes_ui_scene::{GlyphAtlas, Point, Rect, Scene, Size};
 use tekes_ui_text::{
     LabelLayout, LabelOptions, Paragraph, SemanticLabel, ShapeOptions, Shaper, TextStyle,
+    TypographyOptions,
     coretext::{CoreTextFonts, CoreTextRasterizer, CoreTextShaper, PreparedText},
     push_paragraph, push_paragraph_visible,
 };
@@ -253,6 +254,31 @@ pub fn shape_label(
     ))
 }
 
+/// Shape a plain label with opt-in [`TypographyOptions`] at `role` and `type_scale`.
+pub fn shape_label_with_typography(
+    shaper: &mut CoreTextShaper,
+    value: &str,
+    role: proposal::TextRole,
+    type_scale: f32,
+    width: f32,
+    options: LabelOptions,
+    typography: TypographyOptions,
+) -> Option<Rc<LabelLayout>> {
+    let metrics = role.style();
+    let style = role_style(role, type_scale);
+    Some(Rc::new(
+        shaper
+            .shape_label_with_typography(
+                value,
+                &style,
+                &ShapeOptions::with_width(f64::from(width)),
+                options,
+                typography,
+            )
+            .with_min_line_height(f64::from(metrics.line_height * type_scale)),
+    ))
+}
+
 /// Shape a styled [`SemanticLabel`] at `role` and `type_scale`.
 pub fn shape_semantic_label(
     shaper: &mut CoreTextShaper,
@@ -415,6 +441,26 @@ impl CoreTextHost {
 
     pub fn role_style(&self, role: proposal::TextRole) -> TextStyle {
         role_style(role, self.type_scale)
+    }
+
+    /// Shape a plain label with opt-in [`TypographyOptions`] using this host's shaper and type scale.
+    pub fn shape_label_with_typography(
+        &mut self,
+        value: &str,
+        role: proposal::TextRole,
+        width: f32,
+        options: LabelOptions,
+        typography: TypographyOptions,
+    ) -> Option<Rc<LabelLayout>> {
+        shape_label_with_typography(
+            &mut self.shaper,
+            value,
+            role,
+            self.type_scale,
+            width,
+            options,
+            typography,
+        )
     }
 
     /// Shape or retrieve from the active frame cache the CoreText paragraph and trimmed/bounded slot.
@@ -728,6 +774,24 @@ impl TextSurfaceHost for CoreTextHost {
             self.type_scale,
             width,
             options,
+        )
+    }
+    fn shape_label_with_typography(
+        &mut self,
+        value: &str,
+        role: proposal::TextRole,
+        width: f32,
+        options: LabelOptions,
+        typography: TypographyOptions,
+    ) -> Option<Rc<LabelLayout>> {
+        shape_label_with_typography(
+            &mut self.shaper,
+            value,
+            role,
+            self.type_scale,
+            width,
+            options,
+            typography,
         )
     }
     fn shape_semantic_label(

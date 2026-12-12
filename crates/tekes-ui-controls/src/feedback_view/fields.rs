@@ -112,6 +112,7 @@ impl FieldView {
         role: proposal::TextRole,
         presentation: FieldPresentation,
     ) -> FieldLayout {
+        let dir = text.layout_direction();
         // Reserve the required indicator before shaping a wrapping label. Its
         // width must not depend on whatever room the full-width label leaves.
         let width = frame.size.width.max(0.);
@@ -176,6 +177,16 @@ impl FieldView {
             ))
         } else {
             None
+        };
+        let (label_rect, required_mark, slot, message_rect) = if dir.is_rtl() {
+            (
+                dir.mirror_rect(frame, label_rect),
+                required_mark.map(|r| dir.mirror_rect(frame, r)),
+                dir.mirror_rect(frame, slot),
+                dir.mirror_rect(frame, message_rect),
+            )
+        } else {
+            (label_rect, required_mark, slot, message_rect)
         };
         self.layout = FieldLayout {
             frame,
@@ -436,7 +447,13 @@ impl NumberFieldView {
         palette: Palette,
         role: proposal::TextRole,
     ) -> NumberFieldLayout {
-        let (minus, value, plus) = Self::slot_frames(frame);
+        let dir = text.layout_direction();
+        let (mut minus, mut value, mut plus) = Self::slot_frames(frame);
+        if dir.is_rtl() {
+            minus = dir.mirror_rect(frame, minus);
+            value = dir.mirror_rect(frame, value);
+            plus = dir.mirror_rect(frame, plus);
+        }
         let surface = self.surface();
         self.sync_model(model);
         self.minus.set_surface(surface);

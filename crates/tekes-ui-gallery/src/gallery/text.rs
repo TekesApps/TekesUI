@@ -541,6 +541,17 @@ impl tekes_ui_controls::TextSurfaceHost for TextEngine {
     ) -> Option<Rc<tekes_ui_text::LabelLayout>> {
         self.core.shape_label(text, role, width, options)
     }
+    fn shape_label_with_typography(
+        &mut self,
+        text: &str,
+        role: proposal::TextRole,
+        width: f32,
+        options: tekes_ui_text::LabelOptions,
+        typography: tekes_ui_text::TypographyOptions,
+    ) -> Option<Rc<tekes_ui_text::LabelLayout>> {
+        self.core
+            .shape_label_with_typography(text, role, width, options, typography)
+    }
     fn shape_semantic_label(
         &mut self,
         text: &tekes_ui_text::SemanticLabel,

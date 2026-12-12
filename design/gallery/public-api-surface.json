@@ -552,6 +552,36 @@
       "reason": "Resolved icon action descriptor for the existing Toolbar route; accessible labels remain authoritative in overflow."
     },
     {
+      "api": "tekes_ui_controls::VirtualAnchor",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Shared opt-in collection virtualization anchor primitive; not a standalone Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::VirtualHeightIndex",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Shared O(log N) prefix-sum variable-height index for opt-in collection virtualization; not a standalone Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::VirtualItemKey",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Stable key identity for opt-in collection virtualization; not a standalone Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::VirtualRange",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Computed visible/overscan window range and spacer extents for opt-in virtualization; not a standalone Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::VirtualViewport",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Shared opt-in collection virtualization windowing and anchor coordinator; not a standalone Gallery component."
+    },
+    {
       "api": "tekes_ui_controls::collections_view::ChartOwnerCapacity",
       "category": "component-support",
       "components": [
@@ -3513,6 +3543,108 @@
         "tui.tabs"
       ],
       "reason": "Registered component model or production View; identity and route are owned by workbench.json."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::ChoiceDescriptor",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless opt-in choice descriptor for anti-dark-pattern symmetry auditing; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::ChoiceSymmetryIssue",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless opt-in choice symmetry finding enum; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::LocalEditQueue",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless opt-in offline-first idempotent edit buffer; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::LwwMap",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless opt-in Last-Write-Wins CRDT map with tombstones; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::LwwRegister",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless opt-in Last-Write-Wins CRDT register; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::OptimisticState",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless opt-in optimistic mutation state with commit/rollback fencing; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::OptimisticToken",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Generation token for optimistic mutation reconciliation; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::PendingEdit",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Queued offline/local mutation item descriptor; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::PrefetchIntent",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless hover-dwell/velocity-gated speculative prefetch intent trigger; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::ResourcePhase",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Phase enum for RevalidatingResource (Idle, Loading, Revalidating, Ready, Failed); not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::RevalidatingResource",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless opt-in SWR resource with race fencing and anti-flicker spinner gate; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::ux_primitives::UrlQueryState",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Headless canonical URL query parameter state codec; not a separate Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::virtualization::VirtualAnchor",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Shared opt-in collection virtualization anchor primitive; root re-export preserves the same implementation."
+    },
+    {
+      "api": "tekes_ui_controls::virtualization::VirtualHeightIndex",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Shared O(log N) prefix-sum variable-height index for opt-in collection virtualization; root re-export preserves the same implementation."
+    },
+    {
+      "api": "tekes_ui_controls::virtualization::VirtualItemKey",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Stable key identity for opt-in collection virtualization; root re-export preserves the same implementation."
+    },
+    {
+      "api": "tekes_ui_controls::virtualization::VirtualRange",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Computed visible/overscan window range and spacer extents; root re-export preserves the same implementation."
+    },
+    {
+      "api": "tekes_ui_controls::virtualization::VirtualViewport",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Shared opt-in collection virtualization windowing and anchor coordinator; root re-export preserves the same implementation."
     }
   ],
   "type_free_includes": [

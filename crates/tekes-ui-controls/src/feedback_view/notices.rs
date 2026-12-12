@@ -307,6 +307,7 @@ impl ToastView {
         clip: Option<Rect>,
         role: proposal::TextRole,
     ) -> ViewLayout {
+        let dir = text.layout_direction();
         let visible = clipped(frame, clip);
         let m = measure_toast_buttons(text, self.action_label.as_deref(), frame.size.width, role);
         let dismiss_h = m.dismiss_h.min(frame.size.height.max(0.0));
@@ -409,12 +410,6 @@ impl ToastView {
             (dismiss_y, action_frame)
         };
         let logical_dismiss_frame = Rect::new(dismiss_x, dismiss_y, m.dismiss_w, dismiss_h);
-        self.logical_dismiss_frame =
-            (model.visible && !self.inactive && valid_logical_target(logical_dismiss_frame, clip))
-                .then_some(logical_dismiss_frame);
-        self.logical_action_frame = logical_action_frame.filter(|&action_frame| {
-            model.visible && !self.inactive && valid_logical_target(action_frame, clip)
-        });
 
         let message = self.layout.content;
         let marker = notice_marker_frame(
@@ -431,6 +426,23 @@ impl ToastView {
             .max(0.)
             .min(message.size.height);
         let draw = Rect::new(message.min_x(), message.min_y(), message.size.width, h);
+        let (logical_dismiss_frame, logical_action_frame, marker, draw) = if dir.is_rtl() {
+            self.layout.content = dir.mirror_rect(frame, self.layout.content);
+            (
+                dir.mirror_rect(frame, logical_dismiss_frame),
+                logical_action_frame.map(|action_frame| dir.mirror_rect(frame, action_frame)),
+                dir.mirror_rect(frame, marker),
+                dir.mirror_rect(frame, draw),
+            )
+        } else {
+            (logical_dismiss_frame, logical_action_frame, marker, draw)
+        };
+        self.logical_dismiss_frame =
+            (model.visible && !self.inactive && valid_logical_target(logical_dismiss_frame, clip))
+                .then_some(logical_dismiss_frame);
+        self.logical_action_frame = logical_action_frame.filter(|&action_frame| {
+            model.visible && !self.inactive && valid_logical_target(action_frame, clip)
+        });
         self.prepared = Some(NoticePrepared {
             message: draw,
             marker,
@@ -888,6 +900,7 @@ impl BannerView {
         clip: Option<Rect>,
         role: proposal::TextRole,
     ) -> ViewLayout {
+        let dir = text.layout_direction();
         let visible = clipped(frame, clip);
         let pad = tekes_ui_tokens::Spacing::Relaxed.value();
         let gap = tekes_ui_tokens::Spacing::Regular.value();
@@ -940,11 +953,6 @@ impl BannerView {
             frame.min_y() + (frame.size.height - dismiss_h).max(0.0) * 0.5
         };
         let logical_dismiss_frame = Rect::new(dismiss_x, dismiss_y, dismiss_w, dismiss_h);
-        self.logical_dismiss_frame = (model.visible
-            && model.dismissible
-            && !self.inactive
-            && valid_logical_target(logical_dismiss_frame, clip))
-        .then_some(logical_dismiss_frame);
         self.dismiss_layout = None;
         let marker = notice_marker_frame(
             text,
@@ -960,6 +968,20 @@ impl BannerView {
             .max(0.)
             .min(message.size.height);
         let draw = Rect::new(message.min_x(), message.min_y(), message.size.width, h);
+        let (logical_dismiss_frame, marker, draw) = if dir.is_rtl() {
+            (
+                dir.mirror_rect(frame, logical_dismiss_frame),
+                dir.mirror_rect(frame, marker),
+                dir.mirror_rect(frame, draw),
+            )
+        } else {
+            (logical_dismiss_frame, marker, draw)
+        };
+        self.logical_dismiss_frame = (model.visible
+            && model.dismissible
+            && !self.inactive
+            && valid_logical_target(logical_dismiss_frame, clip))
+        .then_some(logical_dismiss_frame);
         self.prepared = Some(NoticePrepared {
             message: draw,
             marker,

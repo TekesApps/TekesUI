@@ -34,6 +34,7 @@ struct TableMeasureKey {
     font_size_bits: u32,
     backing_scale_bits: u32,
     compact: bool,
+    rtl: bool,
     columns: usize,
     rows: usize,
     sort: Option<(usize, crate::extended::SortDirection)>,
@@ -51,6 +52,7 @@ impl TableMeasureKey {
         font_size: f32,
         backing_scale: f32,
         compact: bool,
+        rtl: bool,
         model: &DataTable,
         headers: &[String],
         rows: &[Vec<String>],
@@ -62,6 +64,7 @@ impl TableMeasureKey {
             || self.font_size_bits != font_size.to_bits()
             || self.backing_scale_bits != backing_scale.to_bits()
             || self.compact != compact
+            || self.rtl != rtl
             || self.columns != model.columns
             || self.rows != model.rows
             || self.sort != model.sort
@@ -286,6 +289,7 @@ impl DataTableView {
         width: f32,
         keyed: Option<(&std::sync::Arc<()>, u64)>,
     ) -> TableMeasureResult {
+        let rtl = text.layout_direction().is_rtl();
         let width = width.max(0.0);
         let font_size = text.resolved_font_size(proposal::TextRole::UiBody);
         let backing_scale = text.backing_scale();
@@ -404,6 +408,7 @@ impl DataTableView {
             font_size_bits: font_size.to_bits(),
             backing_scale_bits: backing_scale.to_bits(),
             compact: self.compact,
+            rtl,
             columns: model.columns,
             rows: model.rows,
             sort: model.sort,
@@ -446,12 +451,17 @@ impl DataTableView {
         let own_clip = own_clip(frame, clip);
         let columns = (0..m.key.columns)
             .map(|i| {
-                Rect::new(
+                let r = Rect::new(
                     frame.min_x() + i as f32 * m.cw,
                     frame.min_y(),
                     m.cw,
                     frame.size.height,
-                )
+                );
+                if m.key.rtl {
+                    crate::layout::LayoutDirection::Rtl.mirror_rect(frame, r)
+                } else {
+                    r
+                }
             })
             .collect();
         let headers = (0..m.key.columns)
@@ -462,6 +472,11 @@ impl DataTableView {
                     m.cw,
                     m.header_band,
                 );
+                let r = if m.key.rtl {
+                    crate::layout::LayoutDirection::Rtl.mirror_rect(frame, r)
+                } else {
+                    r
+                };
                 CollectionItemLayout {
                     id,
                     frame: r,
@@ -502,6 +517,7 @@ impl DataTableView {
         clip: Option<Rect>,
         keyed: Option<(&std::sync::Arc<()>, u64)>,
     ) -> DataTableLayout {
+        let rtl = text.layout_direction().is_rtl();
         let width = frame.size.width.max(0.0);
         let font_size = text.resolved_font_size(proposal::TextRole::UiBody);
         let backing_scale = text.backing_scale();
@@ -512,6 +528,7 @@ impl DataTableView {
                 font_size,
                 backing_scale,
                 self.compact,
+                rtl,
                 model,
                 headers,
                 rows,
@@ -535,6 +552,7 @@ impl DataTableView {
         let (
             valid_order,
             columns,
+            rtl,
             content_height,
             cw,
             width,
@@ -547,6 +565,7 @@ impl DataTableView {
             (
                 m.valid_order.clone(),
                 m.key.columns,
+                m.key.rtl,
                 m.content_height,
                 m.cw,
                 m.width,
@@ -571,12 +590,17 @@ impl DataTableView {
                 content_height,
                 columns: (0..columns)
                     .map(|i| {
-                        Rect::new(
+                        let r = Rect::new(
                             frame.min_x() + i as f32 * cw,
                             frame.min_y(),
                             cw,
                             frame.size.height,
-                        )
+                        );
+                        if rtl {
+                            crate::layout::LayoutDirection::Rtl.mirror_rect(frame, r)
+                        } else {
+                            r
+                        }
                     })
                     .collect(),
                 ..Default::default()
@@ -585,16 +609,24 @@ impl DataTableView {
                 self.state.captured = None;
                 self.state.hovered = None;
                 result.headers = (0..columns)
-                    .map(|id| CollectionItemLayout {
-                        id,
-                        frame: Rect::new(
+                    .map(|id| {
+                        let r = Rect::new(
                             frame.min_x() + id as f32 * cw,
                             frame.min_y(),
                             cw,
                             header_band,
-                        ),
-                        visible: None,
-                        depth: 0,
+                        );
+                        let r = if rtl {
+                            crate::layout::LayoutDirection::Rtl.mirror_rect(frame, r)
+                        } else {
+                            r
+                        };
+                        CollectionItemLayout {
+                            id,
+                            frame: r,
+                            visible: None,
+                            depth: 0,
+                        }
                     })
                     .collect();
                 let mut y = frame.min_y() + row_start;
@@ -641,6 +673,7 @@ impl DataTableView {
             return;
         };
         let cw = m.cw;
+        let rtl = m.key.rtl;
         let cell_inset = m.cell_inset;
         let cell_chrome = cell_inset * 2.0;
         let accessory_gap = m.accessory_gap;
@@ -737,12 +770,31 @@ impl DataTableView {
                 } else {
                     0.
                 };
+                let col_rect = self
+                    .layout
+                    .columns
+                    .get(col)
+                    .copied()
+                    .map(|c| Rect::new(c.min_x(), r.min_y(), c.size.width, r.size.height))
+                    .unwrap_or_else(|| {
+                        Rect::new(
+                            frame.min_x() + col as f32 * cw,
+                            r.min_y(),
+                            cw,
+                            r.size.height,
+                        )
+                    });
                 let cell = Rect::new(
-                    frame.min_x() + col as f32 * cw + cell_inset,
+                    col_rect.min_x() + cell_inset,
                     r.min_y(),
                     (cw - cell_chrome - acc_gap - aw).max(0.),
                     r.size.height,
                 );
+                let cell = if rtl {
+                    crate::layout::LayoutDirection::Rtl.mirror_rect(col_rect, cell)
+                } else {
+                    cell
+                };
                 if let Some(v) = visible(cell, row_layout.visible) {
                     scene.push_clip(v);
                     text.draw(

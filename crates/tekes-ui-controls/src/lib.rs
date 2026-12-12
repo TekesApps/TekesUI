@@ -52,3 +52,8 @@ pub use chart::{
 
 mod ticking_number;
 pub use ticking_number::{TickingNumber, TickingNumberError};
+pub mod ux_primitives;
+pub mod virtualization;
+pub use virtualization::{
+    VirtualAnchor, VirtualHeightIndex, VirtualItemKey, VirtualRange, VirtualViewport,
+};

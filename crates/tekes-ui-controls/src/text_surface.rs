@@ -292,6 +292,19 @@ pub trait TextSurfaceHost: TextSurfaceTextRenderer {
     ) -> Option<Rc<tekes_ui_text::LabelLayout>> {
         None
     }
+    /// Optional read-only label capability with opt-in typographic craft options.
+    /// Defaults to [`TextSurfaceHost::shape_label`] so existing hosts stay compatible.
+    fn shape_label_with_typography(
+        &mut self,
+        text: &str,
+        role: proposal::TextRole,
+        width: f32,
+        options: tekes_ui_text::LabelOptions,
+        typography: tekes_ui_text::TypographyOptions,
+    ) -> Option<Rc<tekes_ui_text::LabelLayout>> {
+        let _ = typography;
+        self.shape_label(text, role, width, options)
+    }
     /// Optional attributed readonly-label service. The default keeps old hosts
     /// source compatible and explicitly declines nonempty styled input instead
     /// of silently drawing it monochrome. Editing/TextSurface state is unchanged.
