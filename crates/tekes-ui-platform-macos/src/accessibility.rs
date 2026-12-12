@@ -673,22 +673,10 @@ pub(crate) mod native {
                         None
                     } else {
                         Some(match node {
-                            Some(node)
-                                if matches!(
-                                    node.role,
-                                    AccessibilityRole::Switch
-                                        | AccessibilityRole::Checkbox
-                                        | AccessibilityRole::RadioButton
-                                ) =>
-                            {
+                            Some(node) if Self::boolean_accessibility_value(&node).is_some() => {
                                 objc2_foundation::NSNumber::new_i32(
-                                    if node.role == AccessibilityRole::Checkbox
-                                        && node.value.as_deref() == Some("mixed")
-                                    {
-                                        -1
-                                    } else {
-                                        i32::from(node.selected)
-                                    },
+                                    Self::boolean_accessibility_value(&node)
+                                        .expect("validated boolean accessibility value"),
                                 )
                                 .into()
                             }
@@ -1190,14 +1178,11 @@ pub(crate) mod native {
                 crate::ffi_boundary(
                     "NativeAccessibilityElement::setAccessibilityExpanded:",
                     || {
-                        if self.node().is_some_and(|n| {
-                            (matches!(n.role, AccessibilityRole::TreeItem { .. })
-                                || matches!(
-                                    n.role,
-                                    AccessibilityRole::ComboBox | AccessibilityRole::PopUpButton
-                                ))
-                                && n.expanded.is_some()
-                        }) {
+                        if self
+                            .node()
+                            .as_ref()
+                            .is_some_and(Self::supports_set_expanded)
+                        {
                             self.dispatch(AccessibilityAction::SetExpanded(expanded));
                         }
                     },
@@ -1624,15 +1609,13 @@ pub(crate) mod native {
                             node.enabled
                                 && Self::collection_has_action_geometry(&node)
                                 && (((selector == sel!(setAccessibilityExpanded:)
-                                    || selector == sel!(setAccessibilityDisclosed:))
-                                    && (matches!(node.role, AccessibilityRole::TreeItem { .. })
-                                        || (selector == sel!(setAccessibilityExpanded:)
-                                            && matches!(
-                                                node.role,
-                                                AccessibilityRole::ComboBox
-                                                    | AccessibilityRole::PopUpButton
-                                            )))
-                                    && node.expanded.is_some())
+                                    && Self::supports_set_expanded(&node))
+                                    || (selector == sel!(setAccessibilityDisclosed:)
+                                        && matches!(
+                                            node.role,
+                                            AccessibilityRole::TreeItem { .. }
+                                        )
+                                        && node.expanded.is_some()))
                                     || (selector == sel!(accessibilityPerformPress)
                                         && Self::is_pressable(node.role))
                                     || (selector == sel!(accessibilityPerformShowMenu)
@@ -1704,7 +1687,28 @@ pub(crate) mod native {
             }
         }
 
-        fn is_pressable(role: AccessibilityRole) -> bool {
+        pub(super) fn boolean_accessibility_value(node: &AccessibilityNode) -> Option<i32> {
+            match node.role {
+                AccessibilityRole::Checkbox if node.value.as_deref() == Some("mixed") => Some(-1),
+                AccessibilityRole::Switch
+                | AccessibilityRole::Checkbox
+                | AccessibilityRole::RadioButton
+                | AccessibilityRole::Tab => Some(i32::from(node.selected)),
+                _ => None,
+            }
+        }
+
+        pub(super) fn supports_set_expanded(node: &AccessibilityNode) -> bool {
+            matches!(
+                node.role,
+                AccessibilityRole::TreeItem { .. }
+                    | AccessibilityRole::ComboBox
+                    | AccessibilityRole::PopUpButton
+                    | AccessibilityRole::MenuButton
+            ) && node.expanded.is_some()
+        }
+
+        pub(super) fn is_pressable(role: AccessibilityRole) -> bool {
             matches!(
                 role,
                 AccessibilityRole::Button
@@ -1713,6 +1717,7 @@ pub(crate) mod native {
                     | AccessibilityRole::Switch
                     | AccessibilityRole::Checkbox
                     | AccessibilityRole::RadioButton
+                    | AccessibilityRole::Tab
                     | AccessibilityRole::MenuButton
                     | AccessibilityRole::PopUpButton
                     | AccessibilityRole::MenuItem
@@ -1736,7 +1741,7 @@ pub(crate) mod native {
             ) || (node.frame.size.width > 0.0 && node.frame.size.height > 0.0)
         }
 
-        fn is_focusable(role: AccessibilityRole) -> bool {
+        pub(super) fn is_focusable(role: AccessibilityRole) -> bool {
             matches!(
                 role,
                 AccessibilityRole::Slider(_)
@@ -1746,6 +1751,7 @@ pub(crate) mod native {
                     | AccessibilityRole::Switch
                     | AccessibilityRole::Checkbox
                     | AccessibilityRole::RadioButton
+                    | AccessibilityRole::Tab
                     | AccessibilityRole::TextField
                     | AccessibilityRole::SearchField
                     | AccessibilityRole::TextArea
@@ -2369,5 +2375,54 @@ mod tests {
             layout.range_for_position(Point { x: 34., y: 15. }),
             Some(5..6)
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn tab_and_menu_button_ax_contracts_are_supported() {
+        let mut selected_tab = node(10, Some(0), None);
+        selected_tab.role = AccessibilityRole::Tab;
+        selected_tab.selected = true;
+        selected_tab.label = "General".into();
+        let mut unselected_tab = node(10, Some(1), None);
+        unselected_tab.role = AccessibilityRole::Tab;
+        unselected_tab.selected = false;
+        unselected_tab.label = "Advanced".into();
+        assert!(validate_accessibility_nodes(&[
+            selected_tab.clone(),
+            unselected_tab.clone()
+        ]));
+
+        assert_eq!(
+            NativeAccessibilityElement::boolean_accessibility_value(&selected_tab),
+            Some(1)
+        );
+        assert_eq!(
+            NativeAccessibilityElement::boolean_accessibility_value(&unselected_tab),
+            Some(0)
+        );
+        assert!(NativeAccessibilityElement::is_pressable(
+            AccessibilityRole::Tab
+        ));
+        assert!(NativeAccessibilityElement::is_focusable(
+            AccessibilityRole::Tab
+        ));
+
+        let mut menu_button = node(11, None, None);
+        menu_button.role = AccessibilityRole::MenuButton;
+        menu_button.label = "Actions".into();
+        menu_button.expanded = Some(false);
+        assert!(validate_accessibility_nodes(&[menu_button.clone()]));
+        assert!(NativeAccessibilityElement::supports_set_expanded(
+            &menu_button
+        ));
+        menu_button.expanded = Some(true);
+        assert!(NativeAccessibilityElement::supports_set_expanded(
+            &menu_button
+        ));
+        menu_button.expanded = None;
+        assert!(!NativeAccessibilityElement::supports_set_expanded(
+            &menu_button
+        ));
     }
 }

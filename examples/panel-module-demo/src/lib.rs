@@ -98,11 +98,10 @@ impl PanelModule for Demo {
         }
         let (width, height) = (r.width as f32, r.height as f32);
         let palette = Palette::from(Theme::default());
-        let panel_ground = tekes_ui_tokens::surface_palette::resolve_surface(
-            palette, "panel", "ground", "default",
-        )
-        .expect("panel ground")
-        .background;
+        let panel_ground =
+            tekes_ui_tokens::surface_palette::resolve_surface(palette, "panel", "content", "rest")
+                .expect("panel ground")
+                .background;
         scene.push_quad(Quad::new(Rect::new(0., 0., width, height), panel_ground));
         self.text.scale = r.scale;
         std::mem::swap(atlas, &mut self.text.atlas);

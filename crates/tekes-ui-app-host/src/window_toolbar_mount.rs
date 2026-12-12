@@ -5,6 +5,7 @@ use tekes_ui_controls::composition::{
     ToolbarButtonDeclaration as ButtonDecl, ToolbarGroupOverflow as Overflow,
     ToolbarPlacement as Placement, ToolbarRegion,
 };
+#[derive(Clone, Copy, Debug)]
 pub(super) struct ToolbarBand {
     pub y: f32,
     pub height: f32,
@@ -39,9 +40,9 @@ impl ToolbarMountState {
     }
 }
 impl Host {
-    pub(super) fn sync_toolbar(
+    pub(super) fn sync_toolbar<W: super::HostEventWindow>(
         &mut self,
-        w: &Window,
+        w: &W,
         whole: Rect,
         frames: &[Rect],
         band: ToolbarBand,
@@ -527,7 +528,11 @@ impl Host {
     }
     /// Single shared event entry before any body fallback. Existing body/splitter
     /// captures keep their original owner, including when crossing toolbar chrome.
-    pub(super) fn route_toolbar_event(&mut self, event: &Event, w: &Window) -> Result<bool> {
+    pub(super) fn route_toolbar_event<W: super::HostEventWindow>(
+        &mut self,
+        event: &Event,
+        w: &W,
+    ) -> Result<bool> {
         if matches!(event, Event::Focus(false) | Event::CloseRequested) {
             self.clear_toolbar_hover();
         }
@@ -559,8 +564,7 @@ impl Host {
             }
         }
         if let Event::Accessibility { target, action } = event {
-            use tekes_ui_macos_bridge::WindowContentAccessibilityExt;
-            if w.content_accessibility_publication()
+            if w.accessibility_publication()
                 .and_then(|p| p.owner(*target))
                 .is_none_or(|owner| {
                     owner.0 < Self::toolbar_accessibility_owner(0)
@@ -605,6 +609,24 @@ impl Host {
                     .host
                     .semantics()
                     .is_empty());
+        }
+        if !self.settings_mgr.is_settings_window
+            && self.open_toolbar().is_none()
+            && !self.switcher_overlay_active()
+            && self.local_overlay_panel().is_some()
+            && matches!(
+                event,
+                Event::Mouse(_)
+                    | Event::Scroll(_)
+                    | Event::Key(_)
+                    | Event::TextKey(_)
+                    | Event::TextCommit { .. }
+                    | Event::TextPreedit { .. }
+                    | Event::TextUnmark
+                    | Event::TextCommand(_)
+            )
+        {
+            return Ok(false);
         }
         let body_capture = self.layout.drag_split.is_some()
             || self.layout.pressed.is_some()

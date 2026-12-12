@@ -285,7 +285,7 @@ struct Prepared {
     next: usize,
     ids: BTreeSet<ComponentId>,
 }
-type SlotMetricsKey = (u32, u32, u32, u32, usize, u64, bool);
+type SlotMetricsKey = (u32, u32, u32, usize, u64, bool);
 
 struct StructureValidationCache {
     dirty: std::sync::atomic::AtomicBool,
@@ -331,8 +331,9 @@ pub struct DataTableContent {
     exhausted: bool,
     structure_cache: StructureValidationCache,
     last_intent: Option<TableIntent>,
+    navigation_reveal: Option<Result<HostRevealOutcome, HostRevealError>>,
     metrics: TableContentMetrics,
-    slot_metrics_cache: Option<(SlotMetricsKey, TableContentMetrics)>,
+    slot_metrics_cache: Option<(SlotMetricsKey, f32, bool, TableContentMetrics)>,
 }
 impl DataTableContent {
     /// Borrowed staging: every error preserves the complete caller input, including
@@ -368,6 +369,7 @@ impl DataTableContent {
             exhausted: false,
             structure_cache: StructureValidationCache::new(false),
             last_intent: None,
+            navigation_reveal: None,
             metrics: TableContentMetrics::default(),
             slot_metrics_cache: None,
         };
@@ -382,6 +384,26 @@ impl DataTableContent {
     }
     pub fn selected_key(&self) -> Option<R> {
         self.model.selected_key()
+    }
+    /// Last keyboard-navigation reveal attempt on this original owner. A new
+    /// request or revoked focus clears it; planner refusal is retained verbatim.
+    pub fn navigation_reveal_result(&self) -> Option<Result<HostRevealOutcome, HostRevealError>> {
+        self.navigation_reveal
+    }
+    pub fn focused_row_key(&self) -> Option<R> {
+        self.available()
+            .then(|| self.view.focused_row_keyed(&self.model))
+            .flatten()
+    }
+    pub(super) fn focused_row_id(&self) -> Option<ComponentId> {
+        let key = self.focused_row_key()?;
+        self.rows.get(&key).map(|(id, _)| *id)
+    }
+    pub(super) fn set_navigation_reveal(
+        &mut self,
+        result: Option<Result<HostRevealOutcome, HostRevealError>>,
+    ) {
+        self.navigation_reveal = result;
     }
     pub fn with_compact(mut self, compact: bool) -> Self {
         self.view.set_compact(compact);
@@ -446,6 +468,9 @@ impl DataTableContent {
             })
             .collect();
         self.disabled = disabled;
+        if disabled {
+            self.navigation_reveal = None;
+        }
         self.activity_epoch = epoch;
         self.exposures = exposures;
         self.rebuild_token_parents();
@@ -865,41 +890,52 @@ impl DataTableContent {
         let same = s.dataset == self.model.dataset_key();
         let mut cost = 0;
         if self.mounted {
+            let mut d_headers = std::collections::HashMap::new();
+            let mut d_rows = std::collections::HashMap::new();
+            if same {
+                d_headers.reserve(d.headers.len());
+                for h in &d.headers {
+                    d_headers.insert(h.key, h);
+                }
+                d_rows.reserve(d.rows.len());
+                for row in &d.rows {
+                    d_rows.insert(row.key, row);
+                }
+            }
             for (field, c) in self.fields() {
-                let kept =
-                    match field {
-                        Field::Header(k) => {
-                            same && d.headers.iter().any(|h| {
-                                h.key == k && matches!(h.display, TableDisplayUpdate::Keep)
+                let kept = match field {
+                    Field::Header(k) => {
+                        same && d_headers
+                            .get(&k)
+                            .is_some_and(|h| matches!(h.display, TableDisplayUpdate::Keep))
+                    }
+                    Field::Cell(r, k) | Field::Accessory(r, k) => {
+                        same && d_rows
+                            .get(&r)
+                            .filter(|row| !row.replace_wrapper)
+                            .is_some_and(|row| {
+                                row.cells
+                                    .iter()
+                                    .find(|cell| cell.column == k)
+                                    .is_some_and(|cell| {
+                                        matches!(
+                                            if matches!(field, Field::Accessory(..)) {
+                                                &cell.accessory
+                                            } else {
+                                                &cell.display
+                                            },
+                                            TableDisplayUpdate::Keep
+                                        )
+                                    })
                             })
-                        }
-                        Field::Cell(r, k) | Field::Accessory(r, k) => {
-                            same && d
-                                .rows
-                                .iter()
-                                .find(|row| row.key == r && !row.replace_wrapper)
-                                .is_some_and(|row| {
-                                    row.cells.iter().find(|cell| cell.column == k).is_some_and(
-                                        |cell| {
-                                            matches!(
-                                                if matches!(field, Field::Accessory(..)) {
-                                                    &cell.accessory
-                                                } else {
-                                                    &cell.display
-                                                },
-                                                TableDisplayUpdate::Keep
-                                            )
-                                        },
-                                    )
-                                })
-                        }
-                    };
+                    }
+                };
                 if !kept {
                     cost = add(cost, passive(c)?.0)?;
                 }
             }
             for key in self.rows.keys() {
-                if !(same && d.rows.iter().any(|r| r.key == *key && !r.replace_wrapper)) {
+                if !(same && d_rows.get(key).is_some_and(|r| !r.replace_wrapper)) {
                     cost = add(cost, 1)?;
                 }
             }
@@ -1084,6 +1120,7 @@ impl DataTableContent {
         self.rebuild_token_parents();
         self.next = p.next;
         self.structure_cache.mark_clean();
+        self.navigation_reveal = None;
         self.metrics = TableContentMetrics::default();
         self.slot_metrics_cache = None;
         self.view.cancel();
@@ -1290,7 +1327,11 @@ impl DataTableContent {
         }
         for row in &self.model.snapshot().rows {
             if let Some(index) = self.model.row_index(row.key)
-                && let Some(layout) = l.rows.iter().find(|x| x.id == index)
+                && let Some(layout) = self
+                    .model
+                    .display_ordinal(row.key)
+                    .and_then(|ord| l.rows.get(ord))
+                    .filter(|x| x.id == index)
             {
                 let wrapper = &mut self.children[i];
                 wrapper.frame = layout.frame;
@@ -1336,15 +1377,9 @@ impl DataTableContent {
     }
 }
 impl DataTableContent {
-    fn slot_metrics_key(
-        &self,
-        text: &mut dyn ButtonTextRenderer,
-        width: f32,
-        height: f32,
-    ) -> SlotMetricsKey {
+    fn slot_metrics_key(&self, text: &mut dyn ButtonTextRenderer, width: f32) -> SlotMetricsKey {
         (
             width.max(0.).to_bits(),
-            height.max(0.).to_bits(),
             text.resolved_font_size(proposal::TextRole::UiBody)
                 .to_bits(),
             text.backing_scale().to_bits(),
@@ -1463,6 +1498,7 @@ impl Component for DataTableContent {
     fn window_active_changed(&mut self, active: bool) {
         if self.window_active != active {
             if !active {
+                self.navigation_reveal = None;
                 self.bump_epoch();
                 self.exposures.clear();
                 self.token_parents.clear();
@@ -1476,6 +1512,7 @@ impl Component for DataTableContent {
     }
     fn lifecycle(&mut self, event: Lifecycle) {
         self.last_intent = None;
+        self.navigation_reveal = None;
         self.view.invalidate_content_layout();
         match event {
             Lifecycle::Mounted => {
@@ -1492,6 +1529,7 @@ impl Component for DataTableContent {
     }
     fn set_focus(&mut self, focused: bool, keyboard: bool) {
         if !focused {
+            self.navigation_reveal = None;
             self.view.blur();
         } else if self.available() {
             if let Some(column) = self.view.focused_header_keyed(&self.model) {
@@ -1513,9 +1551,14 @@ impl Component for DataTableContent {
         if self.validate_all_cached().is_err() {
             return MeasuredChild::new(Size::default());
         }
-        let key = self.slot_metrics_key(text, a.width, a.height);
+        let key = self.slot_metrics_key(text, a.width);
         let m = self.measured(text, a.width, a.height);
-        self.slot_metrics_cache = Some((key, m.clone()));
+        let has_custom = m.headers.iter().any(Option::is_some)
+            || m.cells.iter().any(|row| {
+                row.iter()
+                    .any(|(main, acc)| main.is_some() || acc.is_some())
+            });
+        self.slot_metrics_cache = Some((key, a.height, has_custom, m.clone()));
         let height =
             self.view
                 .measure_content_keyed(&mut TextAdapter(text), &self.model, a.width, m);
@@ -1525,12 +1568,18 @@ impl Component for DataTableContent {
         if self.validate_all_cached().is_err() {
             return;
         }
-        let key = self.slot_metrics_key(text, f.size.width, f.size.height);
+        let key = self.slot_metrics_key(text, f.size.width);
         // Single-pass handoff only: consume the pending measurement from this
         // pass so subsequent renders with updated text renderers re-measure.
+        // Finite bounded heights re-measure custom slots if height changes, while
+        // ScrollContent's 1e8 unbounded measure shares metrics with real-height arrange.
         let pending = self.slot_metrics_cache.take();
-        self.metrics = if let Some((cached_key, cached)) = pending
+        self.metrics = if let Some((cached_key, cached_height, has_custom, cached)) = pending
             && cached_key == key
+            && (!has_custom
+                || cached_height >= 1e8
+                || !cached_height.is_finite()
+                || cached_height.max(0.).to_bits() == f.size.height.max(0.).to_bits())
         {
             cached
         } else {
@@ -1569,7 +1618,7 @@ impl Component for DataTableContent {
             );
         }
         let h = self.headers.values().filter(|v| v.is_some()).count();
-        for i in 0..self.model.snapshot().rows.len() {
+        for i in self.view.visible_row_ids() {
             let ink = self.view.content_row_ink(i, t.palette, t.surface());
             if let Some(w) = self
                 .children
@@ -1733,6 +1782,7 @@ impl Component for DataTableContent {
             return r;
         }
         if matches!(e, ContentEvent::Cancel) {
+            self.navigation_reveal = None;
             self.view.cancel();
             return ContentResponse::default();
         }

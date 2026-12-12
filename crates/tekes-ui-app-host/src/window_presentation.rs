@@ -1792,10 +1792,10 @@ pub(super) enum PresentationEventResult {
 }
 
 impl Host {
-    pub(super) fn presentation_event(
+    pub(super) fn presentation_event<W: super::HostEventWindow>(
         &mut self,
         event: &Event,
-        w: &Window,
+        w: &W,
     ) -> Result<PresentationEventResult> {
         let mut draw_needed = true;
         let handled = self.presentation_event_inner(event, w, &mut draw_needed)?;
@@ -1807,10 +1807,10 @@ impl Host {
             PresentationEventResult::ConsumedNoDraw
         })
     }
-    fn presentation_event_inner(
+    fn presentation_event_inner<W: super::HostEventWindow>(
         &mut self,
         event: &Event,
-        w: &Window,
+        w: &W,
         draw_needed: &mut bool,
     ) -> Result<bool> {
         if let Event::Scroll(scroll) = event
@@ -1936,14 +1936,27 @@ impl Host {
                 return Ok(true);
             }
             if let Event::Accessibility { target, .. } = event {
-                use tekes_ui_macos_bridge::WindowContentAccessibilityExt;
-                let owned = w.content_accessibility_publication().is_some_and(|publication| publication.owner(*target) == Some(tekes_ui_macos_bridge::content_accessibility::ContentAccessibilityOwner(TABS_OWNER)));
+                let owned = w.accessibility_publication().is_some_and(|publication| {
+                    publication.owner(*target)
+                        == Some(
+                            tekes_ui_macos_bridge::content_accessibility::ContentAccessibilityOwner(
+                                TABS_OWNER,
+                            ),
+                        )
+                });
                 if !owned {
                     return Ok(true);
                 }
             }
         }
         if self.open_toolbar().is_some() {
+            return Ok(false);
+        }
+        if !self.settings_mgr.is_settings_window
+            && !self.switcher_overlay_active()
+            && self.local_overlay_panel().is_some()
+            && !matches!(event, Event::Command(_) | Event::Accessibility { .. })
+        {
             return Ok(false);
         }
         if let Event::Scroll(scroll) = event
@@ -2048,9 +2061,8 @@ impl Host {
         let Some(host) = &mut self.layout.presentation_tabs else {
             return Ok(false);
         };
-        use tekes_ui_macos_bridge::WindowContentAccessibilityExt;
         if let Event::Accessibility { target, action } = event
-            && let Some(publication) = w.content_accessibility_publication()
+            && let Some(publication) = w.accessibility_publication()
         {
             if publication.owner(*target)
                 == Some(
@@ -2196,6 +2208,12 @@ impl Host {
         if self.open_toolbar().is_some() {
             return Ok(false);
         }
+        if !self.settings_mgr.is_settings_window
+            && !self.switcher_overlay_active()
+            && self.local_overlay_panel().is_some()
+        {
+            return Ok(false);
+        }
         let Some(host) = &mut self.layout.presentation_tabs else {
             return Ok(false);
         };
@@ -2223,6 +2241,12 @@ impl Host {
         input: &ContentEvent,
     ) -> Result<bool> {
         if self.open_toolbar().is_some() {
+            return Ok(false);
+        }
+        if !self.settings_mgr.is_settings_window
+            && !self.switcher_overlay_active()
+            && self.local_overlay_panel().is_some()
+        {
             return Ok(false);
         }
         let Some(grid) = &mut self.layout.presentation_creation_grid else {

@@ -279,7 +279,7 @@ impl AppWindow {
         }
     }
     pub fn from_columns(columns: Vec<Column>) -> anyhow::Result<Self> {
-        Self::from_columns_with_icons(columns, Vec::new())
+        Self::from_columns_inner(columns, Vec::new(), false)
     }
     /// Assemble fixed columns with host-registered extension icons validated upfront.
     ///
@@ -291,8 +291,19 @@ impl AppWindow {
         columns: Vec<Column>,
         extension_icons: Vec<tekes_ui_icons::Glyph>,
     ) -> anyhow::Result<Self> {
-        columns::validate_extension_icons(&extension_icons)?;
-        columns::validate_with_icons(&columns, &extension_icons)?;
+        Self::from_columns_inner(columns, extension_icons, true)
+    }
+    fn from_columns_inner(
+        columns: Vec<Column>,
+        extension_icons: Vec<tekes_ui_icons::Glyph>,
+        validate_icons: bool,
+    ) -> anyhow::Result<Self> {
+        if validate_icons {
+            columns::validate_extension_icons(&extension_icons)?;
+            columns::validate_with_icons(&columns, &extension_icons)?;
+        } else {
+            columns::validate_without_icons(&columns)?;
+        }
         let mut modules = Vec::new();
         let mut components = Vec::new();
         for column in &columns {
@@ -327,7 +338,7 @@ impl AppWindow {
         containers: Vec<Container>,
         presentation: PresentationOptions,
     ) -> anyhow::Result<Self> {
-        Self::from_containers_with_icons(containers, presentation, Vec::new())
+        Self::from_containers_inner(containers, presentation, Vec::new(), false)
     }
     /// Assemble presentation containers with host-registered extension icons validated upfront.
     ///
@@ -339,8 +350,20 @@ impl AppWindow {
         presentation: PresentationOptions,
         extension_icons: Vec<tekes_ui_icons::Glyph>,
     ) -> anyhow::Result<Self> {
-        columns::validate_extension_icons(&extension_icons)?;
-        PresentationState::new_with_icons(&containers, presentation.clone(), &extension_icons)?;
+        Self::from_containers_inner(containers, presentation, extension_icons, true)
+    }
+    fn from_containers_inner(
+        containers: Vec<Container>,
+        presentation: PresentationOptions,
+        extension_icons: Vec<tekes_ui_icons::Glyph>,
+        validate_icons: bool,
+    ) -> anyhow::Result<Self> {
+        if validate_icons {
+            columns::validate_extension_icons(&extension_icons)?;
+            PresentationState::new_with_icons(&containers, presentation.clone(), &extension_icons)?;
+        } else {
+            PresentationState::validate_without_icons(&containers, presentation.clone())?;
+        }
         let columns: Vec<Column> = containers.into_iter().map(Column::from).collect();
         let mut modules = Vec::new();
         let mut components = Vec::new();
@@ -418,7 +441,8 @@ impl AppWindow {
                     self.extension_icons.clone(),
                 )
             }
-            Some(columns) => window::Host::from_columns(columns, acceptance, self.navigation),
+            Some(columns) => window::Host::from_columns(columns, acceptance, self.navigation)
+                .with_extension_icons(self.extension_icons.clone()),
             None => window::Host::new(
                 self.profile
                     .modules
@@ -980,13 +1004,49 @@ mod hosted_window_tests {
             .switcher_icon("host-custom-tool")
         };
 
-        // Without registering the extension icon, existing errors are preserved at each seam.
+        // Without registering the extension icon, eager *_with_icons fails immediately, while
+        // deferred builders fail at assembly/run validation unless .extension_icons() registers it.
+        let err = AppWindow::from_containers_with_icons(
+            vec![make_focus("host-custom-tool").into()],
+            PresentationOptions::new("focus"),
+            Vec::new(),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("unknown switcher icon"), "{err}");
+
         let err = AppWindow::from_containers(
             vec![make_focus("host-custom-tool").into()],
             PresentationOptions::new("focus"),
         )
+        .unwrap()
+        .into_window_handler()
         .unwrap_err();
         assert!(err.to_string().contains("unknown switcher icon"), "{err}");
+
+        let err = AppWindow::from_columns(vec![make_focus("host-custom-tool").into()])
+            .unwrap()
+            .into_window_handler()
+            .unwrap_err();
+        assert!(err.to_string().contains("unknown switcher icon"), "{err}");
+
+        // Chaining .extension_icons(...) after from_containers / from_columns satisfies validation
+        // and forwards the extension icons through into_host / into_window_handler.
+        let deferred_pres = AppWindow::from_containers(
+            vec![make_focus("host-custom-tool").into()],
+            PresentationOptions::new("focus"),
+        )
+        .unwrap()
+        .extension_icons(vec![EXT])
+        .unwrap();
+        let (_menus_dp, hosted_dp) = deferred_pres.into_window_handler().unwrap();
+        assert_eq!(hosted_dp.0.extension_icons.len(), 1);
+
+        let deferred_cols = AppWindow::from_columns(vec![make_focus("host-custom-tool").into()])
+            .unwrap()
+            .extension_icons(vec![EXT])
+            .unwrap();
+        let host_cols = deferred_cols.into_host(false);
+        assert_eq!(host_cols.extension_icons.len(), 1);
 
         let err = PresentationState::new_with_icons(
             &[make_focus("tekes-new").into(), make_side().into()],

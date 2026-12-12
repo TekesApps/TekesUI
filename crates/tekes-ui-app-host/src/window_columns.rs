@@ -24,6 +24,50 @@ impl Host {
         let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
             .map(|i| self.panel_input_open(i))
             .collect();
+        if !self.settings_mgr.is_settings_window
+            && let Some(overlay_idx) = self.local_overlay_panel()
+        {
+            let modal_idx = self.local_modal_panel();
+            if matches!(pointer.phase, PointerPhase::Drag | PointerPhase::Up) {
+                for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+                    if !open_panels[index] || modal_idx.is_some_and(|m| m != index) {
+                        continue;
+                    }
+                    if let Some(local) = &mut panel.local
+                        && local
+                            .captured_pointer_event(*pointer, &mut self.text)?
+                            .is_some()
+                    {
+                        return Ok(true);
+                    }
+                }
+                return Ok(modal_idx.is_some());
+            }
+            if pointer.phase == PointerPhase::Down {
+                let target_index =
+                    self.panel_mgr
+                        .panels
+                        .iter()
+                        .enumerate()
+                        .position(|(i, panel)| {
+                            open_panels[i]
+                                && panel.local.is_some()
+                                && panel.content_frame().contains(pointer.position)
+                                && (self.layout.presentation.is_none()
+                                    || panel.clip.contains(pointer.position))
+                                && panel.frame_viewport == panel.viewport
+                                && panel.frame_size == panel.content_size()
+                        });
+                if target_index != Some(overlay_idx) {
+                    if modal_idx != Some(overlay_idx)
+                        && let Some(local) = &mut self.panel_mgr.panels[overlay_idx].local
+                    {
+                        local.cancel();
+                    }
+                    return Ok(true);
+                }
+            }
+        }
         if matches!(pointer.phase, PointerPhase::Drag | PointerPhase::Up) {
             for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
                 if !open_panels[index] {
@@ -116,6 +160,23 @@ impl Host {
             }
         }
         None
+    }
+    /// Local column currently owning a modal `DialogContent`.
+    pub(super) fn local_modal_panel(&mut self) -> Option<usize> {
+        let overlay = self.local_overlay_panel()?;
+        let panel = self.panel_mgr.panels.get_mut(overlay)?;
+        let local = panel.local.as_mut()?;
+        let mut is_modal = false;
+        local.with_host(&mut |host| {
+            is_modal = host.input_overlay_owner().is_some_and(|(id, _)| {
+                host.get(id)
+                    .and_then(|node| {
+                        node.component::<tekes_ui_controls::composition::DialogContent>()
+                    })
+                    .is_some_and(|dialog| dialog.is_open())
+            });
+        });
+        is_modal.then_some(overlay)
     }
     pub(super) fn switcher_overlay_active(&self) -> bool {
         self.layout
@@ -284,13 +345,22 @@ impl Host {
             return WindowAccessibilityPublication::prepare(Vec::new());
         }
         self.toolbar_accessibility_nodes(active); // refresh original stamped target map
+        let local_overlay = if !self.settings_mgr.is_settings_window
+            && self.open_toolbar().is_none()
+            && !self.switcher_overlay_active()
+        {
+            self.local_overlay_panel()
+        } else {
+            None
+        };
         let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
             .map(|i| self.panel_input_open(i))
             .collect();
         let mut fragments = Vec::new();
         if self.open_toolbar().is_none() {
             for (i, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
-                if !open_panels[i]
+                if local_overlay.is_some_and(|owner| owner != i)
+                    || !open_panels[i]
                     || panel.bounds.size.width <= 0.
                     || (self.settings_mgr.is_settings_window
                         && i == 0
@@ -312,7 +382,8 @@ impl Host {
             .iter()
             .position(|panel| panel.mounted_toolbar.modal());
         for (index, panel) in self.panel_mgr.panels.iter().enumerate() {
-            if modal.is_some_and(|owner| owner != index)
+            if local_overlay.is_some()
+                || modal.is_some_and(|owner| owner != index)
                 || panel.mounted_toolbar.host.semantics().is_empty()
             {
                 continue;
@@ -350,16 +421,19 @@ impl Host {
             ));
         }
         if modal.is_none()
+            && local_overlay.is_none()
             && let Some(tabs) = self.presentation_tabs_publication()
         {
             fragments.push(tabs);
         }
         if modal.is_none()
+            && local_overlay.is_none()
             && let Some(grid) = self.presentation_creation_grid_publication()
         {
             fragments.push(grid);
         }
         if modal.is_none()
+            && local_overlay.is_none()
             && let Some(recovery) = self.navigation_recovery_publication()
         {
             fragments.push(recovery);
@@ -449,7 +523,11 @@ impl Host {
             false
         }
     }
-    pub(super) fn local_content_event(&mut self, event: &Event, w: &Window) -> Result<bool> {
+    pub(super) fn local_content_event<W: super::HostEventWindow>(
+        &mut self,
+        event: &Event,
+        w: &W,
+    ) -> Result<bool> {
         let switcher_overlay = self.switcher_overlay_active();
         let local_overlay_owns_key = Self::is_key_or_text_event(event)
             && !switcher_overlay
@@ -482,8 +560,7 @@ impl Host {
             return Ok(self.handle_local_caret_blink(w.is_active()));
         }
         if let Event::Accessibility { target, action } = event {
-            use tekes_ui_macos_bridge::WindowContentAccessibilityExt;
-            let Some(publication) = w.content_accessibility_publication() else {
+            let Some(publication) = w.accessibility_publication() else {
                 return Ok(false);
             };
             let Some(owner) = publication.owner(*target) else {
@@ -506,12 +583,17 @@ impl Host {
             };
             let mut consumed = false;
             local.with_host(&mut |h| {
-                consumed = publication
-                    .dispatch(owner, h, *target, action.clone())
-                    .consumed
+                let _ = h.with_text_input(&mut self.text, |h| {
+                    consumed = publication
+                        .dispatch(owner, h, *target, action.clone())
+                        .consumed;
+                });
             });
             if consumed {
                 local.dispatch_actions();
+                local.with_host(&mut |h| {
+                    let _ = h.with_text_input(&mut self.text, |_| {});
+                });
                 self.layout.focused = index;
                 self.set_toolbar_focus(None, false);
             }
@@ -527,11 +609,17 @@ impl Host {
     ) -> Result<bool> {
         let index = if let Event::Scroll(s) = event {
             let point = Point::new(s.position.x as f32, s.position.y as f32);
-            self.panel_mgr.panels.iter().position(|p| {
+            let target = self.panel_mgr.panels.iter().position(|p| {
                 p.local.is_some()
                     && p.content_frame().contains(point)
                     && (self.layout.presentation.is_none() || p.clip.contains(point))
-            })
+            });
+            if let Some(modal_idx) = self.local_modal_panel()
+                && target != Some(modal_idx)
+            {
+                return Ok(true);
+            }
+            target
         } else if let Some(overlay_index) = self.local_overlay_panel() {
             Some(overlay_index)
         } else if self.panel_mgr.panels[self.toolbar_mgr.toolbar_index]
@@ -3011,5 +3099,825 @@ mod redraw_efficiency_tests {
             host.local_text_state(true).is_some(),
             "dismissing sidebar overlay with Escape must restore background Composer text input state"
         );
+    }
+}
+
+#[cfg(test)]
+mod audit_apphost_regression_tests {
+    use super::HostEventWindow;
+    use super::*;
+    use crate::{AppWindow, LocalContainer, LocalToolbarButton, LocalToolbarItem};
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tekes_ui_controls::ButtonTextRenderer;
+    use tekes_ui_controls::composition::*;
+    use tekes_ui_controls::layout::MeasuredChild;
+    use tekes_ui_macos_bridge::content_accessibility::{
+        ContentAccessibilityOwner, WindowAccessibilityPublication,
+    };
+    use tekes_ui_module_runtime::ContentClipboard;
+    use tekes_ui_platform_macos::{MouseButton, MouseEvent, MouseEventKind, TextInputState};
+    use tekes_ui_scene::Size;
+
+    struct NoopIcons;
+    impl tekes_ui_controls::layout_view::IconRenderer for NoopIcons {
+        fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: tekes_ui_tokens::Rgba) {}
+        fn prepare_icon(
+            &mut self,
+            _: &str,
+            _: f32,
+            _: f32,
+            _: tekes_ui_tokens::Rgba,
+        ) -> std::result::Result<IconImage, IconRenderError> {
+            Ok(IconImage::new(
+                tekes_ui_scene::ImageId(1),
+                std::rc::Rc::new(()),
+            ))
+        }
+    }
+
+    struct MockEventWindow {
+        whole: Rect,
+        active: Cell<bool>,
+        redraw_requests: Cell<usize>,
+        draw_calls: Cell<usize>,
+        text_input_state: RefCell<Option<TextInputState>>,
+        ax_publication: RefCell<Option<WindowAccessibilityPublication>>,
+        clipboard: RefCell<Option<String>>,
+        last_scenes: RefCell<Vec<Scene>>,
+    }
+
+    impl MockEventWindow {
+        fn new(whole: Rect) -> Self {
+            Self {
+                whole,
+                active: Cell::new(true),
+                redraw_requests: Cell::new(0),
+                draw_calls: Cell::new(0),
+                text_input_state: RefCell::new(None),
+                ax_publication: RefCell::new(None),
+                clipboard: RefCell::new(None),
+                last_scenes: RefCell::new(Vec::new()),
+            }
+        }
+    }
+
+    impl ContentClipboard for MockEventWindow {
+        fn clipboard_text(&self) -> Option<String> {
+            self.clipboard.borrow().clone()
+        }
+        fn set_clipboard_text(&self, text: &str) {
+            *self.clipboard.borrow_mut() = Some(text.to_owned());
+        }
+    }
+
+    impl HostEventWindow for MockEventWindow {
+        fn is_active(&self) -> bool {
+            self.active.get()
+        }
+        fn is_key_window(&self) -> bool {
+            self.active.get()
+        }
+        fn request_redraw(&self) {
+            self.redraw_requests.set(self.redraw_requests.get() + 1);
+        }
+        fn set_text_input_state(&self, state: Option<TextInputState>) {
+            *self.text_input_state.borrow_mut() = state;
+        }
+        fn accessibility_publication(&self) -> Option<WindowAccessibilityPublication> {
+            self.ax_publication.borrow().clone()
+        }
+        fn try_titlebar_double_click(&self) -> bool {
+            false
+        }
+        fn try_begin_titlebar_drag(&self) -> bool {
+            false
+        }
+        fn titlebar_safe_area(&self) -> (f64, f64) {
+            (48., 0.)
+        }
+        fn draw_host(&self, host: &mut Host) -> Result<()> {
+            self.draw_calls.set(self.draw_calls.get() + 1);
+            host.text.begin_frame(
+                host.layout.motion_epoch.elapsed(),
+                host.layout.reduced_motion,
+            );
+            let palette = host.palette();
+            let band = super::window_toolbar_mount::ToolbarBand {
+                y: 0.,
+                height: 48.,
+                native_leading: 0.,
+            };
+            let frames = if host.layout.presentation.is_some() {
+                host.presentation_frames_with_safe_area(self.whole, 48., band, 0., 48.)?
+            } else {
+                let mut frames = Vec::new();
+                if host.panel_mgr.panels.len() == 2 {
+                    let layout =
+                        host.layout
+                            .outer_view
+                            .arrange(&mut host.layout.outer, self.whole, None);
+                    frames.push(layout.leading.frame());
+                    frames.push(layout.trailing.frame());
+                } else {
+                    frames.push(self.whole);
+                }
+                frames
+            };
+            let mut scenes = Vec::new();
+            for (slot, bounds) in frames.iter().enumerate() {
+                let index = host.layout.order[slot];
+                if bounds.size.width <= 0. {
+                    host.panel_mgr.panels[index].bounds = *bounds;
+                    continue;
+                }
+                let geometry = host.container_geometry(index, *bounds, 48.)?;
+                host.panel_geometry_layout(index, *bounds, 1., geometry)?;
+                let panel = &mut host.panel_mgr.panels[index];
+                let content = panel.content_frame();
+                let clip = if host.layout.presentation.is_some() {
+                    content.intersection(&panel.clip).unwrap_or_default()
+                } else {
+                    content
+                };
+                let mut scene = Scene::new();
+                if let Some(local) = &mut panel.local {
+                    local.set_active(self.active.get());
+                    local.prepare_render();
+                    local.render_prepared(&mut scene, &mut host.text, content, clip, palette)?;
+                    panel.frame_seq = panel.seq;
+                    panel.frame_viewport = panel.viewport;
+                    panel.frame_size = panel.content_size();
+                }
+                scenes.push(scene);
+            }
+            *self.last_scenes.borrow_mut() = scenes;
+            host.sync_toolbar(self, self.whole, &frames, band, String::new())?;
+            let mut icons = NoopIcons;
+            let mut renderer =
+                tekes_ui_controls::composition::WithIconRenderer::new(&mut host.text, &mut icons);
+            for panel in &mut host.panel_mgr.panels {
+                panel
+                    .mounted_toolbar
+                    .host
+                    .render_layers(&mut Scene::new(), &mut Scene::new(), &mut renderer, palette)
+                    .map_err(|e| anyhow::anyhow!("toolbar paint: {e:?}"))?;
+            }
+            *self.ax_publication.borrow_mut() =
+                host.content_accessibility_publication(self.active.get());
+            *self.text_input_state.borrow_mut() = host.local_text_state(self.active.get());
+            Ok(())
+        }
+        fn open_settings_on_host(&self, _: &mut Host) -> Result<()> {
+            Ok(())
+        }
+        fn set_title(&self, _: &str) {}
+        fn open_app_window(
+            &self,
+            _: crate::AppWindow,
+            _: tekes_ui_platform_macos::WindowConfig,
+        ) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    fn ax_center(frame: tekes_ui_platform_macos::Rect) -> Point {
+        Point::new(
+            (frame.origin.x + frame.size.width * 0.5) as f32,
+            (frame.origin.y + frame.size.height * 0.5) as f32,
+        )
+    }
+
+    fn mouse_event(kind: MouseEventKind, x: f32, y: f32) -> Event {
+        Event::Mouse(MouseEvent {
+            kind,
+            position: tekes_ui_platform_macos::Point {
+                x: f64::from(x),
+                y: f64::from(y),
+            },
+            modifiers: Default::default(),
+        })
+    }
+
+    #[test]
+    fn local_modal_dialog_blocks_outside_clicks_and_isolates_accessibility() {
+        const DIALOG: ComponentId = ComponentId(5001);
+        const DIALOG_FIELD: ComponentId = ComponentId(5002);
+        const SIBLING_BTN: ComponentId = ComponentId(5101);
+
+        let sibling_clicks = Arc::new(AtomicUsize::new(0));
+        let sibling_clicks_ref = Arc::clone(&sibling_clicks);
+        let toolbar_clicks = Arc::new(AtomicUsize::new(0));
+        let toolbar_clicks_0 = Arc::clone(&toolbar_clicks);
+        let toolbar_clicks_1 = Arc::clone(&toolbar_clicks);
+
+        let dialog = DialogContent::new(
+            "Confirm Action",
+            Content::new(ComponentId(5003), TextContent::new("Header")),
+            Content::new(DIALOG_FIELD, TextFieldContent::new("Dialog Input", "abc")),
+            DialogContent::actions_row(
+                ComponentId(5004),
+                vec![Content::new(ComponentId(5005), Button::new("OK"))],
+            ),
+        );
+        let panel_a = LocalContainer::new(
+            "panel-a",
+            Content::new(
+                ComponentId(5000),
+                StackContent::vertical(
+                    8.,
+                    vec![
+                        Content::new(ComponentId(5006), Button::new("Base A")),
+                        Content::new(DIALOG, dialog),
+                    ],
+                ),
+            ),
+        )
+        .unwrap()
+        .toolbar_host(crate::ContainerToolbarHost::Container {
+            position: crate::ContainerToolbarPosition::Top,
+        })
+        .toolbar_items(vec![LocalToolbarItem::Button(LocalToolbarButton::new(
+            10, "ToolA",
+        ))])
+        .on_toolbar_action(move |_, _| {
+            toolbar_clicks_0.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        });
+
+        let panel_b = LocalContainer::new(
+            "panel-b",
+            Content::new(SIBLING_BTN, Button::new("Sibling Action")),
+        )
+        .unwrap()
+        .toolbar_host(crate::ContainerToolbarHost::Container {
+            position: crate::ContainerToolbarPosition::Top,
+        })
+        .toolbar_items(vec![LocalToolbarItem::Button(LocalToolbarButton::new(
+            20, "ToolB",
+        ))])
+        .on_action(move |_, records| {
+            if records.iter().any(|r| r.action.target == SIBLING_BTN) {
+                sibling_clicks_ref.fetch_add(1, Ordering::Relaxed);
+            }
+        })
+        .on_toolbar_action(move |_, _| {
+            toolbar_clicks_1.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        });
+
+        let mut host = AppWindow::from_columns(vec![panel_a.into(), panel_b.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        let mock = MockEventWindow::new(Rect::new(0., 0., 800., 500.));
+        mock.draw_host(&mut host).unwrap();
+
+        // Baseline publication includes panel A, panel B, and toolbars.
+        let baseline_ax = host.content_accessibility_publication(true).unwrap();
+        assert!(
+            baseline_ax
+                .nodes()
+                .iter()
+                .any(|n| n.label == "Sibling Action")
+        );
+        assert!(baseline_ax.nodes().iter().any(|n| n.label == "ToolA"));
+        assert!(baseline_ax.nodes().iter().any(|n| n.label == "ToolB"));
+
+        // Find geometry for Sibling button, ToolA, ToolB, and splitter divider.
+        let mut sibling_pt = Point::default();
+        host.panel_mgr.panels[1]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                sibling_pt = h
+                    .semantics()
+                    .into_iter()
+                    .find(|n| n.id == SIBLING_BTN)
+                    .unwrap()
+                    .frame
+                    .center();
+            });
+        let tool_a_pt = ax_center(
+            baseline_ax
+                .nodes()
+                .iter()
+                .find(|n| n.label == "ToolA")
+                .unwrap()
+                .frame,
+        );
+        let tool_b_pt = ax_center(
+            baseline_ax
+                .nodes()
+                .iter()
+                .find(|n| n.label == "ToolB")
+                .unwrap()
+                .frame,
+        );
+        let splitter_pt = host.layout.outer_view.layout().divider.frame().center();
+
+        // Open modal DialogContent on panel A and render so dialog focus is admitted.
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                h.show_dialog(DIALOG).unwrap();
+            });
+        host.layout.focused = 0;
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(host.local_modal_panel(), Some(0));
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                assert!(h.focused().is_some(), "dialog should own focus");
+            });
+
+        // AX publication isolates strictly to modal panel 0 (no sibling panel, no toolbars).
+        let modal_ax = host.content_accessibility_publication(true).unwrap();
+        assert!(!modal_ax.nodes().is_empty());
+        assert!(
+            modal_ax
+                .nodes()
+                .iter()
+                .all(|n| modal_ax.owner(n.key) == Some(ContentAccessibilityOwner(1))),
+            "modal AX must only publish modal panel 0, got {:?}",
+            modal_ax
+                .nodes()
+                .iter()
+                .map(|n| (&n.label, modal_ax.owner(n.key)))
+                .collect::<Vec<_>>()
+        );
+        assert!(modal_ax.nodes().iter().all(|n| n.label != "Sibling Action"));
+        assert!(
+            modal_ax
+                .nodes()
+                .iter()
+                .all(|n| n.label != "ToolA" && n.label != "ToolB")
+        );
+
+        // Clicks on sibling panel, panel A's toolbar, panel B's toolbar, splitter, and right-click on sibling panel are all blocked.
+        for pt in [sibling_pt, tool_a_pt, tool_b_pt, splitter_pt] {
+            host.handle_non_settings_event(
+                mouse_event(
+                    MouseEventKind::Down {
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    },
+                    pt.x,
+                    pt.y,
+                ),
+                &mock,
+            )
+            .unwrap();
+            host.handle_non_settings_event(
+                mouse_event(
+                    MouseEventKind::Up {
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    },
+                    pt.x,
+                    pt.y,
+                ),
+                &mock,
+            )
+            .unwrap();
+        }
+        host.handle_non_settings_event(
+            mouse_event(
+                MouseEventKind::Down {
+                    button: MouseButton::Right,
+                    click_count: 1,
+                },
+                sibling_pt.x,
+                sibling_pt.y,
+            ),
+            &mock,
+        )
+        .unwrap();
+
+        assert_eq!(sibling_clicks.load(Ordering::Relaxed), 0);
+        assert_eq!(toolbar_clicks.load(Ordering::Relaxed), 0);
+        assert!(host.layout.drag_split.is_none());
+        assert_eq!(host.layout.focused, 0);
+        assert_eq!(host.local_modal_panel(), Some(0));
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                assert!(h.input_overlay_owner().is_some());
+                assert!(
+                    h.focused().is_some(),
+                    "modal dialog focus must not be cleared"
+                );
+            });
+    }
+
+    #[test]
+    fn local_non_modal_overlay_outside_click_dismisses_without_click_through() {
+        const POP_TRIGGER: ComponentId = ComponentId(5201);
+        const POP_ID: ComponentId = ComponentId(5202);
+        const MENU_TRIGGER: ComponentId = ComponentId(5203);
+        const MENU_ID: ComponentId = ComponentId(5204);
+        const SIBLING_BTN: ComponentId = ComponentId(5301);
+
+        let sibling_clicks = Arc::new(AtomicUsize::new(0));
+        let sibling_clicks_ref = Arc::clone(&sibling_clicks);
+        let toolbar_clicks = Arc::new(AtomicUsize::new(0));
+        let toolbar_clicks_ref = Arc::clone(&toolbar_clicks);
+
+        let popover = PopoverContent::new(
+            "Details",
+            Content::new(ComponentId(5205), TextContent::new("Popover Body")),
+        );
+        let ctx_menu =
+            MenuContent::context_menu("Panel Menu", vec![MenuEntry::item("act", "Act")]).unwrap();
+        let panel_a = LocalContainer::new(
+            "panel-a",
+            Content::new(
+                ComponentId(5200),
+                StackContent::vertical(
+                    8.,
+                    vec![
+                        Content::new(POP_TRIGGER, Button::new("Pop Trigger")),
+                        Content::new(POP_ID, popover),
+                        Content::new(MENU_TRIGGER, Button::new("Menu Trigger")),
+                        Content::new(MENU_ID, ctx_menu),
+                    ],
+                ),
+            ),
+        )
+        .unwrap();
+
+        let panel_b = LocalContainer::new(
+            "panel-b",
+            Content::new(SIBLING_BTN, Button::new("Sibling Action")),
+        )
+        .unwrap()
+        .toolbar_host(crate::ContainerToolbarHost::Container {
+            position: crate::ContainerToolbarPosition::Top,
+        })
+        .toolbar_items(vec![LocalToolbarItem::Button(LocalToolbarButton::new(
+            21, "ToolB",
+        ))])
+        .on_action(move |_, records| {
+            if records.iter().any(|r| r.action.target == SIBLING_BTN) {
+                sibling_clicks_ref.fetch_add(1, Ordering::Relaxed);
+            }
+        })
+        .on_toolbar_action(move |_, _| {
+            toolbar_clicks_ref.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        });
+
+        let mut host = AppWindow::from_columns(vec![panel_a.into(), panel_b.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                h.bind_context_menu(MENU_TRIGGER, MENU_ID).unwrap();
+            });
+        let mock = MockEventWindow::new(Rect::new(0., 0., 800., 500.));
+        mock.draw_host(&mut host).unwrap();
+        let baseline_ax = host.content_accessibility_publication(true).unwrap();
+
+        let mut sibling_pt = Point::default();
+        host.panel_mgr.panels[1]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                sibling_pt = h
+                    .semantics()
+                    .into_iter()
+                    .find(|n| n.id == SIBLING_BTN)
+                    .unwrap()
+                    .frame
+                    .center();
+            });
+        let tool_b_pt = ax_center(
+            baseline_ax
+                .nodes()
+                .iter()
+                .find(|n| n.label == "ToolB")
+                .unwrap()
+                .frame,
+        );
+        let splitter_pt = host.layout.outer_view.layout().divider.frame().center();
+
+        for pt in [sibling_pt, tool_b_pt, splitter_pt] {
+            host.panel_mgr.panels[0]
+                .local
+                .as_mut()
+                .unwrap()
+                .with_host(&mut |h| {
+                    h.show_popover(POP_ID, POP_TRIGGER).unwrap();
+                });
+            mock.draw_host(&mut host).unwrap();
+            assert_eq!(host.local_overlay_panel(), Some(0));
+            assert!(host.local_modal_panel().is_none());
+
+            // Non-modal overlay also isolates AX publication to overlay owner.
+            let overlay_ax = host.content_accessibility_publication(true).unwrap();
+            assert!(
+                overlay_ax
+                    .nodes()
+                    .iter()
+                    .all(|n| overlay_ax.owner(n.key) == Some(ContentAccessibilityOwner(1)))
+            );
+
+            host.handle_non_settings_event(
+                mouse_event(
+                    MouseEventKind::Down {
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    },
+                    pt.x,
+                    pt.y,
+                ),
+                &mock,
+            )
+            .unwrap();
+            host.handle_non_settings_event(
+                mouse_event(
+                    MouseEventKind::Up {
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    },
+                    pt.x,
+                    pt.y,
+                ),
+                &mock,
+            )
+            .unwrap();
+
+            assert!(
+                host.local_overlay_panel().is_none(),
+                "outside click at {pt:?} must dismiss PopoverContent"
+            );
+            assert_eq!(sibling_clicks.load(Ordering::Relaxed), 0);
+            assert_eq!(toolbar_clicks.load(Ordering::Relaxed), 0);
+            assert!(host.layout.drag_split.is_none());
+        }
+
+        // Verify non-modal MenuContent dismissal without click-through onto sibling panel.
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                assert!(
+                    h.accessibility_action(
+                        MENU_TRIGGER,
+                        None,
+                        tekes_ui_controls::composition::AccessibilityAction::ShowMenu,
+                    )
+                    .consumed
+                );
+            });
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(host.local_overlay_panel(), Some(0));
+        host.handle_non_settings_event(
+            mouse_event(
+                MouseEventKind::Down {
+                    button: MouseButton::Left,
+                    click_count: 1,
+                },
+                sibling_pt.x,
+                sibling_pt.y,
+            ),
+            &mock,
+        )
+        .unwrap();
+        assert!(host.local_overlay_panel().is_none());
+        assert_eq!(sibling_clicks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn local_text_preedit_and_mouse_down_publish_text_input_state_synchronously_before_redraw() {
+        const FIELD_ID: ComponentId = ComponentId(5401);
+
+        let panel = LocalContainer::new(
+            "editor",
+            Content::new(FIELD_ID, TextFieldContent::new("Editor", "hello")),
+        )
+        .unwrap();
+        let mut host = AppWindow::from_columns(vec![panel.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        let mock = MockEventWindow::new(Rect::new(0., 0., 400., 200.));
+        mock.draw_host(&mut host).unwrap();
+        assert!(mock.text_input_state.borrow().is_none());
+
+        let mut field_center = Point::default();
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                field_center = h
+                    .text_surface(FIELD_ID)
+                    .unwrap()
+                    .visible_frame()
+                    .unwrap()
+                    .center();
+            });
+        let draws_before = mock.draw_calls.get();
+
+        // 1. MouseDown focuses the TextField and publishes TextInputState synchronously before Event::Redraw.
+        host.handle_non_settings_event(
+            mouse_event(
+                MouseEventKind::Down {
+                    button: MouseButton::Left,
+                    click_count: 1,
+                },
+                field_center.x,
+                field_center.y,
+            ),
+            &mock,
+        )
+        .unwrap();
+        assert_eq!(mock.draw_calls.get(), draws_before);
+        assert!(mock.redraw_requests.get() > 0);
+        let after_down = mock
+            .text_input_state
+            .borrow()
+            .clone()
+            .expect("MouseDown must publish TextInputState before Redraw");
+        assert_eq!(after_down.text, "hello");
+        assert!(after_down.marked.is_none());
+        assert!(!after_down.carets.is_empty());
+
+        // 2. Event::TextPreedit updates text, marked, selection, and caret rects synchronously before Event::Redraw.
+        host.handle_non_settings_event(
+            Event::TextPreedit {
+                text: "nihao".into(),
+                selection: 5..5,
+                clauses: std::iter::once(0..5).collect(),
+                replacement: None,
+            },
+            &mock,
+        )
+        .unwrap();
+        assert_eq!(mock.draw_calls.get(), draws_before);
+        let after_preedit = mock
+            .text_input_state
+            .borrow()
+            .clone()
+            .expect("TextPreedit must publish TextInputState before Redraw");
+        assert_eq!(after_preedit.text, "hellonihao");
+        assert_eq!(after_preedit.marked, Some(5..10));
+        assert_eq!(after_preedit.selection, 10..10);
+        assert!(after_preedit.caret_origin.x > after_down.caret_origin.x);
+        assert!(after_preedit.carets.iter().any(|(i, _, _)| *i == 10));
+
+        // 3. Event::TextCommit updates TextInputState synchronously before Event::Redraw.
+        host.handle_non_settings_event(
+            Event::TextCommit {
+                text: "你好".into(),
+                replacement: None,
+            },
+            &mock,
+        )
+        .unwrap();
+        assert_eq!(mock.draw_calls.get(), draws_before);
+        let after_commit = mock
+            .text_input_state
+            .borrow()
+            .clone()
+            .expect("TextCommit must publish TextInputState before Redraw");
+        assert_eq!(after_commit.text, "hello你好");
+        assert!(after_commit.marked.is_none());
+        assert_eq!(after_commit.selection, 7..7);
+    }
+
+    #[test]
+    fn caret_blink_and_clean_redraw_use_repaint_current_without_remeasure_or_coretext_misses() {
+        #[derive(Debug)]
+        struct CountingProbe {
+            measures: Rc<Cell<usize>>,
+            arranges: Rc<Cell<usize>>,
+            child: Content,
+        }
+        impl Component for CountingProbe {
+            fn children(&self) -> &[Content] {
+                std::slice::from_ref(&self.child)
+            }
+            fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
+                None
+            }
+            fn measure(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
+                self.measures.set(self.measures.get() + 1);
+                self.child.measure(t, a)
+            }
+            fn arrange(&mut self, t: &mut dyn ButtonTextRenderer, f: Rect, c: Rect) {
+                self.arranges.set(self.arranges.get() + 1);
+                self.child.arrange(t, f, c);
+            }
+            fn paint(
+                &mut self,
+                s: &mut Scene,
+                t: &mut dyn ButtonTextRenderer,
+                _: Rect,
+                _: Rect,
+                theme: ContentTheme,
+            ) {
+                self.child.paint(s, t, theme);
+            }
+            fn semantics(&self) -> ContentSemantics {
+                ContentSemantics::new(ContentRole::Group, "Probe")
+            }
+        }
+
+        const FIELD_ID: ComponentId = ComponentId(5501);
+        let measures = Rc::new(Cell::new(0));
+        let arranges = Rc::new(Cell::new(0));
+        let panel_a = LocalContainer::new(
+            "editor",
+            Content::new(FIELD_ID, TextFieldContent::new("Editor", "")),
+        )
+        .unwrap();
+        let panel_b = LocalContainer::new(
+            "static",
+            Content::new(
+                ComponentId(5502),
+                CountingProbe {
+                    measures: measures.clone(),
+                    arranges: arranges.clone(),
+                    child: Content::new(ComponentId(5503), TextContent::new("Static panel label")),
+                },
+            ),
+        )
+        .unwrap();
+
+        let mut host = AppWindow::from_columns(vec![panel_a.into(), panel_b.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        host.text.0.paragraph_diagnostic =
+            Some(tekes_ui_macos_bridge::coretext_host::ParagraphLayoutDiagnostic::default());
+
+        let mock = MockEventWindow::new(Rect::new(0., 0., 700., 300.));
+        mock.draw_host(&mut host).unwrap();
+        host.layout.focused = 0;
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                assert!(h.focus(Some(FIELD_ID), true));
+            });
+        mock.draw_host(&mut host).unwrap();
+
+        let m_after_first = measures.get();
+        let a_after_first = arranges.get();
+        assert!(m_after_first > 0);
+        assert!(a_after_first > 0);
+        let scenes_caret_on = mock.last_scenes.borrow().clone();
+
+        // Trigger CaretBlink -> Redraw: must toggle caret_visible, hit repaint_current (0 re-measures/re-arranges),
+        // and incur 0 CoreText misses.
+        assert!(host.text.0.caret_visible);
+        host.handle_non_settings_event(Event::CaretBlink, &mock)
+            .unwrap();
+        assert!(!host.text.0.caret_visible);
+        host.handle_non_settings_event(Event::Redraw, &mock)
+            .unwrap();
+
+        assert_eq!(measures.get(), m_after_first);
+        assert_eq!(arranges.get(), a_after_first);
+        assert_eq!(
+            host.text.paragraph_layout_diagnostic().unwrap().misses,
+            0,
+            "CaretBlink redraw must incur 0 CoreText misses"
+        );
+        let scenes_caret_off = mock.last_scenes.borrow().clone();
+        assert_ne!(
+            scenes_caret_on[0], scenes_caret_off[0],
+            "caret blink must visually update editor scene"
+        );
+        assert_eq!(
+            scenes_caret_on[1], scenes_caret_off[1],
+            "unchanged sibling panel must produce identical scene via repaint_current"
+        );
+
+        // Changing body size falls back cleanly to full render() and updates layout.
+        let baseline = tekes_ui_tokens::proposal::TextRole::UiBody.style().size;
+        assert!(host.text.set_body_size(baseline + 4.));
+        host.handle_non_settings_event(Event::Redraw, &mock)
+            .unwrap();
+        assert!(measures.get() > m_after_first);
+        assert!(arranges.get() > a_after_first);
     }
 }

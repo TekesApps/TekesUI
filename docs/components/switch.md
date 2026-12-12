@@ -11,7 +11,7 @@ let toggle = SwitchContent::new("Notifications", false);
 
 ## State and events
 
-model.checked is the value; model.disabled controls availability and label provides a name. Pointer and keyboard changes need not produce Activate records. Read checked after host input and compare with your published state; this API has no captured-value payload equivalent to CheckboxIntent.
+`is_checked()` / `set_checked()` read and update the value; `is_disabled()` / `set_disabled()` (or `with_disabled`) control availability and `label()` / `set_label()` provide a name. Pointer and keyboard changes need not produce `Activate` records. Read `is_checked()` after host input and compare with your published state; this API has no captured-value payload equivalent to `CheckboxIntent`.
 
 ## Composition and limitations
 

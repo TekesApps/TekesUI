@@ -6,16 +6,15 @@ Use StackContent to arrange actual Content children along one axis. It measures 
 
 ```rust
 use tekes_ui_controls::{composition::*, extended::{Axis, Stack}};
-let stack = StackContent {
-    model: Stack { axis: Axis::Vertical, gap: 8. },
-    children: vec![Content::new(ComponentId(2), TextContent::new("Title"))],
-    flexible_child: None,
-};
+let stack = StackContent::new(
+    Stack { axis: Axis::Vertical, gap: 8. },
+    vec![Content::new(ComponentId(2), TextContent::new("Title"))],
+);
 ```
 
 ## State and events
 
-model.axis and gap choose direction and spacing. flexible_child assigns remaining main-axis space to one child. into_content_with_distribution selects an explicit distribution. The lower-level Stack::layout uses a different equal-allocation policy.
+`axis()`/`set_axis()` and `gap()`/`set_gap()` choose direction and spacing (`StackContent::vertical` and `StackContent::horizontal` provide shorthand constructors). `flexible_child()`/`set_flexible_child()` assign remaining main-axis space to one child. `into_content_with_distribution` selects an explicit distribution. The lower-level `Stack::layout` uses a different equal-allocation policy.
 
 ## Composition and limitations
 

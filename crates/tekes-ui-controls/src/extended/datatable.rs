@@ -122,6 +122,8 @@ pub struct KeyedDataTable {
     row_indices: std::collections::BTreeMap<TableRowKey, usize>,
     column_indices: std::collections::BTreeMap<TableColumnKey, usize>,
     display_indices: Vec<usize>,
+    displayed_mask: Vec<bool>,
+    display_ordinals: std::collections::HashMap<TableRowKey, usize>,
     row_incarnations: Vec<u64>,
     column_incarnations: Vec<u64>,
     identity: std::sync::Arc<()>,
@@ -137,6 +139,8 @@ impl Clone for KeyedDataTable {
             row_indices: self.row_indices.clone(),
             column_indices: self.column_indices.clone(),
             display_indices: self.display_indices.clone(),
+            displayed_mask: self.displayed_mask.clone(),
+            display_ordinals: self.display_ordinals.clone(),
             row_incarnations: self.row_incarnations.clone(),
             column_incarnations: self.column_incarnations.clone(),
             identity: std::sync::Arc::new(()),
@@ -208,16 +212,20 @@ impl KeyedDataTable {
                 return Err(TableUpdateError::DuplicateRow(r.key));
             }
         }
-        let mut seen = std::collections::BTreeSet::new();
-        let mut display_indices = Vec::new();
-        for key in &snapshot.display_rows {
-            let Some(i) = row_indices.get(key) else {
+        let mut displayed_mask = vec![false; snapshot.rows.len()];
+        let mut display_indices = Vec::with_capacity(snapshot.display_rows.len());
+        let mut display_ordinals =
+            std::collections::HashMap::with_capacity(snapshot.display_rows.len());
+        for (ord, key) in snapshot.display_rows.iter().enumerate() {
+            let Some(&i) = row_indices.get(key) else {
                 return Err(TableUpdateError::MissingDisplayRow(*key));
             };
-            if !seen.insert(*key) {
+            if displayed_mask[i] {
                 return Err(TableUpdateError::DuplicateDisplayRow(*key));
             }
-            display_indices.push(*i);
+            displayed_mask[i] = true;
+            display_ordinals.insert(*key, ord);
+            display_indices.push(i);
         }
         Ok(Self {
             original: DataTable::new(snapshot.rows.len(), snapshot.columns.len()),
@@ -228,6 +236,8 @@ impl KeyedDataTable {
             row_indices,
             column_indices,
             display_indices,
+            displayed_mask,
+            display_ordinals,
             identity: std::sync::Arc::new(()),
             revision: 0,
             next_incarnation: 0,
@@ -291,7 +301,7 @@ impl KeyedDataTable {
         self.column_indices.get(&key).copied()
     }
     pub fn display_ordinal(&self, key: TableRowKey) -> Option<usize> {
-        self.snapshot.display_rows.iter().position(|k| *k == key)
+        self.display_ordinals.get(&key).copied()
     }
     pub fn display_indices(&self) -> &[usize] {
         if self.original.columns == 0 {
@@ -378,7 +388,7 @@ impl KeyedDataTable {
         Ok((staged, result))
     }
     pub(crate) fn row_displayed(&self, index: usize) -> bool {
-        self.original.columns > 0 && self.display_indices.contains(&index)
+        self.original.columns > 0 && self.displayed_mask.get(index).copied().unwrap_or(false)
     }
     pub(crate) fn view_identity(&self) -> std::sync::Arc<()> {
         self.identity.clone()

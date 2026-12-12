@@ -24,6 +24,73 @@ use tekes_ui_scene::{ImageId, ImageQuad, Point, Quad, Rect, Scene};
 #[cfg(test)]
 use tekes_ui_tokens::Rgba;
 use tekes_ui_tokens::{Palette, Theme};
+
+pub(super) trait HostEventWindow: tekes_ui_module_runtime::ContentClipboard {
+    fn is_active(&self) -> bool;
+    fn is_key_window(&self) -> bool;
+    fn request_redraw(&self);
+    fn set_text_input_state(&self, state: Option<tekes_ui_platform_macos::TextInputState>);
+    fn accessibility_publication(
+        &self,
+    ) -> Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication>;
+    fn try_titlebar_double_click(&self) -> bool;
+    fn try_begin_titlebar_drag(&self) -> bool;
+    fn titlebar_safe_area(&self) -> (f64, f64);
+    fn draw_host(&self, host: &mut Host) -> Result<()>;
+    fn open_settings_on_host(&self, host: &mut Host) -> Result<()>;
+    fn set_title(&self, title: &str);
+    fn open_app_window(
+        &self,
+        app: crate::AppWindow,
+        config: tekes_ui_platform_macos::WindowConfig,
+    ) -> Result<()>;
+}
+
+impl HostEventWindow for Window {
+    fn is_active(&self) -> bool {
+        Window::is_active(self)
+    }
+    fn is_key_window(&self) -> bool {
+        Window::is_key_window(self)
+    }
+    fn request_redraw(&self) {
+        Window::request_redraw(self);
+    }
+    fn set_text_input_state(&self, state: Option<tekes_ui_platform_macos::TextInputState>) {
+        Window::set_text_input_state(self, state);
+    }
+    fn accessibility_publication(
+        &self,
+    ) -> Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication> {
+        WindowContentAccessibilityExt::content_accessibility_publication(self)
+    }
+    fn try_titlebar_double_click(&self) -> bool {
+        Window::try_titlebar_double_click(self)
+    }
+    fn try_begin_titlebar_drag(&self) -> bool {
+        Window::try_begin_titlebar_drag(self)
+    }
+    fn titlebar_safe_area(&self) -> (f64, f64) {
+        Window::titlebar_safe_area(self)
+    }
+    fn draw_host(&self, host: &mut Host) -> Result<()> {
+        host.draw(self)
+    }
+    fn open_settings_on_host(&self, host: &mut Host) -> Result<()> {
+        host.open_settings(self)
+    }
+    fn set_title(&self, title: &str) {
+        Window::set_title(self, title);
+    }
+    fn open_app_window(
+        &self,
+        app: crate::AppWindow,
+        config: tekes_ui_platform_macos::WindowConfig,
+    ) -> Result<()> {
+        app.open(self, config)?;
+        Ok(())
+    }
+}
 const MIN_COLUMN: f32 = 120.;
 #[cfg(feature = "window-acceptance")]
 #[path = "window_acceptance.rs"]
@@ -1913,21 +1980,58 @@ impl Host {
             self.draw(w)?;
             self.trace_presentation_scroll("flushed-before-input");
         }
+        if self
+            .settings_mgr
+            .settings
+            .as_ref()
+            .is_some_and(|s| s.borrow().open)
+            && self.settings_event(&event, w)?
+        {
+            return Ok(());
+        }
+        if !self.handle_non_settings_event(event.clone(), w)? {
+            self.handle_non_core_tail(event, w)?;
+        }
+        Ok(())
+    }
+
+    fn panel_contains_point(&self, index: usize, p: Point) -> bool {
+        let Some(v) = self.panel_mgr.panels.get(index) else {
+            return false;
+        };
+        !self.layout.sidebar_motion.needs_frame()
+            && (self.layout.presentation.is_some()
+                || (self.layout.leading_visible || index != self.layout.order[0])
+                    && (self.panel_mgr.panels.len() < 3
+                        || self.layout.trailing_visible
+                        || index != self.layout.order[2]))
+            && (self.layout.presentation.is_none() || v.clip.contains(p))
+            && v.content_frame().contains(p)
+    }
+
+    pub(super) fn handle_non_settings_event<W: HostEventWindow>(
+        &mut self,
+        event: Event,
+        w: &W,
+    ) -> Result<bool> {
         match self.navigation_recovery_event(&event, w)? {
             window_navigation_recovery::RecoveryEventResult::Unhandled => {}
-            window_navigation_recovery::RecoveryEventResult::ConsumedNoDraw => return Ok(()),
+            window_navigation_recovery::RecoveryEventResult::ConsumedNoDraw => return Ok(true),
             window_navigation_recovery::RecoveryEventResult::Handled => {
-                self.draw(w)?;
-                return Ok(());
+                w.draw_host(self)?;
+                return Ok(true);
             }
         }
         if w.is_active() && self.local_secondary_pointer(&event)? {
+            if !self.settings_mgr.is_settings_window {
+                w.set_text_input_state(self.local_text_state(w.is_active()));
+            }
             w.request_redraw();
-            return Ok(());
+            return Ok(true);
         }
         match self.presentation_event(&event, w)? {
             window_presentation::PresentationEventResult::Unhandled => {}
-            window_presentation::PresentationEventResult::ConsumedNoDraw => return Ok(()),
+            window_presentation::PresentationEventResult::ConsumedNoDraw => return Ok(true),
             window_presentation::PresentationEventResult::Handled => {
                 if matches!(&event, Event::Scroll(scroll) if self.layout.presentation_layout.tabs.is_some_and(|frame| frame.contains(Point::new(scroll.position.x as f32, scroll.position.y as f32))))
                 {
@@ -1945,29 +2049,22 @@ impl Host {
                     }
                     w.request_redraw();
                 } else {
-                    self.draw(w)?;
+                    w.draw_host(self)?;
                 }
-                return Ok(());
+                return Ok(true);
             }
         }
         if self.route_toolbar_event(&event, w)? {
             // Publish current geometry before the next native input/AX callback.
-            self.draw(w)?;
-            return Ok(());
-        }
-
-        if self
-            .settings_mgr
-            .settings
-            .as_ref()
-            .is_some_and(|s| s.borrow().open)
-            && self.settings_event(&event, w)?
-        {
-            return Ok(());
+            w.draw_host(self)?;
+            return Ok(true);
         }
         if !self.settings_mgr.is_settings_window && self.local_content_event(&event, w)? {
+            if !matches!(&event, Event::CaretBlink) {
+                w.set_text_input_state(self.local_text_state(w.is_active()));
+            }
             w.request_redraw();
-            return Ok(());
+            return Ok(true);
         }
         if let Event::Mouse(m) = &event
             && cfg!(debug_assertions)
@@ -1987,7 +2084,7 @@ impl Host {
         }
         match event {
             Event::Created | Event::Redraw | Event::Wake | Event::AnimationFrame(_) => {
-                self.draw(w)?
+                w.draw_host(self)?
             }
             Event::Resized {
                 drawable_size,
@@ -2017,12 +2114,31 @@ impl Host {
                         | MouseEventKind::Up { .. }
                         | MouseEventKind::Dragged { .. }
                 );
+                let local_overlay = if !self.settings_mgr.is_settings_window
+                    && self.open_toolbar().is_none()
+                    && !self.switcher_overlay_active()
+                {
+                    self.local_overlay_panel()
+                } else {
+                    None
+                };
+                let local_modal =
+                    local_overlay.filter(|&idx| self.local_modal_panel() == Some(idx));
                 match m.kind {
                     MouseEventKind::Down {
                         button: MouseButton::Left,
                         click_count,
                     } => {
-                        if self.layout.presentation.is_none()
+                        if let Some(overlay_idx) = local_overlay
+                            && !self.panel_contains_point(overlay_idx, p)
+                        {
+                            if local_modal.is_none()
+                                && let Some(local) = &mut self.panel_mgr.panels[overlay_idx].local
+                            {
+                                local.cancel();
+                            }
+                        } else if local_overlay.is_none()
+                            && self.layout.presentation.is_none()
                             && self.panel_mgr.panels.len() >= 2
                             && self.layout.leading_visible
                             && !self.layout.sidebar_motion.needs_frame()
@@ -2033,7 +2149,8 @@ impl Host {
                         {
                             self.cancel_toolbar_input();
                             self.layout.drag_split = Some(0);
-                        } else if self.layout.presentation.is_none()
+                        } else if local_overlay.is_none()
+                            && self.layout.presentation.is_none()
                             && self.panel_mgr.panels.len() == 3
                             && self.layout.trailing_visible
                             && !self.layout.sidebar_motion.needs_frame()
@@ -2044,19 +2161,13 @@ impl Host {
                         {
                             self.cancel_toolbar_input();
                             self.layout.drag_split = Some(1);
-                        } else if let Some(i) =
-                            self.panel_mgr.panels.iter().enumerate().position(|(i, v)| {
-                                !self.layout.sidebar_motion.needs_frame()
-                                    && (self.layout.presentation.is_some()
-                                        || (self.layout.leading_visible
-                                            || i != self.layout.order[0])
-                                            && (self.panel_mgr.panels.len() < 3
-                                                || self.layout.trailing_visible
-                                                || i != self.layout.order[2]))
-                                    && (self.layout.presentation.is_none() || v.clip.contains(p))
-                                    && v.content_frame().contains(p)
-                            })
-                        {
+                        } else if let Some(i) = if let Some(overlay_idx) = local_overlay {
+                            self.panel_contains_point(overlay_idx, p)
+                                .then_some(overlay_idx)
+                        } else {
+                            (0..self.panel_mgr.panels.len())
+                                .find(|&i| self.panel_contains_point(i, p))
+                        } {
                             for (other, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
                                 if other != i
                                     && let Some(local) = &mut panel.local
@@ -2092,7 +2203,7 @@ impl Host {
                                     point.y,
                                 )?;
                             }
-                        } else if self.toolbar_chrome_at(p) {
+                        } else if local_overlay.is_none() && self.toolbar_chrome_at(p) {
                             // Empty segmented toolbar chrome is not child
                             // content. Splitter seams were offered capture
                             // above; remaining blank chrome belongs to Window.
@@ -2109,7 +2220,7 @@ impl Host {
                     MouseEventKind::Up {
                         button: MouseButton::Left,
                         ..
-                    } => {
+                    } if local_modal.is_none() || self.layout.pressed == local_modal => {
                         self.layout.outer_view.pointer_up(&mut self.layout.outer);
                         self.layout.inner_view.pointer_up(&mut self.layout.inner);
                         self.layout.drag_split = None;
@@ -2128,7 +2239,7 @@ impl Host {
                     MouseEventKind::Dragged {
                         button: MouseButton::Left,
                     } => match self.layout.drag_split {
-                        Some(0) => {
+                        Some(0) if local_modal.is_none() => {
                             self.layout
                                 .outer_view
                                 .pointer_move(p, &mut self.layout.outer);
@@ -2144,7 +2255,7 @@ impl Host {
                                 .outer
                                 .set_ratio(self.layout.outer.ratio().min(limit));
                         }
-                        Some(1) => {
+                        Some(1) if local_modal.is_none() => {
                             self.layout
                                 .inner_view
                                 .pointer_move(p, &mut self.layout.inner);
@@ -2158,7 +2269,9 @@ impl Host {
                                 .set_ratio(self.layout.inner.ratio().max(limit));
                         }
                         _ => {
-                            if let Some(i) = self.layout.pressed {
+                            if let Some(i) = self.layout.pressed
+                                && (local_modal.is_none() || local_modal == Some(i))
+                            {
                                 if let Some(local) = &mut self.panel_mgr.panels[i].local {
                                     local.event(&content_event, &mut self.text)?;
                                 }
@@ -2177,14 +2290,38 @@ impl Host {
                         let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
                             .map(|i| self.panel_input_open(i))
                             .collect();
+                        let pointer_active =
+                            matches!(m.kind, MouseEventKind::Moved | MouseEventKind::Entered);
+                        let contains_point: Vec<bool> = (0..self.panel_mgr.panels.len())
+                            .map(|i| pointer_active && self.panel_contains_point(i, p))
+                            .collect();
                         for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+                            if local_modal.is_some_and(|modal_idx| modal_idx != index) {
+                                continue;
+                            }
+                            let now_inside = contains_point[index];
+                            let was_inside = panel.pointer_inside;
+                            let mut has_capture = false;
+                            if let Some(local) = &mut panel.local {
+                                local.with_host(&mut |h| {
+                                    has_capture = h.pointer_capture().is_some();
+                                });
+                            }
+                            let should_deliver = now_inside
+                                || was_inside
+                                || has_capture
+                                || local_overlay == Some(index);
                             if panel.bounds.size.width > 0.
                                 && motion_idle
                                 && open_panels[index]
+                                && should_deliver
                                 && let Some(local) = &mut panel.local
                             {
                                 needs_redraw |= local
                                     .hover_event_needs_redraw(&content_event, &mut self.text)?;
+                                panel.pointer_inside = now_inside;
+                            } else if !now_inside {
+                                panel.pointer_inside = false;
                             }
                         }
                         if !needs_redraw {
@@ -2204,6 +2341,16 @@ impl Host {
                     }
                     _ => {}
                 }
+                if !self.settings_mgr.is_settings_window
+                    && matches!(
+                        m.kind,
+                        MouseEventKind::Down { .. }
+                            | MouseEventKind::Up { .. }
+                            | MouseEventKind::Dragged { .. }
+                    )
+                {
+                    w.set_text_input_state(self.local_text_state(w.is_active()));
+                }
                 if needs_redraw {
                     w.request_redraw();
                 }
@@ -2211,6 +2358,18 @@ impl Host {
             Event::Accessibility { .. } => {
                 w.request_redraw();
             }
+            Event::SystemMotionChanged(_) | Event::Focus(_) | Event::CloseRequested => {
+                return Ok(false);
+            }
+            _ => {}
+        }
+        Ok(true)
+    }
+}
+
+impl Host {
+    fn handle_non_core_tail(&mut self, event: Event, w: &mut Window) -> Result<()> {
+        match event {
             Event::SystemMotionChanged(reduced) => {
                 self.layout.reduced_motion = reduced;
                 w.request_redraw();
@@ -2276,6 +2435,7 @@ impl Host {
                     self.panel_mgr.panels[i].request(InputKind::Cancel, 0., 0.)?;
                 }
                 for panel in &mut self.panel_mgr.panels {
+                    panel.pointer_inside = false;
                     if let Some(local) = &mut panel.local {
                         local.cancel();
                     }

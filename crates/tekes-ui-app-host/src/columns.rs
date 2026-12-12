@@ -119,6 +119,7 @@ pub struct LocalContainer {
     pub(crate) toolbar: Vec<tekes_ui_app_protocol::ToolbarItem>,
     pub(crate) toolbar_items: Vec<crate::LocalToolbarItem>,
     pub(crate) frame: Rect,
+    last_text_key: Option<(u32, u32)>,
     pub(crate) options: ContainerOptions,
 }
 impl std::fmt::Debug for LocalContainer {
@@ -152,6 +153,7 @@ impl LocalContainer {
             toolbar: vec![],
             toolbar_items: vec![],
             frame: Rect::default(),
+            last_text_key: None,
             options: ContainerOptions::default(),
         }
     }
@@ -222,16 +224,32 @@ impl LocalContainer {
         self.action = Some(Box::new(handler));
         self
     }
-    /// Declare shared toolbar actions; the original ToolbarControl owns input.
+    /// Declare shared toolbar actions; merged into `toolbar_items` if rich items were already set.
     pub fn toolbar(mut self, items: Vec<tekes_ui_app_protocol::ToolbarItem>) -> Self {
-        self.toolbar_items.clear();
-        self.toolbar = items;
+        if !self.toolbar_items.is_empty() {
+            self.toolbar_items
+                .extend(items.into_iter().map(crate::LocalToolbarItem::from));
+            self.toolbar = crate::local_toolbar::collect_protocol_buttons(&self.toolbar_items);
+        } else {
+            self.toolbar = items;
+        }
         self
     }
-    /// Declare rich local toolbar buttons, dropdown menus, and capsule groups.
+    /// Declare rich local toolbar buttons, dropdown menus, and capsule groups;
+    /// preserves any prior `.toolbar(...)` items as button entries.
     pub fn toolbar_items(mut self, items: Vec<crate::LocalToolbarItem>) -> Self {
-        self.toolbar = crate::local_toolbar::collect_protocol_buttons(&items);
-        self.toolbar_items = items;
+        if self.toolbar_items.is_empty() && !self.toolbar.is_empty() {
+            let mut merged: Vec<crate::LocalToolbarItem> = self
+                .toolbar
+                .drain(..)
+                .map(crate::LocalToolbarItem::from)
+                .collect();
+            merged.extend(items);
+            self.toolbar_items = merged;
+        } else {
+            self.toolbar_items = items;
+        }
+        self.toolbar = crate::local_toolbar::collect_protocol_buttons(&self.toolbar_items);
         self
     }
     /// Provide dynamic toolbar items evaluated on each toolbar synchronization pass.
@@ -411,19 +429,38 @@ impl LocalContainer {
         clip: Rect,
         palette: Palette,
     ) -> Result<()> {
-        if self.frame != frame {
+        let same_frame = self.frame == frame;
+        if !same_frame {
             self.source.with_host(&mut |h| {
                 h.set_window_active(self.active);
                 h.cancel_pointer_capture();
             });
         }
         self.frame = frame;
+        let text_key = (
+            text.resolved_font_size(tekes_ui_tokens::proposal::TextRole::UiBody)
+                .to_bits(),
+            text.backing_scale().to_bits(),
+        );
         let mut result = Ok(());
         self.source.with_host(&mut |h| {
             h.set_window_active(self.active);
+            if same_frame
+                && self.last_text_key == Some(text_key)
+                && !h.needs_render()
+                && h.last_layout_allocation() == Some((frame, clip))
+                && h.repaint_current(scene, text, frame, clip, palette).is_ok()
+            {
+                return;
+            }
             result = h
                 .render(scene, text, frame, clip, palette)
-                .map_err(|e| anyhow::anyhow!("Container render: {e:?}"))
+                .map_err(|e| anyhow::anyhow!("Container render: {e:?}"));
+            if result.is_ok() {
+                self.last_text_key = Some(text_key);
+            } else {
+                self.last_text_key = None;
+            }
         });
         result
     }
@@ -443,6 +480,7 @@ impl LocalContainer {
             if let Some(callback) = callback {
                 let records = host.drain_action_records();
                 callback(host, records);
+                let _ = host.with_text_input(text, |_| {});
             }
             result = event_result
                 .map(|response| match event {
@@ -484,6 +522,7 @@ impl LocalContainer {
             if let Some(callback) = callback {
                 let records = h.drain_action_records();
                 callback(h, records);
+                let _ = h.with_text_input(text, |_| {});
             }
         });
         result
@@ -502,6 +541,7 @@ impl LocalContainer {
             if let Some(callback) = callback {
                 let records = h.drain_action_records();
                 callback(h, records);
+                let _ = h.with_text_input(text, |_| {});
             }
             match event_result {
                 Ok(response) => {
@@ -926,9 +966,18 @@ pub(crate) fn validate_extension_icons(icons: &[tekes_ui_icons::Glyph]) -> Resul
     }
     Ok(())
 }
+pub(crate) fn validate_without_icons(columns: &[Column]) -> Result<()> {
+    validate_with_icons_opt(columns, None)
+}
 pub(crate) fn validate_with_icons(
     columns: &[Column],
     extension_icons: &[tekes_ui_icons::Glyph],
+) -> Result<()> {
+    validate_with_icons_opt(columns, Some(extension_icons))
+}
+fn validate_with_icons_opt(
+    columns: &[Column],
+    extension_icons: Option<&[tekes_ui_icons::Glyph]>,
 ) -> Result<()> {
     anyhow::ensure!(
         (1..=3).contains(&columns.len()),
@@ -947,7 +996,7 @@ pub(crate) fn validate_with_icons(
             }
         }
     }
-    validate_ids_with_icons(
+    validate_ids_with_icons_opt(
         columns.iter().map(|c| (c.id(), c.options())),
         extension_icons,
     )
@@ -956,9 +1005,18 @@ pub(crate) fn validate_with_icons(
 pub(crate) fn validate_containers(containers: &[Container]) -> Result<()> {
     validate_containers_with_icons(containers, &[])
 }
+pub(crate) fn validate_containers_without_icons(containers: &[Container]) -> Result<()> {
+    validate_containers_with_icons_opt(containers, None)
+}
 pub(crate) fn validate_containers_with_icons(
     containers: &[Container],
     extension_icons: &[tekes_ui_icons::Glyph],
+) -> Result<()> {
+    validate_containers_with_icons_opt(containers, Some(extension_icons))
+}
+fn validate_containers_with_icons_opt(
+    containers: &[Container],
+    extension_icons: Option<&[tekes_ui_icons::Glyph]>,
 ) -> Result<()> {
     for container in containers {
         match container {
@@ -973,7 +1031,7 @@ pub(crate) fn validate_containers_with_icons(
             }
         }
     }
-    validate_ids_with_icons(
+    validate_ids_with_icons_opt(
         containers.iter().map(|c| (c.id(), c.container_options())),
         extension_icons,
     )
@@ -981,6 +1039,12 @@ pub(crate) fn validate_containers_with_icons(
 pub(crate) fn validate_ids_with_icons<'a>(
     containers: impl IntoIterator<Item = (&'a str, &'a ContainerOptions)>,
     extension_icons: &[tekes_ui_icons::Glyph],
+) -> Result<()> {
+    validate_ids_with_icons_opt(containers, Some(extension_icons))
+}
+fn validate_ids_with_icons_opt<'a>(
+    containers: impl IntoIterator<Item = (&'a str, &'a ContainerOptions)>,
+    extension_icons: Option<&[tekes_ui_icons::Glyph]>,
 ) -> Result<()> {
     let mut ids = std::collections::HashSet::new();
     let mut destinations = Vec::new();
@@ -1008,12 +1072,14 @@ pub(crate) fn validate_ids_with_icons<'a>(
                 .is_none_or(|p| p.is_finite() && p >= 0.),
             "invalid content padding for {id}"
         );
-        anyhow::ensure!(
-            options.switcher_icon.as_deref().is_none_or(|icon| {
-                tekes_ui_icons::Glyph::resolve_with_extensions(icon, extension_icons).is_some()
-            }),
-            "unknown switcher icon for {id}"
-        );
+        if let Some(extension_icons) = extension_icons {
+            anyhow::ensure!(
+                options.switcher_icon.as_deref().is_none_or(|icon| {
+                    tekes_ui_icons::Glyph::resolve_with_extensions(icon, extension_icons).is_some()
+                }),
+                "unknown switcher icon for {id}"
+            );
+        }
         let mut secondary = std::collections::HashSet::new();
         for command in &options.secondary_commands {
             anyhow::ensure!(
@@ -1430,6 +1496,33 @@ mod tests {
         c.command(42).unwrap();
         assert_eq!(count.get(), 1);
         assert!(local("unbound").command(42).is_err());
+    }
+    #[test]
+    fn local_container_toolbar_and_toolbar_items_preserve_items_in_either_order() {
+        use crate::{LocalToolbarButton, LocalToolbarItem};
+        use tekes_ui_app_protocol::ToolbarItem;
+
+        let legacy = ToolbarItem {
+            id: 1,
+            title: "Legacy".into(),
+            enabled: true,
+            geometry_dependent: false,
+        };
+        let rich = LocalToolbarItem::Button(LocalToolbarButton::new(2, "Rich"));
+
+        let legacy_then_rich = local("a")
+            .toolbar(vec![legacy.clone()])
+            .toolbar_items(vec![rich.clone()]);
+        assert_eq!(legacy_then_rich.toolbar_items.len(), 2);
+        assert_eq!(legacy_then_rich.toolbar_items[0].id(), 1);
+        assert_eq!(legacy_then_rich.toolbar_items[1].id(), 2);
+        assert_eq!(legacy_then_rich.toolbar.len(), 2);
+
+        let rich_then_legacy = local("b").toolbar_items(vec![rich]).toolbar(vec![legacy]);
+        assert_eq!(rich_then_legacy.toolbar_items.len(), 2);
+        assert_eq!(rich_then_legacy.toolbar_items[0].id(), 2);
+        assert_eq!(rich_then_legacy.toolbar_items[1].id(), 1);
+        assert_eq!(rich_then_legacy.toolbar.len(), 2);
     }
 }
 

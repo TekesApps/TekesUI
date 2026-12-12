@@ -664,8 +664,13 @@ impl SelectView {
         compact: bool,
     ) -> Option<MenuLayout> {
         model.menu.items.count = labels.len();
-        if labels.is_empty() || self.disabled || !self.window_active {
+        if labels.is_empty()
+            || self.disabled
+            || !self.window_active
+            || !self.layout.trigger.visible.is_some_and(has_area)
+        {
             self.cancel(model);
+            self.trigger.blur();
             self.layout.popup = None;
             return None;
         }

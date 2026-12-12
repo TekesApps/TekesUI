@@ -56,6 +56,7 @@ pub(super) struct Panel {
     pub(super) dispose_when_closed: bool,
     pub(super) retired: bool,
     pub(super) needs_launch: bool,
+    pub(super) pointer_inside: bool,
     pub(super) acceptance_commands: Option<Vec<(u64, u64)>>,
 }
 
@@ -75,6 +76,7 @@ impl Panel {
             retired: false,
             module_id,
             needs_launch: true,
+            pointer_inside: false,
             acceptance_commands: None,
             connection: Some(connection),
             view_image: None,

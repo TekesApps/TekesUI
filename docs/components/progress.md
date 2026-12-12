@@ -6,14 +6,14 @@ Use ProgressContent to display a known fraction or an explicitly indeterminate o
 
 ```rust
 use tekes_ui_controls::composition::ProgressContent;
-let mut progress = ProgressContent::new("Transfer", 0.45);
-progress.description = Some("Downloading document".into());
-progress.model.indeterminate = false;
+let progress = ProgressContent::new("Transfer", 0.45)
+    .with_description("Downloading document")
+    .with_indeterminate(false);
 ```
 
 ## State and events
 
-For known progress use a value from 0 to 1. model.value reads it and model.set updates it. model.indeterminate represents unknown progress; do not interpret its retained scalar as zero percent. layout reads prepared geometry.
+For known progress use a value from 0 to 1. `value()` reads it and `set_value` updates it. `is_indeterminate()` / `set_indeterminate()` represent unknown progress; do not interpret the retained scalar as zero percent. `layout()` reads prepared geometry.
 
 ## Composition and limitations
 

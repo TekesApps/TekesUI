@@ -1,6 +1,6 @@
 # NumberFieldContent
 
-tekes_ui_controls::composition::NumberFieldContent is an editable bounded numeric control with a text field and decrement/increment buttons. It reuses TextFieldContent, TextSurface, NumberField and ButtonContent for editing, layout and activation.
+tekes_ui_controls::composition::NumberFieldContent is an editable bounded numeric control with a text field and decrement/increment buttons. It reuses TextFieldContent, TextSurface, NumberField and Button for editing, layout and activation.
 
 ```rust
 use tekes_ui_controls::{TextSurfaceAlignment, composition::*};

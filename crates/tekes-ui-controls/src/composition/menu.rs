@@ -522,6 +522,42 @@ impl MenuContent {
             self.popup = None;
         }
     }
+    fn close_menu(&mut self) -> bool {
+        if !self.menu.is_open() {
+            return false;
+        }
+        self.menu.deactivate();
+        self.close_panels();
+        true
+    }
+    fn trigger_accessibility_action(&mut self, action: &AccessibilityAction) -> ContentResponse {
+        match action {
+            AccessibilityAction::Press => {
+                if self.close_menu() {
+                    return ContentResponse::consumed(true);
+                }
+                self.show_menu();
+                if self.menu.is_open() {
+                    ContentResponse::consumed(true)
+                } else {
+                    ContentResponse::default()
+                }
+            }
+            AccessibilityAction::SetExpanded(true) => {
+                if self.menu.is_open() {
+                    return ContentResponse::consumed(false);
+                }
+                self.show_menu();
+                if self.menu.is_open() {
+                    ContentResponse::consumed(true)
+                } else {
+                    ContentResponse::default()
+                }
+            }
+            AccessibilityAction::SetExpanded(false) => ContentResponse::consumed(self.close_menu()),
+            _ => ContentResponse::default(),
+        }
+    }
     fn show_menu(&mut self) {
         if self.declared() && self.labels.is_empty() {
             return;
@@ -965,11 +1001,7 @@ impl MenuContent {
         action: &AccessibilityAction,
     ) -> ContentResponse {
         let Some(part) = part else {
-            if matches!(action, AccessibilityAction::Press) {
-                self.show_menu();
-                return ContentResponse::consumed(true);
-            }
-            return ContentResponse::default();
+            return self.trigger_accessibility_action(action);
         };
         let Some((level, index)) = self.declared_location(part) else {
             return ContentResponse::default();
@@ -1695,11 +1727,7 @@ impl Component for MenuContent {
             }
             return ContentResponse::default();
         }
-        if matches!(action, AccessibilityAction::Press) {
-            self.show_menu();
-            return ContentResponse::consumed(true);
-        }
-        ContentResponse::default()
+        self.trigger_accessibility_action(action)
     }
 
     fn measure(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {

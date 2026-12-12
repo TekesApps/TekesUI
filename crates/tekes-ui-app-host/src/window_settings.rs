@@ -2,6 +2,45 @@ use super::*;
 use tekes_ui_controls::composition::{Component, ContentResponse, TextKeyDisposition};
 use tekes_ui_macos_bridge::WindowContentAccessibilityExt;
 use tekes_ui_settings::FormIntent;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SettingsClipboardCommand {
+    Copy,
+    Cut,
+    Paste,
+}
+
+fn settings_clipboard_command(event: &Event) -> Option<SettingsClipboardCommand> {
+    match event {
+        Event::TextCommand(tekes_ui_platform_macos::TextEditCommand::Copy) => {
+            Some(SettingsClipboardCommand::Copy)
+        }
+        Event::TextCommand(tekes_ui_platform_macos::TextEditCommand::Cut) => {
+            Some(SettingsClipboardCommand::Cut)
+        }
+        Event::TextCommand(tekes_ui_platform_macos::TextEditCommand::Paste) => {
+            Some(SettingsClipboardCommand::Paste)
+        }
+        Event::Key(key)
+            if key.kind == KeyEventKind::Down
+                && key.modifiers.command
+                && !key.modifiers.control
+                && !key.modifiers.alt =>
+        {
+            match key
+                .characters_ignoring_modifiers
+                .to_ascii_lowercase()
+                .as_str()
+            {
+                "c" => Some(SettingsClipboardCommand::Copy),
+                "x" => Some(SettingsClipboardCommand::Cut),
+                "v" => Some(SettingsClipboardCommand::Paste),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
 /// The ticket and receiver have the same requesting-Host lifetime. The worker
 /// never owns the ticket, so closing that Host releases the owner's load gate.
 pub(super) struct SettingsLoad {
@@ -1668,42 +1707,98 @@ impl Host {
         }
         Ok(handled)
     }
-    pub(super) fn settings_event(&mut self, event: &Event, w: &mut Window) -> Result<bool> {
-        if self
-            .settings_mgr
+
+    fn is_settings_gated_event(event: &Event) -> bool {
+        matches!(
+            event,
+            Event::Mouse(_)
+                | Event::Key(_)
+                | Event::Accessibility { .. }
+                | Event::TextKey(_)
+                | Event::TextCommit { .. }
+                | Event::TextPreedit { .. }
+                | Event::TextUnmark
+                | Event::TextCommand(_)
+        )
+    }
+
+    fn settings_restoring_blocks(&self, event: &Event) -> bool {
+        self.settings_mgr
             .settings
             .as_ref()
             .is_some_and(|s| s.borrow().restoring())
-            && matches!(
-                event,
-                Event::Mouse(_)
-                    | Event::Key(_)
-                    | Event::Accessibility { .. }
-                    | Event::TextCommit { .. }
-                    | Event::TextPreedit { .. }
-                    | Event::TextCommand(_)
-            )
+            && Self::is_settings_gated_event(event)
+    }
+
+    fn settings_nav_blocks_flag(nav_blocked: bool, event: &Event) -> bool {
+        nav_blocked && Self::is_settings_gated_event(event)
+    }
+
+    fn settings_nav_blocks(&self, event: &Event) -> bool {
+        let nav_blocked = self
+            .nav_mgr
+            .navigation
+            .as_ref()
+            .is_some_and(|n| n.busy || !n.host.input_open);
+        Self::settings_nav_blocks_flag(nav_blocked, event)
+    }
+
+    fn settings_form_clipboard_event(
+        &mut self,
+        command: SettingsClipboardCommand,
+        settings: &mut crate::settings::SettingsSurface,
+        clipboard: &dyn tekes_ui_module_runtime::ContentClipboard,
+    ) -> Option<ContentEvent> {
+        let snapshot = settings
+            .form
+            .with_host_mut(|host| {
+                host.with_text_input(&mut self.text, |h| h.claim_clipboard_input())
+            })
+            .ok()
+            .flatten()?;
+        let utf16: Vec<u16> = snapshot.text.encode_utf16().collect();
+        if snapshot.selection.start > snapshot.selection.end || snapshot.selection.end > utf16.len()
         {
+            return None;
+        }
+        let selected = String::from_utf16(&utf16[snapshot.selection.clone()]).ok()?;
+        match command {
+            SettingsClipboardCommand::Paste => {
+                if snapshot.read_only {
+                    return None;
+                }
+                clipboard.clipboard_text().map(|text| ContentEvent::Commit {
+                    text,
+                    replacement: None,
+                })
+            }
+            SettingsClipboardCommand::Copy => {
+                if !snapshot.selection.is_empty() {
+                    clipboard.set_clipboard_text(&selected);
+                }
+                None
+            }
+            SettingsClipboardCommand::Cut => {
+                if snapshot.read_only || snapshot.selection.is_empty() {
+                    return None;
+                }
+                clipboard.set_clipboard_text(&selected);
+                Some(ContentEvent::Commit {
+                    text: String::new(),
+                    replacement: Some(snapshot.selection),
+                })
+            }
+        }
+    }
+
+    pub(super) fn settings_event(&mut self, event: &Event, w: &mut Window) -> Result<bool> {
+        if self.settings_restoring_blocks(event) {
             return Ok(true);
         }
         if self.settings_shell_event(event, w)? {
             return Ok(true);
         }
-        if self
-            .nav_mgr
-            .navigation
-            .as_ref()
-            .is_some_and(|n| n.busy || !n.host.input_open)
-            && matches!(
-                event,
-                Event::Mouse(_)
-                    | Event::Key(_)
-                    | Event::Accessibility { .. }
-                    | Event::TextCommit { .. }
-                    | Event::TextPreedit { .. }
-                    | Event::TextCommand(_)
-            )
-        {
+        if self.settings_nav_blocks(event) {
             return Ok(true);
         }
         if let Event::TextKey(tekes_ui_platform_macos::TextKeyEvent::Finished { context, .. }) =
@@ -1896,24 +1991,9 @@ impl Host {
                                     tekes_ui_controls::TextEditCommand::Undo
                                 }));
                             }
-                            "c" | "x" => {
-                                if let Some(surface) = settings.form.host().focused_text()
-                                    && !surface.input().selection().is_empty()
-                                {
-                                    w.set_clipboard_text(&surface.input().selected_text());
-                                    if shortcut == "x" {
-                                        routed = Some(ContentEvent::TextCommand(
-                                            tekes_ui_controls::TextEditCommand::DeleteBackward,
-                                        ));
-                                    }
-                                }
-                            }
-                            "v" => {
-                                if let Some(text) = w.clipboard_text() {
-                                    routed = Some(ContentEvent::Commit {
-                                        text,
-                                        replacement: None,
-                                    });
+                            "c" | "x" | "v" => {
+                                if let Some(cmd) = settings_clipboard_command(event) {
+                                    routed = self.settings_form_clipboard_event(cmd, settings, w);
                                 }
                             }
                             _ => {
@@ -1981,24 +2061,10 @@ impl Host {
             }
             Event::TextCommand(command) => match command {
                 tekes_ui_platform_macos::TextEditCommand::Copy
-                | tekes_ui_platform_macos::TextEditCommand::Cut => {
-                    if let Some(surface) = settings.form.host().focused_text()
-                        && !surface.input().selection().is_empty()
-                    {
-                        w.set_clipboard_text(&surface.input().selected_text());
-                        if *command == tekes_ui_platform_macos::TextEditCommand::Cut {
-                            routed = Some(ContentEvent::TextCommand(
-                                tekes_ui_controls::TextEditCommand::DeleteBackward,
-                            ));
-                        }
-                    }
-                }
-                tekes_ui_platform_macos::TextEditCommand::Paste => {
-                    if let Some(text) = w.clipboard_text() {
-                        routed = Some(ContentEvent::Commit {
-                            text,
-                            replacement: None,
-                        });
+                | tekes_ui_platform_macos::TextEditCommand::Cut
+                | tekes_ui_platform_macos::TextEditCommand::Paste => {
+                    if let Some(cmd) = settings_clipboard_command(event) {
+                        routed = self.settings_form_clipboard_event(cmd, settings, w);
                     }
                 }
                 _ => {
@@ -5007,6 +5073,289 @@ mod form_keyboard_owner_tests {
         );
         assert!(host.actual_toolbar_owner().is_none());
         assert!(surface.borrow().sidebar.host().focused().is_none());
+        drop(host);
+        drop(surface);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn settings_clipboard_respects_marked_read_only_and_cuts_full_selection() {
+        use std::cell::RefCell;
+        use tekes_ui_controls::composition::TextFieldContent;
+        use tekes_ui_module_runtime::ContentClipboard;
+        use tekes_ui_platform_macos::{Modifiers, TextEditCommand as NativeCmd};
+
+        struct MockClipboard {
+            text: RefCell<Option<String>>,
+            writes: RefCell<Vec<String>>,
+        }
+        impl ContentClipboard for MockClipboard {
+            fn clipboard_text(&self) -> Option<String> {
+                self.text.borrow().clone()
+            }
+            fn set_clipboard_text(&self, text: &str) {
+                *self.text.borrow_mut() = Some(text.to_owned());
+                self.writes.borrow_mut().push(text.to_owned());
+            }
+        }
+
+        let source = r#"
+schema_version = 1
+namespace = "tekes-clipboard-test"
+provider = "clipboard.settings"
+
+[[pages]]
+id = "general"
+label = "General"
+
+[[groups]]
+id = "editing"
+page = "general"
+label = "Editing"
+
+[[groups.items]]
+id = "text"
+label = "Text"
+
+[[groups.items.fields]]
+id = "title"
+path = ["editing", "title"]
+label = "Title"
+type = "string"
+default = "Hello world"
+
+[[groups.items.fields]]
+id = "locked"
+path = ["editing", "locked"]
+label = "Locked"
+type = "string"
+default = "ReadOnlyVal"
+"#;
+        let (mut host, surface, path) = fixture_source(source);
+        let shared = host.settings_mgr.settings.as_ref().unwrap().clone();
+        let clipboard = MockClipboard {
+            text: RefCell::new(Some("CLIP".into())),
+            writes: RefCell::new(Vec::new()),
+        };
+        let cmd_key = |ch: &str| {
+            Event::Key(KeyEvent {
+                kind: KeyEventKind::Down,
+                key_code: 0,
+                characters: ch.into(),
+                characters_ignoring_modifiers: ch.into(),
+                modifiers: Modifiers {
+                    command: true,
+                    ..Modifiers::NONE
+                },
+                is_repeat: false,
+            })
+        };
+
+        // Focus "title" (ComponentId(100)), collapse selection to end, and enter IME preedit.
+        {
+            let mut s = shared.borrow_mut();
+            assert!(s.form.focus(Some(ComponentId(100)), true));
+            s.form.with_host_mut(|host| {
+                host.get_mut(ComponentId(100))
+                    .unwrap()
+                    .component_mut::<TextFieldContent>()
+                    .unwrap()
+                    .select_range(11..11);
+            });
+        }
+        render_original_panels(&mut host);
+        host.settings_form_input(&ContentEvent::Preedit {
+            text: "ni".into(),
+            selection: 2..2,
+            clauses: std::iter::once(0..2).collect(),
+            replacement: None,
+        })
+        .unwrap();
+        {
+            let mut s = shared.borrow_mut();
+            assert!(s.form.host().focused_text().unwrap().marked().is_some());
+            for ev in [
+                cmd_key("v"),
+                cmd_key("x"),
+                Event::TextCommand(NativeCmd::Paste),
+                Event::TextCommand(NativeCmd::Cut),
+            ] {
+                let cmd = settings_clipboard_command(&ev).unwrap();
+                assert!(
+                    host.settings_form_clipboard_event(cmd, &mut s, &clipboard)
+                        .is_none()
+                );
+            }
+            let surf = s.form.host().focused_text().unwrap();
+            assert_eq!(surf.text(), "Hello worldni");
+            assert_eq!(surf.marked(), Some(11..13));
+            assert!(clipboard.writes.borrow().is_empty());
+        }
+
+        // Unmark and verify Cmd+X / TextCommand::Cut copy and delete the full selection.
+        host.settings_form_input(&ContentEvent::Unmark).unwrap();
+        {
+            let mut s = shared.borrow_mut();
+            s.form.with_host_mut(|host| {
+                host.get_mut(ComponentId(100))
+                    .unwrap()
+                    .component_mut::<TextFieldContent>()
+                    .unwrap()
+                    .select_range(6..13);
+            });
+        }
+        {
+            let cmd = settings_clipboard_command(&cmd_key("x")).unwrap();
+            let routed = {
+                let mut s = shared.borrow_mut();
+                host.settings_form_clipboard_event(cmd, &mut s, &clipboard)
+                    .unwrap()
+            };
+            host.settings_form_input(&routed).unwrap();
+            assert_eq!(clipboard.clipboard_text().as_deref(), Some("worldni"));
+            let s = shared.borrow();
+            assert_eq!(s.form.host().focused_text().unwrap().text(), "Hello ");
+        }
+
+        // Test TextCommand::Cut on multi-char selection "ell" (1..4).
+        {
+            let mut s = shared.borrow_mut();
+            s.form.with_host_mut(|host| {
+                host.get_mut(ComponentId(100))
+                    .unwrap()
+                    .component_mut::<TextFieldContent>()
+                    .unwrap()
+                    .select_range(1..4);
+            });
+        }
+        {
+            let cmd = settings_clipboard_command(&Event::TextCommand(NativeCmd::Cut)).unwrap();
+            let routed = {
+                let mut s = shared.borrow_mut();
+                host.settings_form_clipboard_event(cmd, &mut s, &clipboard)
+                    .unwrap()
+            };
+            host.settings_form_input(&routed).unwrap();
+            assert_eq!(clipboard.clipboard_text().as_deref(), Some("ell"));
+            let s = shared.borrow();
+            assert_eq!(s.form.host().focused_text().unwrap().text(), "Ho ");
+        }
+
+        // Verify Paste replaces selection and Copy copies selection when unmarked & editable.
+        {
+            let mut s = shared.borrow_mut();
+            s.form.with_host_mut(|host| {
+                host.get_mut(ComponentId(100))
+                    .unwrap()
+                    .component_mut::<TextFieldContent>()
+                    .unwrap()
+                    .select_range(1..3);
+            });
+        }
+        {
+            let cmd = settings_clipboard_command(&cmd_key("c")).unwrap();
+            let mut s = shared.borrow_mut();
+            assert!(
+                host.settings_form_clipboard_event(cmd, &mut s, &clipboard)
+                    .is_none()
+            );
+            assert_eq!(clipboard.clipboard_text().as_deref(), Some("o "));
+        }
+        *clipboard.text.borrow_mut() = Some("i!".into());
+        {
+            let cmd = settings_clipboard_command(&Event::TextCommand(NativeCmd::Paste)).unwrap();
+            let routed = {
+                let mut s = shared.borrow_mut();
+                host.settings_form_clipboard_event(cmd, &mut s, &clipboard)
+                    .unwrap()
+            };
+            host.settings_form_input(&routed).unwrap();
+            let s = shared.borrow();
+            assert_eq!(s.form.host().focused_text().unwrap().text(), "Hi!");
+        }
+
+        // Focus read_only field (ComponentId(101)), select "Read", and verify Cut/Paste are blocked.
+        render_original_panels(&mut host);
+        {
+            let mut s = shared.borrow_mut();
+            assert!(s.form.focus(Some(ComponentId(101)), true));
+            s.form.with_host_mut(|host| {
+                let field = host
+                    .get_mut(ComponentId(101))
+                    .unwrap()
+                    .component_mut::<TextFieldContent>()
+                    .unwrap();
+                field.set_read_only(true);
+                field.select_range(0..4);
+            });
+        }
+        render_original_panels(&mut host);
+        clipboard.writes.borrow_mut().clear();
+        {
+            let mut s = shared.borrow_mut();
+            for ev in [
+                cmd_key("v"),
+                cmd_key("x"),
+                Event::TextCommand(NativeCmd::Paste),
+                Event::TextCommand(NativeCmd::Cut),
+            ] {
+                let cmd = settings_clipboard_command(&ev).unwrap();
+                assert!(
+                    host.settings_form_clipboard_event(cmd, &mut s, &clipboard)
+                        .is_none()
+                );
+            }
+            assert_eq!(s.form.host().focused_text().unwrap().text(), "ReadOnlyVal");
+            assert!(clipboard.writes.borrow().is_empty());
+        }
+
+        drop(host);
+        drop(surface);
+        std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn settings_restoring_and_nav_busy_gates_block_text_key_and_text_unmark() {
+        use tekes_ui_platform_macos::{
+            KeyEvent, KeyEventKind, Modifiers, TextKeyContext, TextKeyDisposition, TextKeyEvent,
+        };
+
+        let source = include_str!("test_fixtures/apphost.settings.toml");
+        let (host, surface, path) = fixture_source(source);
+        let text_key_ev = Event::TextKey(TextKeyEvent::Finished {
+            context: TextKeyContext {
+                id: 1,
+                key: KeyEvent {
+                    kind: KeyEventKind::Down,
+                    key_code: 48,
+                    characters: "\t".into(),
+                    characters_ignoring_modifiers: "\t".into(),
+                    modifiers: Modifiers::NONE,
+                    is_repeat: false,
+                },
+                composing_at_start: false,
+            },
+            input_context_handled: Some(false),
+            disposition: TextKeyDisposition::Unhandled,
+            text_callbacks: 0,
+            command_callbacks: 0,
+        });
+        let unmark_ev = Event::TextUnmark;
+
+        assert!(!host.settings_restoring_blocks(&text_key_ev));
+        assert!(!host.settings_restoring_blocks(&unmark_ev));
+        assert!(!Host::settings_nav_blocks_flag(false, &text_key_ev));
+        assert!(!Host::settings_nav_blocks_flag(false, &unmark_ev));
+
+        surface.borrow_mut().set_restoring_for_test(true);
+        assert!(surface.borrow().restoring());
+        assert!(host.settings_restoring_blocks(&text_key_ev));
+        assert!(host.settings_restoring_blocks(&unmark_ev));
+        surface.borrow_mut().set_restoring_for_test(false);
+
+        assert!(Host::settings_nav_blocks_flag(true, &text_key_ev));
+        assert!(Host::settings_nav_blocks_flag(true, &unmark_ev));
+
         drop(host);
         drop(surface);
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();

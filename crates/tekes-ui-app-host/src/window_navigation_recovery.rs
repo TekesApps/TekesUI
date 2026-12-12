@@ -6,9 +6,8 @@ use tekes_ui_controls::{
     ButtonVariant, Insets,
     composition::{Button, Content, ContentHost, PanelContent, StackContent, TextContent},
 };
-use tekes_ui_macos_bridge::{
-    WindowContentAccessibilityExt,
-    content_accessibility::{ContentAccessibilityOwner, ContentAccessibilitySnapshot},
+use tekes_ui_macos_bridge::content_accessibility::{
+    ContentAccessibilityOwner, ContentAccessibilitySnapshot,
 };
 use tekes_ui_platform_macos::AccessibilityAction;
 use tekes_ui_scene::Size;
@@ -386,10 +385,10 @@ impl Host {
         Some((ContentAccessibilityOwner(NAV_RECOVERY_OWNER), snapshot))
     }
 
-    pub(super) fn navigation_recovery_event(
+    pub(super) fn navigation_recovery_event<W: super::HostEventWindow>(
         &mut self,
         event: &Event,
-        w: &Window,
+        w: &W,
     ) -> Result<RecoveryEventResult> {
         if self.nav_mgr.recovery_surface.is_none()
             || self.settings_mgr.is_settings_window
@@ -400,12 +399,14 @@ impl Host {
                 .is_some_and(|s| s.borrow().open)
             || self.open_toolbar().is_some()
             || self.switcher_overlay_active()
+            || (!matches!(event, Event::Accessibility { .. })
+                && self.local_overlay_panel().is_some())
         {
             return Ok(RecoveryEventResult::Unhandled);
         }
 
         if let Event::Accessibility { target, action } = event
-            && let Some(publication) = w.content_accessibility_publication()
+            && let Some(publication) = w.accessibility_publication()
             && publication.owner(*target) == Some(ContentAccessibilityOwner(NAV_RECOVERY_OWNER))
         {
             let response = {
@@ -554,7 +555,10 @@ impl Host {
         Ok(RecoveryEventResult::Unhandled)
     }
 
-    fn apply_navigation_recovery_actions(&mut self, w: &Window) -> Result<()> {
+    fn apply_navigation_recovery_actions<W: super::HostEventWindow>(
+        &mut self,
+        w: &W,
+    ) -> Result<()> {
         let actions = {
             let Some(surface) = &mut self.nav_mgr.recovery_surface else {
                 return Ok(());
@@ -587,7 +591,7 @@ impl Host {
                         false
                     };
                     if !handled_by_callback {
-                        self.open_settings(w)?;
+                        w.open_settings_on_host(self)?;
                     }
                     w.request_redraw();
                 }
@@ -627,7 +631,7 @@ impl Host {
                             break;
                         }
                         NavigationWorkspaceSwitch::OpenWindow(request) => {
-                            request.app.open(w, request.config)?;
+                            w.open_app_window(request.app, request.config)?;
                             w.request_redraw();
                         }
                     }
