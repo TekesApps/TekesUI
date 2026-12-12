@@ -14,7 +14,13 @@
 
 ### 架构关系与已交付边界（2026-10-26）
 
-当前 `v0.4.13` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+当前 `v0.5.0` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+
+### 交互手感、无障碍、虚拟化与宿主能力演进（`v0.5.0` / #131, #439, #444–#457, #465–#498）
+
+- **审计缺陷收敛（#465–#474, PR #475）**：修复 `ToolbarItem`/`RadioGroup`/`Tooltip`/`List`/`Tree`/`DataTable` 状态与选中连续性、补齐组合输入与模态焦点恢复/AX 隔离，并落地跨 `AppHost` 文本编辑、可读性与键盘路由一致性修复。
+- **操作精度、动效连续性、光学排版与 RTL 镜像（#476–#495, #497, PRs #484, #490, #495, #499）**：补齐触控容差/滞回阈值/滚轮穿透抑制/菜单安全三角/漫游索引/键盘焦点环、`ReducedMotion` 与 `FlipTransition`、OKLCH/等宽数字与 CoreText 光学尺寸/标点悬挂/孤字抑制、macOS `NSHapticFeedback` 与滑块/滚动吸附、Toast Undo，以及从基础容器到二级控件（`Toast`/`Banner`/`Field`/`NumberField`/`Tree`/`DataTable`/`Tabs`）的 `LayoutDirection::Rtl` 镜像和端到端宿主排版链路（`shape_label_with_typography`）。
+- **虚拟集合契约、状态原语与宿主导航能力（#131, #439, #444–#457, #496, #498）**：新增 [`docs/design/virtual-collection-contract.md`](docs/design/virtual-collection-contract.md) 与可选纯 Rust O(log N) `VirtualViewport` / `VirtualHeightIndex`、无依赖可选 `ux_primitives`（乐观更新、SWR 重验证、URL 状态、预取意图、本地编辑队列、LWW 与对称选项审计），并合入 `TextRole::MultilineBody`、阅读重排锚点、原生目录选择、PDFKit/Open With/`⌘S` 与独立导航历史栈恢复。物理硬件输入、真机 IME、VoiceOver、实机 GPU 像素审计与 120Hz/8.33ms 性能目标继续保持独立未验证边界。
 
 ### 性能收敛、兼容对齐与跨列叠加层 Escape 路由修复（`v0.4.13` / #414, #423–#429, #44, #85）
 
