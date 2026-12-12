@@ -456,60 +456,150 @@ pub struct Host {
     diagnostics: HostDiagnostics,
 }
 impl Host {
-    fn visible_text_cursor_regions(&mut self) -> Vec<Rect> {
+    fn cursor_region(
+        rect: Rect,
+        icon: tekes_ui_platform_macos::CursorIcon,
+    ) -> tekes_ui_platform_macos::CursorRegion {
+        tekes_ui_platform_macos::CursorRegion {
+            origin: tekes_ui_platform_macos::Point {
+                x: rect.min_x() as f64,
+                y: rect.min_y() as f64,
+            },
+            size: tekes_ui_platform_macos::Size {
+                width: rect.size.width as f64,
+                height: rect.size.height as f64,
+            },
+            icon,
+        }
+    }
+
+    fn axis_cursor_icon(axis: Axis) -> tekes_ui_platform_macos::CursorIcon {
+        match axis {
+            Axis::Horizontal => tekes_ui_platform_macos::CursorIcon::ResizeHorizontal,
+            Axis::Vertical => tekes_ui_platform_macos::CursorIcon::ResizeVertical,
+        }
+    }
+
+    fn push_host_cursor_regions(
+        host: &ContentHost,
+        clip: Option<Rect>,
+        include_resizes: bool,
+        text_regions: &mut Vec<tekes_ui_platform_macos::CursorRegion>,
+        hand_regions: &mut Vec<tekes_ui_platform_macos::CursorRegion>,
+        resize_regions: &mut Vec<tekes_ui_platform_macos::CursorRegion>,
+    ) {
+        let clip_rect = |r: Rect| match clip {
+            Some(bound) => r.intersection(&bound),
+            None => Some(r),
+        };
+        text_regions.extend(
+            host.text_cursor_regions()
+                .into_iter()
+                .filter_map(clip_rect)
+                .map(|r| Self::cursor_region(r, tekes_ui_platform_macos::CursorIcon::IBeam)),
+        );
+        hand_regions.extend(
+            host.pointer_hand_cursor_regions()
+                .into_iter()
+                .filter_map(clip_rect)
+                .map(|r| Self::cursor_region(r, tekes_ui_platform_macos::CursorIcon::PointingHand)),
+        );
+        if include_resizes {
+            resize_regions.extend(host.resize_cursor_regions().into_iter().filter_map(
+                |(r, axis)| {
+                    clip_rect(r).map(|r| Self::cursor_region(r, Self::axis_cursor_icon(axis)))
+                },
+            ));
+        }
+    }
+
+    fn visible_content_cursor_regions(
+        &mut self,
+        include_panel_resizes: bool,
+    ) -> Vec<tekes_ui_platform_macos::CursorRegion> {
+        let mut text_regions = Vec::new();
+        let mut hand_regions = Vec::new();
+        let mut resize_regions = Vec::new();
         if let Some(tabs) = &self.layout.presentation_tabs
             && tabs.content_host().input_overlay_owner().is_some()
         {
-            return tabs.content_host().text_cursor_regions();
-        }
-        if let Some(grid) = &self.layout.presentation_creation_grid
+            Self::push_host_cursor_regions(
+                tabs.content_host(),
+                None,
+                include_panel_resizes,
+                &mut text_regions,
+                &mut hand_regions,
+                &mut resize_regions,
+            );
+        } else if let Some(grid) = &self.layout.presentation_creation_grid
             && grid.host.input_overlay_owner().is_some()
         {
-            return grid.host.text_cursor_regions();
-        }
-        if let Some(target) = self.open_toolbar()
+            Self::push_host_cursor_regions(
+                &grid.host,
+                None,
+                include_panel_resizes,
+                &mut text_regions,
+                &mut hand_regions,
+                &mut resize_regions,
+            );
+        } else if let Some(target) = self.open_toolbar()
             && let Some(index) = self.toolbar_container(target)
         {
-            return self.panel_mgr.panels[index]
-                .mounted_toolbar
-                .host
-                .content_host()
-                .text_cursor_regions();
-        }
-        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
-            .map(|i| self.panel_input_open(i))
-            .collect();
-        let mut regions = Vec::new();
-        for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
-            if !panel.bounds.is_empty() && open_panels[index] {
-                let clip = if self.layout.presentation.is_some() {
-                    panel
-                        .content_frame()
-                        .intersection(&panel.clip)
-                        .unwrap_or_default()
-                } else {
-                    panel.content_frame()
-                };
-                if let Some(local) = &mut panel.local {
-                    local.with_host(&mut |host| {
-                        regions.extend(
-                            host.text_cursor_regions()
-                                .into_iter()
-                                .filter_map(|region| region.intersection(&clip)),
-                        );
-                    });
-                }
-            }
-            // The original Focus presenter also owns Window controls when its
-            // body is hidden by expanded Others. Use mounted control geometry.
-            regions.extend(
-                panel
+            Self::push_host_cursor_regions(
+                self.panel_mgr.panels[index]
                     .mounted_toolbar
                     .host
-                    .content_host()
-                    .text_cursor_regions(),
+                    .content_host(),
+                None,
+                include_panel_resizes,
+                &mut text_regions,
+                &mut hand_regions,
+                &mut resize_regions,
             );
+        } else {
+            let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+                .map(|i| self.panel_input_open(i))
+                .collect();
+            for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+                if !panel.bounds.is_empty() && open_panels[index] {
+                    let clip = if self.layout.presentation.is_some() {
+                        panel
+                            .content_frame()
+                            .intersection(&panel.clip)
+                            .unwrap_or_default()
+                    } else {
+                        panel.content_frame()
+                    };
+                    if let Some(local) = &mut panel.local {
+                        local.with_host(&mut |host| {
+                            Self::push_host_cursor_regions(
+                                host,
+                                Some(clip),
+                                include_panel_resizes,
+                                &mut text_regions,
+                                &mut hand_regions,
+                                &mut resize_regions,
+                            );
+                        });
+                    }
+                }
+                // The original Focus presenter also owns Window controls when its
+                // body is hidden by expanded Others. Use mounted control geometry.
+                Self::push_host_cursor_regions(
+                    panel.mounted_toolbar.host.content_host(),
+                    None,
+                    include_panel_resizes,
+                    &mut text_regions,
+                    &mut hand_regions,
+                    &mut resize_regions,
+                );
+            }
         }
+        // Native lookup is back-to-front: panel splitters precede links/text,
+        // and top-level splitters appended by the caller retain highest priority.
+        let mut regions = text_regions;
+        regions.extend(hand_regions);
+        regions.extend(resize_regions);
         regions
     }
 
@@ -1224,38 +1314,14 @@ impl Host {
         if self.layout.presentation.is_some() {
             resize_regions.extend(self.presentation_resize_regions());
         }
-        let mut cursor_regions: Vec<_> = self
-            .visible_text_cursor_regions()
-            .into_iter()
-            .map(|r| tekes_ui_platform_macos::CursorRegion {
-                origin: tekes_ui_platform_macos::Point {
-                    x: r.min_x() as f64,
-                    y: r.min_y() as f64,
-                },
-                size: tekes_ui_platform_macos::Size {
-                    width: r.size.width as f64,
-                    height: r.size.height as f64,
-                },
-                icon: tekes_ui_platform_macos::CursorIcon::IBeam,
-            })
-            .collect();
-        // Native lookup is back-to-front: splitters retain priority over text.
-        cursor_regions.extend(resize_regions.into_iter().map(|(r, axis)| {
-            tekes_ui_platform_macos::CursorRegion {
-                origin: tekes_ui_platform_macos::Point {
-                    x: r.min_x() as f64,
-                    y: r.min_y() as f64,
-                },
-                size: tekes_ui_platform_macos::Size {
-                    width: r.size.width as f64,
-                    height: r.size.height as f64,
-                },
-                icon: match axis {
-                    Axis::Horizontal => tekes_ui_platform_macos::CursorIcon::ResizeHorizontal,
-                    Axis::Vertical => tekes_ui_platform_macos::CursorIcon::ResizeVertical,
-                },
-            }
-        }));
+        let mut cursor_regions = self.visible_content_cursor_regions(!transitioning);
+        // Native lookup is back-to-front: top-level splitters retain priority over
+        // panel splitters, links, and text.
+        cursor_regions.extend(
+            resize_regions
+                .into_iter()
+                .map(|(r, axis)| Self::cursor_region(r, Self::axis_cursor_icon(axis))),
+        );
         w.set_cursor_regions(cursor_regions);
         self.sync_navigation_recovery_surface(whole, content_boundary)?;
         let mut recovery_scene = Scene::new();
@@ -5499,6 +5565,93 @@ mod shared_settings_owner_tests {
         assert_eq!(
             saved.lock().unwrap().as_slice(),
             &[crate::SAVE_DOCUMENT_COMMAND, crate::SAVE_DOCUMENT_COMMAND]
+        );
+    }
+
+    #[test]
+    fn visible_content_cursor_regions_collect_panel_splitters_links_and_text_with_precedence() {
+        use crate::{AppWindow, LocalContainer};
+        use tekes_ui_controls::composition::{
+            Content, LinkContent, SplitViewConfig, SplitViewConstruction, SplitViewContent,
+            SplitViewSlotIds, StackContent, TextContent, TextFieldContent,
+        };
+        use tekes_ui_platform_macos::CursorIcon;
+
+        let split = SplitViewContent::try_new(SplitViewConstruction {
+            config: SplitViewConfig::default(),
+            slots: SplitViewSlotIds {
+                leading: ComponentId(11),
+                trailing: ComponentId(12),
+                divider: ComponentId(13),
+            },
+            leading: Content::new(ComponentId(16), TextContent::new("Left")),
+            trailing: Content::new(ComponentId(15), TextFieldContent::new("Note", "hello")),
+            budget: 64 * 1024 * 1024,
+        })
+        .unwrap();
+        let container = LocalContainer::new(
+            "panel",
+            Content::new(
+                ComponentId(100),
+                StackContent::vertical(
+                    8.,
+                    vec![
+                        Content::new(ComponentId(14), LinkContent::new("Open Docs")),
+                        Content::new(ComponentId(10), split),
+                    ],
+                ),
+            ),
+        )
+        .unwrap();
+        let mut h = AppWindow::from_columns(vec![container.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(h.mount_columns());
+        let frame = Rect::new(0., 0., 400., 240.);
+        h.panel_mgr.panels[0]
+            .geometry_with_header(frame, 1., 0., 0.)
+            .unwrap();
+        h.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .render(
+                &mut Scene::new(),
+                &mut h.text,
+                frame,
+                frame,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+
+        let regions = h.visible_content_cursor_regions(true);
+        let ibeam_idx = regions
+            .iter()
+            .position(|r| r.icon == CursorIcon::IBeam)
+            .expect("text cursor region");
+        let hand_idx = regions
+            .iter()
+            .position(|r| r.icon == CursorIcon::PointingHand)
+            .expect("pointing hand cursor region");
+        let resize_idx = regions
+            .iter()
+            .position(|r| r.icon == CursorIcon::ResizeHorizontal)
+            .expect("panel split resize cursor region");
+        // Native lookup is back-to-front: panel splitters must follow text and links.
+        assert!(ibeam_idx < resize_idx);
+        assert!(hand_idx < resize_idx);
+
+        let transitioning = h.visible_content_cursor_regions(false);
+        assert!(
+            transitioning
+                .iter()
+                .all(|r| r.icon != CursorIcon::ResizeHorizontal)
+        );
+        assert!(transitioning.iter().any(|r| r.icon == CursorIcon::IBeam));
+        assert!(
+            transitioning
+                .iter()
+                .any(|r| r.icon == CursorIcon::PointingHand)
         );
     }
 }

@@ -65,17 +65,10 @@ impl NumberFormat for IntegerNumberFormat {
     }
     fn parse(&self, text: &str) -> std::result::Result<f64, NumberParseError> {
         let text = self.strip_suffix(text);
-        if text.is_empty() || matches!(text, "+" | "-") {
-            return Err(NumberParseError::Incomplete);
-        }
-        if !text
-            .bytes()
-            .enumerate()
-            .all(|(i, byte)| byte.is_ascii_digit() || (i == 0 && matches!(byte, b'+' | b'-')))
-        {
-            return Err(NumberParseError::Invalid);
-        }
-        let value = text.parse::<i64>().map_err(|_| NumberParseError::Invalid)?;
+        let normalized = DecimalNumberFormat::normalize_forgiving_input(text, false)?;
+        let value = normalized
+            .parse::<i64>()
+            .map_err(|_| NumberParseError::Invalid)?;
         let as_f64 = value as f64;
         if as_f64.is_finite() && as_f64 as i64 == value {
             Ok(as_f64)
@@ -133,6 +126,11 @@ fn build_number_control(field: &crate::Field, initial: f64) -> Result<NumberFiel
         ),
         _ => None,
     }
+    .map(|control| {
+        control
+            .with_forgiving_input(true)
+            .with_deferred_validation(true)
+    })
     .ok_or_else(|| {
         SettingsError::InvalidSchema(format!(
             "{}: invalid numeric control configuration",

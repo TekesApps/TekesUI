@@ -58,6 +58,7 @@ pub struct PopoverContent {
     enabled: bool,
     anchor: Option<(ComponentId, u64)>,
     restore: Option<(ComponentId, u64)>,
+    restore_fallbacks: Vec<(ComponentId, u64)>,
     session: Option<PopoverSession>,
     generation: u64,
     paint_session: Option<PopoverSession>,
@@ -114,6 +115,7 @@ impl PopoverContent {
             enabled: true,
             anchor: None,
             restore: None,
+            restore_fallbacks: Vec::new(),
             session: None,
             generation: 0,
             paint_session: None,
@@ -166,6 +168,9 @@ impl PopoverContent {
     }
     pub(super) fn return_focus(&self) -> Option<(ComponentId, u64)> {
         self.restore
+    }
+    pub(super) fn return_focus_fallbacks(&self) -> &[(ComponentId, u64)] {
+        &self.restore_fallbacks
     }
     fn record_close(&mut self, reason: PopoverCloseReason) {
         if let Some(session) = self.session.take() {
@@ -506,6 +511,9 @@ impl ContentHost {
         } else {
             self.capture_focus()
         };
+        let restore_fallbacks = restore
+            .map(|target| self.capture_focus_fallbacks_in(self.scope(), target))
+            .unwrap_or_default();
         let node = self
             .root
             .find(owner)
@@ -554,6 +562,7 @@ impl ContentHost {
         };
         popup.anchor = Some(binding);
         popup.restore = restore;
+        popup.restore_fallbacks = restore_fallbacks;
         popup.session = Some(session);
         popup.paint_session = Some(session);
         popup.last_close = None;
@@ -569,12 +578,18 @@ impl ContentHost {
     /// A stale completion from an earlier opening or replaced owner cannot close
     /// the current form. Saving/error updates stay in the original body tree.
     pub fn close_popover(&mut self, session: PopoverSession) -> bool {
-        let restore = self
+        let (restore, restore_fallbacks) = self
             .root
             .find(session.owner)
             .filter(|node| node.mount == session.mount)
             .and_then(|node| node.component::<PopoverContent>())
-            .and_then(PopoverContent::return_focus);
+            .map(|popup| {
+                (
+                    popup.return_focus(),
+                    popup.return_focus_fallbacks().to_vec(),
+                )
+            })
+            .unwrap_or((None, Vec::new()));
         let closed = self
             .root
             .find_mut(session.owner)
@@ -588,7 +603,7 @@ impl ContentHost {
             // Finish the explicit original owner's intent only if no newer
             // eligible focus owner has already taken over.
             if self.focused.is_none() {
-                self.restore_focus(restore);
+                self.restore_focus_with_fallbacks(restore, &restore_fallbacks);
             }
             self.dirty = true;
         }
@@ -700,6 +715,7 @@ impl ContentHost {
                 for scope in &mut self.overlay_scopes {
                     if scope.id == id {
                         scope.restore = None;
+                        scope.restore_fallbacks.clear();
                     }
                 }
             }

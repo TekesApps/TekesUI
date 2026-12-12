@@ -2,6 +2,18 @@
 
 pub use crate::generated::{ControlSize, CornerRadius, Motion, Spacing, Stroke};
 
+/// Canonical container adaptation width breakpoints (logical pt) from `design/source/layout.json`.
+pub mod container_breakpoints {
+    /// Below this width, single-action row layout applies.
+    pub const SINGLE_ACTION_ROW_BELOW: f32 = 320.0;
+    /// Below this width, secondary actions collapse into overflow.
+    pub const SECONDARY_ACTIONS_OVERFLOW_BELOW: f32 = 384.0;
+    /// Below this width, labels switch to compact form.
+    pub const LABELS_COMPACT_BELOW: f32 = 480.0;
+    /// At or above this width, expanded container layout applies.
+    pub const EXPANDED_MIN: f32 = 576.0;
+}
+
 impl CornerRadius {
     /// Child radius for concentric nested geometry, floored by `radius-square`.
     ///
@@ -95,5 +107,16 @@ mod tests {
             ControlSize::SelectorKnob.value()
         );
         assert_ne!(ControlSize::InlineAction, ControlSize::SelectorKnob);
+    }
+
+    #[test]
+    fn container_breakpoints_match_canonical_layout_values() {
+        assert_eq!(container_breakpoints::SINGLE_ACTION_ROW_BELOW, 320.0);
+        assert_eq!(
+            container_breakpoints::SECONDARY_ACTIONS_OVERFLOW_BELOW,
+            384.0
+        );
+        assert_eq!(container_breakpoints::LABELS_COMPACT_BELOW, 480.0);
+        assert_eq!(container_breakpoints::EXPANDED_MIN, 576.0);
     }
 }

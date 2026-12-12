@@ -5,8 +5,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
+use tekes_ui_motion::{Motion, MotionOptions, MotionSpec, Spring};
 static NEXT_REVEAL: AtomicU64 = AtomicU64::new(1);
-use tekes_ui_motion::{Motion, MotionSpec, TimingCurve};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ScrollRevealPlacement {
@@ -51,37 +51,49 @@ pub struct ScrollRevealResult {
 }
 #[derive(Clone, Debug)]
 pub(super) struct RevealTransition {
-    from: Point,
     to: Point,
     elapsed: Duration,
-    progress: ProgressTransition,
+    x: ProgressTransition,
+    y: ProgressTransition,
 }
 impl RevealTransition {
-    fn new(from: Point, to: Point) -> Self {
-        let [x1, y1, x2, y2] = proposal::control_easing("disclosure_reveal")
-            .expect("existing standard reveal easing binding");
-        let motion = Motion::new(MotionSpec::Tween {
-            duration: Duration::from_secs_f64(f64::from(
-                proposal::duration("geometry").expect("existing geometry duration"),
-            )),
-            curve: TimingCurve::cubic_bezier(
-                f64::from(x1),
-                f64::from(y1),
-                f64::from(x2),
-                f64::from(y2),
-            )
-            .expect("validated standard easing"),
+    fn new(from: Point, to: Point, velocity: Point) -> Self {
+        let duration = Duration::from_secs_f64(f64::from(
+            proposal::duration("geometry")
+                .expect("existing geometry duration")
+                .max(0.001),
+        ));
+        let motion = Motion::new(MotionSpec::Spring(
+            Spring::new(11.5, 1.0).expect("validated scroll reveal spring"),
+        ))
+        .with_options(MotionOptions {
+            logical_duration: Some(duration),
+            max_duration: duration,
+            ..MotionOptions::default()
         });
-        let mut progress = ProgressTransition::default();
-        progress
-            .retarget(1., motion, Duration::ZERO, false)
-            .expect("new monotonic transition");
+        let start_axis = |start: f32, target: f32, vel: f32| {
+            let mut axis = ProgressTransition::new(f64::from(start));
+            if start != target || vel != 0.0 {
+                axis.retarget_with_velocity(
+                    f64::from(target),
+                    f64::from(vel),
+                    motion,
+                    Duration::ZERO,
+                    false,
+                )
+                .expect("new monotonic transition");
+            }
+            axis
+        };
         Self {
-            from,
             to,
             elapsed: Duration::ZERO,
-            progress,
+            x: start_axis(from.x, to.x, velocity.x),
+            y: start_axis(from.y, to.y, velocity.y),
         }
+    }
+    pub(super) fn velocity(&self) -> Point {
+        Point::new(self.x.velocity() as f32, self.y.velocity() as f32)
     }
     pub(super) fn sample(&mut self, dt: f32) -> (Point, bool) {
         let elapsed = Duration::try_from_secs_f64(f64::from(dt))
@@ -91,16 +103,17 @@ impl RevealTransition {
             return (self.to, true);
         };
         self.elapsed = elapsed;
-        let fraction = self
-            .progress
+        let x = self
+            .x
             .advance(elapsed)
-            .expect("monotonic host elapsed time");
-        let mix = |from: f32, to: f32| {
-            (f64::from(from) + (f64::from(to) - f64::from(from)) * fraction) as f32
-        };
+            .expect("monotonic host elapsed time") as f32;
+        let y = self
+            .y
+            .advance(elapsed)
+            .expect("monotonic host elapsed time") as f32;
         (
-            Point::new(mix(self.from.x, self.to.x), mix(self.from.y, self.to.y)),
-            !self.progress.needs_animation(),
+            Point::new(x, y),
+            !self.x.needs_animation() && !self.y.needs_animation(),
         )
     }
 }
@@ -128,10 +141,14 @@ impl ScrollView {
     ) -> PreparedReveal {
         let changed = target != self.offset || self.overscroll != Point::default();
         let animated = options.animated && !self.reduced_motion && target != self.offset;
+        let velocity = self
+            .reveal_animation
+            .as_ref()
+            .map_or(Point::default(), RevealTransition::velocity);
         PreparedReveal {
             generation,
             target,
-            animation: animated.then(|| RevealTransition::new(self.offset, target)),
+            animation: animated.then(|| RevealTransition::new(self.offset, target, velocity)),
             result: ScrollRevealResult {
                 changed,
                 clamped,

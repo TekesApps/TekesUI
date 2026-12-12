@@ -363,6 +363,8 @@ struct MeasuredParagraph {
     paragraph: Rc<Paragraph>,
 }
 
+const POINTER_DRAG_DEAD_ZONE_PT: f32 = 3.5;
+
 /// A single- or multi-line text surface using the shared TextInput and
 /// ScrollArea state models. Layout receives already-shaped text so controls do
 /// not depend on a particular font backend.
@@ -393,6 +395,10 @@ pub struct TextSurface {
     pub(crate) clauses: Vec<Range<usize>>,
     ancestor_clip: Option<Rect>,
     pointer_dragging: bool,
+    pointer_drag_origin: Option<Point>,
+    pointer_drag_crossed_dead_zone: bool,
+    pointer_click_count: u32,
+    pointer_base_range: Range<usize>,
     scrollbar_pointer_active: bool,
     scrollbar_reveal_suppressed: bool,
     pending_reveal: Option<Point>,
@@ -412,6 +418,8 @@ pub(crate) struct PreparedTextPointer {
     input: crate::text_input::TextActionInputSnapshot,
     geometry: (Rect, Rect, Option<Rect>, Point, Option<ParagraphIdentity>),
     interaction: (bool, bool, bool, Option<Point>),
+    point: Point,
+    click_count: u32,
     selection: Option<(usize, usize, u64)>,
     scrollbar: Option<crate::scroll_view::ScrollPointerDecision>,
     navigation: Option<(usize, f32)>,
@@ -463,6 +471,10 @@ impl TextSurface {
             clauses: Vec::new(),
             ancestor_clip: None,
             pointer_dragging: false,
+            pointer_drag_origin: None,
+            pointer_drag_crossed_dead_zone: false,
+            pointer_click_count: 0,
+            pointer_base_range: 0..0,
             scrollbar_pointer_active: false,
             scrollbar_reveal_suppressed: false,
             pending_reveal: None,
@@ -1668,6 +1680,8 @@ impl TextSurface {
                 self.scrollbar_reveal_suppressed,
                 self.pending_reveal,
             ),
+            point,
+            click_count,
             selection,
             scrollbar,
             navigation,
@@ -1723,6 +1737,10 @@ impl TextSurface {
             self.input.unmark();
             self.scroll.apply_pointer_down(scrollbar);
             self.scrollbar_pointer_active = true;
+            self.pointer_drag_origin = None;
+            self.pointer_drag_crossed_dead_zone = false;
+            self.pointer_click_count = 0;
+            self.pointer_base_range = 0..0;
         } else if let Some((anchor, caret, steps)) = decision.selection {
             self.input
                 .apply_decided_selection(anchor, caret, steps, true);
@@ -1734,6 +1752,10 @@ impl TextSurface {
                 preferred_x,
             });
             self.scrollbar_pointer_active = false;
+            self.pointer_drag_origin = Some(decision.point);
+            self.pointer_drag_crossed_dead_zone = false;
+            self.pointer_click_count = decision.click_count.max(1);
+            self.pointer_base_range = anchor.min(caret)..anchor.max(caret);
         }
         self.pointer_dragging = true;
     }
@@ -1798,7 +1820,46 @@ impl TextSurface {
             // gesture after the pointer leaves the track.
             return false;
         }
-        self.select_visual_point(point, true);
+        if self.pointer_click_count <= 1 && !self.pointer_drag_crossed_dead_zone {
+            if let Some(origin) = self.pointer_drag_origin {
+                let dx = point.x - origin.x;
+                let dy = point.y - origin.y;
+                if dx * dx + dy * dy < POINTER_DRAG_DEAD_ZONE_PT * POINTER_DRAG_DEAD_ZONE_PT {
+                    return false;
+                }
+            }
+            self.pointer_drag_crossed_dead_zone = true;
+        }
+        if self.pointer_click_count >= 2 {
+            let hit = self.hit_drag(point);
+            let target_range = if self.pointer_click_count >= 3 {
+                self.input.paragraph_range_at(hit)
+            } else {
+                self.input.word_range_at(self.selection_hit(point, hit))
+            };
+            let base = &self.pointer_base_range;
+            let (anchor, caret) = if target_range.start < base.start {
+                (base.end, target_range.start)
+            } else if target_range.end > base.end {
+                (base.start, target_range.end)
+            } else {
+                (base.start, base.end)
+            };
+            if self.input.anchor != anchor || self.input.caret != caret {
+                self.input.apply_decided_selection(anchor, caret, 1, false);
+            }
+            self.navigation =
+                self.visual_navigation(point, self.input.caret)
+                    .map(|(line, preferred_x)| Navigation {
+                        revision: self.input.edit_revision(),
+                        anchor: self.input.anchor,
+                        caret: self.input.caret,
+                        line,
+                        preferred_x,
+                    });
+        } else {
+            self.select_visual_point(point, true);
+        }
         self.reveal();
         true
     }
@@ -1812,6 +1873,10 @@ impl TextSurface {
 
     pub fn pointer_up(&mut self) {
         self.pointer_dragging = false;
+        self.pointer_drag_origin = None;
+        self.pointer_drag_crossed_dead_zone = false;
+        self.pointer_click_count = 0;
+        self.pointer_base_range = 0..0;
         self.scrollbar_reveal_suppressed = self.scrollbar_pointer_active;
         self.scrollbar_pointer_active = false;
         self.scroll.pointer_up();
@@ -1821,6 +1886,10 @@ impl TextSurface {
     /// deactivation, or disabling. Selection and text contents are preserved.
     pub fn cancel_interaction(&mut self) {
         self.pointer_dragging = false;
+        self.pointer_drag_origin = None;
+        self.pointer_drag_crossed_dead_zone = false;
+        self.pointer_click_count = 0;
+        self.pointer_base_range = 0..0;
         self.scrollbar_pointer_active = false;
         self.scrollbar_reveal_suppressed = false;
         self.scroll.cancel();

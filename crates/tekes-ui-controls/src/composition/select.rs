@@ -683,7 +683,7 @@ impl Component for SelectContent {
                     crate::feedback_view::MenuWheelEvent::Consumed { .. }
                 );
                 return ContentResponse {
-                    consumed: handled,
+                    consumed: was_open || handled,
                     changed: handled,
                     ..Default::default()
                 };

@@ -18,6 +18,17 @@ pub trait FontFallback {
 pub trait Shaper {
     fn shape(&mut self, text: &str, style: &TextStyle, options: &ShapeOptions) -> Paragraph;
 
+    /// Shape `text` with tabular (monospaced) digits when supported by the backend.
+    /// Defaults to [`Shaper::shape`] so existing shapers stay compatible.
+    fn shape_tabular(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        options: &ShapeOptions,
+    ) -> Paragraph {
+        self.shape(text, style, options)
+    }
+
     /// Format an opt-in read-only label using this shaper backend.
     ///
     /// Default implementation delegates to [`Shaper::shape`] and enforces positive line limits

@@ -34,6 +34,7 @@ struct ParagraphLayoutKey {
     role: proposal::TextRole,
     type_scale: u32,
     width: u32,
+    tabular: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -423,11 +424,23 @@ impl CoreTextHost {
         role: proposal::TextRole,
         width: f32,
     ) -> (Rc<Paragraph>, f32) {
+        self.paragraph_layout_with_tabular(value, role, width, false)
+    }
+
+    /// Shape or retrieve from the active frame cache with optional tabular digits (`tnum`).
+    pub fn paragraph_layout_with_tabular(
+        &mut self,
+        value: &str,
+        role: proposal::TextRole,
+        width: f32,
+        tabular: bool,
+    ) -> (Rc<Paragraph>, f32) {
         let key = self.frame_paragraphs.as_ref().map(|_| ParagraphLayoutKey {
             text: value.to_owned(),
             role,
             type_scale: self.type_scale.to_bits(),
             width: width.to_bits(),
+            tabular,
         });
         if let Some(stats) = &mut self.paragraph_diagnostic {
             stats.requests += 1;
@@ -449,7 +462,11 @@ impl CoreTextHost {
         }
         let style = self.role_style(role);
         let begin = self.paragraph_diagnostic.map(|_| std::time::Instant::now());
-        let prepared = self.shaper.prepare(value, &style);
+        let prepared = if tabular {
+            self.shaper.prepare_tabular(value, &style)
+        } else {
+            self.shaper.prepare(value, &style)
+        };
         if let (Some(begin), Some(stats)) = (begin, &mut self.paragraph_diagnostic) {
             stats.prepare_count += 1;
             stats.prepare_ns += begin.elapsed().as_nanos();
@@ -564,6 +581,36 @@ impl ButtonTextRenderer for CoreTextHost {
     fn backing_scale(&self) -> f32 {
         self.scale
     }
+    fn cap_height(&mut self, role: proposal::TextRole) -> Option<f32> {
+        let style = self.role_style(role);
+        let font = self.shaper.fonts().create_font(&style);
+        // SAFETY: `font` is a valid retained `CTFont` created by `CoreTextFonts`.
+        let cap = unsafe { font.cap_height() } as f32;
+        (cap.is_finite() && cap > 0.0).then_some(cap)
+    }
+    fn first_baseline(&mut self, text: &str, role: proposal::TextRole, width: f32) -> Option<f32> {
+        let (paragraph, _) = self.paragraph_layout(text, role, width);
+        paragraph
+            .lines
+            .first()
+            .map(|line| line.baseline_y as f32)
+            .filter(|v| v.is_finite())
+    }
+    fn measure_tabular(&mut self, text: &str, role: proposal::TextRole, width: f32) -> Size {
+        let (paragraph, slot) = self.paragraph_layout_with_tabular(text, role, width, true);
+        Size::new(slot, paragraph.height as f32)
+    }
+    fn draw_tabular(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        role: proposal::TextRole,
+        r: Rect,
+        align: ButtonTextAlign,
+        color: Rgba,
+    ) {
+        self.draw_with_tabular(scene, text, role, r, align, color, true);
+    }
     fn draw(
         &mut self,
         scene: &mut Scene,
@@ -573,14 +620,39 @@ impl ButtonTextRenderer for CoreTextHost {
         align: ButtonTextAlign,
         color: Rgba,
     ) {
-        let (p, _) = self.paragraph_layout(text, role, r.size.width);
-        let x = if align == ButtonTextAlign::Center {
+        self.draw_with_tabular(scene, text, role, r, align, color, false);
+    }
+}
+
+impl CoreTextHost {
+    #[allow(clippy::too_many_arguments)]
+    fn draw_with_tabular(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        role: proposal::TextRole,
+        r: Rect,
+        align: ButtonTextAlign,
+        color: Rgba,
+        tabular: bool,
+    ) {
+        let (p, _) = self.paragraph_layout_with_tabular(text, role, r.size.width, tabular);
+        let x = if !r.size.width.is_finite() {
+            r.min_x()
+        } else if align == ButtonTextAlign::Center {
             r.min_x() + (r.size.width - trimmed_advance(&p)) * 0.5
         } else {
             r.min_x()
         };
-        let y = r.min_y() + (r.size.height - p.height as f32) * 0.5;
-        scene.push_clip(r);
+        let y = if !r.size.height.is_finite() {
+            r.min_y()
+        } else {
+            r.min_y() + (r.size.height - p.height as f32) * 0.5
+        };
+        let finite_clip = r.size.width.is_finite() && r.size.height.is_finite();
+        if finite_clip {
+            scene.push_clip(r);
+        }
         push_paragraph(
             scene,
             &mut self.atlas,
@@ -590,7 +662,9 @@ impl ButtonTextRenderer for CoreTextHost {
             self.scale,
             color,
         );
-        scene.pop_clip();
+        if finite_clip {
+            scene.pop_clip();
+        }
     }
 }
 

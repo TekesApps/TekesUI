@@ -127,6 +127,35 @@ pub trait ButtonTextRenderer {
     fn first_line_height(&mut self, _text: &str, role: proposal::TextRole, max_width: f32) -> f32 {
         self.measure("M", role, max_width).height
     }
+    /// Cap height of the font resolved for `role`, in logical points.
+    fn cap_height(&mut self, _role: proposal::TextRole) -> Option<f32> {
+        None
+    }
+    /// Baseline offset of the first shaped line from the top of the paragraph, in logical points.
+    fn first_baseline(
+        &mut self,
+        _text: &str,
+        _role: proposal::TextRole,
+        _max_width: f32,
+    ) -> Option<f32> {
+        None
+    }
+    /// Measure `text` with tabular (monospaced) digits when supported by the backend.
+    fn measure_tabular(&mut self, text: &str, role: proposal::TextRole, max_width: f32) -> Size {
+        self.measure(text, role, max_width)
+    }
+    /// Draw `text` with tabular (monospaced) digits when supported by the backend.
+    fn draw_tabular(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        role: proposal::TextRole,
+        rect: Rect,
+        align: ButtonTextAlign,
+        ink: Rgba,
+    ) {
+        self.draw(scene, text, role, rect, align, ink);
+    }
     fn draw(
         &mut self,
         scene: &mut Scene,
@@ -168,6 +197,31 @@ impl<T: ButtonTextRenderer + ?Sized> ButtonTextRenderer for &mut T {
     }
     fn first_line_height(&mut self, text: &str, role: proposal::TextRole, max_width: f32) -> f32 {
         (**self).first_line_height(text, role, max_width)
+    }
+    fn cap_height(&mut self, role: proposal::TextRole) -> Option<f32> {
+        (**self).cap_height(role)
+    }
+    fn first_baseline(
+        &mut self,
+        text: &str,
+        role: proposal::TextRole,
+        max_width: f32,
+    ) -> Option<f32> {
+        (**self).first_baseline(text, role, max_width)
+    }
+    fn measure_tabular(&mut self, text: &str, role: proposal::TextRole, max_width: f32) -> Size {
+        (**self).measure_tabular(text, role, max_width)
+    }
+    fn draw_tabular(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        role: proposal::TextRole,
+        rect: Rect,
+        align: ButtonTextAlign,
+        ink: Rgba,
+    ) {
+        (**self).draw_tabular(scene, text, role, rect, align, ink);
     }
     fn draw(
         &mut self,

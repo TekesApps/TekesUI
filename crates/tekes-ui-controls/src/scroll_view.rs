@@ -127,6 +127,15 @@ impl ScrollView {
         }
     }
 
+    pub(crate) fn axis_enabled_for_delta(&self, delta: Point) -> bool {
+        (delta.x != 0.0 && delta.x.is_finite() && self.axis_enabled(false))
+            || (delta.y != 0.0 && delta.y.is_finite() && self.axis_enabled(true))
+    }
+
+    pub(crate) fn active_wheel_gesture(&self) -> bool {
+        self.gesture || self.momentum || self.rebound.is_some()
+    }
+
     /// Update geometry without ending a still-valid native scroll sequence.
     /// Streaming/reflow is not a new input owner. A thumb drag uses obsolete
     /// track geometry and is released; unavailable directions and illegal

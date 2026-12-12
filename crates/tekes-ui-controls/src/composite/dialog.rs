@@ -457,9 +457,15 @@ impl DialogView {
             Self::button_label(0).unwrap(),
             Self::button_label(1).unwrap(),
         ];
+        let dialog_radius =
+            proposal::metric("radius", "c-dialog-radius").expect("dialog radius token");
+        let button_radius =
+            tekes_ui_tokens::CornerRadius::concentric(dialog_radius, margin.min(vertical_margin));
+        let button_radii = tekes_ui_scene::CornerRadii::uniform(button_radius);
         let mut button_layouts = [empty_button_layout(); 2];
         for index in 0..2 {
             let frame = button_frame(index);
+            self.buttons[index].set_corner_radii(Some(button_radii));
             set_button_state(
                 &mut self.buttons[index],
                 self.window_active && self.model.open && self.model.focus == index,

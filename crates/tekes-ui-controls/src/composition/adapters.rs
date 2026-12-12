@@ -271,6 +271,8 @@ pub struct DialogContent {
     viewport: Rect,
     modal: Rect,
     max_width: Option<f32>,
+    initial_focus: Option<ComponentId>,
+    destructive_actions: Vec<ComponentId>,
 }
 impl DialogContent {
     /// Standard horizontal trailing-aligned action row (`Spacing::Regular` = 8 pt gap)
@@ -296,7 +298,41 @@ impl DialogContent {
             viewport: Rect::default(),
             modal: Rect::default(),
             max_width: None,
+            initial_focus: None,
+            destructive_actions: Vec::new(),
         }
+    }
+    pub fn with_initial_focus(mut self, id: ComponentId) -> Self {
+        self.initial_focus = Some(id);
+        self
+    }
+    pub fn set_initial_focus(&mut self, id: Option<ComponentId>) {
+        self.initial_focus = id;
+    }
+    pub fn initial_focus(&self) -> Option<ComponentId> {
+        self.initial_focus
+    }
+    pub fn with_destructive_action(mut self, id: ComponentId) -> Self {
+        if !self.destructive_actions.contains(&id) {
+            self.destructive_actions.push(id);
+        }
+        self
+    }
+    pub fn add_destructive_action(&mut self, id: ComponentId) {
+        if !self.destructive_actions.contains(&id) {
+            self.destructive_actions.push(id);
+        }
+    }
+    pub(super) fn is_destructive_target(&self, id: ComponentId) -> bool {
+        if self.destructive_actions.contains(&id) {
+            return true;
+        }
+        self.slots.iter().any(|slot| {
+            slot.find(id).is_some_and(|node| {
+                node.component::<Button>()
+                    .is_some_and(|button| button.tone() == crate::paint::ButtonTone::Error)
+            })
+        })
     }
     pub fn name(&self) -> &str {
         &self.name
@@ -616,6 +652,23 @@ impl Component for SliderContent {
     }
     fn value_range(&self) -> Option<std::ops::RangeInclusive<f64>> {
         Some(self.model.range())
+    }
+    fn pointer_event(&mut self, p: &PointerEvent) -> ContentResponse {
+        if !p.is_primary() {
+            return ContentResponse::default();
+        }
+        if matches!(p.phase, PointerPhase::Move | PointerPhase::Drag) {
+            let changed = self.view.pointer_move_with_precision(
+                p.position,
+                &mut self.model,
+                p.modifiers.shift,
+            );
+            return ContentResponse {
+                changed,
+                ..Default::default()
+            };
+        }
+        p.routing_event().deliver(self)
     }
     fn event(&mut self, e: &ContentEvent) -> ContentResponse {
         let before = self.model.value();

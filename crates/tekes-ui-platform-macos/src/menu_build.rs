@@ -154,6 +154,30 @@ fn file_menu(mtm: MainThreadMarker, target: &AnyObject) -> Retained<NSMenu> {
     menu
 }
 
+fn edit_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
+    let menu = new_menu(mtm, "Edit");
+    let cmd = Modifiers::COMMAND;
+    let cmd_shift = Modifiers {
+        shift: true,
+        ..Modifiers::COMMAND
+    };
+    menu.addItem(&new_item(mtm, "Undo", Some(sel!(undo:)), "z", cmd));
+    menu.addItem(&new_item(mtm, "Redo", Some(sel!(redo:)), "z", cmd_shift));
+    menu.addItem(&NSMenuItem::separatorItem(mtm));
+    menu.addItem(&new_item(mtm, "Cut", Some(sel!(cut:)), "x", cmd));
+    menu.addItem(&new_item(mtm, "Copy", Some(sel!(copy:)), "c", cmd));
+    menu.addItem(&new_item(mtm, "Paste", Some(sel!(paste:)), "v", cmd));
+    menu.addItem(&NSMenuItem::separatorItem(mtm));
+    menu.addItem(&new_item(
+        mtm,
+        "Select All",
+        Some(sel!(selectAll:)),
+        "a",
+        cmd,
+    ));
+    menu
+}
+
 fn window_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     let menu = new_menu(mtm, "Window");
     let cmd = Modifiers::COMMAND;
@@ -243,6 +267,11 @@ pub(crate) fn install(mtm: MainThreadMarker, app_name: &str, bar: &MenuBar, targ
     file_item.setTitle(&NSString::from_str("File"));
     main.addItem(&file_item);
 
+    let edit = edit_menu(mtm);
+    let edit_item = top_level(mtm, &edit);
+    edit_item.setTitle(&NSString::from_str("Edit"));
+    main.addItem(&edit_item);
+
     for m in bar.menus.iter().filter(|menu| !menu.application_menu) {
         let submenu = new_menu(mtm, &m.title);
         for item in &m.items {
@@ -305,8 +334,8 @@ pub(crate) fn replace_engine_menus(
         let top = top_level(mtm, &submenu);
         top.setTitle(&NSString::from_str(&menu.title));
         top.setTag(ENGINE_MENU_TAG);
-        // Position 0 is Application menu, position 1 is standard File menu.
-        main.insertItem_atIndex(&top, (index + 2) as isize);
+        // Position 0 is Application menu, position 1 is File, position 2 is Edit.
+        main.insertItem_atIndex(&top, (index + 3) as isize);
     }
     Ok(())
 }

@@ -1,7 +1,7 @@
 //! Host layout presentation. Semantics remain in Host; DS owns the motion recipe.
 use std::time::Duration;
 use tekes_ui_motion::{
-    Motion, MotionError, MotionSpec, TimingCurve, state_transition::StateTransition,
+    Motion, MotionError, MotionOptions, MotionSpec, Spring, state_transition::StateTransition,
 };
 use tekes_ui_tokens::proposal;
 
@@ -17,14 +17,21 @@ impl SidebarMotion {
         }
     }
     pub fn retarget(&mut self, side: usize, on: bool, now: Duration) -> Result<(), MotionError> {
+        let velocity = self.sides[side].advance(now)?.sample.velocity;
         let seconds = proposal::control_duration("disclosure_reveal").expect("DS reveal duration");
-        let [x1, y1, x2, y2] =
-            proposal::control_easing("disclosure_reveal").expect("DS reveal easing");
-        let motion = Motion::new(MotionSpec::Tween {
-            duration: Duration::from_secs_f64(f64::from(seconds)),
-            curve: TimingCurve::cubic_bezier(x1.into(), y1.into(), x2.into(), y2.into())?,
-        });
-        self.sides[side].animate_to(if on { 1. } else { 0. }, motion, now)?;
+        // Critically damped spring paired with the DS disclosure reveal logical
+        // duration so mid-flight retargets preserve velocity without overshooting.
+        let motion =
+            Motion::new(MotionSpec::Spring(Spring::new(3.5, 1.0)?)).with_options(MotionOptions {
+                logical_duration: Some(Duration::from_secs_f64(f64::from(seconds))),
+                ..MotionOptions::default()
+            });
+        self.sides[side].animate_to_with_velocity(
+            if on { 1. } else { 0. },
+            velocity,
+            motion,
+            now,
+        )?;
         Ok(())
     }
     pub fn sample(
@@ -91,6 +98,28 @@ mod tests {
         assert_eq!(
             s.sample(Duration::from_secs(3), true, true).unwrap(),
             [1., 0.]
+        );
+        assert!(!s.needs_frame());
+    }
+    #[test]
+    fn mid_flight_retarget_preserves_velocity_continuously() {
+        let mut s = SidebarMotion::new(false, true);
+        s.retarget(0, true, Duration::ZERO).unwrap();
+        let midway = s.sample(Duration::from_millis(60), false, true).unwrap();
+        let velocity_before = s.sides[0].current().velocity;
+        assert!(velocity_before > 0.5);
+
+        s.retarget(0, false, Duration::from_millis(60)).unwrap();
+        assert!((s.sides[0].current().value - f64::from(midway[0])).abs() < 1e-6);
+        assert!((s.sides[0].current().velocity - velocity_before).abs() < 1e-6);
+
+        // Positive inherited velocity carries forward briefly before reversing.
+        let shortly_after = s.sample(Duration::from_millis(65), false, true).unwrap();
+        assert!(shortly_after[0] > midway[0]);
+
+        assert_eq!(
+            s.sample(Duration::from_secs(1), false, true).unwrap(),
+            [0., 1.]
         );
         assert!(!s.needs_frame());
     }

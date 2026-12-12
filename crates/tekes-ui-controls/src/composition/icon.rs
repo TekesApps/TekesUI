@@ -447,6 +447,26 @@ impl ButtonTextRenderer for WithIconRenderer<'_> {
     fn first_line_height(&mut self, s: &str, r: proposal::TextRole, w: f32) -> f32 {
         self.text.first_line_height(s, r, w)
     }
+    fn cap_height(&mut self, r: proposal::TextRole) -> Option<f32> {
+        self.text.cap_height(r)
+    }
+    fn first_baseline(&mut self, s: &str, r: proposal::TextRole, w: f32) -> Option<f32> {
+        self.text.first_baseline(s, r, w)
+    }
+    fn measure_tabular(&mut self, s: &str, r: proposal::TextRole, w: f32) -> Size {
+        self.text.measure_tabular(s, r, w)
+    }
+    fn draw_tabular(
+        &mut self,
+        s: &mut Scene,
+        t: &str,
+        r: proposal::TextRole,
+        f: Rect,
+        a: ButtonTextAlign,
+        i: Rgba,
+    ) {
+        self.text.draw_tabular(s, t, r, f, a, i);
+    }
 }
 
 #[cfg(feature = "svg-icons")]

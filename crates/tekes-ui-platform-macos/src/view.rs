@@ -9,11 +9,11 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSEvent, NSEventType, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions, NSView,
-    NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy,
+    NSEvent, NSEventType, NSMenuItem, NSMenuItemValidation, NSTextInputClient, NSTrackingArea,
+    NSTrackingAreaOptions, NSView, NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy,
 };
 use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_foundation::{
@@ -722,6 +722,83 @@ define_class!(
                 }
             });
         }
+        #[unsafe(method(undo:))]
+        fn undo(&self, _sender: Option<&AnyObject>) {
+            crate::ffi_boundary("TekesView::undo:", || {
+                self.dispatch_text_command(crate::event::TextEditCommand::Undo);
+            });
+        }
+        #[unsafe(method(redo:))]
+        fn redo(&self, _sender: Option<&AnyObject>) {
+            crate::ffi_boundary("TekesView::redo:", || {
+                self.dispatch_text_command(crate::event::TextEditCommand::Redo);
+            });
+        }
+        #[unsafe(method(cut:))]
+        fn cut(&self, _sender: Option<&AnyObject>) {
+            crate::ffi_boundary("TekesView::cut:", || {
+                self.dispatch_text_command(crate::event::TextEditCommand::Cut);
+            });
+        }
+        #[unsafe(method(copy:))]
+        fn copy(&self, _sender: Option<&AnyObject>) {
+            crate::ffi_boundary("TekesView::copy:", || {
+                self.dispatch_text_command(crate::event::TextEditCommand::Copy);
+            });
+        }
+        #[unsafe(method(paste:))]
+        fn paste(&self, _sender: Option<&AnyObject>) {
+            crate::ffi_boundary("TekesView::paste:", || {
+                self.dispatch_text_command(crate::event::TextEditCommand::Paste);
+            });
+        }
+        #[unsafe(method(selectAll:))]
+        fn select_all(&self, _sender: Option<&AnyObject>) {
+            crate::ffi_boundary("TekesView::selectAll:", || {
+                self.dispatch_text_command(crate::event::TextEditCommand::SelectAll);
+            });
+        }
+    }
+
+    // SAFETY: NSMenuItemValidation runs on the main thread with a valid NSMenuItem reference.
+    unsafe impl NSMenuItemValidation for TekesView {
+        #[unsafe(method(validateMenuItem:))]
+        fn validate_menu_item(&self, menu_item: &NSMenuItem) -> bool {
+            crate::ffi_boundary("TekesView::validate_menu_item", || {
+                let Some(action) = menu_item.action() else {
+                    return true;
+                };
+                if action == sel!(undo:)
+                    || action == sel!(redo:)
+                    || action == sel!(cut:)
+                    || action == sel!(copy:)
+                    || action == sel!(paste:)
+                    || action == sel!(selectAll:)
+                {
+                    let Some(shared) = self.shared() else {
+                        return false;
+                    };
+                    if shared.is_inactive_surface() {
+                        return false;
+                    }
+                    let text = shared.text_input.borrow();
+                    let Some(state) = text.as_ref() else {
+                        return false;
+                    };
+                    if action == sel!(copy:) {
+                        return !state.selection.is_empty();
+                    }
+                    if action == sel!(cut:) {
+                        return !state.read_only && !state.selection.is_empty();
+                    }
+                    if action == sel!(paste:) || action == sel!(undo:) || action == sel!(redo:) {
+                        return !state.read_only;
+                    }
+                    return true;
+                }
+                true
+            })
+        }
     }
 );
 
@@ -830,6 +907,7 @@ impl TekesView {
             .map(|r| r.icon);
         let cursor = match icon {
             Some(crate::CursorIcon::IBeam) => objc2_app_kit::NSCursor::IBeamCursor(),
+            Some(crate::CursorIcon::PointingHand) => objc2_app_kit::NSCursor::pointingHandCursor(),
             Some(crate::CursorIcon::ResizeHorizontal) => resize_cursor(true),
             Some(crate::CursorIcon::ResizeVertical) => resize_cursor(false),
             None => objc2_app_kit::NSCursor::arrowCursor(),
@@ -1049,6 +1127,19 @@ impl TekesView {
             );
         }
     }
+    fn dispatch_text_command(&self, command: crate::event::TextEditCommand) {
+        let Some(shared) = self.shared() else {
+            return;
+        };
+        if shared.is_inactive_surface() {
+            return;
+        }
+        let has_text = shared.text_input.borrow().is_some();
+        if has_text {
+            shared.dispatch(Event::TextCommand(command));
+        }
+    }
+
     fn shared(&self) -> Option<Rc<Shared>> {
         self.ivars().shared.upgrade()
     }

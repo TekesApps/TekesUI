@@ -714,6 +714,20 @@ impl PopoverView {
                 scene.push_clip(v);
                 draw_content(scene, text, content);
                 if self.dismiss_visible {
+                    let popover_radius = proposal::metric("radius", "radius-floating")
+                        .expect("popover floating radius token");
+                    let dismiss_inset = (dismiss_frame.min_x() - frame.min_x())
+                        .min(frame.max_y() - dismiss_frame.max_y())
+                        .max(0.0);
+                    let dismiss_radius =
+                        tekes_ui_tokens::CornerRadius::concentric(popover_radius, dismiss_inset);
+                    if self.dismiss.surface().is_none() {
+                        self.dismiss.set_surface("popover");
+                    }
+                    self.dismiss
+                        .set_corner_radii(Some(tekes_ui_scene::CornerRadii::uniform(
+                            dismiss_radius,
+                        )));
                     self.dismiss_layout = Some(self.dismiss.render(
                         scene,
                         text,

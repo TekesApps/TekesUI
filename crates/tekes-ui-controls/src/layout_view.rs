@@ -425,6 +425,7 @@ pub struct SplitViewView {
     axis: Axis,
     dragging: bool,
     window_active: bool,
+    focus_visible: bool,
     toolbar: Option<Rect>,
     toolbar_metrics: Option<crate::toolbar::ToolbarMetrics>,
     toolbar_controls: Vec<Rect>,
@@ -436,10 +437,14 @@ impl SplitViewView {
             axis,
             dragging: false,
             window_active: true,
+            focus_visible: false,
             toolbar: None,
             toolbar_metrics: None,
             toolbar_controls: Vec::new(),
         }
+    }
+    pub fn set_focus_visible(&mut self, focus_visible: bool) {
+        self.focus_visible = focus_visible;
     }
     pub fn render(
         &mut self,
@@ -616,6 +621,9 @@ impl SplitViewView {
             } else {
                 paint_line(scene, divider);
             }
+            if self.window_active && self.focus_visible {
+                crate::paint::focus_ring(scene, divider, palette, 0.0);
+            }
             if clipped {
                 scene.pop_clip();
             }
@@ -764,6 +772,7 @@ impl SplitViewView {
     pub fn set_window_active(&mut self, active: bool, model: &mut SplitView) {
         self.window_active = active;
         if !active {
+            self.focus_visible = false;
             self.cancel(model);
         }
     }

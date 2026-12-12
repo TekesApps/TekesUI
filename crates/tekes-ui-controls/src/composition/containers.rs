@@ -218,16 +218,21 @@ impl StackContent {
         distribution: Option<proposal::layout::MainAxisDistribution>,
     ) {
         let measured = self.measurements(text, frame.size, false);
+        let policy = if self.model.axis == Axis::Horizontal {
+            if !measured.is_empty() && measured.iter().all(|m| m.first_baseline.is_some()) {
+                proposal::layout::TEXT_ROW
+            } else {
+                proposal::layout::ROW
+            }
+        } else {
+            proposal::layout::COLUMN
+        };
         let placements = layout_measured_children(
             frame,
             self.model.axis,
             &measured,
             self.model.gap,
-            if self.model.axis == Axis::Horizontal {
-                proposal::layout::ROW
-            } else {
-                proposal::layout::COLUMN
-            },
+            policy,
             AlignmentOverride {
                 main_axis: distribution,
                 ..AlignmentOverride::default()
@@ -299,19 +304,50 @@ impl StackContent {
         intrinsic: bool,
     ) -> MeasuredChild {
         let horizontal = self.model.axis == Axis::Horizontal;
+        let measured = self.measurements(text, available, intrinsic);
+        let baseline_aligned = horizontal
+            && !measured.is_empty()
+            && measured.iter().all(|m| m.first_baseline.is_some());
         let mut main = 0_f32;
         let mut cross = 0_f32;
-        for m in self.measurements(text, available, intrinsic) {
-            let m = m.size;
-            main += (if horizontal { m.width } else { m.height }).min(1e8);
-            cross = cross.max(if horizontal { m.height } else { m.width });
+        let mut max_ascent = 0_f32;
+        let mut max_descent = 0_f32;
+        for m in &measured {
+            main += (if horizontal {
+                m.size.width
+            } else {
+                m.size.height
+            })
+            .min(1e8);
+            cross = cross.max(if horizontal {
+                m.size.height
+            } else {
+                m.size.width
+            });
+            if baseline_aligned && let Some(baseline) = m.first_baseline.filter(|b| b.is_finite()) {
+                let ascent = baseline.clamp(0.0, m.size.height.max(0.0));
+                let descent = (m.size.height - ascent).max(0.0);
+                max_ascent = max_ascent.max(ascent);
+                max_descent = max_descent.max(descent);
+            }
+        }
+        if baseline_aligned {
+            cross = cross.max(max_ascent + max_descent);
         }
         main += finite(self.model.gap) * self.children.len().saturating_sub(1) as f32;
-        MeasuredChild::new(if horizontal {
+        let mut out = MeasuredChild::new(if horizontal {
             Size::new(main, cross)
         } else {
             Size::new(cross, main)
-        })
+        });
+        if baseline_aligned {
+            out = out.with_first_baseline(max_ascent);
+        } else if !horizontal
+            && let Some(first_baseline) = measured.first().and_then(|m| m.first_baseline)
+        {
+            out = out.with_first_baseline(first_baseline);
+        }
+        out
     }
 }
 impl Component for StackContent {
@@ -492,6 +528,8 @@ pub struct ScrollContent {
     pub(super) last_frame: Option<std::time::Duration>,
     pub(super) reading: Option<content_reading::ContentReadingState>,
     pub(super) reading_mounted: bool,
+    scroll_gesture_owned: bool,
+    momentum_contained: bool,
 }
 impl ScrollContent {
     pub(super) fn scroll_effects_work(&self, n: usize) -> Result<usize, PreparedEffectsError> {
@@ -550,6 +588,8 @@ impl ScrollContent {
             last_frame: None,
             reading: None,
             reading_mounted: false,
+            scroll_gesture_owned: false,
+            momentum_contained: false,
         }
     }
     /// Standard scrollable single-line strip (finite intrinsic cross-axis height
@@ -1118,13 +1158,45 @@ impl Component for ScrollContent {
                     .as_mut()
                     .is_some_and(|reading| !reading.observe_scroll(delta, *begin, *momentum))
                 {
+                    self.scroll_gesture_owned = false;
+                    self.momentum_contained = false;
                     return ContentResponse::default();
                 }
+                if *begin && !*momentum {
+                    self.scroll_gesture_owned = false;
+                    self.momentum_contained = false;
+                }
+                let axis_eligible = self.scroll.axis_enabled_for_delta(delta);
+                let was_owned = self.scroll_gesture_owned;
+                let was_contained = self.momentum_contained;
                 let changed = self
                     .scroll
                     .wheel_at(delta, *precise, *begin, *end, *momentum, *time);
+                if *begin && !*momentum {
+                    self.scroll_gesture_owned = changed
+                        || (axis_eligible
+                            && (self.scroll.active_wheel_gesture()
+                                || self.scroll.overscroll != Point::default()));
+                }
+                let contained = if *momentum {
+                    was_owned
+                        || was_contained
+                        || axis_eligible
+                        || self.scroll.active_wheel_gesture()
+                } else {
+                    self.scroll_gesture_owned
+                };
+                if *end {
+                    if *momentum {
+                        self.scroll_gesture_owned = false;
+                        self.momentum_contained = false;
+                    } else if self.scroll_gesture_owned {
+                        self.scroll_gesture_owned = false;
+                        self.momentum_contained = true;
+                    }
+                }
                 ContentResponse {
-                    consumed: changed,
+                    consumed: changed || contained,
                     changed,
                     ..Default::default()
                 }
@@ -1134,6 +1206,8 @@ impl Component for ScrollContent {
                 self.scrollbar_pointer = None;
                 self.pointer_hovered = false;
                 self.last_frame = None;
+                self.scroll_gesture_owned = false;
+                self.momentum_contained = false;
                 if let Some(reading) = &mut self.reading {
                     reading.fence_momentum();
                 }
@@ -1158,6 +1232,8 @@ impl Component for ScrollContent {
         self.reading_mounted = event == Lifecycle::Mounted;
         if event == Lifecycle::Unmounted {
             self.last_frame = None;
+            self.scroll_gesture_owned = false;
+            self.momentum_contained = false;
             self.reading_unmounted();
         }
     }
@@ -1214,6 +1290,26 @@ impl ButtonTextRenderer for FrameTextAdapter<'_> {
     fn first_line_height(&mut self, t: &str, r: proposal::TextRole, w: f32) -> f32 {
         self.0.first_line_height(t, r, w)
     }
+    fn cap_height(&mut self, role: proposal::TextRole) -> Option<f32> {
+        self.0.cap_height(role)
+    }
+    fn first_baseline(&mut self, t: &str, r: proposal::TextRole, w: f32) -> Option<f32> {
+        self.0.first_baseline(t, r, w)
+    }
+    fn measure_tabular(&mut self, t: &str, r: proposal::TextRole, w: f32) -> Size {
+        self.0.measure_tabular(t, r, w)
+    }
+    fn draw_tabular(
+        &mut self,
+        s: &mut Scene,
+        t: &str,
+        r: proposal::TextRole,
+        f: Rect,
+        a: ButtonTextAlign,
+        i: Rgba,
+    ) {
+        self.0.draw_tabular(s, t, r, f, a, i)
+    }
 }
 
 pub(crate) struct TextAdapter<'a>(pub(crate) &'a mut dyn ButtonTextRenderer);
@@ -1255,6 +1351,26 @@ impl ButtonTextRenderer for TextAdapter<'_> {
     }
     fn first_line_height(&mut self, t: &str, r: proposal::TextRole, w: f32) -> f32 {
         self.0.first_line_height(t, r, w)
+    }
+    fn cap_height(&mut self, role: proposal::TextRole) -> Option<f32> {
+        self.0.cap_height(role)
+    }
+    fn first_baseline(&mut self, t: &str, r: proposal::TextRole, w: f32) -> Option<f32> {
+        self.0.first_baseline(t, r, w)
+    }
+    fn measure_tabular(&mut self, t: &str, r: proposal::TextRole, w: f32) -> Size {
+        self.0.measure_tabular(t, r, w)
+    }
+    fn draw_tabular(
+        &mut self,
+        s: &mut Scene,
+        t: &str,
+        r: proposal::TextRole,
+        f: Rect,
+        a: ButtonTextAlign,
+        i: Rgba,
+    ) {
+        self.0.draw_tabular(s, t, r, f, a, i)
     }
 }
 #[derive(Debug)]
@@ -1324,7 +1440,11 @@ impl Component for TextContent {
         true
     }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
-        MeasuredChild::new(text.measure(&self.text, self.role, available.width))
+        let mut child = MeasuredChild::new(text.measure(&self.text, self.role, available.width));
+        if let Some(baseline) = text.first_baseline(&self.text, self.role, available.width) {
+            child = child.with_first_baseline(baseline);
+        }
+        child
     }
     fn paint(
         &mut self,

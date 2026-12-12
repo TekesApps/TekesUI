@@ -139,6 +139,35 @@ impl Component for IconTextContent {
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
         self.row.arrange(text, frame, clip);
+        if self.row.children().len() == 2 {
+            let icon_frame = self.row.children()[0].frame();
+            let text_frame = self.row.children()[1].frame();
+            if let Some(text_node) = self.row.children()[1].component::<TextContent>() {
+                let role = text_node.role();
+                let label = text_node.text().to_owned();
+                let max_w = text_frame.size.width;
+                if !label.is_empty()
+                    && let (Some(cap_height), Some(baseline_y)) = (
+                        text.cap_height(role),
+                        text.first_baseline(&label, role, max_w),
+                    )
+                    && text_frame.size.height <= text.first_line_height(&label, role, max_w) + 0.5
+                {
+                    let optical_center_y = text_frame.min_y() + baseline_y - cap_height * 0.5;
+                    let min_y = frame.min_y();
+                    let max_y = (frame.max_y() - icon_frame.size.height).max(min_y);
+                    let aligned_y =
+                        (optical_center_y - icon_frame.size.height * 0.5).clamp(min_y, max_y);
+                    let aligned = Rect::new(
+                        icon_frame.origin.x,
+                        aligned_y,
+                        icon_frame.size.width,
+                        icon_frame.size.height,
+                    );
+                    self.row.children[0].arrange(text, aligned, clip);
+                }
+            }
+        }
         self.arranged = frame.size.width > 0. && frame.size.height > 0.;
     }
 }

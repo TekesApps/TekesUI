@@ -671,7 +671,9 @@ impl Component for ComboBoxContent {
                     crate::feedback_view::MenuWheelEvent::Consumed { scrolled } => {
                         ContentResponse::consumed(scrolled)
                     }
-                    crate::feedback_view::MenuWheelEvent::Ignored => ContentResponse::default(),
+                    crate::feedback_view::MenuWheelEvent::Ignored => {
+                        ContentResponse::consumed(false)
+                    }
                 }
             }
             ContentEvent::Key {

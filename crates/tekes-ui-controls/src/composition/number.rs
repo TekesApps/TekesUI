@@ -31,15 +31,53 @@ pub trait NumberFormat: Debug {
 pub struct DecimalNumberFormat {
     pub suffix: String,
 }
-impl NumberFormat for DecimalNumberFormat {
-    fn width_sample(&self, digits: &str) -> String {
-        format!("{digits}{}", self.suffix)
+impl DecimalNumberFormat {
+    pub fn with_forgiving_input(self, forgiving: bool) -> ForgivingDecimalNumberFormat {
+        ForgivingDecimalNumberFormat {
+            suffix: self.suffix,
+            forgiving,
+        }
     }
-    fn format(&self, value: f64) -> String {
-        format!("{value}{}", self.suffix)
+
+    pub fn normalize_forgiving_input(
+        text: &str,
+        allow_decimal: bool,
+    ) -> Result<String, NumberParseError> {
+        let mapped: String = text
+            .trim()
+            .chars()
+            .map(map_fullwidth_numeric_char)
+            .collect();
+        if mapped.is_empty()
+            || matches!(mapped.as_str(), "+" | "-")
+            || (allow_decimal && matches!(mapped.as_str(), "." | "+." | "-."))
+        {
+            return Err(NumberParseError::Incomplete);
+        }
+        let (sign, rest) = if let Some(rest) = mapped.strip_prefix('+') {
+            ("+", rest)
+        } else if let Some(rest) = mapped.strip_prefix('-') {
+            ("-", rest)
+        } else {
+            ("", mapped.as_str())
+        };
+        if allow_decimal && let Some((int_part, frac_part)) = rest.split_once('.') {
+            if !frac_part.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(NumberParseError::Invalid);
+            }
+            let int_clean = if int_part.is_empty() {
+                String::new()
+            } else {
+                strip_valid_grouping_commas(int_part).ok_or(NumberParseError::Invalid)?
+            };
+            return Ok(format!("{sign}{int_clean}.{frac_part}"));
+        }
+        let clean = strip_valid_grouping_commas(rest).ok_or(NumberParseError::Invalid)?;
+        Ok(format!("{sign}{clean}"))
     }
-    fn parse(&self, text: &str) -> Result<f64, NumberParseError> {
-        let text = if self.suffix.is_empty() {
+
+    fn strip_suffix<'a>(&self, text: &'a str) -> &'a str {
+        if self.suffix.is_empty() {
             text.trim()
         } else if let Some(stem) = text.strip_suffix(&self.suffix) {
             stem.trim()
@@ -51,7 +89,120 @@ impl NumberFormat for DecimalNumberFormat {
             stem.trim()
         } else {
             text.trim()
+        }
+    }
+}
+fn map_fullwidth_numeric_char(ch: char) -> char {
+    match ch {
+        '０'..='９' => char::from(b'0' + (ch as u32 - '０' as u32) as u8),
+        '．' => '.',
+        '＋' => '+',
+        '－' => '-',
+        '，' => ',',
+        _ => ch,
+    }
+}
+fn strip_valid_grouping_commas(int_part: &str) -> Option<String> {
+    if !int_part.contains(',') {
+        return int_part
+            .bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| int_part.to_owned());
+    }
+    let mut out = String::with_capacity(int_part.len());
+    for (idx, group) in int_part.split(',').enumerate() {
+        if group.is_empty() || !group.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        if idx == 0 {
+            if group.len() > 3 {
+                return None;
+            }
+        } else if group.len() != 3 {
+            return None;
+        }
+        out.push_str(group);
+    }
+    Some(out)
+}
+fn normalize_forgiving_preserving_suffix(text: &str) -> Option<String> {
+    let trimmed = text.trim();
+    let mapped: String = trimmed.chars().map(map_fullwidth_numeric_char).collect();
+    let mut split_idx = 0usize;
+    for (i, ch) in mapped.char_indices() {
+        if ch.is_ascii_digit() || matches!(ch, '.' | ',') || (i == 0 && matches!(ch, '+' | '-')) {
+            split_idx = i + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if split_idx == 0 {
+        return (mapped != trimmed).then_some(mapped);
+    }
+    let (num_part, tail) = mapped.split_at(split_idx);
+    if !num_part.contains(',') {
+        return (mapped != trimmed).then_some(mapped);
+    }
+    let (sign, rest) = if let Some(rest) = num_part.strip_prefix('+') {
+        ("+", rest)
+    } else if let Some(rest) = num_part.strip_prefix('-') {
+        ("-", rest)
+    } else {
+        ("", num_part)
+    };
+    let normalized_num = if let Some((int_part, frac_part)) = rest.split_once('.') {
+        if !frac_part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let int_clean = if int_part.is_empty() {
+            String::new()
+        } else {
+            strip_valid_grouping_commas(int_part)?
         };
+        format!("{sign}{int_clean}.{frac_part}")
+    } else {
+        let int_clean = strip_valid_grouping_commas(rest)?;
+        format!("{sign}{int_clean}")
+    };
+    Some(format!("{normalized_num}{tail}"))
+}
+#[derive(Clone, Debug, Default)]
+pub struct ForgivingDecimalNumberFormat {
+    pub suffix: String,
+    pub forgiving: bool,
+}
+impl NumberFormat for ForgivingDecimalNumberFormat {
+    fn width_sample(&self, digits: &str) -> String {
+        format!("{digits}{}", self.suffix)
+    }
+    fn format(&self, value: f64) -> String {
+        format!("{value}{}", self.suffix)
+    }
+    fn parse(&self, text: &str) -> Result<f64, NumberParseError> {
+        let base = DecimalNumberFormat {
+            suffix: self.suffix.clone(),
+        };
+        if !self.forgiving {
+            return base.parse(text);
+        }
+        let stem = base.strip_suffix(text);
+        let normalized = DecimalNumberFormat::normalize_forgiving_input(stem, true)?;
+        normalized
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .ok_or(NumberParseError::Invalid)
+    }
+}
+impl NumberFormat for DecimalNumberFormat {
+    fn width_sample(&self, digits: &str) -> String {
+        format!("{digits}{}", self.suffix)
+    }
+    fn format(&self, value: f64) -> String {
+        format!("{value}{}", self.suffix)
+    }
+    fn parse(&self, text: &str) -> Result<f64, NumberParseError> {
+        let text = self.strip_suffix(text);
         if text.is_empty() || matches!(text, "+" | "-" | "." | "+." | "-.") {
             return Err(NumberParseError::Incomplete);
         }
@@ -121,6 +272,9 @@ pub struct NumberFieldContent {
     captured: Option<usize>,
     editor_captured: bool,
     focused: bool,
+    forgiving_input: bool,
+    deferred_validation: bool,
+    strict_validation_error: bool,
     changes: VecDeque<NumberValueChange>,
     description: Option<String>,
     /// Accessible names and hover hints for the two actions.
@@ -190,11 +344,51 @@ impl NumberFieldContent {
             captured: None,
             editor_captured: false,
             focused: false,
+            forgiving_input: false,
+            deferred_validation: false,
+            strict_validation_error: false,
             changes: VecDeque::new(),
             description: None,
             decrement_label: "Decrease".into(),
             increment_label: "Increase".into(),
         })
+    }
+    pub fn with_forgiving_input(mut self, forgiving: bool) -> Self {
+        self.forgiving_input = forgiving;
+        self.sync_buttons();
+        self
+    }
+    pub fn with_deferred_validation(mut self, deferred: bool) -> Self {
+        self.deferred_validation = deferred;
+        self.sync_buttons();
+        self
+    }
+    fn parse_draft(&self, text: &str) -> Result<f64, NumberParseError> {
+        let direct = self.format.parse(text);
+        if !self.forgiving_input || direct.is_ok() {
+            return direct;
+        }
+        if let Some(normalized) = normalize_forgiving_preserving_suffix(text) {
+            let retried = self.format.parse(&normalized);
+            if retried.is_ok() || matches!(retried, Err(NumberParseError::Incomplete)) {
+                return retried;
+            }
+        }
+        direct
+    }
+    fn shows_validation_error(&self) -> bool {
+        match self.validation() {
+            NumberValidation::Valid(_) => false,
+            NumberValidation::Incomplete | NumberValidation::OutOfRange
+                if self.deferred_validation && self.focused && !self.strict_validation_error =>
+            {
+                false
+            }
+            NumberValidation::Incomplete
+            | NumberValidation::OutOfRange
+            | NumberValidation::Invalid
+            | NumberValidation::FormatMismatch => true,
+        }
     }
     /// Reserve a fixed input-box width for this many digits plus format symbols.
     /// Accepts 1..=1024; invalid requests leave the previous setting unchanged.
@@ -340,6 +534,7 @@ impl NumberFieldContent {
             return Err(NumberValueError::Editing);
         }
         let changed = self.number.set(value);
+        self.strict_validation_error = false;
         self.sync_buttons();
         Ok(changed)
     }
@@ -368,13 +563,16 @@ impl NumberFieldContent {
             result,
             crate::ExternalValueResult::Applied { changed: true, .. }
         );
+        if changed {
+            self.strict_validation_error = false;
+        }
         if !matches!(result, crate::ExternalValueResult::Conflict(_)) {
             self.sync_buttons();
         }
         changed
     }
     pub fn validation(&self) -> NumberValidation {
-        match self.format.parse(&self.editor.surface.input.text) {
+        match self.parse_draft(&self.editor.surface.input.text) {
             Err(NumberParseError::Incomplete) => NumberValidation::Incomplete,
             Err(NumberParseError::Invalid) => NumberValidation::Invalid,
             Ok(v) if !v.is_finite() => NumberValidation::Invalid,
@@ -415,6 +613,7 @@ impl NumberFieldContent {
     fn publish(&mut self, value: f64, reason: NumberCommitReason) -> bool {
         let previous = self.value();
         let changed = self.number.set(value);
+        self.strict_validation_error = false;
         self.replace_display();
         if changed {
             self.changes.push_back(NumberValueChange {
@@ -431,6 +630,13 @@ impl NumberFieldContent {
             return false;
         }
         let NumberValidation::Valid(value) = self.validation() else {
+            if matches!(
+                reason,
+                NumberCommitReason::Submit | NumberCommitReason::Blur
+            ) {
+                self.strict_validation_error = true;
+                self.sync_buttons();
+            }
             return false;
         };
         self.publish(value, reason)
@@ -440,6 +646,7 @@ impl NumberFieldContent {
             return false;
         }
         let changed = self.edit_state().dirty;
+        self.strict_validation_error = false;
         self.replace_display();
         self.sync_buttons();
         changed
@@ -481,7 +688,7 @@ impl NumberFieldContent {
                 self.buttons[i].button.cancel();
             }
         }
-        self.editor.surface.error = !matches!(self.validation(), NumberValidation::Valid(_));
+        self.editor.surface.error = self.shows_validation_error();
     }
     fn finish_edit_event(&mut self, mut result: ContentResponse) -> ContentResponse {
         if result.activated {
@@ -490,6 +697,16 @@ impl NumberFieldContent {
         }
         self.sync_buttons();
         result
+    }
+    fn finish_editor_text_change(
+        &mut self,
+        before: &str,
+        result: ContentResponse,
+    ) -> ContentResponse {
+        if self.editor.surface.input.text != before {
+            self.strict_validation_error = false;
+        }
+        self.finish_edit_event(result)
     }
 }
 impl Component for NumberFieldContent {
@@ -530,6 +747,7 @@ impl Component for NumberFieldContent {
             self.editor.set_focus(false, false);
             self.editor.last_frame = None;
             self.focused = false;
+            self.strict_validation_error = false;
             self.captured = None;
             self.editor_captured = false;
             for b in &mut self.buttons {
@@ -548,7 +766,7 @@ impl Component for NumberFieldContent {
     }
     fn semantics(&self) -> ContentSemantics {
         let mut s = self.editor.semantics();
-        s.invalid = !matches!(self.validation(), NumberValidation::Valid(_));
+        s.invalid = self.shows_validation_error();
         s.name = self.name.clone();
         s.description = Some(format!(
             "{}{}Range {} to {}",
@@ -611,8 +829,9 @@ impl Component for NumberFieldContent {
                 ..ContentResponse::consumed(changed)
             };
         }
+        let before = self.editor.surface.input.text.clone();
         let r = self.editor.accessibility_action(part, action);
-        self.finish_edit_event(r)
+        self.finish_editor_text_change(&before, r)
     }
     fn measure(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
         let outer_w = a.width.max(0.);
@@ -736,11 +955,12 @@ impl Component for NumberFieldContent {
             }
         }
         if self.editor_captured {
+            let before = self.editor.surface.input.text.clone();
             let r = self.editor.pointer_event(p);
             if matches!(event, ContentEvent::PointerUp(_)) {
                 self.editor_captured = false;
             }
-            let mut out = self.finish_edit_event(r);
+            let mut out = self.finish_editor_text_change(&before, r);
             out.changed |= button_changed;
             return out;
         }
@@ -759,9 +979,10 @@ impl Component for NumberFieldContent {
             r.changed |= button_changed;
             return r;
         }
+        let before = self.editor.surface.input.text.clone();
         let r = self.editor.pointer_event(p);
         self.editor_captured = r.capture_pointer;
-        let mut out = self.finish_edit_event(r);
+        let mut out = self.finish_editor_text_change(&before, r);
         out.changed |= button_changed;
         out
     }
@@ -783,8 +1004,9 @@ impl Component for NumberFieldContent {
                 return ContentResponse::consumed(self.cancel_edit());
             }
         }
+        let before = self.editor.surface.input.text.clone();
         let r = self.editor.key_event(key);
-        self.finish_edit_event(r)
+        self.finish_editor_text_change(&before, r)
     }
     fn event(&mut self, e: &ContentEvent) -> ContentResponse {
         match e {
@@ -844,8 +1066,9 @@ impl Component for NumberFieldContent {
             }
             _ => {}
         }
+        let before = self.editor.surface.input.text.clone();
         let r = self.editor.event(e);
-        self.finish_edit_event(r)
+        self.finish_editor_text_change(&before, r)
     }
 }
 

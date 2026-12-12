@@ -11,7 +11,7 @@ use tekes_ui_controls::{
     },
     layout_view::IconRenderer,
 };
-use tekes_ui_scene::{ImageId, Point, Primitive, Rect, Scene, Size};
+use tekes_ui_scene::{ImageId, Primitive, Rect, Scene, Size};
 use tekes_ui_tokens::{Palette, Rgba, Theme, proposal, surface_palette::resolve_surface};
 
 struct RecordingRenderer {
@@ -503,17 +503,13 @@ fn select_inside_short_scroll_renders_outside_scroll_viewport_and_cancels_when_s
             .open
     );
 
-    let scroll_pos = host.get(SCROLL).unwrap().frame().center();
-    let scroll_resp = host.event(&ContentEvent::Scroll {
-        position: scroll_pos,
-        delta: Point::new(0., 220.),
-        precise: true,
-        begin: true,
-        end: true,
-        momentum: false,
-        time: 1.0,
-    });
-    assert!(scroll_resp.consumed);
+    assert!(
+        host.get_mut(SCROLL)
+            .unwrap()
+            .component_mut::<ScrollContent>()
+            .unwrap()
+            .scroll_by(0., 220.)
+    );
     render_host(&mut host, &mut text, viewport, Theme::LIGHT);
     assert!(host.get(SELECT_ID).unwrap().visible().is_none());
     assert!(
@@ -597,16 +593,13 @@ fn combobox_inside_short_scroll_renders_outside_scroll_viewport_and_cancels_when
             .open
     );
 
-    let scroll_pos = host.get(SCROLL).unwrap().frame().center();
-    host.event(&ContentEvent::Scroll {
-        position: scroll_pos,
-        delta: Point::new(0., 220.),
-        precise: true,
-        begin: true,
-        end: true,
-        momentum: false,
-        time: 2.0,
-    });
+    assert!(
+        host.get_mut(SCROLL)
+            .unwrap()
+            .component_mut::<ScrollContent>()
+            .unwrap()
+            .scroll_by(0., 220.)
+    );
     render_host(&mut host, &mut text, viewport, Theme::LIGHT);
     assert!(host.get(COMBO_ID).unwrap().visible().is_none());
     assert!(
