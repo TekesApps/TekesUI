@@ -65,6 +65,16 @@ impl From<f32> for CornerRadii {
     }
 }
 
+/// 圆角的几何曲线类型。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum CornerCurve {
+    /// 标准圆弧圆角（默认）。
+    #[default]
+    Circular,
+    /// 连续 G2 超椭圆（squircle，n = 4）圆角。
+    Continuous,
+}
+
 /// 一个实心或带描边的圆角矩形。
 ///
 /// 描边画在 `rect` **内部**：外边缘就是 `rect` 的边界，向内 `border_width`
@@ -78,6 +88,7 @@ pub struct Quad {
     pub rect: Rect,
     pub fill: Rgba,
     pub corner_radii: CornerRadii,
+    pub corner_curve: CornerCurve,
     pub border_width: f32,
     pub border_color: Rgba,
 }
@@ -89,6 +100,7 @@ impl Quad {
             rect,
             fill,
             corner_radii: CornerRadii::ZERO,
+            corner_curve: CornerCurve::Circular,
             border_width: 0.0,
             border_color: Rgba::new(0.0, 0.0, 0.0, 0.0),
         }
@@ -102,6 +114,12 @@ impl Quad {
 
     pub fn with_corner_radii(mut self, radii: CornerRadii) -> Quad {
         self.corner_radii = radii;
+        self
+    }
+
+    /// 设置圆角曲线类型（圆形或连续 G2 超椭圆）。
+    pub fn with_corner_curve(mut self, curve: CornerCurve) -> Quad {
+        self.corner_curve = curve;
         self
     }
 
@@ -139,5 +157,15 @@ mod tests {
         assert_eq!(r.to_array(), [1.0, 2.0, 3.0, 4.0]);
         assert_eq!(CornerRadii::top(5.0).to_array(), [5.0, 5.0, 0.0, 0.0]);
         assert_eq!(CornerRadii::bottom(5.0).to_array(), [0.0, 0.0, 5.0, 5.0]);
+    }
+
+    #[test]
+    fn corner_curve_defaults_to_circular_and_supports_continuous() {
+        let q = Quad::new(Rect::new(0.0, 0.0, 20.0, 20.0), Rgba::gray(1.0));
+        assert_eq!(q.corner_curve, CornerCurve::Circular);
+        assert_eq!(CornerCurve::default(), CornerCurve::Circular);
+
+        let continuous = q.with_corner_curve(CornerCurve::Continuous);
+        assert_eq!(continuous.corner_curve, CornerCurve::Continuous);
     }
 }
