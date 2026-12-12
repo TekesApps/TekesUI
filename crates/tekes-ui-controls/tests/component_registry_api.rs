@@ -679,6 +679,10 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
     );
     public_type::<tekes_ui_controls::Field>(&mut actual, "tekes_ui_controls::Field");
     public_type::<tekes_ui_controls::Insets>(&mut actual, "tekes_ui_controls::Insets");
+    public_type::<tekes_ui_controls::LayoutDirection>(
+        &mut actual,
+        "tekes_ui_controls::LayoutDirection",
+    );
     public_type::<tekes_ui_controls::Menu>(&mut actual, "tekes_ui_controls::Menu");
     public_type::<tekes_ui_controls::NumberField>(&mut actual, "tekes_ui_controls::NumberField");
     public_type::<tekes_ui_controls::ReadingAnchorUpdate>(
@@ -728,6 +732,14 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         &mut actual,
         "tekes_ui_controls::ScrollRevealResult",
     );
+    public_type::<tekes_ui_controls::ScrollSnapAxis>(
+        &mut actual,
+        "tekes_ui_controls::ScrollSnapAxis",
+    );
+    public_type::<tekes_ui_controls::ScrollSnapPolicy>(
+        &mut actual,
+        "tekes_ui_controls::ScrollSnapPolicy",
+    );
     public_type::<tekes_ui_controls::Select>(&mut actual, "tekes_ui_controls::Select");
     public_type::<tekes_ui_controls::SurfaceKind>(&mut actual, "tekes_ui_controls::SurfaceKind");
     public_type::<tekes_ui_controls::Tabs>(&mut actual, "tekes_ui_controls::Tabs");
@@ -750,14 +762,14 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::TextSurfaceAlignment",
     );
     #[allow(dead_code)]
-    fn public_trait_59<T: tekes_ui_controls::TextSurfaceHost + ?Sized>() {}
+    fn public_trait_62<T: tekes_ui_controls::TextSurfaceHost + ?Sized>() {}
     actual.push("tekes_ui_controls::TextSurfaceHost");
     public_type::<tekes_ui_controls::TextSurfacePresentation>(
         &mut actual,
         "tekes_ui_controls::TextSurfacePresentation",
     );
     #[allow(dead_code)]
-    fn public_trait_61<T: tekes_ui_controls::TextSurfaceTextRenderer + ?Sized>() {}
+    fn public_trait_64<T: tekes_ui_controls::TextSurfaceTextRenderer + ?Sized>() {}
     actual.push("tekes_ui_controls::TextSurfaceTextRenderer");
     public_type::<tekes_ui_controls::TickingNumber>(
         &mut actual,
@@ -841,7 +853,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::collections_view::MarkdownView",
     );
     #[allow(dead_code)]
-    fn public_trait_83<T: tekes_ui_controls::collections_view::PassiveCollectionView + ?Sized>() {}
+    fn public_trait_86<T: tekes_ui_controls::collections_view::PassiveCollectionView + ?Sized>() {}
     actual.push("tekes_ui_controls::collections_view::PassiveCollectionView");
     public_type::<tekes_ui_controls::collections_view::TreeView>(
         &mut actual,
@@ -916,7 +928,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::composition::CommandPaletteContent",
     );
     #[allow(dead_code)]
-    fn public_trait_102<T: tekes_ui_controls::composition::Component + ?Sized>() {}
+    fn public_trait_105<T: tekes_ui_controls::composition::Component + ?Sized>() {}
     actual.push("tekes_ui_controls::composition::Component");
     public_type::<tekes_ui_controls::composition::ComponentId>(
         &mut actual,
@@ -1390,7 +1402,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::composition::NumberFieldContent",
     );
     #[allow(dead_code)]
-    fn public_trait_208<T: tekes_ui_controls::composition::NumberFormat + ?Sized>() {}
+    fn public_trait_211<T: tekes_ui_controls::composition::NumberFormat + ?Sized>() {}
     actual.push("tekes_ui_controls::composition::NumberFormat");
     public_type::<tekes_ui_controls::composition::NumberParseError>(
         &mut actual,
@@ -2242,6 +2254,10 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         &mut actual,
         "tekes_ui_controls::layout::Insets",
     );
+    public_type::<tekes_ui_controls::layout::LayoutDirection>(
+        &mut actual,
+        "tekes_ui_controls::layout::LayoutDirection",
+    );
     public_type::<tekes_ui_controls::layout::MeasuredChild>(
         &mut actual,
         "tekes_ui_controls::layout::MeasuredChild",
@@ -2295,7 +2311,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::layout_view::IconLayout",
     );
     #[allow(dead_code)]
-    fn public_trait_433<T: tekes_ui_controls::layout_view::IconRenderer + ?Sized>() {}
+    fn public_trait_437<T: tekes_ui_controls::layout_view::IconRenderer + ?Sized>() {}
     actual.push("tekes_ui_controls::layout_view::IconRenderer");
     public_type::<tekes_ui_controls::layout_view::IconView>(
         &mut actual,
