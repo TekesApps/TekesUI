@@ -7,9 +7,9 @@ use super::{
 use crate::{
     ButtonTextAlign, ButtonTextRenderer, ContainerLayout, ControlKey, Insets,
     chart::{BarChart, ChartGeometry, paint_bar_chart_with_label_metrics},
-    extended::{CodeBlock, DiffKind, DiffView, Markdown, MarkdownBlock},
+    extended::{CodeBlock, DiffHunkDecision, DiffKind, DiffView, Markdown, MarkdownBlock},
 };
-use tekes_ui_scene::{Point, Rect, Scene};
+use tekes_ui_scene::{Point, Quad, Rect, Scene};
 use tekes_ui_tokens::{Palette, proposal};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -645,6 +645,8 @@ impl CodeBlockView {
 pub struct DiffViewRuntime {
     pub(super) layout: DocumentLayout,
     pub(super) max_width: Option<f32>,
+    decisions: Vec<DiffHunkDecision>,
+    hunk_bounds: Vec<(usize, Rect)>,
 }
 impl DiffViewRuntime {
     pub fn new() -> Self {
@@ -660,10 +662,38 @@ impl DiffViewRuntime {
     pub fn layout(&self) -> &DocumentLayout {
         &self.layout
     }
+    pub fn set_hunk_decision(&mut self, hunk_id: usize, decision: DiffHunkDecision) {
+        if hunk_id >= self.decisions.len() {
+            self.decisions
+                .resize(hunk_id + 1, DiffHunkDecision::Pending);
+        }
+        self.decisions[hunk_id] = decision;
+    }
+    pub fn hunk_decision(&self, hunk_id: usize) -> DiffHunkDecision {
+        self.decisions
+            .get(hunk_id)
+            .copied()
+            .unwrap_or(DiffHunkDecision::Pending)
+    }
+    pub fn decisions(&self) -> &[DiffHunkDecision] {
+        &self.decisions
+    }
+    pub fn accept_all(&mut self, model: &DiffView) {
+        self.decisions = vec![DiffHunkDecision::Accepted; model.hunks().len()];
+    }
+    pub fn reject_all(&mut self, model: &DiffView) {
+        self.decisions = vec![DiffHunkDecision::Rejected; model.hunks().len()];
+    }
+    pub fn reset_decisions(&mut self) {
+        self.decisions.clear();
+    }
+    pub fn hunk_bounds(&self) -> &[(usize, Rect)] {
+        &self.hunk_bounds
+    }
     pub fn render(
         &mut self,
         scene: &mut Scene,
-        text: &mut impl ButtonTextRenderer,
+        text: &mut (impl ButtonTextRenderer + ?Sized),
         model: &DiffView,
         frame: Rect,
         clip: Option<Rect>,
@@ -675,6 +705,7 @@ impl DiffViewRuntime {
                 frame,
                 ..Default::default()
             };
+            self.hunk_bounds.clear();
             return self.layout.clone();
         }
         let own_clip = own_clip(frame, clip);
@@ -690,14 +721,38 @@ impl DiffViewRuntime {
         let line_floor =
             proposal::metric("size", "size-compact-row").expect("diff row height") * scale;
         let mut blocks = Vec::with_capacity(model.lines.len());
+        let hunks = model.hunks();
+        self.hunk_bounds.clear();
+        let mut hunk_cursor = 0usize;
         let inset = tekes_ui_tokens::Spacing::Regular.value();
         let line_gap = tekes_ui_tokens::Spacing::Micro.value() * scale;
         let mut y = frame.min_y();
         for (index, line) in model.lines.iter().enumerate() {
-            let (prefix, color) = match line.kind {
-                DiffKind::Equal => ("  ", "primary-text"),
-                DiffKind::Added => ("+ ", "status-succeeded"),
-                DiffKind::Removed => ("− ", "status-failed"),
+            while hunk_cursor < hunks.len() && hunks[hunk_cursor].line_range.end <= index {
+                hunk_cursor += 1;
+            }
+            let hunk_decision = hunks
+                .get(hunk_cursor)
+                .filter(|h| h.line_range.contains(&index))
+                .map(|h| (h.id, self.hunk_decision(h.id)));
+            let (prefix, color, tint_role) = match hunk_decision {
+                Some((_, DiffHunkDecision::Accepted)) => (
+                    "✓ ",
+                    if line.kind == DiffKind::Removed {
+                        "tertiary-text"
+                    } else {
+                        "status-succeeded"
+                    },
+                    Some("status-succeeded"),
+                ),
+                Some((_, DiffHunkDecision::Rejected)) => {
+                    ("× ", "tertiary-text", Some("tertiary-text"))
+                }
+                _ => match line.kind {
+                    DiffKind::Equal => ("  ", "primary-text", None),
+                    DiffKind::Added => ("+ ", "status-succeeded", None),
+                    DiffKind::Removed => ("− ", "status-failed", None),
+                },
             };
             let rendered = format!("{prefix}{}", line.text);
             let raw_w = (frame.size.width - inset * 2.).max(0.);
@@ -708,9 +763,26 @@ impl DiffViewRuntime {
             let measured = text.measure(&rendered, role, content_width);
             let h = measured.height.max(line_floor);
             let rect = Rect::new(frame.min_x() + inset, y, content_width, h);
+            if let Some((hunk_id, _)) = hunk_decision {
+                if let Some((_, existing)) =
+                    self.hunk_bounds.last_mut().filter(|(id, _)| *id == hunk_id)
+                {
+                    *existing = rect_union(*existing, rect);
+                } else {
+                    self.hunk_bounds.push((hunk_id, rect));
+                }
+            }
             let v = visible(rect, own_clip);
             if let Some(v) = v {
                 scene.push_clip(v);
+                if let Some(tint_token) = tint_role {
+                    let mut tint = palette
+                        .color(tint_token)
+                        .or_else(|| palette.color("primary-text"))
+                        .expect("DS tint token");
+                    tint.a *= 0.08;
+                    scene.push_quad(Quad::new(rect, tint));
+                }
                 text.draw(
                     scene,
                     &rendered,
@@ -746,6 +818,19 @@ impl DiffViewRuntime {
         };
         self.layout.clone()
     }
+}
+
+fn rect_union(a: Rect, b: Rect) -> Rect {
+    let min_x = a.min_x().min(b.min_x());
+    let min_y = a.min_y().min(b.min_y());
+    let max_x = a.max_x().max(b.max_x());
+    let max_y = a.max_y().max(b.max_y());
+    Rect::new(
+        min_x,
+        min_y,
+        (max_x - min_x).max(0.),
+        (max_y - min_y).max(0.),
+    )
 }
 
 /// Read-only list/table/chart/document views do not own keyboard editing state.

@@ -352,6 +352,19 @@ pub struct DiffLine {
     pub kind: DiffKind,
     pub text: String,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DiffHunkDecision {
+    #[default]
+    Pending,
+    Accepted,
+    Rejected,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DiffHunk {
+    pub id: usize,
+    pub line_range: std::ops::Range<usize>,
+    pub decision: DiffHunkDecision,
+}
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DiffView {
     pub lines: Vec<DiffLine>,
@@ -422,6 +435,146 @@ impl DiffView {
             text: (*s).into(),
         }));
         Self { lines }
+    }
+
+    /// Group contiguous runs of non-`Equal` (`Added` / `Removed`) lines into ordered hunks.
+    pub fn hunks(&self) -> Vec<DiffHunk> {
+        let mut hunks = Vec::new();
+        let mut start: Option<usize> = None;
+        for (idx, line) in self.lines.iter().enumerate() {
+            match (line.kind, start) {
+                (DiffKind::Equal, Some(s)) => {
+                    hunks.push(DiffHunk {
+                        id: hunks.len(),
+                        line_range: s..idx,
+                        decision: DiffHunkDecision::Pending,
+                    });
+                    start = None;
+                }
+                (DiffKind::Added | DiffKind::Removed, None) => {
+                    start = Some(idx);
+                }
+                _ => {}
+            }
+        }
+        if let Some(s) = start {
+            hunks.push(DiffHunk {
+                id: hunks.len(),
+                line_range: s..self.lines.len(),
+                decision: DiffHunkDecision::Pending,
+            });
+        }
+        hunks
+    }
+
+    /// Resolve the diff into plain text by applying per-hunk decisions.
+    /// `Accepted` hunks keep `Added` lines and drop `Removed` lines;
+    /// `Pending` and `Rejected` hunks keep `Removed` lines and drop `Added` lines.
+    pub fn resolve_with_decisions(&self, decisions: &[DiffHunkDecision]) -> String {
+        let hunks = self.hunks();
+        let mut hunk_idx = 0usize;
+        let mut out: Vec<&str> = Vec::with_capacity(self.lines.len());
+        for (line_idx, line) in self.lines.iter().enumerate() {
+            while hunk_idx < hunks.len() && hunks[hunk_idx].line_range.end <= line_idx {
+                hunk_idx += 1;
+            }
+            let decision = hunks
+                .get(hunk_idx)
+                .filter(|h| h.line_range.contains(&line_idx))
+                .and_then(|h| decisions.get(h.id).copied())
+                .unwrap_or(DiffHunkDecision::Pending);
+            match line.kind {
+                DiffKind::Equal => out.push(&line.text),
+                DiffKind::Added => {
+                    if decision == DiffHunkDecision::Accepted {
+                        out.push(&line.text);
+                    }
+                }
+                DiffKind::Removed => {
+                    if decision != DiffHunkDecision::Accepted {
+                        out.push(&line.text);
+                    }
+                }
+            }
+        }
+        out.join("\n")
+    }
+}
+
+#[cfg(test)]
+mod diff_hunk_tests {
+    use super::*;
+
+    #[test]
+    fn equal_only_and_empty_diffs_produce_no_hunks() {
+        let empty = DiffView::default();
+        assert!(empty.hunks().is_empty());
+        assert_eq!(empty.resolve_with_decisions(&[]), "");
+
+        let equal = DiffView::between("alpha\nbeta", "alpha\nbeta");
+        assert!(equal.hunks().is_empty());
+        assert_eq!(equal.resolve_with_decisions(&[]), "alpha\nbeta");
+    }
+
+    #[test]
+    fn groups_contiguous_changes_and_resolves_per_hunk_decisions() {
+        let diff = DiffView::between(
+            "ctx1\nold_a1\nold_a2\nctx2\nold_b\nctx3",
+            "ctx1\nnew_a\nctx2\nnew_b1\nnew_b2\nctx3",
+        );
+        let hunks = diff.hunks();
+        assert_eq!(hunks.len(), 2);
+        assert_eq!(hunks[0].id, 0);
+        assert_eq!(hunks[0].decision, DiffHunkDecision::Pending);
+        assert_eq!(hunks[1].id, 1);
+        assert_eq!(hunks[1].decision, DiffHunkDecision::Pending);
+        assert!(hunks[0].line_range.end < hunks[1].line_range.start);
+
+        assert_eq!(
+            diff.resolve_with_decisions(&[]),
+            "ctx1\nold_a1\nold_a2\nctx2\nold_b\nctx3"
+        );
+        assert_eq!(
+            diff.resolve_with_decisions(&[DiffHunkDecision::Accepted, DiffHunkDecision::Accepted]),
+            "ctx1\nnew_a\nctx2\nnew_b1\nnew_b2\nctx3"
+        );
+        assert_eq!(
+            diff.resolve_with_decisions(&[DiffHunkDecision::Accepted, DiffHunkDecision::Rejected]),
+            "ctx1\nnew_a\nctx2\nold_b\nctx3"
+        );
+        assert_eq!(
+            diff.resolve_with_decisions(&[DiffHunkDecision::Rejected, DiffHunkDecision::Accepted]),
+            "ctx1\nold_a1\nold_a2\nctx2\nnew_b1\nnew_b2\nctx3"
+        );
+    }
+
+    #[test]
+    fn pure_addition_and_pure_deletion_resolve_cleanly() {
+        let added = DiffView::between("", "line1\nline2");
+        assert_eq!(added.hunks().len(), 1);
+        assert_eq!(
+            added.resolve_with_decisions(&[DiffHunkDecision::Pending]),
+            ""
+        );
+        assert_eq!(
+            added.resolve_with_decisions(&[DiffHunkDecision::Rejected]),
+            ""
+        );
+        assert_eq!(
+            added.resolve_with_decisions(&[DiffHunkDecision::Accepted]),
+            "line1\nline2"
+        );
+
+        let removed = DiffView::between("line1\nline2", "");
+        assert_eq!(removed.hunks().len(), 1);
+        assert_eq!(
+            removed.resolve_with_decisions(&[DiffHunkDecision::Pending]),
+            "line1\nline2"
+        );
+        assert_eq!(
+            removed.resolve_with_decisions(&[DiffHunkDecision::Accepted]),
+            ""
+        );
     }
 }
 

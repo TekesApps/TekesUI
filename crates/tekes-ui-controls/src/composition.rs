@@ -142,6 +142,8 @@ pub use search::{
 };
 mod text_field;
 pub use text_field::{TextFieldContent, TextSubmitPolicy, TextTabPolicy, TextViewport};
+mod diff_review;
+pub use diff_review::DiffReviewContent;
 mod select;
 pub use select::{SelectContent, SelectUpdateError};
 mod number;
