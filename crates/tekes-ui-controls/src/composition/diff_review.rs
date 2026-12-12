@@ -395,6 +395,15 @@ impl Component for DiffReviewContent {
             }
         }
 
+        let surface = theme.surface();
+        let frame_colors = tekes_ui_tokens::surface_palette::resolve_surface(
+            palette,
+            surface,
+            "surface-frame",
+            "rest",
+        )
+        .expect("validated DiffReviewContent surface-frame packet");
+
         for hunk in &self.hunks {
             let badges = [
                 (
@@ -405,7 +414,7 @@ impl Component for DiffReviewContent {
                     "Accept",
                     hunk.decision == DiffHunkDecision::Accepted,
                     self.pressed_action == Some((hunk.id, true)),
-                    "status-succeeded",
+                    "content-status-succeeded",
                 ),
                 (
                     self.hunk_reject_rects
@@ -415,44 +424,51 @@ impl Component for DiffReviewContent {
                     "Reject",
                     hunk.decision == DiffHunkDecision::Rejected,
                     self.pressed_action == Some((hunk.id, false)),
-                    "status-failed",
+                    "content-status-failed",
                 ),
             ];
-            for (rect, label, selected, pressed, active_token) in badges {
+            for (rect, label, selected, pressed, active_usage) in badges {
                 let Some(v) = rect.intersection(&visible_clip).filter(|r| !r.is_empty()) else {
                     continue;
                 };
-                let fill_role = if pressed {
-                    "button-pressed"
+                let state = if pressed {
+                    "pressed"
                 } else if selected {
-                    "surface-2"
+                    "selected"
                 } else {
-                    "surface-1"
+                    "rest"
                 };
-                let border_role = if selected { active_token } else { "border" };
-                let text_role = if selected {
-                    active_token
+                let quiet = tekes_ui_tokens::surface_palette::resolve_surface(
+                    palette,
+                    surface,
+                    "action-quiet",
+                    state,
+                )
+                .expect("validated DiffReviewContent action-quiet packet");
+                let active = tekes_ui_tokens::surface_palette::resolve_surface(
+                    palette,
+                    surface,
+                    active_usage,
+                    "rest",
+                )
+                .expect("validated DiffReviewContent status packet");
+                let fill = if pressed || selected {
+                    quiet.background
                 } else {
-                    "primary-text"
+                    frame_colors.background
                 };
-                let fill = palette
-                    .color(fill_role)
-                    .or_else(|| palette.color("surface-1"))
-                    .expect("DS badge fill");
-                let border = palette
-                    .color(border_role)
-                    .or_else(|| palette.color("border"))
-                    .expect("DS badge border");
-                let ink = palette
-                    .color(text_role)
-                    .or_else(|| palette.color("primary-text"))
-                    .expect("DS badge ink");
+                let border = if selected {
+                    Some(active.text)
+                } else {
+                    quiet.boundary.or(frame_colors.boundary)
+                };
+                let ink = if selected { active.text } else { quiet.text };
                 scene.push_clip(v);
-                scene.push_quad(
-                    Quad::new(rect, fill)
-                        .with_corner_radius(radius)
-                        .with_border(stroke, border),
-                );
+                let mut quad = Quad::new(rect, fill).with_corner_radius(radius);
+                if let Some(border) = border {
+                    quad = quad.with_border(stroke, border);
+                }
+                scene.push_quad(quad);
                 text.draw(
                     scene,
                     label,
