@@ -2170,7 +2170,9 @@ impl Host {
             | Event::Wake
             | Event::AnimationFrame(_)
             | Event::Focus(true)
-            | Event::SystemMotionChanged(_) => return Ok(false),
+            | Event::SystemMotionChanged(_)
+            | Event::SystemReduceTransparencyChanged(_)
+            | Event::SystemFontScaleChanged(_) => return Ok(false),
             // No input or toolbar AX action may leak behind the Settings surface.
             _ => return Ok(true),
         }

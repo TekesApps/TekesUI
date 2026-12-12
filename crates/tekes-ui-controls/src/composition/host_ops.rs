@@ -269,7 +269,14 @@ impl ContentHost {
             {
                 return response;
             }
-            return self.advance_focus(*reverse);
+            if let Some(focused) = self.focused {
+                self.root.sync_enclosing_toolbar_focus(focused);
+            }
+            let response = self.advance_focus(*reverse);
+            if let Some(focused) = self.focused {
+                self.root.sync_enclosing_toolbar_focus(focused);
+            }
+            return response;
         }
         if let ContentEvent::PointerMove(position) = routed {
             let (scope, actions) = self.scope_with_actions();
@@ -286,6 +293,7 @@ impl ContentHost {
             // re-run set_focus/reveal against a composing editor.
             let changed = if self.focused == Some(id) {
                 self.pointer_focus_requested = true;
+                self.root.sync_enclosing_toolbar_focus(id);
                 false
             } else if let action_preparation::FocusAdmission::Accepted { changed } = self
                 .admit_ordinary_focus(
@@ -296,6 +304,7 @@ impl ContentHost {
                 )
             {
                 self.pointer_focus_requested = true;
+                self.root.sync_enclosing_toolbar_focus(id);
                 changed
             } else {
                 false
@@ -324,6 +333,58 @@ impl ContentHost {
             }),
         };
         if let Some((id, mut r, bubbles)) = result {
+            if !r.consumed
+                && !r.activated
+                && bubbles
+                && self.modal.is_none()
+                && self.overlay_scope_id().is_none()
+                && !self.is_composing()
+                && let Some(focused_id) = self.focused
+                && let Some(key) = match routed {
+                    ContentEvent::Key { key, down: true } => match event {
+                        ContentEvent::KeyInput(k)
+                            if k.modifiers.command
+                                || k.modifiers.alt
+                                || k.modifiers.control
+                                || k.modifiers.shift =>
+                        {
+                            None
+                        }
+                        _ => Some(*key),
+                    },
+                    _ => None,
+                }
+                && let Some((_, axis, ids)) = self.root.enclosing_toolbar_focus_ids(focused_id)
+                && let Some(pos) = ids.iter().position(|candidate| *candidate == focused_id)
+            {
+                let nav = match (axis, key) {
+                    (Axis::Horizontal, ControlKey::Left) | (Axis::Vertical, ControlKey::Up) => {
+                        Some(((pos + ids.len() - 1) % ids.len(), true))
+                    }
+                    (Axis::Horizontal, ControlKey::Right) | (Axis::Vertical, ControlKey::Down) => {
+                        Some(((pos + 1) % ids.len(), false))
+                    }
+                    (_, ControlKey::Home) => Some((0, false)),
+                    (_, ControlKey::End) => Some((ids.len() - 1, true)),
+                    _ => None,
+                };
+                if let Some((next_index, reverse)) = nav {
+                    let next_id = ids[next_index];
+                    if matches!(
+                        self.admit_ordinary_focus(
+                            Some(next_id),
+                            true,
+                            Some(reverse),
+                            action_preparation::FocusOrigin::Traversal,
+                        ),
+                        action_preparation::FocusAdmission::Accepted { .. }
+                    ) {
+                        self.root.sync_enclosing_toolbar_focus(next_id);
+                        self.event_bubbled = Some(false);
+                        return ContentResponse::consumed(true);
+                    }
+                }
+            }
             if r.consumed
                 && matches!(
                     routed,
@@ -387,6 +448,9 @@ impl ContentHost {
                         ),
                         action_preparation::FocusAdmission::Accepted { .. }
                     );
+                    if self.pointer_focus_requested {
+                        self.root.sync_enclosing_toolbar_focus(id);
+                    }
                 }
             }
             r
@@ -880,6 +944,9 @@ impl ContentHost {
                 .is_some_and(|n| n.component.focusable())
         {
             let changed = self.focus(Some(id), true);
+            if let Some(focused) = self.focused {
+                self.root.sync_enclosing_toolbar_focus(focused);
+            }
             if matches!(action, AccessibilityAction::Focus) {
                 return ContentResponse::consumed(changed);
             }
@@ -909,6 +976,9 @@ impl ContentHost {
         {
             // Original semantic part validation must precede keyboard ownership.
             result.changed |= self.focus(Some(id), true);
+            if let Some(focused) = self.focused {
+                self.root.sync_enclosing_toolbar_focus(focused);
+            }
         }
         self.reconcile_active_inputs();
         self.dirty |= result.changed;

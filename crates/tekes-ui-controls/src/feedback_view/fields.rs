@@ -66,6 +66,17 @@ impl Default for FieldPresentation {
         }
     }
 }
+fn role_font_scale(text: &mut impl ButtonTextRenderer, role: proposal::TextRole) -> f32 {
+    let base = role.style().size;
+    if base > 0. {
+        let resolved = text.resolved_font_size(role);
+        if resolved.is_finite() && resolved > 0. {
+            return resolved / base;
+        }
+    }
+    1.
+}
+
 impl FieldView {
     pub fn surface(&self) -> &'static str {
         self.surface.unwrap_or("canvas")
@@ -113,26 +124,29 @@ impl FieldView {
             0.
         };
         let label_width = (width - mark_w).max(0.);
+        let label_scale = role_font_scale(text, presentation.label_role);
         let label_size = text.measure(&model.label, presentation.label_role, label_width);
         let label_h = label_size
             .height
-            .max(presentation.label_role.style().line_height)
+            .max(presentation.label_role.style().line_height * label_scale)
             .max(presentation.label_min_height.max(0.));
         let message = model.message();
         let message_role = presentation.message_role.unwrap_or(role);
         let message_h = if message.is_empty() {
             0.
         } else {
+            let message_scale = role_font_scale(text, message_role);
             text.measure(message, message_role, frame.size.width.max(0.))
                 .height
-                .max(message_role.style().line_height)
+                .max(message_role.style().line_height * message_scale)
                 .max(presentation.message_min_height.max(0.))
         };
+        let role_scale = role_font_scale(text, role);
         let measured_line = text.measure("M", role, f32::MAX).height.max(0.);
-        let input_h = proposal::metric("size", "size-button-md")
-            .unwrap_or(32.)
-            .max(measured_line + 2. * proposal::SCROLL_SINGLE_LINE_PADDING_Y)
-            .max(presentation.slot_min_height.max(0.));
+        let input_h = (proposal::metric("size", "size-button-md").unwrap_or(32.)
+            * role_scale.max(1.0))
+        .max(measured_line + 2. * proposal::SCROLL_SINGLE_LINE_PADDING_Y)
+        .max(presentation.slot_min_height.max(0.));
         let input_h = presentation
             .slot_height
             .filter(|height| height.is_finite())

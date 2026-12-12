@@ -851,6 +851,23 @@ impl Content {
         if !self.component.participates_in_focus_traversal() || !self.active() {
             return;
         }
+        if let Some(toolbar) = self
+            .component::<ToolbarContent>()
+            .filter(|toolbar| toolbar.roving_focus())
+        {
+            let mut sub = Vec::new();
+            for c in self.component.children() {
+                c.focus_ids(&mut sub);
+            }
+            if let Some(selected) = toolbar
+                .active_focus()
+                .filter(|id| sub.contains(id))
+                .or_else(|| sub.first().copied())
+            {
+                ids.push(selected);
+            }
+            return;
+        }
         if self.component.focusable()
             && !self.frame.is_empty()
             && !self.component.semantics().disabled
@@ -860,6 +877,60 @@ impl Content {
         for c in self.component.children() {
             c.focus_ids(ids)
         }
+    }
+    pub(super) fn enclosing_toolbar_focus_ids(
+        &self,
+        target: ComponentId,
+    ) -> Option<(ComponentId, Axis, Vec<ComponentId>)> {
+        if !self.component.participates_in_focus_traversal() || !self.active() {
+            return None;
+        }
+        for c in self.component.children() {
+            if let Some(found) = c.enclosing_toolbar_focus_ids(target) {
+                return Some(found);
+            }
+        }
+        if let Some(toolbar) = self.component::<ToolbarContent>() {
+            let mut sub = Vec::new();
+            for c in self.component.children() {
+                c.focus_ids(&mut sub);
+            }
+            if sub.contains(&target) {
+                return Some((self.id, toolbar.axis(), sub));
+            }
+        }
+        None
+    }
+    pub(super) fn sync_enclosing_toolbar_focus(&mut self, target: ComponentId) -> bool {
+        let Some((toolbar_id, _, _)) = self.enclosing_toolbar_focus_ids(target) else {
+            return false;
+        };
+        self.set_toolbar_active_focus_by_path(toolbar_id, target)
+    }
+    fn set_toolbar_active_focus_by_path(
+        &mut self,
+        toolbar_id: ComponentId,
+        target: ComponentId,
+    ) -> bool {
+        if self.id == toolbar_id {
+            if let Some(toolbar) = self.component_mut::<ToolbarContent>() {
+                toolbar.set_active_focus(target);
+                return true;
+            }
+            return false;
+        }
+        let child_index = self
+            .component
+            .children()
+            .iter()
+            .position(|child| child.find(toolbar_id).is_some());
+        if let Some(index) = child_index
+            && let Some(children) = self.component.children_mut()
+            && let Some(child) = children.get_mut(index)
+        {
+            return child.set_toolbar_active_focus_by_path(toolbar_id, target);
+        }
+        false
     }
     // A route follows the topmost real target and its ancestors, never siblings
     // behind an unhandled target. Keep processing and propagation independent.

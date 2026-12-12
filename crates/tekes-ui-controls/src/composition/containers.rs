@@ -1272,6 +1272,9 @@ impl ButtonTextRenderer for FrameTextAdapter<'_> {
     fn motion_context(&self) -> Option<ControlMotionContext> {
         self.0.motion_context()
     }
+    fn reduce_transparency(&self) -> bool {
+        self.0.reduce_transparency()
+    }
     fn animation_frames_allowed(&self) -> bool {
         self.2 && self.0.animation_frames_allowed()
     }
@@ -1339,6 +1342,9 @@ impl ButtonTextRenderer for TextAdapter<'_> {
     }
     fn motion_context(&self) -> Option<ControlMotionContext> {
         self.0.motion_context()
+    }
+    fn reduce_transparency(&self) -> bool {
+        self.0.reduce_transparency()
     }
     fn animation_frames_allowed(&self) -> bool {
         self.0.animation_frames_allowed()

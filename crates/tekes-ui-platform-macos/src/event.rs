@@ -791,6 +791,10 @@ pub enum Event {
     },
     /// 系统外观或“增强对比度”设置变化（含启动时的初始值）。
     SystemMotionChanged(bool),
+    /// System Reduce Transparency preference changed (including startup value).
+    SystemReduceTransparencyChanged(bool),
+    /// System preferred body font scale changed (including startup value).
+    SystemFontScaleChanged(f32),
     SystemAppearanceChanged {
         dark: bool,
         increase_contrast: bool,

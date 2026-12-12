@@ -541,14 +541,7 @@ impl super::Host {
     fn acceptance_menu(&mut self, title: &str, w: &mut super::Window) -> anyhow::Result<()> {
         let command = self
             .presentation_menu()
-            .items
-            .into_iter()
-            .find_map(|item| match item {
-                tekes_ui_platform_macos::MenuItem::Command(command) if command.title == title => {
-                    Some(command.command)
-                }
-                _ => None,
-            })
+            .find_command_by_title(title)
             .ok_or_else(|| {
                 anyhow::anyhow!("production presentation menu command missing: {title}")
             })?;

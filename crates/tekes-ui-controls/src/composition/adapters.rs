@@ -386,10 +386,15 @@ impl DialogContent {
         text: &mut dyn ButtonTextRenderer,
         frame: Rect,
         clip: Rect,
-        palette: Palette,
+        theme: ContentTheme,
         current: Option<Scene>,
     ) -> Result<(), tekes_ui_scene::FragmentError> {
-        let context = format!("{frame:?}{clip:?}{palette:?}{}", text.backing_scale());
+        let palette = theme.palette();
+        let reduce_transparency = theme.reduce_transparency() || text.reduce_transparency();
+        let context = format!(
+            "{frame:?}{clip:?}{palette:?}{}:{reduce_transparency}",
+            text.backing_scale()
+        );
         self.presence.try_paint(
             destination,
             &mut TextAdapter(text),
@@ -523,13 +528,14 @@ impl Component for DialogContent {
         c: Rect,
         theme: ContentTheme,
     ) {
-        DialogView::paint_content_frame(
+        DialogView::paint_content_frame_with_transparency(
             s,
             self.viewport,
             self.modal,
             c,
             theme.palette,
             t.backing_scale(),
+            theme.reduce_transparency() || t.reduce_transparency(),
         );
     }
     fn semantics(&self) -> ContentSemantics {

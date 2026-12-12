@@ -649,6 +649,8 @@ pub struct ToolbarContent {
     paint_ground: bool,
     reveal_passthrough: bool,
     axis: Axis,
+    roving_focus: bool,
+    active_focus: Option<ComponentId>,
 }
 impl ToolbarContent {
     pub fn new(children: Vec<Content>) -> Self {
@@ -658,6 +660,8 @@ impl ToolbarContent {
             paint_ground: true,
             reveal_passthrough: false,
             axis: Axis::Horizontal,
+            roving_focus: false,
+            active_focus: None,
         }
     }
     pub(super) fn hosted() -> Self {
@@ -667,9 +671,34 @@ impl ToolbarContent {
             paint_ground: false,
             reveal_passthrough: false,
             axis: Axis::Horizontal,
+            roving_focus: false,
+            active_focus: None,
         }
     }
-    pub(super) fn set_axis(&mut self, axis: Axis) {
+    pub fn with_roving_focus(mut self, enabled: bool) -> Self {
+        self.roving_focus = enabled;
+        self
+    }
+    pub fn set_roving_focus(&mut self, enabled: bool) {
+        self.roving_focus = enabled;
+    }
+    pub fn roving_focus(&self) -> bool {
+        self.roving_focus
+    }
+    pub fn with_axis(mut self, axis: Axis) -> Self {
+        self.set_axis(axis);
+        self
+    }
+    pub fn axis(&self) -> Axis {
+        self.axis
+    }
+    pub fn active_focus(&self) -> Option<ComponentId> {
+        self.active_focus
+    }
+    pub(super) fn set_active_focus(&mut self, id: ComponentId) {
+        self.active_focus = Some(id);
+    }
+    pub fn set_axis(&mut self, axis: Axis) {
         if self.axis != axis {
             self.axis = axis;
             set_content_axis(&mut self.children, axis);

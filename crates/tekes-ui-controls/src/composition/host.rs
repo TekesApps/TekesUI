@@ -70,6 +70,8 @@ pub struct ContentHost {
     pub(super) last_render_stamp: Option<(u64, u64)>,
     pub(super) last_palette: Option<Palette>,
     pub(super) last_surface: Option<(&'static str, bool)>,
+    pub(super) reduce_transparency: bool,
+    pub(super) last_reduce_transparency: Option<bool>,
     pub(super) item_reveal: Option<content_reveal::ItemReveal>,
     pub(super) list_navigation_reveal: Option<selectable_list::ListNavigationReveal>,
     pub(super) reading_scroll_source: Option<(ComponentId, u64)>,
@@ -131,6 +133,8 @@ impl ContentHost {
             last_render_stamp: None,
             last_palette: None,
             last_surface: None,
+            reduce_transparency: false,
+            last_reduce_transparency: None,
             item_reveal: None,
             list_navigation_reveal: None,
             reading_scroll_source: None,
@@ -153,6 +157,15 @@ impl ContentHost {
     }
     pub fn inherited_surface(&self) -> &'static str {
         self.inherited_surface
+    }
+    pub fn set_reduce_transparency(&mut self, reduced: bool) -> bool {
+        let changed = self.reduce_transparency != reduced;
+        self.reduce_transparency = reduced;
+        self.dirty |= changed;
+        changed
+    }
+    pub fn reduce_transparency(&self) -> bool {
+        self.reduce_transparency
     }
     /// Install the validated external ancestor chain received for the current
     /// remote View grant. These shapes constrain original Host geometry while
@@ -637,6 +650,7 @@ impl ContentHost {
     ) -> Result<(), CompositionError> {
         let mut requested = false;
         let active = self.window_active;
+        let text_reduce_transparency = text.reduce_transparency();
         let result = self.render_frame(
             scene,
             overlays,
@@ -655,6 +669,9 @@ impl ContentHost {
         self.last_surface = result
             .is_ok()
             .then_some((self.inherited_surface, self.inherited_surface_declared));
+        self.last_reduce_transparency = result
+            .is_ok()
+            .then_some(self.reduce_transparency || text_reduce_transparency);
         if let Err(error) = &result {
             notice::clear_samples(&mut self.root);
             self.fail_item_reveal(ContentRevealError::Layout(*error));
@@ -684,12 +701,15 @@ impl ContentHost {
         let snapshot_current = self
             .geometry_snapshot()
             .is_some_and(|snapshot| snapshot.is_current());
+        let text_reduce_transparency = text.reduce_transparency();
         if self.dirty
             || self.reveal_clock.pending
             || self.last_layout != Some((frame, clip))
             || self.last_render_stamp != Some(current_stamp)
             || self.last_palette != Some(palette)
             || self.last_surface != Some((self.inherited_surface, self.inherited_surface_declared))
+            || self.last_reduce_transparency
+                != Some(self.reduce_transparency || text_reduce_transparency)
             || !snapshot_current
             || !self.active_curve_geometry_is_current()
         {
@@ -814,7 +834,8 @@ impl ContentHost {
         palette: Palette,
     ) -> Result<(), CompositionError> {
         let paint_id = self.presented_dialog;
-        let mut theme = ContentTheme::from(palette);
+        let mut theme = ContentTheme::from(palette)
+            .with_reduce_transparency(self.reduce_transparency || text.reduce_transparency());
         if self.inherited_surface_declared {
             theme = theme
                 .with_surface(self.inherited_surface)
@@ -845,14 +866,7 @@ impl ContentHost {
                     let (frame, clip) = (node.frame, node.clip);
                     node.component_mut::<DialogContent>()
                         .expect("dialog paint owner")
-                        .try_present(
-                            scene,
-                            text,
-                            frame,
-                            clip,
-                            dialog_theme.palette(),
-                            Some(current),
-                        )
+                        .try_present(scene, text, frame, clip, dialog_theme, Some(current))
                         .map_err(|error| {
                             scene.record_composition_error(error);
                             CompositionError::SceneFragment(error)
@@ -1021,6 +1035,9 @@ impl ContentHost {
             self.admit_ordinary_focus(id, visible, None, action_preparation::FocusOrigin::Direct),
             action_preparation::FocusAdmission::Accepted { changed: true }
         );
+        if let Some(focused) = self.focused {
+            self.root.sync_enclosing_toolbar_focus(focused);
+        }
         self.reconcile_text_wheel();
         self.reconcile_list_navigation_reveal();
         changed
