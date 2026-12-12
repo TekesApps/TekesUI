@@ -1780,6 +1780,7 @@ mod tests {
                                 Content::new(ComponentId(1), scroll),
                             ],
                             flexible_child: None,
+                            layout_direction: None,
                         },
                     ),
                 ),
@@ -2380,6 +2381,7 @@ mod tests {
                     },
                     flexible_child: None,
                     children: vec![child],
+                    layout_direction: None,
                 },
             ));
             let input = format!("{rows:?}");

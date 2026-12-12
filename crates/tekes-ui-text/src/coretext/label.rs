@@ -4,8 +4,8 @@ use super::shaper::{
     typeset,
 };
 use crate::{
-    LabelLayout, LabelOptions, LabelOverflow, Line, ShapeOptions, Shaper, TextStyle,
-    utf16::Utf16Map,
+    LabelLayout, LabelOptions, LabelOverflow, Line, ShapeOptions, TextStyle, TypographyOptions,
+    label::finish_typography_label, utf16::Utf16Map,
 };
 use objc2_core_foundation::{
     CFDictionary, CFMutableAttributedString, CFRange, CFRetained, CFString,
@@ -76,7 +76,7 @@ impl CoreTextShaper {
         shape: &ShapeOptions,
         options: LabelOptions,
     ) -> LabelLayout {
-        self.shape_label_inner(text, style, shape, options, None)
+        self.shape_label_inner(text, style, shape, options, None, false)
     }
 
     /// One native attributed paragraph; semantic boundaries participate in the
@@ -88,7 +88,22 @@ impl CoreTextShaper {
         shape: &ShapeOptions,
         options: LabelOptions,
     ) -> LabelLayout {
-        self.shape_label_inner(label.text(), style, shape, options, Some(label))
+        self.shape_label_inner(label.text(), style, shape, options, Some(label), false)
+    }
+
+    /// Shape an opt-in read-only label with optional typographic craft
+    /// (widow suppression, hanging punctuation, CoreText optical sizing).
+    pub fn shape_label_with_typography(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        shape: &ShapeOptions,
+        options: LabelOptions,
+        typography: TypographyOptions,
+    ) -> LabelLayout {
+        finish_typography_label(text, typography, |effective, optical_sizing| {
+            self.shape_label_inner(effective, style, shape, options, None, optical_sizing)
+        })
     }
 
     pub(super) fn shape_label_inner(
@@ -98,25 +113,28 @@ impl CoreTextShaper {
         shape: &ShapeOptions,
         options: LabelOptions,
         semantic: Option<&crate::SemanticLabel>,
+        optical_sizing: bool,
     ) -> LabelLayout {
         let spacing = if shape.line_spacing.is_finite() {
             shape.line_spacing.max(0.)
         } else {
             0.
         };
+        let base = if optical_sizing {
+            self.fonts().create_optical_font(style)
+        } else {
+            self.fonts().create_font(style)
+        };
         let mut paragraph = match semantic {
-            Some(label) => self.shape_prepared(&self.prepare_semantic_label(label, style), shape),
-            None => self.shape(text, style, shape),
+            Some(label) => self.shape_prepared(
+                &self.prepare_semantic_label(label, style, optical_sizing),
+                shape,
+            ),
+            None => self.shape_with_font(text, base.clone(), shape),
         };
         if options == LabelOptions::default() {
             let width = paragraph.width;
-            return LabelLayout {
-                source: text.into(),
-                paragraph,
-                width,
-                line_spacing: spacing,
-                elided_utf16: Vec::new(),
-            };
+            return LabelLayout::new(text, paragraph, width, spacing, Vec::new());
         }
         let available = shape.width.map(|w| {
             if w == f64::INFINITY {
@@ -139,7 +157,6 @@ impl CoreTextShaper {
             at += grapheme_len_at(&cf, at);
             boundaries.push(at);
         }
-        let base = self.fonts().create_font(style);
         let base_key = self.fonts().key_for(&base);
         let mut elided = Vec::new();
         let last = paragraph.lines.len().saturating_sub(1);
@@ -309,12 +326,6 @@ impl CoreTextShaper {
         paragraph.width = paragraph.lines.iter().map(|l| l.width).fold(0., f64::max);
         let measured = available.map_or(paragraph.width, |w| paragraph.width.min(w));
         elided.retain(|r: &Range<usize>| r.start < r.end);
-        LabelLayout {
-            source: text.into(),
-            paragraph,
-            width: measured,
-            line_spacing: spacing,
-            elided_utf16: elided,
-        }
+        LabelLayout::new(text, paragraph, measured, spacing, elided)
     }
 }

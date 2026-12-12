@@ -51,5 +51,6 @@ pub use traits::{FontFallback, GenericPreparedText, PreparedShaper, Rasterizer, 
 
 pub use label::{
     LabelForeground, LabelForegroundRun, LabelLayout, LabelOptions, LabelOverflow,
-    LabelSourceVersion, SemanticLabel, SemanticLabelError,
+    LabelSourceVersion, LineOpticalOverhang, SemanticLabel, SemanticLabelError, TypographyOptions,
+    leading_hanging_punctuation, suppress_widow, trailing_hanging_punctuation,
 };

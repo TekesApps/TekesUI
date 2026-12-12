@@ -653,7 +653,12 @@ impl Button {
             self.image_position,
             ButtonImagePosition::Leading | ButtonImagePosition::Above
         );
-        let sizes = if leading {
+        let visual_leading = if vertical {
+            leading
+        } else {
+            leading ^ text.layout_direction().is_rtl()
+        };
+        let sizes = if visual_leading {
             [Size::new(side, side), label_size]
         } else {
             [label_size, Size::new(side, side)]
@@ -673,7 +678,7 @@ impl Button {
                 cross_axis: Some(proposal::layout::CrossAxisAlignment::Center),
             },
         );
-        let (mut icon_rect, label_rect) = if leading {
+        let (mut icon_rect, label_rect) = if visual_leading {
             (placed[0].frame, placed[1].frame)
         } else {
             (placed[1].frame, placed[0].frame)
@@ -1495,6 +1500,7 @@ mod tests {
                 },
                 children: vec![Content::new(ACTION, button)],
                 flexible_child: None,
+                layout_direction: None,
             },
         ))
         .unwrap()
@@ -1661,6 +1667,7 @@ mod tests {
                     Content::new(ComponentId(83911), back),
                 ],
                 flexible_child: None,
+                layout_direction: None,
             },
         ))
         .unwrap();

@@ -42,6 +42,10 @@ pub struct SliderView {
     window_active: bool,
     last_drag_x: Option<f32>,
     fine_t: f64,
+    detents: Vec<f64>,
+    detent_radius: f64,
+    active_detent: Option<f64>,
+    detent_triggered: Option<f64>,
 }
 impl SliderView {
     const MIN_HIT_HEIGHT: f32 = 32.0;
@@ -216,6 +220,65 @@ impl SliderView {
         self.pointer_move_with_precision(point, model, false)
     }
 
+    pub fn set_detents(&mut self, detents: impl IntoIterator<Item = f64>, snap_radius: f64) {
+        let mut clean: Vec<f64> = detents.into_iter().filter(|d| d.is_finite()).collect();
+        clean.sort_by(f64::total_cmp);
+        clean.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+        self.detents = clean;
+        self.detent_radius = if snap_radius.is_finite() && snap_radius > 0.0 {
+            snap_radius
+        } else {
+            0.0
+        };
+        self.active_detent = None;
+        self.detent_triggered = None;
+    }
+
+    pub fn detents(&self) -> &[f64] {
+        &self.detents
+    }
+
+    pub fn detent_radius(&self) -> f64 {
+        self.detent_radius
+    }
+
+    pub fn active_detent(&self) -> Option<f64> {
+        self.active_detent
+    }
+
+    pub fn take_detent_triggered(&mut self) -> Option<f64> {
+        self.detent_triggered.take()
+    }
+
+    fn apply_detent(&mut self, model: &mut Slider) -> bool {
+        if self.detents.is_empty() || self.detent_radius <= 0.0 {
+            return false;
+        }
+        let range = model.range();
+        let value = model.value();
+        let closest = self
+            .detents
+            .iter()
+            .copied()
+            .filter(|d| {
+                *d >= *range.start()
+                    && *d <= *range.end()
+                    && (value - *d).abs() <= self.detent_radius
+            })
+            .min_by(|a, b| (value - *a).abs().total_cmp(&(value - *b).abs()));
+        if let Some(d) = closest {
+            let changed = model.set(d);
+            if self.active_detent != Some(d) {
+                self.active_detent = Some(d);
+                self.detent_triggered = Some(d);
+            }
+            changed
+        } else {
+            self.active_detent = None;
+            false
+        }
+    }
+
     /// Update hover and captured drag position. When `fine` is `true` (e.g. Shift held),
     /// horizontal pointer deltas move the value at fine-scrub scale (`0.1x`).
     pub fn pointer_move_with_precision(
@@ -239,6 +302,7 @@ impl SliderView {
         }
         if self.captured && self.window_active && !model.disabled {
             if fine && self.layout.track.size.width > 0.0 && point.x.is_finite() {
+                self.active_detent = None;
                 let prev_x = self.last_drag_x.replace(point.x).unwrap_or(point.x);
                 let dt = (f64::from(point.x - prev_x) / f64::from(self.layout.track.size.width))
                     * Self::FINE_SCRUB_FACTOR;
@@ -249,7 +313,13 @@ impl SliderView {
                     changed |= model.set(next);
                 }
             } else {
+                if fine {
+                    self.active_detent = None;
+                }
                 changed |= model.drag(point.x, self.layout.track);
+                if !fine {
+                    changed |= self.apply_detent(model);
+                }
                 self.last_drag_x = Some(point.x);
                 self.fine_t = model.normalized_value();
             }
@@ -273,6 +343,7 @@ impl SliderView {
         self.focused = true;
         self.focus_visible = false;
         model.drag(point.x, self.layout.track);
+        self.apply_detent(model);
         self.last_drag_x = Some(point.x);
         self.fine_t = model.normalized_value();
         true
@@ -325,6 +396,7 @@ impl SliderView {
     }
     pub fn cancel(&mut self) -> bool {
         self.last_drag_x = None;
+        self.active_detent = None;
         std::mem::replace(&mut self.captured, false)
     }
     pub fn layout(&self) -> SliderLayout {
@@ -351,6 +423,10 @@ impl Default for SliderView {
             window_active: true,
             last_drag_x: None,
             fine_t: 0.0,
+            detents: Vec::new(),
+            detent_radius: 0.0,
+            active_detent: None,
+            detent_triggered: None,
         }
     }
 }

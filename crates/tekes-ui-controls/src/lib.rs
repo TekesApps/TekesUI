@@ -12,14 +12,14 @@ mod reading;
 pub use draft::{DraftJournal, DraftRevision, DraftSubmission};
 mod scroll_view;
 mod text_input;
-pub use layout::{ContainerLayout, Insets, ScrollGeometry};
+pub use layout::{ContainerLayout, Insets, LayoutDirection, ScrollGeometry};
 pub use reading::{
     ReadingAnchorUpdate, ReadingController, ReadingDocumentVersion, ReadingSelectionUpdate,
     ReadingUpdate, ReadingUpdateError, TextRangeMapping,
 };
 pub use scroll_view::{
     ScrollPolicy, ScrollRevealError, ScrollRevealOptions, ScrollRevealPlacement,
-    ScrollRevealResult, ScrollView as ScrollArea,
+    ScrollRevealResult, ScrollSnapAxis, ScrollSnapPolicy, ScrollView as ScrollArea,
 };
 mod selection;
 mod text_surface;

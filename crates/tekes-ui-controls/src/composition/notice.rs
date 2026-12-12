@@ -19,6 +19,8 @@ struct ToastOwner {
     window_active: bool,
     runnable: bool,
     dismissed_action: bool,
+    action_activated: bool,
+    activated_action_id: Option<ComponentId>,
     exposure: Exposure,
     last: Option<Duration>,
     fraction: Duration,
@@ -33,9 +35,17 @@ impl ToastOwner {
             && !self.exposure.pending()
             && self.view.focus_target().is_some()
     }
+    fn available_action(&self) -> bool {
+        self.window_active
+            && self.runnable
+            && self.model.visible
+            && !self.exposure.pending()
+            && self.view.action_focus_target().is_some()
+    }
     fn revoke(&mut self) {
         self.arranged = false;
         self.dismissed_action = false;
+        self.activated_action_id = None;
         self.exposure.revoke();
         self.view.cancel();
         self.view.invalidate_geometry();
@@ -46,11 +56,13 @@ impl ToastOwner {
         self.fraction = Duration::ZERO;
     }
 }
-/// Passive message Group containing the original View and one fixed Dismiss proxy.
+/// Passive message Group containing the original View, an optional secondary action proxy,
+/// and one fixed Dismiss proxy.
 #[derive(Debug)]
 pub struct ToastContent {
     name: String,
     expected_action_id: ComponentId,
+    secondary_action: Option<(ComponentId, String)>,
     owner: Rc<RefCell<ToastOwner>>,
     children: Vec<Content>,
 }
@@ -71,6 +83,8 @@ impl ToastContent {
             window_active: true,
             runnable: false,
             dismissed_action: false,
+            action_activated: false,
+            activated_action_id: None,
             exposure: Exposure::default(),
             last: None,
             fraction: Duration::ZERO,
@@ -80,6 +94,7 @@ impl ToastContent {
         Ok(Self {
             name,
             expected_action_id: dismiss_id,
+            secondary_action: None,
             children: vec![Content::new(
                 dismiss_id,
                 ToastProxy {
@@ -88,6 +103,47 @@ impl ToastContent {
             )],
             owner,
         })
+    }
+    pub fn with_action(
+        mut self,
+        label: impl Into<String>,
+        action_id: ComponentId,
+    ) -> Result<Self, CompositionError> {
+        let label = label.into();
+        if label.trim().is_empty() {
+            return Err(CompositionError::EmptyAccessibleName);
+        }
+        if action_id == self.expected_action_id {
+            return Err(CompositionError::DuplicateId(action_id));
+        }
+        let action_child = Content::new(
+            action_id,
+            ToastActionProxy {
+                owner: self.owner.clone(),
+                action_id,
+                label: label.clone(),
+            },
+        );
+        if self.secondary_action.is_some() {
+            self.children[0] = action_child;
+        } else {
+            self.children.insert(0, action_child);
+        }
+        self.secondary_action = Some((action_id, label.clone()));
+        let mut o = self.owner.borrow_mut();
+        o.arranged = false;
+        o.view.set_action_label(Some(label));
+        drop(o);
+        Ok(self)
+    }
+    pub fn action_activated(&self) -> bool {
+        self.owner.borrow().action_activated
+    }
+    pub fn take_action_activated(&mut self) -> bool {
+        let mut o = self.owner.borrow_mut();
+        let activated = o.action_activated;
+        o.action_activated = false;
+        activated
     }
     pub fn model(&self) -> Ref<'_, Toast> {
         Ref::map(self.owner.borrow(), |o| &o.model)
@@ -105,12 +161,32 @@ impl ToastContent {
         Ok(())
     }
     fn intact(&self) -> bool {
-        self.children.len() == 1
-            && self.children.first().is_some_and(|c| {
-                c.id == self.expected_action_id
-                    && c.component::<ToastProxy>()
-                        .is_some_and(|p| Rc::ptr_eq(&p.owner, &self.owner))
-            })
+        match &self.secondary_action {
+            None => {
+                self.children.len() == 1
+                    && self.children.first().is_some_and(|c| {
+                        c.id == self.expected_action_id
+                            && c.component::<ToastProxy>()
+                                .is_some_and(|p| Rc::ptr_eq(&p.owner, &self.owner))
+                    })
+            }
+            Some((action_id, label)) => {
+                self.children.len() == 2
+                    && self.children.first().is_some_and(|c| {
+                        c.id == *action_id
+                            && c.component::<ToastActionProxy>().is_some_and(|p| {
+                                Rc::ptr_eq(&p.owner, &self.owner)
+                                    && p.action_id == *action_id
+                                    && p.label == *label
+                            })
+                    })
+                    && self.children.get(1).is_some_and(|c| {
+                        c.id == self.expected_action_id
+                            && c.component::<ToastProxy>()
+                                .is_some_and(|p| Rc::ptr_eq(&p.owner, &self.owner))
+                    })
+            }
+        }
     }
 }
 impl Component for ToastContent {
@@ -154,9 +230,12 @@ impl Component for ToastContent {
             return MeasuredChild::new(Size::default());
         }
         let o = self.owner.borrow();
-        MeasuredChild::new(ToastView::measure(
+        MeasuredChild::new(ToastView::measure_with_action(
             &mut FrameTextAdapter(text, None, true),
             &o.model.message,
+            self.secondary_action
+                .as_ref()
+                .map(|(_, label)| label.as_str()),
             available.width,
             proposal::TextRole::UiBody,
         ))
@@ -166,7 +245,7 @@ impl Component for ToastContent {
         if !self.intact() {
             return;
         }
-        let action = {
+        let (action_frame, dismiss_frame) = {
             let mut o = self.owner.borrow_mut();
             let ToastOwner { model, view, .. } = &mut *o;
             view.prepare(
@@ -176,9 +255,17 @@ impl Component for ToastContent {
                 Some(clip),
                 proposal::TextRole::UiBody,
             );
-            view.logical_focus_target().unwrap_or_default()
+            (
+                view.logical_action_focus_target().unwrap_or_default(),
+                view.logical_focus_target().unwrap_or_default(),
+            )
         };
-        self.children[0].arrange(text, action, clip);
+        if self.secondary_action.is_some() {
+            self.children[0].arrange(text, action_frame, clip);
+            self.children[1].arrange(text, dismiss_frame, clip);
+        } else {
+            self.children[0].arrange(text, dismiss_frame, clip);
+        }
         self.owner.borrow_mut().arranged = !frame.is_empty();
     }
     fn paint(
@@ -338,6 +425,7 @@ impl Component for ToastProxy {
         if r.activated {
             o.revoke();
             o.dismissed_action = true;
+            o.action_activated = false;
         }
         r
     }
@@ -355,6 +443,112 @@ impl Component for ToastProxy {
         if activated {
             o.revoke();
             o.dismissed_action = true;
+            o.action_activated = false;
+        }
+        ContentResponse {
+            consumed: activated,
+            changed: activated,
+            activated,
+            ..Default::default()
+        }
+    }
+}
+#[derive(Debug)]
+struct ToastActionProxy {
+    owner: Rc<RefCell<ToastOwner>>,
+    action_id: ComponentId,
+    label: String,
+}
+impl Component for ToastActionProxy {
+    fn rectangular_input_geometry(&self) -> bool {
+        true
+    }
+    fn active(&self) -> bool {
+        self.owner.borrow().available_action()
+    }
+    fn focusable(&self) -> bool {
+        self.active()
+    }
+    fn measure(&mut self, _text: &mut dyn ButtonTextRenderer, _available: Size) -> MeasuredChild {
+        MeasuredChild::new(Size::default())
+    }
+    fn set_focus(&mut self, focused: bool, visible: bool) {
+        let mut o = self.owner.borrow_mut();
+        let focused = focused && o.available_action();
+        o.view.focus_action(focused, visible);
+    }
+    fn semantic_frame(&self, _frame: Rect) -> Rect {
+        self.owner
+            .borrow()
+            .view
+            .logical_action_focus_target()
+            .unwrap_or_default()
+    }
+    fn semantics(&self) -> ContentSemantics {
+        let mut s = ContentSemantics::new(ContentRole::Button, &self.label);
+        s.disabled = !self.active();
+        s
+    }
+    fn bubble_handled_event(&self, event: &ContentEvent) -> bool {
+        matches!(event.routing_event().as_ref(), ContentEvent::PointerMove(_))
+    }
+    fn event(&mut self, event: &ContentEvent) -> ContentResponse {
+        let mut o = self.owner.borrow_mut();
+        if matches!(event, ContentEvent::Cancel) {
+            o.view.cancel();
+            return Default::default();
+        }
+        if !o.available_action() {
+            return Default::default();
+        }
+        let mut r = ContentResponse::default();
+        match event {
+            ContentEvent::PointerMove(p) => {
+                o.view.pointer_move_action(*p);
+                r.changed = true;
+            }
+            ContentEvent::PointerDown(p) => {
+                r.consumed = o.view.pointer_down_action(*p);
+                r.capture_pointer = r.consumed;
+                r.changed = r.consumed;
+            }
+            ContentEvent::PointerUp(p) => {
+                let ToastOwner { model, view, .. } = &mut *o;
+                r.activated = view.pointer_up_action(model, *p);
+                r.consumed = true;
+                r.changed = true;
+            }
+            ContentEvent::Key { key, down } => {
+                let ToastOwner { model, view, .. } = &mut *o;
+                r.activated = view.key_action(model, *key, *down);
+                r.consumed = matches!(key, ControlKey::Space | ControlKey::Enter);
+                r.changed = r.consumed;
+            }
+            _ => {}
+        }
+        if r.activated {
+            o.revoke();
+            o.action_activated = true;
+            o.activated_action_id = Some(self.action_id);
+        }
+        r
+    }
+    fn accessibility_action(
+        &mut self,
+        part: Option<usize>,
+        action: &AccessibilityAction,
+    ) -> ContentResponse {
+        let mut o = self.owner.borrow_mut();
+        if part.is_some() || !matches!(action, AccessibilityAction::Press) || !o.available_action()
+        {
+            return Default::default();
+        }
+        let ToastOwner { model, view, .. } = &mut *o;
+        let activated = view.activate_action(model);
+        if activated {
+            o.revoke();
+            o.action_activated = true;
+            o.activated_action_id = Some(self.action_id);
         }
         ContentResponse {
             consumed: activated,
@@ -701,14 +895,22 @@ pub(super) fn authorized_action(node: &Content, target: ComponentId) -> bool {
     fn check(n: &Content, target: ComponentId, ancestors: bool) -> Option<bool> {
         let active = ancestors && n.component.active();
         if let Some(t) = n.component::<ToastContent>()
-            && t.expected_action_id == target
+            && (t.expected_action_id == target
+                || t.secondary_action
+                    .as_ref()
+                    .is_some_and(|(id, _)| *id == target))
         {
             let o = t.owner.borrow();
+            let target_authorized = if t.expected_action_id == target {
+                o.dismissed_action
+            } else {
+                o.activated_action_id == Some(target)
+            };
             return Some(
                 ancestors
                     && t.intact()
                     && o.window_active
-                    && (o.dismissed_action
+                    && (target_authorized
                         || active && o.runnable && !o.exposure.pending() && o.model.visible),
             );
         }
@@ -749,20 +951,38 @@ impl ContentHost {
         result
     }
     pub(super) fn publish_notice_exposures(&mut self) -> Result<(), CompositionError> {
+        enum NoticeMountReservation {
+            Single(Option<u64>),
+            Pair(Option<(u64, u64)>),
+        }
         let mut mounts = Vec::new();
         let mut result = Ok(());
         visit(&self.root, &mut |n| {
             if let Some(t) = n.component::<ToastContent>() {
                 let o = t.owner.borrow();
+                let has_target = o.view.focus_target().is_some()
+                    || (t.secondary_action.is_some() && o.view.action_focus_target().is_some());
                 if o.runnable
                     && o.window_active
                     && o.model.visible
-                    && o.view.focus_target().is_some()
+                    && has_target
                     && o.exposure.pending()
                 {
-                    match o.exposure.reserve() {
-                        Ok(m) => mounts.push((n.id, m)),
-                        Err(e) => result = Err(e),
+                    if t.secondary_action.is_some() {
+                        match o.exposure.reserve() {
+                            Ok(Some(m0)) => match actions::try_next_mount() {
+                                Ok(m1) => mounts
+                                    .push((n.id, NoticeMountReservation::Pair(Some((m0, m1))))),
+                                Err(e) => result = Err(e),
+                            },
+                            Ok(None) => mounts.push((n.id, NoticeMountReservation::Pair(None))),
+                            Err(e) => result = Err(e),
+                        }
+                    } else {
+                        match o.exposure.reserve() {
+                            Ok(m) => mounts.push((n.id, NoticeMountReservation::Single(m))),
+                            Err(e) => result = Err(e),
+                        }
                     }
                 }
             }
@@ -776,7 +996,7 @@ impl ContentHost {
                     && o.exposure.pending()
                 {
                     match o.exposure.reserve() {
-                        Ok(m) => mounts.push((n.id, m)),
+                        Ok(m) => mounts.push((n.id, NoticeMountReservation::Single(m))),
                         Err(e) => result = Err(e),
                     }
                 }
@@ -786,13 +1006,23 @@ impl ContentHost {
         for (id, mount) in mounts {
             let n = self.root.find_mut(id).unwrap();
             if let Some(t) = n.component_mut::<ToastContent>() {
-                if let Some(m) = mount {
-                    t.children[0].mount = m;
+                match mount {
+                    NoticeMountReservation::Single(m) => {
+                        if let Some(m) = m {
+                            t.children[0].mount = m;
+                        }
+                    }
+                    NoticeMountReservation::Pair(pair) => {
+                        if let Some((m0, m1)) = pair {
+                            t.children[0].mount = m0;
+                            t.children[1].mount = m1;
+                        }
+                    }
                 }
                 t.owner.borrow_mut().exposure.published();
             }
             if let Some(t) = n.component_mut::<BannerContent>() {
-                if let Some(m) = mount {
+                if let NoticeMountReservation::Single(Some(m)) = mount {
                     t.children[0].mount = m;
                 }
                 t.owner.borrow_mut().exposure.published();
@@ -864,6 +1094,10 @@ impl ContentHost {
         model: Toast,
         force: bool,
     ) -> Result<(), CompositionError> {
+        enum ReservedToastMounts {
+            One(u64),
+            Two(actions::MountRange),
+        }
         self.root.ids(&mut BTreeSet::new())?;
         let t = self
             .root
@@ -874,8 +1108,18 @@ impl ContentHost {
         if !force && *t.model() == model {
             return Ok(());
         }
-        let mount = actions::try_next_mount()?;
+        let secondary_id = t.secondary_action.as_ref().map(|(id, _)| *id);
+        let reserved = if secondary_id.is_some() {
+            ReservedToastMounts::Two(
+                actions::reserve_mounts(2).ok_or(CompositionError::MountExhausted)?,
+            )
+        } else {
+            ReservedToastMounts::One(actions::try_next_mount()?)
+        };
         let action_id = t.expected_action_id;
+        if let Some(secondary_id) = secondary_id {
+            self.cancel_subtree(secondary_id);
+        }
         self.cancel_subtree(action_id);
         let t = self
             .root
@@ -887,9 +1131,16 @@ impl ContentHost {
             let mut o = t.owner.borrow_mut();
             o.model = model;
             o.revoke();
+            o.action_activated = false;
             o.exposure.replaced();
         }
-        t.children[0].mount = mount;
+        match reserved {
+            ReservedToastMounts::One(mount) => t.children[0].mount = mount,
+            ReservedToastMounts::Two(mut range) => {
+                t.children[0].mount = range.take();
+                t.children[1].mount = range.take();
+            }
+        }
         self.dirty = true;
         Ok(())
     }

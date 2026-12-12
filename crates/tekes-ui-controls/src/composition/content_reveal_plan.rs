@@ -1938,6 +1938,7 @@ mod counter_commit_tests {
                     Content::new(a, Button::new("a")),
                     Content::new(b, Button::new("b")),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap();
@@ -2260,6 +2261,7 @@ mod evidence_tests {
                 },
                 flexible_child: None,
                 children: vec![Content::new(child_id, probe)],
+                layout_direction: None,
             },
         ))
         .unwrap();

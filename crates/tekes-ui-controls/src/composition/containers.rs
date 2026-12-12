@@ -1,6 +1,8 @@
 use super::*;
 use crate::extended::{Axis, Grid, Stack};
-use crate::layout::{AlignmentOverride, MeasuredChild, layout_measured_children};
+use crate::layout::{
+    AlignmentOverride, LayoutDirection, MeasuredChild, layout_measured_children_with_direction,
+};
 use crate::{ButtonTextAlign, ButtonTextRenderer, ScrollArea};
 use tekes_ui_scene::{Point, Rect, Scene, Size};
 use tekes_ui_tokens::proposal;
@@ -15,6 +17,7 @@ pub struct StackContent {
     /// One child is remeasured in the main-axis space left by fixed siblings.
     /// This expresses e.g. wrapping text beside an intrinsic icon and badge.
     pub(crate) flexible_child: Option<ComponentId>,
+    pub(crate) layout_direction: Option<LayoutDirection>,
 }
 impl StackContent {
     /// Construct a stack with explicit `Stack` layout settings and children.
@@ -23,6 +26,7 @@ impl StackContent {
             model,
             children,
             flexible_child: None,
+            layout_direction: None,
         }
     }
 
@@ -66,6 +70,19 @@ impl StackContent {
 
     pub fn flexible_child(&self) -> Option<ComponentId> {
         self.flexible_child
+    }
+
+    pub fn with_layout_direction(mut self, direction: Option<LayoutDirection>) -> Self {
+        self.layout_direction = direction;
+        self
+    }
+
+    pub fn set_layout_direction(&mut self, direction: Option<LayoutDirection>) {
+        self.layout_direction = direction;
+    }
+
+    pub fn layout_direction(&self) -> Option<LayoutDirection> {
+        self.layout_direction
     }
 
     pub fn model(&self) -> Stack {
@@ -124,6 +141,7 @@ impl StackContent {
                 },
                 children: sections,
                 flexible_child: None,
+                layout_direction: None,
             },
         )
     }
@@ -139,6 +157,7 @@ impl StackContent {
                 },
                 children: sections,
                 flexible_child: None,
+                layout_direction: None,
             },
         )
     }
@@ -159,6 +178,7 @@ impl StackContent {
                 },
                 children: vec![Content::new(heading_id, TextContent::heading(title)), body],
                 flexible_child: None,
+                layout_direction: None,
             },
         )
     }
@@ -182,6 +202,7 @@ impl StackContent {
                     specimen,
                 ],
                 flexible_child: None,
+                layout_direction: None,
             },
         )
     }
@@ -227,7 +248,10 @@ impl StackContent {
         } else {
             proposal::layout::COLUMN
         };
-        let placements = layout_measured_children(
+        let direction = self
+            .layout_direction
+            .unwrap_or_else(|| text.layout_direction());
+        let placements = layout_measured_children_with_direction(
             frame,
             self.model.axis,
             &measured,
@@ -237,6 +261,7 @@ impl StackContent {
                 main_axis: distribution,
                 ..AlignmentOverride::default()
             },
+            direction,
         );
         for (c, p) in self.children.iter_mut().zip(placements) {
             c.arrange(text, p.frame, clip)
@@ -680,6 +705,24 @@ impl ScrollContent {
         vertical: crate::ScrollPolicy,
     ) {
         self.scroll.set_scroll_policy(horizontal, vertical);
+    }
+    pub fn with_scroll_snap(
+        mut self,
+        horizontal: crate::ScrollSnapAxis,
+        vertical: crate::ScrollSnapAxis,
+    ) -> Self {
+        self.scroll.set_scroll_snap(horizontal, vertical);
+        self
+    }
+    pub fn set_scroll_snap(
+        &mut self,
+        horizontal: crate::ScrollSnapAxis,
+        vertical: crate::ScrollSnapAxis,
+    ) {
+        self.scroll.set_scroll_snap(horizontal, vertical);
+    }
+    pub fn scroll_snap(&self) -> (&crate::ScrollSnapAxis, &crate::ScrollSnapAxis) {
+        self.scroll.scroll_snap()
     }
     pub fn set_scrollbar_visibility(&mut self, horizontal: bool, vertical: bool) {
         self.scroll.set_scrollbar_visibility(horizontal, vertical);
@@ -1275,6 +1318,9 @@ impl ButtonTextRenderer for FrameTextAdapter<'_> {
     fn reduce_transparency(&self) -> bool {
         self.0.reduce_transparency()
     }
+    fn layout_direction(&self) -> LayoutDirection {
+        self.0.layout_direction()
+    }
     fn animation_frames_allowed(&self) -> bool {
         self.2 && self.0.animation_frames_allowed()
     }
@@ -1345,6 +1391,84 @@ impl ButtonTextRenderer for TextAdapter<'_> {
     }
     fn reduce_transparency(&self) -> bool {
         self.0.reduce_transparency()
+    }
+    fn layout_direction(&self) -> LayoutDirection {
+        self.0.layout_direction()
+    }
+    fn animation_frames_allowed(&self) -> bool {
+        self.0.animation_frames_allowed()
+    }
+    fn request_animation_frame(&mut self) {
+        self.0.request_animation_frame()
+    }
+    fn backing_scale(&self) -> f32 {
+        self.0.backing_scale()
+    }
+    fn first_line_height(&mut self, t: &str, r: proposal::TextRole, w: f32) -> f32 {
+        self.0.first_line_height(t, r, w)
+    }
+    fn cap_height(&mut self, role: proposal::TextRole) -> Option<f32> {
+        self.0.cap_height(role)
+    }
+    fn first_baseline(&mut self, t: &str, r: proposal::TextRole, w: f32) -> Option<f32> {
+        self.0.first_baseline(t, r, w)
+    }
+    fn measure_tabular(&mut self, t: &str, r: proposal::TextRole, w: f32) -> Size {
+        self.0.measure_tabular(t, r, w)
+    }
+    fn draw_tabular(
+        &mut self,
+        s: &mut Scene,
+        t: &str,
+        r: proposal::TextRole,
+        f: Rect,
+        a: ButtonTextAlign,
+        i: Rgba,
+    ) {
+        self.0.draw_tabular(s, t, r, f, a, i)
+    }
+}
+
+pub(crate) struct DirectionTextAdapter<'a>(
+    pub(crate) &'a mut dyn ButtonTextRenderer,
+    pub(crate) LayoutDirection,
+);
+impl ButtonTextRenderer for DirectionTextAdapter<'_> {
+    fn icon_renderer(&mut self) -> Option<&mut dyn crate::layout_view::IconRenderer> {
+        self.0.icon_renderer()
+    }
+    fn resolved_font_size(&mut self, role: proposal::TextRole) -> f32 {
+        self.0.resolved_font_size(role)
+    }
+    fn text_surface_host(&mut self) -> Option<&mut dyn crate::TextSurfaceHost> {
+        self.0.text_surface_host()
+    }
+    fn measure(&mut self, t: &str, r: proposal::TextRole, w: f32) -> Size {
+        self.0.measure(t, r, w)
+    }
+    fn draw(
+        &mut self,
+        s: &mut Scene,
+        t: &str,
+        r: proposal::TextRole,
+        f: Rect,
+        a: ButtonTextAlign,
+        i: Rgba,
+    ) {
+        self.0.draw(s, t, r, f, a, i)
+    }
+    fn motion_context(&self) -> Option<ControlMotionContext> {
+        self.0.motion_context()
+    }
+    fn reduce_transparency(&self) -> bool {
+        self.0.reduce_transparency()
+    }
+    fn layout_direction(&self) -> LayoutDirection {
+        if self.1.is_rtl() {
+            LayoutDirection::Rtl
+        } else {
+            self.0.layout_direction()
+        }
     }
     fn animation_frames_allowed(&self) -> bool {
         self.0.animation_frames_allowed()
@@ -1614,6 +1738,7 @@ mod section_and_insets_tests {
                     gap: Spacing::Regular.value(),
                 },
                 flexible_child: None,
+                layout_direction: None,
                 children: vec![
                     Content::new(ComponentId(21), Button::new("Docs")),
                     Content::new(ComponentId(22), Button::new("Playground")),
@@ -1629,6 +1754,7 @@ mod section_and_insets_tests {
                     gap: Spacing::Regular.value(),
                 },
                 flexible_child: None,
+                layout_direction: None,
                 children: vec![
                     Content::new(ComponentId(24), ScrollContent::horizontal_strip(row)),
                     Content::new(ComponentId(25), TextContent::new("Below strip")),

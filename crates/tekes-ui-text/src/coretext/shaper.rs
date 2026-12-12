@@ -546,7 +546,7 @@ impl CoreTextShaper {
 
 impl Shaper for CoreTextShaper {
     fn shape(&mut self, text: &str, style: &TextStyle, options: &ShapeOptions) -> Paragraph {
-        self.shape_prepared(&self.prepare(text, style), options)
+        self.shape_with_font(text, self.fonts.create_font(style), options)
     }
 
     fn shape_tabular(
@@ -565,7 +565,7 @@ impl Shaper for CoreTextShaper {
         shape: &ShapeOptions,
         options: crate::LabelOptions,
     ) -> crate::LabelLayout {
-        self.shape_label_inner(text, style, shape, options, None)
+        self.shape_label_inner(text, style, shape, options, None, false)
     }
 
     fn shape_semantic_label(
@@ -575,7 +575,18 @@ impl Shaper for CoreTextShaper {
         shape: &ShapeOptions,
         options: crate::LabelOptions,
     ) -> crate::LabelLayout {
-        self.shape_label_inner(label.text(), style, shape, options, Some(label))
+        self.shape_label_inner(label.text(), style, shape, options, Some(label), false)
+    }
+
+    fn shape_label_with_typography(
+        &mut self,
+        text: &str,
+        style: &TextStyle,
+        shape: &ShapeOptions,
+        options: crate::LabelOptions,
+        typography: crate::TypographyOptions,
+    ) -> crate::LabelLayout {
+        CoreTextShaper::shape_label_with_typography(self, text, style, shape, options, typography)
     }
 }
 
@@ -601,6 +612,15 @@ impl CoreTextShaper {
         self.prepare_with_font(text, self.fonts.create_tabular_font(style))
     }
 
+    pub(super) fn shape_with_font(
+        &mut self,
+        text: &str,
+        base: CFRetained<CTFont>,
+        options: &ShapeOptions,
+    ) -> Paragraph {
+        self.shape_prepared(&self.prepare_with_font(text, base), options)
+    }
+
     fn prepare_with_font(&self, text: &str, base: CFRetained<CTFont>) -> PreparedText {
         let typeset = typeset(text, &base);
         let mut grapheme_lengths = vec![0; typeset.utf16_len];
@@ -624,8 +644,14 @@ impl CoreTextShaper {
         &self,
         label: &crate::SemanticLabel,
         style: &TextStyle,
+        optical_sizing: bool,
     ) -> PreparedText {
-        let mut prepared = self.prepare(label.text(), style);
+        let base = if optical_sizing {
+            self.fonts.create_optical_font(style)
+        } else {
+            self.fonts.create_font(style)
+        };
+        let mut prepared = self.prepare_with_font(label.text(), base);
         apply_label_foregrounds(
             &prepared.typeset.attributed,
             label,

@@ -259,6 +259,7 @@ mod tests {
                         .with_max_width(520.)
                         .with_min_height(164.),
                 )],
+                layout_direction: None,
             },
         );
         let mut host2 = ContentHost::new(capped).unwrap();

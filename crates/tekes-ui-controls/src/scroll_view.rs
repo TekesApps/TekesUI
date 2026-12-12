@@ -25,6 +25,124 @@ pub enum ScrollPolicy {
     Auto,
 }
 
+/// Per-axis scroll snap behavior after a gesture, drag, or elastic rebound settles.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ScrollSnapPolicy {
+    #[default]
+    None,
+    Proximity,
+    Mandatory,
+}
+
+/// Per-axis snap targets (explicit stops or uniform step interval) and proximity threshold.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ScrollSnapAxis {
+    pub policy: ScrollSnapPolicy,
+    pub points: Vec<f32>,
+    pub interval: Option<f32>,
+    pub proximity: f32,
+}
+
+impl ScrollSnapAxis {
+    pub const DEFAULT_PROXIMITY_PT: f32 = 48.0;
+
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    pub fn interval(policy: ScrollSnapPolicy, step: f32) -> Self {
+        Self {
+            policy,
+            points: Vec::new(),
+            interval: (step.is_finite() && step > 0.0).then_some(step),
+            proximity: Self::DEFAULT_PROXIMITY_PT,
+        }
+    }
+
+    pub fn points(policy: ScrollSnapPolicy, points: impl IntoIterator<Item = f32>) -> Self {
+        Self {
+            policy,
+            points: points.into_iter().filter(|p| p.is_finite()).collect(),
+            interval: None,
+            proximity: Self::DEFAULT_PROXIMITY_PT,
+        }
+    }
+
+    pub fn with_proximity(mut self, distance: f32) -> Self {
+        self.proximity = if distance.is_finite() && distance > 0.0 {
+            distance
+        } else {
+            Self::DEFAULT_PROXIMITY_PT
+        };
+        self
+    }
+
+    pub fn resolve(&self, current: f32, limit: f32) -> Option<f32> {
+        if self.policy == ScrollSnapPolicy::None
+            || !current.is_finite()
+            || !limit.is_finite()
+            || limit <= 0.0
+        {
+            return None;
+        }
+        let mut candidates = Vec::new();
+        if !self.points.is_empty() {
+            candidates.extend(
+                self.points
+                    .iter()
+                    .copied()
+                    .filter(|p| p.is_finite())
+                    .map(|p| p.clamp(0.0, limit)),
+            );
+        } else if let Some(step) = self.interval.filter(|s| s.is_finite() && *s > 0.0) {
+            const MAX_GENERATED_STEPS: usize = 10_000;
+            if limit / step <= MAX_GENERATED_STEPS as f32 {
+                let mut idx = 0usize;
+                loop {
+                    let pos = idx as f32 * step;
+                    if pos >= limit || idx >= MAX_GENERATED_STEPS {
+                        break;
+                    }
+                    candidates.push(pos);
+                    idx += 1;
+                }
+                candidates.push(limit);
+            } else {
+                let clamped = current.clamp(0.0, limit);
+                let k = (clamped / step).floor();
+                candidates.push(0.0);
+                for delta in [-1.0_f32, 0.0, 1.0, 2.0] {
+                    let m = k + delta;
+                    if m >= 0.0 {
+                        let pos = m * step;
+                        if pos.is_finite() && pos < limit {
+                            candidates.push(pos);
+                        }
+                    }
+                }
+                candidates.push(limit);
+            }
+        }
+        let target = candidates
+            .into_iter()
+            .min_by(|a, b| (*a - current).abs().total_cmp(&(*b - current).abs()))?;
+        if (target - current).abs() <= 0.5 {
+            return None;
+        }
+        if self.policy == ScrollSnapPolicy::Proximity {
+            let threshold = if self.proximity.is_finite() && self.proximity > 0.0 {
+                self.proximity
+            } else {
+                Self::DEFAULT_PROXIMITY_PT
+            };
+            if (target - current).abs() > threshold {
+                return None;
+            }
+        }
+        Some(target)
+    }
+}
+
 type ScrollPointerInputs = (
     Point,
     Point,
@@ -66,6 +184,9 @@ pub struct ScrollView {
     rebound: Option<Rebound>,
     reveal_animation: Option<reveal::RevealTransition>,
     reveal_generation: u64,
+    snap_x: ScrollSnapAxis,
+    snap_y: ScrollSnapAxis,
+    snap_animation: Option<reveal::RevealTransition>,
     ignore_momentum: bool,
     entry_x: bool,
     entry_y: bool,
@@ -87,6 +208,43 @@ impl ScrollView {
     }
     pub fn scroll_policy(&self) -> (ScrollPolicy, ScrollPolicy) {
         (self.horizontal, self.vertical)
+    }
+    /// Configure scroll snap targets/policies per axis.
+    pub fn set_scroll_snap(&mut self, horizontal: ScrollSnapAxis, vertical: ScrollSnapAxis) {
+        self.snap_x = horizontal;
+        self.snap_y = vertical;
+        self.snap_animation = None;
+    }
+    pub fn scroll_snap(&self) -> (&ScrollSnapAxis, &ScrollSnapAxis) {
+        (&self.snap_x, &self.snap_y)
+    }
+    fn maybe_start_snap(&mut self) {
+        let limit = self.limit();
+        let tx = if self.axis_enabled(false) {
+            self.snap_x.resolve(self.offset.x, limit.x)
+        } else {
+            None
+        };
+        let ty = if self.axis_enabled(true) {
+            self.snap_y.resolve(self.offset.y, limit.y)
+        } else {
+            None
+        };
+        if (tx, ty) == (None, None) {
+            self.snap_animation = None;
+            return;
+        }
+        let target = Point::new(tx.unwrap_or(self.offset.x), ty.unwrap_or(self.offset.y));
+        if self.reduced_motion {
+            self.offset = target;
+            self.snap_animation = None;
+        } else {
+            self.snap_animation = Some(reveal::RevealTransition::new(
+                self.offset,
+                target,
+                Point::default(),
+            ));
+        }
     }
     /// Show overflow indicators independently of scrolling permissions. Both are
     /// shown by default; hiding one removes its pointer target, not its range.
@@ -163,6 +321,7 @@ impl ScrollView {
         }
         self.drag = None;
         self.reveal_animation = None;
+        self.snap_animation = None;
         let enabled = (self.axis_enabled(false), self.axis_enabled(true));
         if !enabled.0 && !enabled.1 {
             self.cancel();
@@ -246,7 +405,13 @@ impl ScrollView {
         self.reduced_motion = reduced;
         if reduced {
             let reveal_changed = self.finish_reveal();
-            let dirty = self.overscroll != Point::default() || reveal_changed;
+            let snap_changed = if let Some(snap) = self.snap_animation.take() {
+                let target = snap.target();
+                self.scroll_by(target.x - self.offset.x, target.y - self.offset.y)
+            } else {
+                false
+            };
+            let dirty = self.overscroll != Point::default() || reveal_changed || snap_changed;
             self.overscroll = Point::default();
             self.rebound = None;
             dirty
@@ -360,6 +525,9 @@ impl ScrollView {
         if !momentum && (begin || x != 0.0 || y != 0.0) {
             self.reveal_animation = None;
             self.ignore_momentum = false;
+        }
+        if x != 0.0 || y != 0.0 || (!momentum && begin) {
+            self.snap_animation = None;
         }
         let before = (self.offset, self.overscroll);
         let elapsed = (time - self.last_motion).max(0.0);
@@ -480,6 +648,9 @@ impl ScrollView {
             if self.rebound.is_none() {
                 self.start_rebound();
             }
+            if self.rebound.is_none() && self.overscroll == Point::default() {
+                self.maybe_start_snap();
+            }
         }
         before != (self.offset, self.overscroll)
     }
@@ -497,6 +668,7 @@ impl ScrollView {
     }
     pub fn needs_animation(&self) -> bool {
         self.reveal_animation.is_some()
+            || self.snap_animation.is_some()
             || self.rebound.is_some()
             || ((self.gesture || self.momentum)
                 && (self.clock - self.last_input) < VELOCITY_TIMEOUT_S)
@@ -510,6 +682,13 @@ impl ScrollView {
             let (target, finished) = animation.sample(dt);
             if finished {
                 self.reveal_animation = None;
+            }
+            return self.scroll_by(target.x - self.offset.x, target.y - self.offset.y);
+        }
+        if let Some(animation) = &mut self.snap_animation {
+            let (target, finished) = animation.sample(dt);
+            if finished {
+                self.snap_animation = None;
             }
             return self.scroll_by(target.x - self.offset.x, target.y - self.offset.y);
         }
@@ -534,6 +713,7 @@ impl ScrollView {
         );
         if self.overscroll == Point::default() {
             self.rebound = None;
+            self.maybe_start_snap();
         }
         true
     }
@@ -545,9 +725,13 @@ impl ScrollView {
         if self.rebound.is_none() {
             self.start_rebound();
         }
+        if self.rebound.is_none() && self.overscroll == Point::default() {
+            self.maybe_start_snap();
+        }
     }
     pub fn cancel(&mut self) {
         self.reveal_animation = None;
+        self.snap_animation = None;
         self.gesture = false;
         self.momentum = false;
         self.axis = None;
@@ -762,7 +946,9 @@ impl ScrollView {
         self.drag.map(|v| v.0)
     }
     pub fn pointer_up(&mut self) {
-        self.drag = None;
+        if self.drag.take().is_some() {
+            self.maybe_start_snap();
+        }
     }
 }
 #[cfg(test)]

@@ -455,6 +455,7 @@ pub struct ContentTheme {
     surface: &'static str,
     surface_declared: bool,
     pub(crate) reduce_transparency: bool,
+    pub(crate) layout_direction: crate::layout::LayoutDirection,
 }
 impl ContentTheme {
     pub fn palette(self) -> Palette {
@@ -490,6 +491,13 @@ impl ContentTheme {
         self.reduce_transparency = reduced;
         self
     }
+    pub fn layout_direction(self) -> crate::layout::LayoutDirection {
+        self.layout_direction
+    }
+    pub fn with_layout_direction(mut self, direction: crate::layout::LayoutDirection) -> Self {
+        self.layout_direction = direction;
+        self
+    }
     pub fn with_surface(
         mut self,
         name: &str,
@@ -510,6 +518,7 @@ impl From<Palette> for ContentTheme {
             surface: "canvas",
             surface_declared: false,
             reduce_transparency: false,
+            layout_direction: crate::layout::LayoutDirection::Ltr,
         }
     }
 }

@@ -57,7 +57,7 @@ pub(super) struct RevealTransition {
     y: ProgressTransition,
 }
 impl RevealTransition {
-    fn new(from: Point, to: Point, velocity: Point) -> Self {
+    pub(super) fn new(from: Point, to: Point, velocity: Point) -> Self {
         let duration = Duration::from_secs_f64(f64::from(
             proposal::duration("geometry")
                 .expect("existing geometry duration")
@@ -91,6 +91,9 @@ impl RevealTransition {
             x: start_axis(from.x, to.x, velocity.x),
             y: start_axis(from.y, to.y, velocity.y),
         }
+    }
+    pub(super) fn target(&self) -> Point {
+        self.to
     }
     pub(super) fn velocity(&self) -> Point {
         Point::new(self.x.velocity() as f32, self.y.velocity() as f32)

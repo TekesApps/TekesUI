@@ -27,7 +27,7 @@ objc2-app-kit = { workspace = true, features = [
     "NSCursor", "NSButton", "NSLayoutConstraint", "NSAttributedString", "NSTextInputClient", "NSTextInputContext", "NSPasteboard", "NSApplication", "NSResponder", "NSView", "NSWindow", "NSToolbar", "NSEvent", "NSMenu", "NSMenuItem",
     "NSOpenPanel", "NSSavePanel", "NSPanel",
     "NSTrackingArea", "NSWorkspace", "NSAppearance", "NSScreen", "NSAccessibility", "NSAccessibilityElement", "NSAccessibilityProtocols", "NSAccessibilityConstants", "NSControl",
-    "NSAnimationContext", "NSApplicationScripting", "NSFont", "NSFontDescriptor", "NSGraphics", "NSRunningApplication", "NSCell", "NSGraphicsContext", "objc2-quartz-core", "objc2-core-foundation", "objc2-core-graphics",
+    "NSAnimationContext", "NSApplicationScripting", "NSFont", "NSFontDescriptor", "NSGraphics", "NSRunningApplication", "NSCell", "NSGraphicsContext", "NSHapticFeedback", "objc2-quartz-core", "objc2-core-foundation", "objc2-core-graphics",
 ] }
 objc2-quartz-core = { workspace = true, features = ["CALayer", "CAMetalLayer", "CADisplayLink", "CAMetalDisplayLink", "CAFrameRateRange", "CABase", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal"] }
 block2 = "0.6.2"

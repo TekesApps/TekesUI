@@ -2080,6 +2080,7 @@ mod tests {
                     Content::new(POINTER_OLD, Button::new("Previous owner")),
                     Content::new(panel_id, panel),
                 ],
+                layout_direction: None,
             },
         ))
         .unwrap()

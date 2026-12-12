@@ -242,6 +242,12 @@
       "reason": "Shared layout, event/state and host rendering contracts reused by multiple controls; public implementation support, not private and not separate Gallery components."
     },
     {
+      "api": "tekes_ui_controls::LayoutDirection",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Shared layout direction configuration (LTR/RTL) reused across host, layout helpers, and controls; not a separate Gallery component."
+    },
+    {
       "api": "tekes_ui_controls::Menu",
       "category": "component",
       "components": [
@@ -375,6 +381,22 @@
         "tui.scroll-area"
       ],
       "reason": "Existing ScrollArea explicit navigation changed/clamped/animated outcome; not product/native acceptance."
+    },
+    {
+      "api": "tekes_ui_controls::ScrollSnapAxis",
+      "category": "component-support",
+      "components": [
+        "tui.scroll-area"
+      ],
+      "reason": "Per-axis scroll snap interval/points configuration on the existing ScrollArea; not a separate component."
+    },
+    {
+      "api": "tekes_ui_controls::ScrollSnapPolicy",
+      "category": "component-support",
+      "components": [
+        "tui.scroll-area"
+      ],
+      "reason": "Scroll snap enforcement mode (None, Proximity, Mandatory) on the existing ScrollArea; not a separate component."
     },
     {
       "api": "tekes_ui_controls::Select",
@@ -3215,6 +3237,12 @@
       "category": "shared-support",
       "components": [],
       "reason": "Shared layout constraints, measurement and geometry; root re-exports preserve the same implementation where applicable."
+    },
+    {
+      "api": "tekes_ui_controls::layout::LayoutDirection",
+      "category": "shared-support",
+      "components": [],
+      "reason": "Shared layout direction configuration (LTR/RTL) reused across layout helpers and containers; root re-export preserves the same implementation."
     },
     {
       "api": "tekes_ui_controls::layout::MeasuredChild",

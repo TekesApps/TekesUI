@@ -438,6 +438,9 @@ impl ButtonTextRenderer for WithIconRenderer<'_> {
     fn reduce_transparency(&self) -> bool {
         self.text.reduce_transparency()
     }
+    fn layout_direction(&self) -> crate::layout::LayoutDirection {
+        self.text.layout_direction()
+    }
     fn animation_frames_allowed(&self) -> bool {
         self.text.animation_frames_allowed()
     }

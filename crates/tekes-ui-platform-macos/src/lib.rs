@@ -30,8 +30,8 @@ pub use accessibility::{
 pub use config::{AppConfig, WindowConfig};
 pub use dialog::{DirectoryPickerOptions, pick_directory};
 pub use event::{
-    AnimationFrame, CursorIcon, CursorRegion, Event, KeyEvent, KeyEventKind, Modifiers,
-    MouseButton, MouseEvent, MouseEventKind, Point, ScrollEvent, ScrollPhase, Size,
+    AnimationFrame, CursorIcon, CursorRegion, Event, HapticFeedbackPattern, KeyEvent, KeyEventKind,
+    Modifiers, MouseButton, MouseEvent, MouseEventKind, Point, ScrollEvent, ScrollPhase, Size,
     TextEditCommand, TextInputState, Vec2,
 };
 pub use menu::{CommandId, KeyEquivalent, Menu, MenuBar, MenuCommand, MenuError, MenuItem};

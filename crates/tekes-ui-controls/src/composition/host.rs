@@ -72,6 +72,8 @@ pub struct ContentHost {
     pub(super) last_surface: Option<(&'static str, bool)>,
     pub(super) reduce_transparency: bool,
     pub(super) last_reduce_transparency: Option<bool>,
+    pub(super) layout_direction: crate::layout::LayoutDirection,
+    pub(super) last_layout_direction: Option<crate::layout::LayoutDirection>,
     pub(super) item_reveal: Option<content_reveal::ItemReveal>,
     pub(super) list_navigation_reveal: Option<selectable_list::ListNavigationReveal>,
     pub(super) reading_scroll_source: Option<(ComponentId, u64)>,
@@ -135,6 +137,8 @@ impl ContentHost {
             last_surface: None,
             reduce_transparency: false,
             last_reduce_transparency: None,
+            layout_direction: crate::layout::LayoutDirection::Ltr,
+            last_layout_direction: None,
             item_reveal: None,
             list_navigation_reveal: None,
             reading_scroll_source: None,
@@ -166,6 +170,18 @@ impl ContentHost {
     }
     pub fn reduce_transparency(&self) -> bool {
         self.reduce_transparency
+    }
+    pub fn set_layout_direction(&mut self, direction: crate::layout::LayoutDirection) -> bool {
+        let changed = self.layout_direction != direction;
+        self.layout_direction = direction;
+        if changed {
+            self.reveal_clock.invalidate_geometry();
+            self.dirty = true;
+        }
+        changed
+    }
+    pub fn layout_direction(&self) -> crate::layout::LayoutDirection {
+        self.layout_direction
     }
     /// Install the validated external ancestor chain received for the current
     /// remote View grant. These shapes constrain original Host geometry while
@@ -651,10 +667,16 @@ impl ContentHost {
         let mut requested = false;
         let active = self.window_active;
         let text_reduce_transparency = text.reduce_transparency();
+        let effective_direction = if self.layout_direction.is_rtl() {
+            crate::layout::LayoutDirection::Rtl
+        } else {
+            text.layout_direction()
+        };
+        let mut directed = containers::DirectionTextAdapter(text, self.layout_direction);
         let result = self.render_frame(
             scene,
             overlays,
-            &mut FrameTextAdapter(text, Some(&mut requested), active),
+            &mut FrameTextAdapter(&mut directed, Some(&mut requested), active),
             frame,
             clip,
             palette,
@@ -672,6 +694,7 @@ impl ContentHost {
         self.last_reduce_transparency = result
             .is_ok()
             .then_some(self.reduce_transparency || text_reduce_transparency);
+        self.last_layout_direction = result.is_ok().then_some(effective_direction);
         if let Err(error) = &result {
             notice::clear_samples(&mut self.root);
             self.fail_item_reveal(ContentRevealError::Layout(*error));
@@ -702,6 +725,11 @@ impl ContentHost {
             .geometry_snapshot()
             .is_some_and(|snapshot| snapshot.is_current());
         let text_reduce_transparency = text.reduce_transparency();
+        let effective_direction = if self.layout_direction.is_rtl() {
+            crate::layout::LayoutDirection::Rtl
+        } else {
+            text.layout_direction()
+        };
         if self.dirty
             || self.reveal_clock.pending
             || self.last_layout != Some((frame, clip))
@@ -710,6 +738,7 @@ impl ContentHost {
             || self.last_surface != Some((self.inherited_surface, self.inherited_surface_declared))
             || self.last_reduce_transparency
                 != Some(self.reduce_transparency || text_reduce_transparency)
+            || self.last_layout_direction != Some(effective_direction)
             || !snapshot_current
             || !self.active_curve_geometry_is_current()
         {
@@ -722,7 +751,8 @@ impl ContentHost {
                 .try_import_clip_shapes(table, Default::default())
                 .map_err(CompositionError::SceneFragment)?;
         }
-        self.paint_current_frame(scene, None, text, frame, clip, palette)
+        let mut directed = containers::DirectionTextAdapter(text, self.layout_direction);
+        self.paint_current_frame(scene, None, &mut directed, frame, clip, palette)
     }
     pub(super) fn render_frame(
         &mut self,
@@ -834,8 +864,14 @@ impl ContentHost {
         palette: Palette,
     ) -> Result<(), CompositionError> {
         let paint_id = self.presented_dialog;
+        let effective_direction = if self.layout_direction.is_rtl() {
+            crate::layout::LayoutDirection::Rtl
+        } else {
+            text.layout_direction()
+        };
         let mut theme = ContentTheme::from(palette)
-            .with_reduce_transparency(self.reduce_transparency || text.reduce_transparency());
+            .with_reduce_transparency(self.reduce_transparency || text.reduce_transparency())
+            .with_layout_direction(effective_direction);
         if self.inherited_surface_declared {
             theme = theme
                 .with_surface(self.inherited_surface)

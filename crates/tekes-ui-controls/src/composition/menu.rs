@@ -1752,6 +1752,7 @@ mod trigger_focus_admission_tests {
                     Content::new(MENU, MenuContent::new("Theme", vec!["System".into()])),
                 ],
                 flexible_child: None,
+                layout_direction: None,
             },
         );
         let mut panel = PanelContent::new(body).unwrap();
