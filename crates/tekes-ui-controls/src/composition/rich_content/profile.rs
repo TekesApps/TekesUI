@@ -28,11 +28,14 @@ pub enum MarkdownInk {
 
 impl MarkdownInk {
     pub(super) fn resolve(self, palette: Palette) -> Rgba {
-        match self {
-            Self::Primary => palette.color("primary-text").expect("primary text"),
-            Self::Secondary => palette.color("secondary-text").expect("secondary text"),
-            Self::Custom(color) => color.resolve(palette),
-        }
+        let usage = match self {
+            Self::Primary => "content",
+            Self::Secondary => "data-category-label",
+            Self::Custom(color) => return color.resolve(palette),
+        };
+        tekes_ui_tokens::surface_palette::resolve_surface(palette, "canvas", usage, "rest")
+            .expect("Markdown reader Surface packet")
+            .text
     }
 }
 
