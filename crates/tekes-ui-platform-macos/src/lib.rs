@@ -28,11 +28,13 @@ pub use accessibility::{
     validate_accessibility_nodes_with_geometry,
 };
 pub use config::{AppConfig, WindowConfig};
-pub use dialog::{DirectoryPickerOptions, pick_directory, pick_file, pick_rgb, prompt_secret};
+pub use dialog::{
+    DirectoryPickerOptions, pick_directory, pick_file, pick_files, pick_rgb, prompt_secret,
+};
 pub use event::{
-    AnimationFrame, CursorIcon, CursorRegion, Event, HapticFeedbackPattern, KeyEvent, KeyEventKind,
-    Modifiers, MouseButton, MouseEvent, MouseEventKind, Point, ScrollEvent, ScrollPhase, Size,
-    TextEditCommand, TextInputState, Vec2,
+    AnimationFrame, CursorIcon, CursorRegion, Event, ExternalInput, HapticFeedbackPattern,
+    KeyEvent, KeyEventKind, Modifiers, MouseButton, MouseEvent, MouseEventKind, Point, ScrollEvent,
+    ScrollPhase, Size, TextEditCommand, TextInputState, Vec2,
 };
 pub use menu::{CommandId, KeyEquivalent, Menu, MenuBar, MenuCommand, MenuError, MenuItem};
 pub use open_with::{
@@ -45,6 +47,8 @@ pub use placement::{Layout, PlacementReport, Rect, ScreenChoice, ScreenInfo, Win
 mod app;
 #[cfg(target_os = "macos")]
 mod appearance;
+#[cfg(target_os = "macos")]
+mod external_input;
 #[cfg(target_os = "macos")]
 mod menu_build;
 #[cfg(target_os = "macos")]

@@ -129,7 +129,7 @@ pub(crate) struct Shared {
     pub mtm: MainThreadMarker,
     handler: RefCell<Option<Box<dyn WindowHandler>>>,
     queue: RefCell<VecDeque<QueuedEvent>>,
-    dispatching: Cell<bool>,
+    pub(crate) dispatching: Cell<bool>,
     // AppKit requires the original native down, even when a component first
     // offers its unhandled drag later. Never retain a RefCell borrow over AppKit.
     pub(crate) titlebar_drag_origin: RefCell<Option<Retained<NSEvent>>>,
@@ -748,6 +748,16 @@ pub struct Window {
 }
 
 impl Window {
+    /// Opt this view into native attachment probes and deliveries.
+    pub fn set_external_input_enabled(&self, enabled: bool) {
+        self.view.set_external_input_enabled(enabled);
+    }
+
+    /// Answer the current synchronous external-input probe or delivery.
+    pub fn accept_external_input(&self) {
+        self.view.accept_external_input();
+    }
+
     /// Route File → New Window (⌘N) to this window while it is key.
     /// Passing None restores the standard main-window reopen behavior.
     /// Finder and Dock reopen requests are independent of this registration.
@@ -1143,9 +1153,19 @@ impl Window {
                 if button.isHiddenOrHasHiddenAncestor() {
                     continue;
                 }
-                let rect = self
+                let mut rect = self
                     .view
                     .convertRect_fromView(button.bounds(), Some(&button));
+                // During a shrink AppKit can deliver the only redraw before the
+                // titlebar's parent has moved to the new top edge. The button
+                // still has the correct x, but its converted y is above the
+                // view. Reserve its measured width at the unified row's target
+                // center, just as align_toolbar_controls will place it.
+                if rect.origin.y + rect.size.height <= 0.
+                    && let Some(center) = self.shared.toolbar_control_center()
+                {
+                    rect.origin.y = center - rect.size.height * 0.5;
+                }
                 let right = rect.origin.x + rect.size.width;
                 let bottom = rect.origin.y + rect.size.height;
                 if right > 0.
@@ -1506,7 +1526,7 @@ impl crate::accessibility::AccessibilityGeometryLease for RevokedAccessibilityLe
     }
 }
 
-fn text_pasteboard() -> Retained<objc2_app_kit::NSPasteboard> {
+pub(crate) fn text_pasteboard() -> Retained<objc2_app_kit::NSPasteboard> {
     static SELFTEST_TEXT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *SELFTEST_TEXT.get_or_init(|| {
         cfg!(feature = "selftest") && std::env::var("TEKES_SELFTEST").as_deref() == Ok("text")

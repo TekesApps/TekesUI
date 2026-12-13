@@ -3111,6 +3111,23 @@ impl Host {
                 preserves_focus: true,
             });
         }
+        if state.others().is_some()
+            && let Some(menu) = &layout.views_menu
+        {
+            declarations[focus].push(Declaration {
+                id: ComponentId(92050),
+                region: WINDOW_TRAILING,
+                placement: ToolbarPlacement::PrimaryAction,
+                order: 3,
+                contents: Contents::Menu(local_menu_declaration(
+                    menu,
+                    !nav_in_flight,
+                    include_icons,
+                )),
+                source: Source::Views,
+                preserves_focus: true,
+            });
+        }
         for (side, available, visible, name) in [
             (
                 0,
@@ -3585,6 +3602,32 @@ fn measure_presentation_toolbar_host(
 }
 
 impl crate::HostedWindow {
+    /// Keep the host's view choices beside the panel toggle, including while
+    /// the panel is closed. An empty list removes the menu. Redraw after a change.
+    pub fn set_views_menu(&mut self, title: &str, commands: Vec<MenuCommand>) {
+        let layout = &mut self.0.layout;
+        layout.views_command = None;
+        layout.views_menu = (!commands.is_empty()).then(|| {
+            let entries = commands
+                .into_iter()
+                .map(|item| MenuEntry::Item {
+                    value: item.command.0.to_string(),
+                    label: item.title,
+                    checked: item.checked.then_some(true),
+                    disabled: false,
+                })
+                .collect();
+            crate::LocalToolbarMenu::new(0x5605, "", entries)
+                .icon("tekes-quick-panel")
+                .tooltip(title)
+        });
+    }
+
+    /// Consume the selected command after handling the current input event.
+    pub fn take_views_command(&mut self) -> Option<CommandId> {
+        self.0.layout.views_command.take()
+    }
+
     /// Current presentation of the mounted containers, when configured.
     pub fn presentation(&self) -> Option<&PresentationState> {
         self.0.layout.presentation.as_ref()
@@ -4846,6 +4889,52 @@ mod input_regressions {
                 .iter()
                 .all(|panel| panel.bounds.size.width > 0.)
         );
+    }
+    #[test]
+    fn views_menu_reaches_the_current_window_when_others_are_hidden() {
+        let mut window = crate::HostedWindow(window_chrome_fixture());
+        window.set_views_menu("Views", vec![MenuCommand::new("Files", CommandId(35))]);
+        let host = &mut window.0;
+        let state = host.layout.presentation.as_mut().unwrap();
+        if state.others_visible() {
+            state.toggle_others().unwrap();
+        }
+        refresh_window_chrome(host);
+        let presenter = host
+            .panel_mgr
+            .panels
+            .iter()
+            .position(|p| p.module_id == "focus")
+            .unwrap();
+        let content = host.panel_mgr.panels[presenter]
+            .mounted_toolbar
+            .host
+            .content_host();
+        let point = content.get(ComponentId(92051)).unwrap().frame().center();
+        let target = host.toolbar_target_at(point).unwrap();
+        host.dispatch_toolbar(target, &ContentEvent::PointerDown(point))
+            .unwrap();
+        refresh_window_chrome(host);
+        host.dispatch_toolbar(target, &ContentEvent::PointerUp(point))
+            .unwrap();
+        refresh_window_chrome(host);
+        let action = host.panel_mgr.panels[presenter]
+            .mounted_toolbar
+            .host
+            .semantics()
+            .into_iter()
+            .flat_map(|node| node.parts)
+            .find(|(_, part)| part.semantics.name == "Files")
+            .unwrap()
+            .0;
+        host.panel_mgr.panels[presenter]
+            .mounted_toolbar
+            .host
+            .accessibility_action(action, AccessibilityAction::Press);
+        host.toolbar_mgr.toolbar_index = presenter;
+        host.drain_toolbar_commands().unwrap();
+        assert_eq!(window.take_views_command(), Some(CommandId(35)));
+        assert_eq!(window.take_views_command(), None);
     }
     fn window_chrome_fixture() -> Host {
         let local = |id| {

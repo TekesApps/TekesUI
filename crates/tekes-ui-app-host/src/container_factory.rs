@@ -38,6 +38,7 @@ pub struct ContainerFactory {
     pub(crate) title: String,
     pub(crate) icon: String,
     pub(crate) multiplicity: ContainerMultiplicity,
+    availability: Option<Rc<dyn Fn() -> bool>>,
     factory: Factory,
 }
 impl std::fmt::Debug for ContainerFactory {
@@ -62,6 +63,7 @@ impl ContainerFactory {
             title: title.into(),
             icon: "tekes-file-generic".into(),
             multiplicity,
+            availability: None,
             factory: Factory::Local(Rc::new(create)),
         }
     }
@@ -80,6 +82,7 @@ impl ContainerFactory {
                 .clone()
                 .unwrap_or_else(|| "tekes-file-generic".into()),
             multiplicity,
+            availability: None,
             factory: Factory::Process(definition, options),
         }
     }
@@ -98,9 +101,22 @@ impl ContainerFactory {
                 .clone()
                 .unwrap_or_else(|| "tekes-file-generic".into()),
             multiplicity,
+            availability: None,
             factory: Factory::Component(definition, options),
         }
     }
+    /// Offer creation only while the current window can supply the required
+    /// context, e.g. a selected parent session. The check runs during layout
+    /// and again before opening, so it must not block or mutate the UI.
+    pub fn available_when(mut self, check: impl Fn() -> bool + 'static) -> Self {
+        self.availability = Some(Rc::new(check));
+        self
+    }
+
+    pub(crate) fn available(&self) -> bool {
+        self.availability.as_ref().is_none_or(|check| check())
+    }
+
     pub fn switcher_icon(mut self, icon: impl Into<String>) -> Self {
         self.icon = icon.into();
         self

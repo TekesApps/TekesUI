@@ -122,6 +122,21 @@ impl tekes_ui_controls::TextSurfaceTextRenderer for Text {
 }
 
 impl tekes_ui_controls::TextSurfaceHost for Text {
+    /// Use a second face inside the same wrapped paragraph. Ranges are local
+    /// UTF-16 grapheme boundaries. Single-face hosts retain base typography.
+    fn shape_styled_runs(
+        &mut self,
+        text: &str,
+        style: &tekes_ui_text::TextStyle,
+        alternate: &tekes_ui_text::TextStyle,
+        spans: &[std::ops::Range<usize>],
+        minimum_line_height: f32,
+        width: Option<f32>,
+    ) -> Option<Rc<tekes_ui_text::Paragraph>> {
+        self.0
+            .shape_styled_runs(text, style, alternate, spans, minimum_line_height, width)
+    }
+
     fn shape_styled_surface(
         &mut self,
         text: &str,
@@ -208,6 +223,87 @@ mod tests {
         push_paragraph,
     };
     use tekes_ui_tokens::Theme;
+
+    #[test]
+    fn styled_markdown_keeps_inline_fonts_links_and_decorations_on_the_same_lines() {
+        use tekes_ui_scene::Primitive;
+        use tekes_ui_tokens::Palette;
+        let mut host = Text::new();
+        let mut d = MarkdownDecorations {
+            quote_leading_indent: 18.5,
+            code_header_leading_inset: 9.5,
+            list_indent_step: 24.5,
+            rule_thickness: 2.5,
+            increase_contrast_alpha_boost: 2.,
+            ..Default::default()
+        };
+        let profile = MarkdownProfile::default();
+        set_markdown_profile_with_decorations(profile.clone(), d.clone());
+        let doc = RichDocument::from_styled_markdown(
+            "> 中 `inline` [link](a)\n---\n- top\n  1. nested\n```rs\n// hello\n```\n| 名 | 值 |\n| --- | --- |\n| 中文 | [cell](b) |",
+        );
+        let mut reader = RichContent::new("styled", 1, doc)
+            .unwrap()
+            .with_markdown_preferences();
+        let frame = Rect::new(0., 0., 480., 640.);
+        reader.arrange(&mut host, frame, frame);
+        let geometry = reader.block_geometry();
+        assert_eq!(geometry.len(), 8);
+        let layout = reader.semantic_text_layout().unwrap();
+        let caret = |index| layout.carets.iter().find(|(i, _)| *i == index).unwrap().1;
+        let x = |i: usize| caret(geometry[i].display.start).min_x() - geometry[i].frame.min_x();
+        assert!((x(0) - 18.5).abs() < 0.01);
+        assert!((x(4) - 9.5).abs() < 0.01);
+        assert!((geometry[1].frame.size.height - 2.5).abs() < 0.01);
+        assert!((geometry[5].frame.min_y() - geometry[4].frame.max_y() - 2.).abs() < 0.01);
+        let body_x = |i: usize, n: usize| caret(geometry[i].display.start + n).min_x();
+        assert!((body_x(3, 3) - body_x(2, 2) - 24.5).abs() < 0.01);
+        let surface = reader.text_surface().unwrap();
+        let paragraph = surface.paragraph().unwrap();
+        assert!(paragraph.lines[0].runs.iter().any(|r| {
+            paragraph
+                .font(r.font)
+                .unwrap()
+                .post_script_name
+                .starts_with("Menlo")
+        }));
+        for link in reader.document().links() {
+            let start = link.display().start;
+            let rect = caret(start);
+            assert_eq!(surface.hit(rect.center()), Some(start));
+            if link.target() == "b" {
+                assert!(rect.min_x() > frame.center().x);
+            }
+        }
+        for (theme, alpha) in [(Theme::LIGHT, 0.11), (Theme::DARK_INCREASED, 0.18)] {
+            let mut scene = Scene::new();
+            reader.paint(
+                &mut scene,
+                &mut host,
+                frame,
+                frame,
+                Palette::from(theme).into(),
+            );
+            assert!(scene.primitives().iter().any(|p| matches!(p,Primitive::Quad(q) if (q.fill.a-alpha).abs()<0.0001 && q.rect.min_y()<geometry[0].frame.max_y())));
+            assert!(
+                scene
+                    .primitives()
+                    .iter()
+                    .any(|p| matches!(p,Primitive::Quad(q) if q.rect==geometry[1].frame))
+            );
+        }
+        d.quote_leading_indent = 32.;
+        set_markdown_profile_with_decorations(profile, d);
+        let narrow = Rect::new(0., 0., 88., 640.);
+        reader.arrange(&mut host, narrow, narrow);
+        let wrapped = reader.semantic_text_layout().unwrap();
+        assert!(wrapped.lines.len() > layout.lines.len());
+        assert!(
+            (wrapped.carets[0].1.min_x() - reader.block_geometry()[0].frame.min_x() - 32.).abs()
+                < 0.01
+        );
+        set_markdown_style(MarkdownStyle::default());
+    }
 
     #[test]
     fn markdown_profile_zoom_reflow_and_paint_share_coretext_geometry() {

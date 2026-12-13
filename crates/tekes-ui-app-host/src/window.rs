@@ -1323,6 +1323,14 @@ impl Host {
                 .map(|(r, axis)| Self::cursor_region(r, Self::axis_cursor_icon(axis))),
         );
         w.set_cursor_regions(cursor_regions);
+        w.set_external_input_enabled(self.panel_mgr.panels.iter().any(|panel| {
+            !panel.retired
+                && panel.logically_visible
+                && panel
+                    .local
+                    .as_ref()
+                    .is_some_and(|local| local.accepts_external_input())
+        }));
         self.sync_navigation_recovery_surface(whole, content_boundary)?;
         let mut recovery_scene = Scene::new();
         self.paint_navigation_recovery(&mut recovery_scene, w.is_active(), palette)?;
@@ -1814,6 +1822,16 @@ impl Host {
             if let Some(local) = &mut panel.local {
                 local.set_active(active && panel.logically_visible && panel.bounds.size.width > 0.);
             }
+        }
+        if let Event::ExternalInput { position, items } = event {
+            let probe = items.is_empty();
+            if self.route_external_input(active, position, items) {
+                w.accept_external_input();
+                if !probe {
+                    w.request_redraw();
+                }
+            }
+            return Ok(());
         }
         if let Event::SystemAppearanceChanged {
             dark,

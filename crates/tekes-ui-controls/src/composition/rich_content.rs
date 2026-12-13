@@ -11,8 +11,12 @@ use std::{
 };
 use tekes_ui_text::Paragraph;
 
+mod decorated;
+use super::rich_document::Decoration;
 mod profile;
-pub use profile::{MarkdownBlockStyle, MarkdownColor, MarkdownInk, MarkdownProfile};
+pub use profile::{
+    MarkdownBlockStyle, MarkdownColor, MarkdownDecorations, MarkdownInk, MarkdownProfile,
+};
 pub(super) mod syntax;
 use syntax::CodeSpan;
 
@@ -23,6 +27,7 @@ enum RichInk {
     DiffRemoved,
     CodeToken(&'static str),
     Block(RichBlockKind),
+    Secondary,
 }
 
 impl RichInk {
@@ -38,21 +43,23 @@ impl RichInk {
         }
     }
 
-    fn resolve(
-        self,
-        palette: Palette,
-        default_ink: Rgba,
-        profile: Option<&MarkdownProfile>,
-    ) -> Rgba {
+    fn resolve(self, palette: Palette, default_ink: Rgba, preferences: &ReaderPreferences) -> Rgba {
+        let profile = preferences.profile.as_deref();
         if let Some(style) = profile {
             match self {
                 Self::Block(kind) => return style.block(kind).ink.resolve(palette),
+                Self::Secondary => return MarkdownInk::Secondary.resolve(palette),
                 Self::CodeToken(key) => {
                     return match key {
                         "c-code-keyword" => style.code_keyword,
                         "c-code-string" => style.code_string,
                         "c-code-number" => style.code_number,
-                        "c-code-comment" => style.code_comment,
+                        "c-code-comment" => {
+                            if let Some(d) = preferences.decorations.as_ref() {
+                                return d.fill(style.code_comment, palette);
+                            }
+                            style.code_comment
+                        }
                         "c-code-type" => style.code_type,
                         "c-code-function" => style.code_function,
                         _ => unreachable!("known syntax category"),
@@ -63,7 +70,7 @@ impl RichInk {
             }
         }
         match self {
-            Self::Default | Self::Block(_) => default_ink,
+            Self::Default | Self::Block(_) | Self::Secondary => default_ink,
             Self::DiffAdded => palette.color("status-succeeded").unwrap(),
             Self::DiffRemoved => palette.color("status-failed").unwrap(),
             Self::CodeToken(key) => palette.color(key).expect("shared code token"),
@@ -94,6 +101,7 @@ impl CachedRichPaint {
             blocks,
             code_spans,
             false,
+            &[],
         )
     }
 
@@ -103,6 +111,7 @@ impl CachedRichPaint {
         blocks: &[(Range<usize>, RichBlockKind)],
         code_spans: &[CodeSpan],
         detailed: bool,
+        specs: &[ShapedBlockSpec],
     ) -> Self {
         let has_diff_ink = blocks.iter().any(|(_, kind)| {
             matches!(
@@ -160,7 +169,13 @@ impl CachedRichPaint {
                 span_idx = end;
             }
             let base_ink = if detailed && !matches!(block_kind, RichBlockKind::Diff { .. }) {
-                RichInk::Block(*block_kind)
+                if specs.get(block_idx).is_some_and(|b| {
+                    matches!(b.extras.decoration, Decoration::Header | Decoration::Quote)
+                }) {
+                    RichInk::Secondary
+                } else {
+                    RichInk::Block(*block_kind)
+                }
             } else {
                 RichInk::from_diff(*block_kind)
             };
@@ -337,6 +352,7 @@ impl Default for MarkdownStyle {
 struct ReaderPreferences {
     roles: MarkdownStyle,
     profile: Option<Rc<MarkdownProfile>>,
+    decorations: Option<Rc<MarkdownDecorations>>,
 }
 
 mod preferences {
@@ -351,6 +367,7 @@ pub fn set_markdown_style(style: MarkdownStyle) {
     preferences::STYLE.replace(ReaderPreferences {
         roles: style,
         profile: None,
+        decorations: None,
     });
 }
 
@@ -361,11 +378,27 @@ pub fn set_markdown_profile(profile: MarkdownProfile) {
     preferences::STYLE.replace(ReaderPreferences {
         roles: MarkdownStyle::default(),
         profile: Some(Rc::new(profile)),
+        decorations: None,
+    });
+}
+
+/// Install the typography and the additional geometry of styled Markdown in one update.
+/// Use with RichDocument::from_styled_markdown and request layout after a change.
+pub fn set_markdown_profile_with_decorations(
+    profile: MarkdownProfile,
+    decorations: MarkdownDecorations,
+) {
+    preferences::STYLE.replace(ReaderPreferences {
+        roles: MarkdownStyle::default(),
+        profile: Some(Rc::new(profile)),
+        decorations: Some(Rc::new(decorations)),
     });
 }
 
 #[derive(Debug)]
 pub struct RichContent {
+    #[cfg(feature = "bitmap-images")]
+    images: std::collections::HashMap<String, ImageContent>,
     preferences: Option<ReaderPreferences>,
     field: TextFieldContent,
     code_spans: Vec<CodeSpan>,
@@ -409,6 +442,8 @@ impl RichContent {
         }
         let next_link_part = document.links().len();
         Ok(Self {
+            #[cfg(feature = "bitmap-images")]
+            images: Default::default(),
             preferences: None,
             field,
             code_spans,
@@ -421,6 +456,20 @@ impl RichContent {
             next_link_part,
         })
     }
+    /// Supply an already authorized bitmap. Markdown targets are opaque lookup keys.
+    #[cfg(feature = "bitmap-images")]
+    pub fn set_markdown_image(&mut self, key: impl Into<String>, image: ImageContent) {
+        self.images.insert(key.into(), image);
+        self.field.surface.invalidate_text_layout();
+        self.paint_cache = None;
+    }
+
+    #[cfg(feature = "bitmap-images")]
+    pub fn with_markdown_image(mut self, key: impl Into<String>, image: ImageContent) -> Self {
+        self.set_markdown_image(key, image);
+        self
+    }
+
     /// Follow the UI thread's Markdown style on each layout and paint.
     /// Plain readers, the editor and diff views need no preferences.
     pub fn with_markdown_preferences(mut self) -> Self {
@@ -438,7 +487,21 @@ impl RichContent {
                 self.paint_cache = None;
             }
         }
-        document_specs(&self.document, self.preferences.as_ref().map(|p| p.roles))
+        let specs = document_specs(&self.document, self.preferences.as_ref().map(|p| p.roles));
+        #[cfg(feature = "bitmap-images")]
+        let specs = {
+            let mut specs = specs;
+            for spec in &mut specs {
+                if let Decoration::Image(key) = &spec.extras.decoration {
+                    spec.extras.image = self
+                        .images
+                        .get(key)
+                        .and_then(ImageContent::displayed_logical_size);
+                }
+            }
+            specs
+        };
+        specs
     }
 
     pub fn document(&self) -> &RichDocument {
@@ -523,7 +586,7 @@ impl RichContent {
             .iter()
             .map(|b| (b.display.clone(), b.kind))
             .collect();
-        block_geometry_for_ranges(
+        let mut geometry = block_geometry_for_ranges(
             &self.field.surface,
             &ranges,
             self.preferences.as_ref().map_or_else(
@@ -537,7 +600,9 @@ impl RichContent {
                         })
                 },
             ),
-        )
+        );
+        self.expand_decorated_frames(&mut geometry);
+        geometry
     }
     fn link_rects(&self, index: usize) -> Vec<Rect> {
         self.document
@@ -629,6 +694,7 @@ impl Component for RichContent {
                     self.preferences
                         .as_ref()
                         .is_some_and(|p| p.profile.is_some()),
+                    &specs,
                 ));
             }
         } else {
@@ -646,12 +712,22 @@ impl Component for RichContent {
         // Prepare the same retained layout before painting surfaces. TextSurface
         // paints selection before glyphs, so backgrounds must precede its paint.
         self.prepare_text_input(t, f, c);
+        let geometry = self.block_geometry();
+        self.paint_markdown_decorations(s, t, theme, &geometry);
         paint_code_surfaces(
             s,
             t,
             theme,
-            &self.block_geometry(),
-            self.preferences.as_ref().and_then(|p| p.profile.as_deref()),
+            &geometry,
+            self.preferences.as_ref().and_then(|p| {
+                p.profile.as_ref().map(|profile| {
+                    let fill = p.decorations.as_ref().map_or_else(
+                        || profile.code_fill.resolve(theme.palette),
+                        |d| d.fill(profile.code_fill, theme.palette),
+                    );
+                    (fill, profile.code_corner_radius)
+                })
+            }),
             |index| self.document.blocks()[index].kind,
         );
         let block_ranges: Vec<_> = self
@@ -917,6 +993,7 @@ impl TextSurfaceTextRenderer for RichRenderer<'_> {
                     self.block_ranges,
                     self.code_spans,
                     self.style.profile.is_some(),
+                    self.specs,
                 );
                 &fallback
             };
@@ -929,7 +1006,7 @@ impl TextSurfaceTextRenderer for RichRenderer<'_> {
                     s,
                     batch,
                     origin,
-                    rich_ink.resolve(palette, ink, self.style.profile.as_deref()),
+                    rich_ink.resolve(palette, ink, &self.style),
                     clip,
                 );
             }
@@ -961,6 +1038,7 @@ pub(super) struct ShapedBlockSpec {
     pub role: proposal::TextRole,
     pub kind: RichBlockKind,
     pub gap_after: bool,
+    pub extras: decorated::BlockExtras,
 }
 
 fn document_specs(document: &RichDocument, style: Option<MarkdownStyle>) -> Vec<ShapedBlockSpec> {
@@ -980,6 +1058,11 @@ fn document_specs(document: &RichDocument, style: Option<MarkdownStyle>) -> Vec<
             }),
             kind: block.kind,
             gap_after: true,
+            extras: decorated::BlockExtras {
+                decoration: block.decoration.clone(),
+                inline: block.inline_code.clone(),
+                image: None,
+            },
         })
         .collect()
 }
@@ -1007,6 +1090,7 @@ fn shape_block_sequence(
         .iter()
         .any(|block| matches!(block.kind, RichBlockKind::Diff { .. }));
     let profile = style.profile.as_deref().filter(|_| !has_diff);
+    let decorations = style.decorations.as_deref();
     let scale = host.type_scale();
     // The detailed reader follows native Markdown's unnumbered code surface.
     let code_gutter = if has_gutter && profile.is_none() {
@@ -1045,7 +1129,7 @@ fn shape_block_sequence(
         } else {
             0.
         };
-        let (inset, vertical) = match (profile, block.kind) {
+        let (mut inset, mut vertical) = match (profile, block.kind) {
             (Some(profile), RichBlockKind::Code) => (
                 f64::from(profile.code_inset_horizontal * scale),
                 f64::from(profile.code_inset_vertical * scale),
@@ -1055,31 +1139,36 @@ fn shape_block_sequence(
                 (inset, inset)
             }
         };
+        let mut leading = 0.;
+        if let Some(d) = decorations {
+            match block.extras.decoration {
+                Decoration::Quote => leading = d.quote_leading_indent * scale,
+                Decoration::Header => leading = d.code_header_leading_inset * scale,
+                Decoration::List { depth, .. } => {
+                    leading = depth as f32 * d.list_indent_step * scale
+                }
+                Decoration::Table { .. } => {
+                    inset = f64::from(d.table_cell_padding_horizontal * scale);
+                    vertical = f64::from(d.table_cell_padding_vertical * scale);
+                }
+                Decoration::Image(_) => {
+                    if let Some(size) = block.extras.image {
+                        let size = d.image_size(size, width.unwrap_or(f32::INFINITY), scale);
+                        y += f64::from(size.height);
+                        result.width = result.width.max(f64::from(size.width));
+                    }
+                }
+                _ => {}
+            }
+        }
         y += vertical;
-        let text_offset = gutter + inset;
-        let available = width.map(|w| (w - gutter as f32 - 2. * inset as f32).max(0.));
-        let paragraph = profile
-            .and_then(|profile| {
-                let face = profile.block(block.kind);
-                let size = face.size * scale;
-                let font = tekes_ui_text::TextStyle {
-                    family: face
-                        .family
-                        .as_ref()
-                        .map_or(tekes_ui_text::FontFamily::SystemUi, |name| {
-                            tekes_ui_text::FontFamily::Named(name.clone())
-                        }),
-                    size,
-                    weight: face.weight,
-                };
-                host.shape_styled_surface(
-                    &value,
-                    &font,
-                    size * face.line_height_multiple,
-                    available,
-                )
-            })
-            .unwrap_or_else(|| host.shape_surface(&value, block.role, available));
+        let text_offset = gutter + inset + f64::from(leading);
+        let available = width.map(|w| (w - text_offset as f32 - inset as f32).max(0.));
+        let paragraph = if let Some(profile) = profile {
+            decorated::shape(host, &value, block, available, profile, decorations)
+        } else {
+            host.shape_surface(&value, block.role, available)
+        };
         result.default_line_height = result
             .default_line_height
             .max(paragraph.default_line_height);
@@ -1173,6 +1262,8 @@ fn shape_block_sequence(
                 let next = specs[index + 1].kind;
                 let gap = if block.kind == RichBlockKind::Bullet && next == RichBlockKind::Bullet {
                     profile.list_item_gap
+                } else if let Some(d) = decorations {
+                    d.gap(profile, block, &specs[index + 1])
                 } else {
                     profile
                         .block(block.kind)
@@ -1284,7 +1375,7 @@ pub(super) fn paint_code_surfaces(
     t: &mut dyn ButtonTextRenderer,
     theme: ContentTheme,
     geometry: &[RichBlockGeometry],
-    profile: Option<&MarkdownProfile>,
+    style: Option<(Rgba, f32)>,
     kind_at: impl Fn(usize) -> RichBlockKind,
 ) {
     for block in geometry {
@@ -1292,14 +1383,10 @@ pub(super) fn paint_code_surfaces(
             && let Some(visible) = block.visible
         {
             s.push_clip(visible);
-            if let Some(profile) = profile {
+            if let Some((fill, radius)) = style {
                 let scale = t.text_surface_host().map_or(1., |host| host.type_scale());
                 s.push_quad(
-                    tekes_ui_scene::Quad::new(
-                        block.frame,
-                        profile.code_fill.resolve(theme.palette),
-                    )
-                    .with_corner_radius(profile.code_corner_radius * scale),
+                    tekes_ui_scene::Quad::new(block.frame, fill).with_corner_radius(radius * scale),
                 );
             } else {
                 crate::paint::surface_kind_at_scale(

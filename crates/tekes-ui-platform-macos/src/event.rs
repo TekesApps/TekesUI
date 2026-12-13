@@ -730,10 +730,22 @@ impl TextEditCommand {
             "redo:" => Self::Redo,
             "cut:" => Self::Cut,
             "copy:" => Self::Copy,
-            "paste:" => Self::Paste,
+            "paste:" | "pasteAsPlainText:" => Self::Paste,
             _ => return None,
         })
     }
+}
+
+/// A native attachment input. Files are references only, never read by the view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExternalInput {
+    File(std::path::PathBuf),
+    Image {
+        media_type: String,
+        bytes: Vec<u8>,
+    },
+    /// An offered file or image could not be imported. Show the reason in the target UI.
+    Rejected(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -782,6 +794,13 @@ pub enum Event {
     /// 标准文本框与输入法路由后的编辑命令，已从 AppKit `NSStandardKeyBindingResponding`
     /// Objective-C selector 收敛为强类型命令；未知 selector 在平台边界忽略。
     TextCommand(TextEditCommand),
+    /// Opt-in native attachment routing. None denotes paste. An empty batch
+    /// queries eligibility without reading payloads or performing an edit.
+    /// Respond synchronously with Window::accept_external_input.
+    ExternalInput {
+        position: Option<Point>,
+        items: Vec<ExternalInput>,
+    },
     /// 修饰键变化（`flagsChanged`）。
     ModifiersChanged(Modifiers),
     /// 窗口成为或不再是 key window。

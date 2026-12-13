@@ -167,6 +167,23 @@ fn edit_menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
     menu.addItem(&new_item(mtm, "Cut", Some(sel!(cut:)), "x", cmd));
     menu.addItem(&new_item(mtm, "Copy", Some(sel!(copy:)), "c", cmd));
     menu.addItem(&new_item(mtm, "Paste", Some(sel!(paste:)), "v", cmd));
+    menu.addItem(&new_item(
+        mtm,
+        "Paste and Match Style",
+        Some(sel!(pasteAsPlainText:)),
+        "v",
+        Modifiers {
+            alt: true,
+            ..cmd_shift
+        },
+    ));
+    menu.addItem(&new_item(
+        mtm,
+        "Delete",
+        Some(sel!(delete:)),
+        "",
+        Modifiers::NONE,
+    ));
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     menu.addItem(&new_item(
         mtm,

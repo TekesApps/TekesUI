@@ -31,6 +31,8 @@ pub(super) struct WindowLayoutState {
     pub(super) presentation_scroll_pending: bool,
     pub(super) presentation_icons: tekes_ui_controls::composition::SvgIconCache,
     pub(super) presentation_chrome_edges: [Rect; 2],
+    pub(super) views_menu: Option<crate::LocalToolbarMenu>,
+    pub(super) views_command: Option<tekes_ui_platform_macos::CommandId>,
     pub(super) native_toolbar_geometry: Option<(f32, f32, f32, f32)>,
     pub(super) container_window_boundary: Option<f32>,
 }
@@ -65,6 +67,8 @@ impl WindowLayoutState {
             presentation_scroll_pending: false,
             presentation_icons: Default::default(),
             presentation_chrome_edges: [Rect::default(); 2],
+            views_menu: None,
+            views_command: None,
             native_toolbar_geometry: None,
             container_window_boundary: None,
         }

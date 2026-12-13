@@ -107,12 +107,19 @@ type CommandHandler = Box<dyn FnMut(&mut ContentHost, u64) -> Result<()>>;
 type ToolbarActionHandler =
     Box<dyn FnMut(&mut ContentHost, crate::LocalToolbarAction) -> Result<()>>;
 type ToolbarProvider = Box<dyn FnMut(&mut ContentHost) -> Vec<crate::LocalToolbarItem>>;
+type ExternalHandler = Box<dyn FnMut(&mut ContentHost, Vec<crate::ExternalInput>) -> bool>;
+struct ExternalTarget {
+    editor: ComponentId,
+    handler: ExternalHandler,
+}
 type ActionHandler = Box<dyn FnMut(&mut ContentHost, Vec<ContentActionRecord>)>;
 pub struct LocalContainer {
     id: String,
     source: Box<dyn ContainerContent>,
     active: bool,
     action: Option<ActionHandler>,
+    external: Option<ExternalTarget>,
+    drop_target: Option<ComponentId>,
     command: Option<CommandHandler>,
     toolbar_action: Option<ToolbarActionHandler>,
     toolbar_provider: Option<ToolbarProvider>,
@@ -147,6 +154,8 @@ impl LocalContainer {
             source: Box::new(source),
             active: true,
             action: None,
+            external: None,
+            drop_target: None,
             command: None,
             toolbar_action: None,
             toolbar_provider: None,
@@ -217,6 +226,71 @@ impl LocalContainer {
     pub fn id(&self) -> &str {
         &self.id
     }
+    /// Receive native files and images without replacing the editor selection.
+    /// Only the focused editor admits paste. Return true to accept a delivered batch.
+    pub fn on_external_input(
+        mut self,
+        target: ComponentId,
+        handler: impl FnMut(&mut ContentHost, Vec<crate::ExternalInput>) -> bool + 'static,
+    ) -> Self {
+        self.external = Some(ExternalTarget {
+            editor: target,
+            handler: Box::new(handler),
+        });
+        self
+    }
+
+    /// Extend the drop hit region to the visible bounds of an enclosing component.
+    /// Without this option only the registered editor accepts drops.
+    pub fn external_drop_target(mut self, target: ComponentId) -> Self {
+        self.drop_target = Some(target);
+        self
+    }
+
+    pub(crate) fn accepts_external_input(&self) -> bool {
+        self.external.is_some()
+    }
+
+    pub(crate) fn external_input(
+        &mut self,
+        position: Option<tekes_ui_scene::Point>,
+        mut items: Vec<crate::ExternalInput>,
+    ) -> bool {
+        let Some(target) = &mut self.external else {
+            return false;
+        };
+        let mut accepted = false;
+        self.source.with_host(&mut |host| {
+            host.set_window_active(self.active);
+            let Some(editor) = host.text_surface(target.editor) else {
+                return;
+            };
+            if editor.input().is_disabled()
+                || editor.input().is_read_only()
+                || editor.marked().is_some()
+            {
+                return;
+            }
+            if let Some(point) = position {
+                if !host
+                    .get(self.drop_target.unwrap_or(target.editor))
+                    .and_then(|node| node.visible())
+                    .is_some_and(|frame| frame.contains(point))
+                {
+                    return;
+                }
+            } else if !host.is_window_active()
+                || host.focused() != Some(target.editor)
+                || editor.visible_frame().is_none()
+                || (!items.is_empty() && host.claim_clipboard_input().is_none())
+            {
+                return;
+            }
+            accepted = items.is_empty() || (target.handler)(host, std::mem::take(&mut items));
+        });
+        accepted
+    }
+
     pub fn on_action(
         mut self,
         handler: impl FnMut(&mut ContentHost, Vec<ContentActionRecord>) + 'static,

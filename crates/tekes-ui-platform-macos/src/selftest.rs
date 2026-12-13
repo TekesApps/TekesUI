@@ -20,6 +20,62 @@ unsafe extern "C" {
     fn dispatch_async_f(queue: *const c_void, ctx: *mut c_void, work: extern "C" fn(*mut c_void));
 }
 
+/// Populate only this process's private text-test pasteboard. Each file and
+/// the optional PNG are separate items so one paste can deliver the whole batch.
+pub fn set_test_attachments(paths: &[std::path::PathBuf], png: &[u8]) -> Result<(), String> {
+    use objc2::runtime::ProtocolObject;
+    use objc2_app_kit::{
+        NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardTypePNG, NSPasteboardWriting,
+    };
+    use objc2_foundation::{NSArray, NSData, NSURL};
+
+    if std::env::var("TEKES_SELFTEST").as_deref() != Ok("text") {
+        return Err("Attachment setup requires TEKES_SELFTEST=text".into());
+    }
+    objc2::rc::autoreleasepool(|_| {
+        let board = crate::shared::text_pasteboard();
+        // text_pasteboard caches its first environment decision. Verify the actual
+        // destination before clearing anything, even if the environment changed.
+        if board.name().to_string() != format!("TekesUI.TextSelftest.{}", std::process::id()) {
+            return Err("Refusing to replace a non-test pasteboard".into());
+        }
+        let mut objects = Vec::new();
+        for path in paths {
+            let path = NSString::from_str(path.to_str().ok_or("Non-UTF-8 test file path")?);
+            let url = NSURL::fileURLWithPath_isDirectory(&path, false)
+                .absoluteString()
+                .ok_or("Invalid test file URL")?;
+            let item = NSPasteboardItem::new();
+            // SAFETY: immutable AppKit type constant.
+            if !item.setString_forType(&url, unsafe { NSPasteboardTypeFileURL }) {
+                return Err("Failed to stage a test file URL".into());
+            }
+            objects.push(ProtocolObject::<dyn NSPasteboardWriting>::from_retained(
+                item,
+            ));
+        }
+        if !png.is_empty() {
+            let item = NSPasteboardItem::new();
+            // SAFETY: immutable AppKit type constant.
+            if !item.setData_forType(&NSData::with_bytes(png), unsafe { NSPasteboardTypePNG }) {
+                return Err("Failed to stage a test PNG".into());
+            }
+            objects.push(ProtocolObject::<dyn NSPasteboardWriting>::from_retained(
+                item,
+            ));
+        }
+        if objects.is_empty() {
+            return Err("No test attachments supplied".into());
+        }
+        let items = NSArray::from_retained_slice(&objects);
+        board.clearContents();
+        if !board.writeObjects(&items) {
+            return Err("Failed to write test attachments to the private pasteboard".into());
+        }
+        Ok(())
+    })
+}
+
 /// Synchronously invoked main-thread callback for native acceptance assertions or on-disk test setup.
 #[derive(Clone)]
 pub struct SelftestHook(pub Arc<dyn Fn() + Send + Sync>);
@@ -3548,6 +3604,8 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
                 window.set_title("Titlebar contract A");
             } else if event == Event::Command(crate::CommandId(1002)) {
                 window.set_title("Titlebar contract B");
+            } else if event == Event::Command(crate::CommandId(1003)) {
+                self.0.set(window.titlebar_safe_area().1);
             } else if let Event::Command(crate::CommandId(height)) = event {
                 let center = window.set_toolbar_row_height(f64::from(height));
                 self.1.set(center);
@@ -3649,6 +3707,25 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
         );
         assert!(!window.isVisible());
         rows.push((extended, height.get(), expected));
+        if extended {
+            // #513. During the resize redraw the content's top edge can move
+            // before the native titlebar catches up. Reproduce that coordinate
+            // conversion on genuine AppKit buttons, without moving the buttons.
+            shared.dispatch(Event::Command(crate::CommandId(42)));
+            shared.dispatch(Event::Command(crate::CommandId(1003)));
+            let leading = height.get();
+            let original = view.bounds().origin;
+            view.setBoundsOrigin(NSPoint::new(original.x, original.y - 110.));
+            let zoom = window
+                .standardWindowButton(objc2_app_kit::NSWindowButton::ZoomButton)
+                .unwrap();
+            let r = view.convertRect_fromView(zoom.bounds(), Some(&zoom));
+            assert!(r.origin.y + r.size.height < 0.);
+            shared.dispatch(Event::Command(crate::CommandId(1003)));
+            assert!(leading > 0.);
+            assert_eq!(height.get(), leading);
+            view.setBoundsOrigin(original);
+        }
         // Public alignment API on original native objects. No windows shown.
         let originals: Vec<_> = [
             objc2_app_kit::NSWindowButton::CloseButton,
@@ -4440,6 +4517,11 @@ pub fn window_menu_replacement_contract() {
             ("Cut".to_owned(), Some(objc2::sel!(cut:))),
             ("Copy".to_owned(), Some(objc2::sel!(copy:))),
             ("Paste".to_owned(), Some(objc2::sel!(paste:))),
+            (
+                "Paste and Match Style".to_owned(),
+                Some(objc2::sel!(pasteAsPlainText:))
+            ),
+            ("Delete".to_owned(), Some(objc2::sel!(delete:))),
             ("Select All".to_owned(), Some(objc2::sel!(selectAll:))),
         ]
     );

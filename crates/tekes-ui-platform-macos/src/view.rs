@@ -12,8 +12,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSEvent, NSEventType, NSMenuItem, NSMenuItemValidation, NSTextInputClient, NSTrackingArea,
-    NSTrackingAreaOptions, NSView, NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy,
+    NSDragOperation, NSDraggingDestination, NSDraggingInfo, NSEvent, NSEventType, NSMenuItem,
+    NSMenuItemValidation, NSPasteboard, NSTextInputClient, NSTrackingArea, NSTrackingAreaOptions,
+    NSView, NSViewLayerContentsPlacement, NSViewLayerContentsRedrawPolicy,
 };
 use objc2_core_graphics::{CGColorSpace, kCGColorSpaceSRGB};
 use objc2_foundation::{
@@ -35,6 +36,8 @@ use crate::shared::{GeometryState, Shared};
 pub(crate) struct ViewIvars {
     pub(crate) shared: Weak<Shared>,
     text_keys: RefCell<crate::text_key::TextKeyTracker>,
+    external_enabled: Cell<bool>,
+    external_accepted: Cell<bool>,
     layer: RefCell<Option<Retained<CAMetalLayer>>>,
     tracking_area: RefCell<Option<Retained<NSTrackingArea>>>,
     cursor_regions: RefCell<Vec<crate::CursorRegion>>,
@@ -59,6 +62,32 @@ define_class!(
 
     // SAFETY: NSObjectProtocol 没有安全要求。
     unsafe impl NSObjectProtocol for TekesView {}
+
+    // SAFETY: AppKit supplies the current dragging session on the main thread.
+    // Only copy is offered. No source item is moved or removed.
+    unsafe impl NSDraggingDestination for TekesView {
+        #[unsafe(method(draggingEntered:))]
+        fn dragging_entered(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+            crate::ffi_boundary("TekesView::draggingEntered:", || self.drag_operation(sender))
+        }
+        #[unsafe(method(draggingUpdated:))]
+        fn dragging_updated(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+            crate::ffi_boundary("TekesView::draggingUpdated:", || self.drag_operation(sender))
+        }
+        #[unsafe(method(prepareForDragOperation:))]
+        fn prepare_for_drag_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
+            crate::ffi_boundary("TekesView::prepareForDragOperation:", || {
+                self.drag_operation(sender) == NSDragOperation::Copy
+            })
+        }
+        #[unsafe(method(performDragOperation:))]
+        fn perform_drag_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
+            crate::ffi_boundary("TekesView::performDragOperation:", || {
+                let Some(position) = self.drag_target(sender) else { return false };
+                self.deliver_external(Some(position), &sender.draggingPasteboard())
+            })
+        }
+    }
 
     // SAFETY: required NSTextInputClient methods use AppKit's exact ABI. Rust owns
     // document state; native callbacks only dispatch edits or query a published copy.
@@ -749,7 +778,28 @@ define_class!(
         #[unsafe(method(paste:))]
         fn paste(&self, _sender: Option<&AnyObject>) {
             crate::ffi_boundary("TekesView::paste:", || {
+                if self.ivars().external_enabled.get() {
+                    let board = crate::shared::text_pasteboard();
+                    if board.availableTypeFromArray(&crate::external_input::types()).is_some()
+                        && self.route_external(None, vec![])
+                    {
+                        self.deliver_external(None, &board);
+                        return;
+                    }
+                }
                 self.dispatch_text_command(crate::event::TextEditCommand::Paste);
+            });
+        }
+        #[unsafe(method(pasteAsPlainText:))]
+        fn paste_as_plain_text(&self, _sender: Option<&AnyObject>) {
+            crate::ffi_boundary("TekesView::pasteAsPlainText:", || {
+                self.dispatch_text_command(crate::event::TextEditCommand::Paste);
+            });
+        }
+        #[unsafe(method(delete:))]
+        fn delete_selection(&self, _sender: Option<&AnyObject>) {
+            crate::ffi_boundary("TekesView::delete:", || {
+                self.dispatch_text_command(crate::event::TextEditCommand::DeleteSelection);
             });
         }
         #[unsafe(method(selectAll:))]
@@ -773,6 +823,8 @@ define_class!(
                     || action == sel!(cut:)
                     || action == sel!(copy:)
                     || action == sel!(paste:)
+                    || action == sel!(pasteAsPlainText:)
+                    || action == sel!(delete:)
                     || action == sel!(selectAll:)
                 {
                     let Some(shared) = self.shared() else {
@@ -787,6 +839,10 @@ define_class!(
                     };
                     if action == sel!(copy:) {
                         return !state.selection.is_empty();
+                    }
+                    if action == sel!(delete:) || action == sel!(pasteAsPlainText:) {
+                        return !state.read_only && state.marked.is_none()
+                            && (action != sel!(delete:) || !state.selection.is_empty());
                     }
                     if action == sel!(cut:) {
                         return !state.read_only && !state.selection.is_empty();
@@ -1127,6 +1183,66 @@ impl TekesView {
             );
         }
     }
+    pub(crate) fn set_external_input_enabled(&self, enabled: bool) {
+        if self.ivars().external_enabled.replace(enabled) != enabled {
+            if enabled {
+                self.registerForDraggedTypes(&crate::external_input::types());
+            } else {
+                self.unregisterDraggedTypes();
+            }
+        }
+    }
+
+    pub(crate) fn accept_external_input(&self) {
+        self.ivars().external_accepted.set(true);
+    }
+
+    fn route_external(&self, position: Option<Point>, items: Vec<crate::ExternalInput>) -> bool {
+        let Some(shared) = self.shared() else {
+            return false;
+        };
+        // AppKit needs an immediate answer. Never queue a drop for later execution
+        // after a nested application callback already returned rejection to Finder.
+        if shared.dispatching.get()
+            || shared.is_inactive_surface()
+            || !self.ivars().external_enabled.get()
+        {
+            return false;
+        }
+        self.ivars().external_accepted.set(false);
+        shared.dispatch(Event::ExternalInput { position, items });
+        self.ivars().external_accepted.get()
+    }
+
+    fn drag_target(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> Option<Point> {
+        if !sender
+            .draggingSourceOperationMask()
+            .contains(NSDragOperation::Copy)
+        {
+            return None;
+        }
+        let point = self.convertPoint_fromView(sender.draggingLocation(), None);
+        let position = Point {
+            x: point.x,
+            y: point.y,
+        };
+        self.route_external(Some(position), vec![])
+            .then_some(position)
+    }
+
+    fn drag_operation(&self, sender: &ProtocolObject<dyn NSDraggingInfo>) -> NSDragOperation {
+        if self.drag_target(sender).is_some() {
+            NSDragOperation::Copy
+        } else {
+            NSDragOperation::None
+        }
+    }
+
+    fn deliver_external(&self, position: Option<Point>, board: &NSPasteboard) -> bool {
+        let items = crate::external_input::read(board);
+        !items.is_empty() && self.route_external(position, items)
+    }
+
     fn dispatch_text_command(&self, command: crate::event::TextEditCommand) {
         let Some(shared) = self.shared() else {
             return;
@@ -1134,7 +1250,17 @@ impl TekesView {
         if shared.is_inactive_surface() {
             return;
         }
-        let has_text = shared.text_input.borrow().is_some();
+        let has_text = shared.text_input.borrow().as_ref().is_some_and(|state| {
+            use crate::event::TextEditCommand::*;
+            match command {
+                Paste | DeleteSelection => {
+                    !state.read_only
+                        && state.marked.is_none()
+                        && (command != DeleteSelection || !state.selection.is_empty())
+                }
+                _ => true,
+            }
+        });
         if has_text {
             shared.dispatch(Event::TextCommand(command));
         }
@@ -1163,6 +1289,8 @@ impl TekesView {
         let this = Self::alloc(mtm).set_ivars(ViewIvars {
             shared: Rc::downgrade(&shared),
             text_keys: RefCell::new(Default::default()),
+            external_enabled: Cell::new(false),
+            external_accepted: Cell::new(false),
             layer: RefCell::new(None),
             tracking_area: RefCell::new(None),
             cursor_regions: RefCell::new(Vec::new()),

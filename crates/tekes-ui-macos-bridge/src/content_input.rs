@@ -458,8 +458,12 @@ fn dispatch_content_event(
         Copy,
         Cut,
         Paste,
+        DeleteSelection,
     }
     let command = match event {
+        Event::TextCommand(NativeTextEditCommand::DeleteSelection) => {
+            Some(ClipboardCommand::DeleteSelection)
+        }
         Event::TextCommand(NativeTextEditCommand::Copy) => Some(ClipboardCommand::Copy),
         Event::TextCommand(NativeTextEditCommand::Cut) => Some(ClipboardCommand::Cut),
         Event::TextCommand(NativeTextEditCommand::Paste) => Some(ClipboardCommand::Paste),
@@ -503,14 +507,17 @@ fn dispatch_content_event(
                 ContentResponse::consumed(false)
             });
         }
-        if snapshot.selection.is_empty() || (command == ClipboardCommand::Cut && snapshot.read_only)
+        if snapshot.selection.is_empty()
+            || (command != ClipboardCommand::Copy && snapshot.read_only)
         {
             return Some(ContentResponse::consumed(false));
         }
-        let utf16: Vec<_> = snapshot.text.encode_utf16().collect();
-        let selected = String::from_utf16(&utf16[snapshot.selection.clone()]).ok()?;
-        clipboard.set_clipboard_text(&selected);
-        return Some(if command == ClipboardCommand::Cut {
+        if command != ClipboardCommand::DeleteSelection {
+            let utf16: Vec<_> = snapshot.text.encode_utf16().collect();
+            let selected = String::from_utf16(&utf16[snapshot.selection.clone()]).ok()?;
+            clipboard.set_clipboard_text(&selected);
+        }
+        return Some(if command != ClipboardCommand::Copy {
             host.event(&ContentEvent::Commit {
                 text: String::new(),
                 replacement: Some(snapshot.selection),
