@@ -112,6 +112,16 @@ pub(crate) fn active_window_shared(mtm: MainThreadMarker) -> Option<Rc<Shared>> 
         .find(|s| s.objects().is_some_and(|o| o.window.isVisible()))
 }
 
+// AppKit can send an action directly without first validating the menu.
+fn enabled_menu_command(
+    mtm: MainThreadMarker,
+    item: &NSMenuItem,
+) -> Option<(Rc<Shared>, CommandId)> {
+    let command = CommandId(u32::try_from(item.tag()).ok()?);
+    let owner = active_window_shared(mtm)?;
+    owner.command_enabled(command).then_some((owner, command))
+}
+
 pub(crate) fn sync_close_menu_item(mtm: MainThreadMarker) {
     let title = active_window_shared(mtm)
         .and_then(|s| s.close_menu_title())
@@ -138,7 +148,7 @@ use objc2_foundation::{
 
 use crate::config::{AppConfig, WindowConfig};
 use crate::event::Event;
-use crate::menu::{CommandId, MenuBar};
+use crate::menu::{CommandId, MenuBar, MenuCommand};
 use crate::menu_build;
 use crate::shared::{Objects, Shared, WindowHandler};
 use crate::view::TekesView;
@@ -149,6 +159,7 @@ pub(crate) struct DelegateIvars {
     app_config: AppConfig,
     window_config: WindowConfig,
     menu_bar: MenuBar,
+    about: Option<MenuCommand>,
     toolbar_observers: RefCell<Vec<(Retained<NSButton>, bool)>>,
 }
 
@@ -269,7 +280,7 @@ define_class!(
                     return false;
                 }
                 if action == menu_build::command_action() {
-                    return active_window_shared(mtm).is_some();
+                    return enabled_menu_command(mtm, menu_item).is_some();
                 }
                 true
             })
@@ -431,11 +442,8 @@ define_class!(
         #[unsafe(method(menuItemSelected:))]
         fn menu_item_selected(&self, sender: &NSMenuItem) {
             crate::ffi_boundary("AppDelegate::menu_item_selected", || {
-                let id = sender.tag();
-                if let Ok(id) = u32::try_from(id)
-                    && let Some(owner) = active_window_shared(self.mtm())
-                {
-                    owner.dispatch(Event::Command(CommandId(id)));
+                if let Some((owner, command)) = enabled_menu_command(self.mtm(), sender) {
+                    owner.dispatch(Event::Command(command));
                 }
             });
         }
@@ -457,12 +465,14 @@ impl AppDelegate {
         app_config: AppConfig,
         window_config: WindowConfig,
         menu_bar: MenuBar,
+        about: Option<MenuCommand>,
     ) -> Retained<AppDelegate> {
         let this = Self::alloc(mtm).set_ivars(DelegateIvars {
             shared,
             app_config,
             window_config,
             menu_bar,
+            about,
             toolbar_observers: RefCell::new(Vec::new()),
         });
         // SAFETY: NSObject 的 init 签名正确。
@@ -567,7 +577,13 @@ impl AppDelegate {
             .unwrap_or_else(|| NSProcessInfo::processInfo().processName().to_string());
         let target: &AnyObject = self.as_ref();
         if install_menu {
-            menu_build::install(mtm, &app_name, &ivars.menu_bar, target);
+            menu_build::install(
+                mtm,
+                &app_name,
+                &ivars.menu_bar,
+                target,
+                ivars.about.as_ref(),
+            );
         }
         WINDOWS.with(|w| w.borrow_mut().push(Rc::downgrade(shared)));
 
@@ -762,6 +778,7 @@ fn stop_run_loop(app: &NSApplication) {
 #[derive(Debug)]
 pub struct App {
     config: AppConfig,
+    about: Option<MenuCommand>,
     mtm: MainThreadMarker,
 }
 
@@ -769,7 +786,18 @@ impl App {
     /// 创建应用。必须在主线程调用，否则 panic。
     pub fn new(config: AppConfig) -> App {
         let mtm = MainThreadMarker::new().expect("App 只能在主线程创建");
-        App { config, mtm }
+        App {
+            config,
+            about: None,
+            mtm,
+        }
+    }
+
+    /// Replace the standard About panel with an app-wide command delivered
+    /// to the active window. Reserve its ID across all window menu bars.
+    pub fn with_about_command(mut self, title: impl Into<String>, command: CommandId) -> Self {
+        self.about = Some(MenuCommand::new(title, command));
+        self
     }
 
     /// 创建窗口并进入事件循环，直到应用结束（⌘Q，或配置了最后一个窗口关闭即退出时关窗）。
@@ -779,10 +807,14 @@ impl App {
     ///
     /// # Panics
     ///
-    /// 菜单描述不合法（见 `MenuBar::validate`）时 panic。
+    /// 菜单描述不合法（见 `MenuBar::validate`）、About 标题为空或命令编号重复时 panic。
     pub fn run(self, window_config: WindowConfig, menu_bar: MenuBar, handler: impl WindowHandler) {
         if let Err(e) = menu_bar.validate() {
             panic!("菜单描述不合法：{e}");
+        }
+        if let Some(about) = &self.about {
+            assert!(!about.title.is_empty(), "About title must not be empty");
+            menu_build::validate_about_id(&menu_bar, about.command).expect("invalid menu bar");
         }
         let mtm = self.mtm;
         let app = NSApplication::sharedApplication(mtm);
@@ -793,7 +825,14 @@ impl App {
         shared
             .reopenable
             .set(!self.config.quit_after_last_window_closed);
-        let delegate = AppDelegate::new(mtm, shared.clone(), self.config, window_config, menu_bar);
+        let delegate = AppDelegate::new(
+            mtm,
+            shared.clone(),
+            self.config,
+            window_config,
+            menu_bar,
+            self.about,
+        );
         app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         app.run();
 
@@ -859,6 +898,7 @@ pub(crate) fn open_window(
         AppConfig::default(),
         config,
         MenuBar::default(),
+        None,
     );
     delegate.launch_window(false, exclusive_anchor);
     let handle = WindowHandle {

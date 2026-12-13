@@ -246,3 +246,24 @@ fn visible_scroll_controlled_cancel_and_exposure_aba_keep_original_intent_contra
     );
     assert!(records(&mut h).is_empty());
 }
+
+#[test]
+fn native_primary_packet_selects_visible_scroll_segment_once() {
+    let (mut h, _) = host();
+    h.focus(None, false);
+    let position = owner(&h).semantic_parts()[1].frame.center();
+    let packet = |phase| {
+        ContentEvent::Pointer(PointerEvent {
+            position,
+            phase,
+            button: Some(PointerButton::Primary),
+            modifiers: Default::default(),
+            click_count: 1,
+        })
+    };
+    assert!(h.event(&packet(PointerPhase::Down)).capture_pointer);
+    assert!(records(&mut h).is_empty());
+    assert!(h.event(&packet(PointerPhase::Up)).activated);
+    assert_eq!(owner(&h).model().selected, 1);
+    assert_eq!(records(&mut h), vec![1]);
+}

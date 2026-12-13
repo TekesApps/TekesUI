@@ -2313,7 +2313,11 @@ impl Host {
                                 self.layout.focused = i;
                                 self.layout.pressed = Some(i);
                                 if let Some(local) = &mut self.panel_mgr.panels[i].local {
-                                    local.event(&content_event, &mut self.text)?;
+                                    self.layout.with_panel_text(
+                                        local,
+                                        &mut self.text,
+                                        |local, text| local.event(&content_event, text),
+                                    )?;
                                 }
                                 let point = self.panel_mgr.panels[i].content_point(p);
                                 self.panel_mgr.panels[i].request(
@@ -2345,7 +2349,11 @@ impl Host {
                         self.layout.drag_split = None;
                         if let Some(i) = self.layout.pressed.take() {
                             if let Some(local) = &mut self.panel_mgr.panels[i].local {
-                                local.event(&content_event, &mut self.text)?;
+                                self.layout.with_panel_text(
+                                    local,
+                                    &mut self.text,
+                                    |local, text| local.event(&content_event, text),
+                                )?;
                             }
                             let point = self.panel_mgr.panels[i].content_point(p);
                             self.panel_mgr.panels[i].request(
@@ -2392,7 +2400,11 @@ impl Host {
                                 && (local_modal.is_none() || local_modal == Some(i))
                             {
                                 if let Some(local) = &mut self.panel_mgr.panels[i].local {
-                                    local.event(&content_event, &mut self.text)?;
+                                    self.layout.with_panel_text(
+                                        local,
+                                        &mut self.text,
+                                        |local, text| local.event(&content_event, text),
+                                    )?;
                                 }
                                 let point = self.panel_mgr.panels[i].content_point(p);
                                 self.panel_mgr.panels[i].request(
@@ -2436,8 +2448,13 @@ impl Host {
                                 && should_deliver
                                 && let Some(local) = &mut panel.local
                             {
-                                needs_redraw |= local
-                                    .hover_event_needs_redraw(&content_event, &mut self.text)?;
+                                needs_redraw |= self.layout.with_panel_text(
+                                    local,
+                                    &mut self.text,
+                                    |local, text| {
+                                        local.hover_event_needs_redraw(&content_event, text)
+                                    },
+                                )?;
                                 panel.pointer_inside = now_inside;
                             } else if !now_inside {
                                 panel.pointer_inside = false;
@@ -3007,7 +3024,10 @@ impl Host {
                 motion: tekes_ui_controls::ButtonTextRenderer::motion_context(&self.text),
                 palette,
             };
-            render_local_content(local, &mut p.content_icons, &mut self.text, scene, context)?;
+            self.layout
+                .with_panel_text(local, &mut self.text, |local, text| {
+                    render_local_content(local, &mut p.content_icons, text, scene, context)
+                })?;
             p.frame_seq = p.seq;
             p.frame_viewport = p.viewport;
             p.frame_size = p.content_size();
@@ -3123,6 +3143,12 @@ impl Host {
 
     pub(crate) fn reduce_transparency(&self) -> bool {
         self.layout.reduce_transparency
+    }
+
+    pub(crate) fn set_content_zoom(&mut self, factor: f32) {
+        if factor.is_finite() && factor > 0. {
+            self.layout.content_zoom = factor;
+        }
     }
 
     pub(crate) fn set_type_scale(&mut self, type_scale: f32) {

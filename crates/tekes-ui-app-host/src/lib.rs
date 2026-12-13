@@ -208,6 +208,13 @@ impl HostedWindow {
         self.0.set_type_scale(type_scale);
     }
 
+    /// Multiply the window's base type scale for local panel bodies, excluding
+    /// the navigation sidebar and mounted toolbars. Pass 1.0 to reset. Request
+    /// a redraw after changing the factor. Nonpositive or nonfinite values are ignored.
+    pub fn set_content_zoom(&mut self, factor: f32) {
+        self.0.set_content_zoom(factor);
+    }
+
     pub fn navigation_status(&self) -> Option<&NavigationStatus> {
         self.0.navigation_status()
     }

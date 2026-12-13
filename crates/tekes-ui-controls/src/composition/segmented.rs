@@ -75,7 +75,11 @@ impl SegmentedControlContent {
         let mut intent = None;
         let mut view = None;
         match request {
-            OwnedActionRequest::Pointer(ContentEvent::PointerDown(point)) => {
+            OwnedActionRequest::Pointer(event) => {
+                let routed = event.routing_event();
+                let ContentEvent::PointerDown(point) = routed.as_ref() else {
+                    return None;
+                };
                 if self.available() {
                     let target = self
                         .view
@@ -136,7 +140,6 @@ impl SegmentedControlContent {
                     }
                 }
             }
-            _ => return None,
         }
         Some(SegmentedActionDecision {
             origin: action_preparation::OwnerIdentity(self.origin.clone()),

@@ -14,7 +14,7 @@
 
 ### 架构关系与已交付边界（2026-10-26）
 
-当前 `v0.5.4` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+当前 `v0.5.5` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
 
 ### 原生编辑、窗口缩放与 Markdown 阅读（`v0.5.3`）
 
@@ -130,7 +130,7 @@ Theme/Palette/Surface 基础 API 已交付；controls 中仍有直接 proposal/P
 
 包的 `v0.3.0-proposal1` 是输入提案标识，不是本仓库 SemVer、tag 或正式发布。提交不自动包含推送、打 tag 或发布权限。
 
-### 设置页标题栏和小型开关（`v0.5.4`）
+### 设置页标题栏和小型开关（`v0.5.5`）
 
 - [#516](https://github.com/TekesApps/TekesUI/issues/516) 允许焦点容器在原生按钮、工具栏命令和保留命令之外的空白区放置标题和可编辑搜索框。输入、焦点、选区和辅助功能仍归原容器。空白区域可拖动窗口，菜单绘制在页头上方。见[工具栏布局](docs/toolbar-mount.md)。
 - [#517](https://github.com/TekesApps/TekesUI/issues/517) 为紧凑表单提供 36 × 16 点开关，保留至少 32 点高的交互区域。常规开关保留原尺寸。指针、空格键和辅助功能的成功操作都产生一次激活事件。见[开关](docs/components/switch.md)。

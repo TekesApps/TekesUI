@@ -3670,6 +3670,7 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
             Default::default(),
             Default::default(),
             Default::default(),
+            None,
         );
         window.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*delegate)));
         let original_posts: Vec<_> = [
@@ -4494,9 +4495,15 @@ pub fn window_menu_replacement_contract() {
             vec![MenuItem::Command(MenuCommand::new("Action", CommandId(id)))],
         )],
     };
-    crate::menu_build::install(mtm, "Probe", &bar(41), target);
+    crate::menu_build::install(mtm, "Probe", &bar(41), target, None);
     let main = app.mainMenu().unwrap();
     let application = main.itemAtIndex(0).unwrap();
+    let native_about = application.submenu().unwrap().itemAtIndex(0).unwrap();
+    assert_eq!(
+        native_about.action(),
+        Some(objc2::sel!(orderFrontStandardAboutPanel:))
+    );
+    assert!(native_about.target().is_none());
     let file_item = main.itemAtIndex(1).unwrap();
     assert_eq!(file_item.title().to_string(), "File");
     let edit_item = main.itemAtIndex(2).unwrap();
@@ -4579,6 +4586,43 @@ pub fn window_menu_replacement_contract() {
         Retained::as_ptr(&window),
         Retained::as_ptr(&main.itemAtIndex(3).unwrap())
     );
+    let about = MenuCommand::new("关于 Probe", CommandId(43));
+    crate::menu_build::install(mtm, "Probe", &bar(41), target, Some(&about));
+    let main = app.mainMenu().unwrap();
+    let menu = main.itemAtIndex(0).unwrap().submenu().unwrap();
+    let item = menu.itemAtIndex(0).unwrap();
+    assert_eq!(item.title().to_string(), "关于 Probe");
+    assert_eq!(item.action(), Some(crate::menu_build::command_action()));
+    assert_eq!(item.tag(), 43);
+    assert!(crate::menu_build::replace_engine_menus(mtm, &bar(43), target).is_err());
+    assert!(crate::menu_build::set_command_checked(
+        mtm,
+        CommandId(41),
+        true
+    ));
+    let mut settings = bar(42);
+    settings.menus[0].application_menu = true;
+    crate::menu_build::replace_engine_menus(mtm, &settings, target).unwrap();
+    assert_eq!(menu.itemAtIndex(2).unwrap().tag(), 42);
+    crate::menu_build::replace_engine_menus(mtm, &MenuBar::default(), target).unwrap();
+    assert_eq!(
+        Retained::as_ptr(&item),
+        Retained::as_ptr(&menu.itemAtIndex(0).unwrap())
+    );
+    assert_eq!(item.title().to_string(), "关于 Probe");
+    assert_eq!(
+        menu.itemArray()
+            .iter()
+            .filter(
+                |entry| entry.action() == Some(crate::menu_build::command_action())
+                    || entry.action() == Some(objc2::sel!(orderFrontStandardAboutPanel:))
+            )
+            .count(),
+        1
+    );
+    assert!(item.target().is_some());
+    crate::menu_build::detach_target(mtm, target);
+    assert!(item.target().is_none());
     app.setMainMenu(old_main.as_deref());
     app.setWindowsMenu(old_windows.as_deref());
 }
@@ -4681,7 +4725,29 @@ pub fn app_lifecycle_contract() {
             w.set_accessibility_nodes(vec![node]);
         }
     }
+    fn assert_rearm_enabled(expected: bool) {
+        let app = NSApplication::sharedApplication(MainThreadMarker::new().unwrap());
+        let menu = app
+            .mainMenu()
+            .unwrap()
+            .itemAtIndex(3)
+            .unwrap()
+            .submenu()
+            .unwrap();
+        menu.update();
+        let item = menu
+            .itemArray()
+            .iter()
+            .find(|item| item.tag() == 9002)
+            .unwrap();
+        assert_eq!(item.isEnabled(), expected, "Re-arm Tab availability");
+    }
+
     impl WindowHandler for PrimaryHandler {
+        fn command_enabled(&self, id: CommandId) -> bool {
+            id != CommandId(9002) || !self.state.has_tab.get()
+        }
+
         fn allows_app_quit(&self) -> bool {
             self.state.allow_quit.get()
         }
@@ -4787,13 +4853,19 @@ pub fn app_lifecycle_contract() {
                     drop(handle);
                 }
                 Event::Command(CommandId(9002)) => {
-                    self.state.has_tab.set(true);
+                    assert!(
+                        !self.state.has_tab.replace(true),
+                        "disabled action delivered"
+                    );
                     w.request_redraw();
                 }
                 Event::Command(CommandId(9003)) => {
                     self.state.allow_quit.set(true);
                 }
                 Event::Command(CommandId(9004)) => {
+                    // Menu validation synchronously re-entering a handler
+                    // must not enable commands against an incomplete state.
+                    assert_rearm_enabled(false);
                     Self::publish_ax(w);
                     assert_eq!(
                         w.accessibility_nodes().len(),
@@ -4838,6 +4910,11 @@ pub fn app_lifecycle_contract() {
     let wake_verified_dormant = Arc::new(AtomicBool::new(false));
     let wake_slot: Arc<Mutex<Option<WindowWake>>> = Arc::new(Mutex::new(None));
 
+    let check_rearm = |enabled| {
+        Action::Hook(SelftestHook(Arc::new(move || {
+            assert_rearm_enabled(enabled)
+        })))
+    };
     let script = vec![
         (
             150,
@@ -4916,7 +4993,11 @@ pub fn app_lifecycle_contract() {
             },
         ),
         (1180, Action::MenuCommand(9004)),
+        (1210, check_rearm(true)),
         (1240, Action::MenuCommand(9002)),
+        (1270, check_rearm(false)),
+        // Direct sendAction: bypasses AppKit validation.
+        (1300, Action::MenuCommand(9002)),
         (
             1340,
             Action::ExpectLifecycle {
@@ -4994,6 +5075,8 @@ pub fn app_lifecycle_contract() {
                 redraws_delta_zero_since: None,
             },
         ),
+        // The auxiliary handler inherits default availability.
+        (2000, check_rearm(true)),
         (
             2040,
             Action::KeyEquivalent {
@@ -5018,6 +5101,7 @@ pub fn app_lifecycle_contract() {
                 redraws_delta_zero_since: None,
             },
         ),
+        (2240, check_rearm(false)),
         (2600, Action::Log("drain-app-runloop".into())),
         (3100, Action::Log("drain-app-runloop".into())),
         (3200, Action::MenuCommand(9005)),
@@ -5102,7 +5186,6 @@ pub fn app_lifecycle_contract() {
                 MenuItem::Command(MenuCommand::new("Open Aux", CommandId(9001))),
                 MenuItem::Command(MenuCommand::new("Re-arm Tab", CommandId(9002))),
                 MenuItem::Command(MenuCommand::new("Allow Quit", CommandId(9003))),
-                MenuItem::Command(MenuCommand::new("Verify Reopen", CommandId(9004))),
                 MenuItem::Command(MenuCommand::new("Verify Aux Release", CommandId(9005))),
             ],
         )],
@@ -5112,6 +5195,7 @@ pub fn app_lifecycle_contract() {
         name: Some("TekesUI Lifecycle Probe".into()),
         quit_after_last_window_closed: false,
     })
+    .with_about_command("About Lifecycle Probe", CommandId(9004))
     .run(
         WindowConfig {
             title: "TekesUI Lifecycle Primary".into(),

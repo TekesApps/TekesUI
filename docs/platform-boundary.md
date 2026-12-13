@@ -111,7 +111,7 @@ Gold7、Theme Schema、具体 Theme、Surface 规则、组件契约属于同一 
 
 作者 JSON / BrandConfig / policy → 离线合并 token 投影与 Theme instances → 正常 Cargo freshness/Theme verifier → typed Rust、品牌/Theme 表 → Palette / Surface resolver → 真实组件。依据 [生成入口](../design/README.md)、[build.rs](../crates/tekes-ui-tokens/build.rs)、[Theme validator](../crates/tekes-ui-design-export/src/theme_system.rs)、[Palette](../crates/tekes-ui-tokens/src/palette.rs)、[Surface resolver](../crates/tekes-ui-tokens/src/surface_palette.rs)。token 颜色消费不在运行时调用 Python 或编译 Theme JSON；这不表示 Gallery 不解析自己的 registry 等数据。
 
-当前 `v0.5.4` 的 `delivery_status` 为 `theme-and-surface-packets-active`：`tekes-ui-controls` 已通过 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 调用消费 `tekes-ui-tokens::surface_palette`（同时 `tekes-ui-controls` 与 Gallery 的底层迁移已在持续收敛）；完整整页视觉、无障碍与原生体验验收仍按 [#5](https://github.com/TekesApps/TekesUI/issues/5)、[#12](https://github.com/TekesApps/TekesUI/issues/12)、[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56) 单独追踪。
+当前 `v0.5.5` 的 `delivery_status` 为 `theme-and-surface-packets-active`：`tekes-ui-controls` 已通过 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 调用消费 `tekes-ui-tokens::surface_palette`（同时 `tekes-ui-controls` 与 Gallery 的底层迁移已在持续收敛）；完整整页视觉、无障碍与原生体验验收仍按 [#5](https://github.com/TekesApps/TekesUI/issues/5)、[#12](https://github.com/TekesApps/TekesUI/issues/12)、[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56) 单独追踪。
 
 已有原则继续执行：声明 Surface 解剖/语义用途的组件绘制必须消费完整共享结果，不能维护组件私有状态色表或由 RGB 反推身份。typed metric/layout/motion API 仍是生成投影的一部分；文本颜色也不自动豁免其实际 Surface 契约。组件行为、状态、输入和生命周期属于组件契约，不能被主题 JSON 或静态颜色检查替代。Gold7 验设计、接线和实际体验；#113 的依赖闭包也不能代替 Gold7/原生验收。
 
@@ -289,7 +289,11 @@ AppKit 常常在我们调用它的过程中同步回调回来：引擎在 `handl
 - 引擎的菜单（按给定顺序）；
 - Window 菜单：Minimize（⌘M）、Zoom、Close（⌘W）、Enter Full Screen（⌃⌘F），并设为 `windowsMenu`，窗口列表由 AppKit 追加。
 
-标准项使用 AppKit 标准 selector，target 为 nil，沿响应链处理（`terminate:`、`performClose:`、`toggleFullScreen:` 等），不需要引擎参与。引擎的命令项统一指向委托的 `menuItemSelected:`，`tag` 携带 `CommandId`，选中时投递 `Event::Command`。勾选状态用 `Window::set_command_checked` 修改（遍历主菜单按 tag 查找），Gallery 用它做 light/dark/increase contrast 的单选勾选：选中一个时由引擎自己取消其他项。暂无启用/禁用状态。
+About 默认通过 `orderFrontStandardAboutPanel:` 打开系统面板。宿主可在 `App::new(config).with_about_command(title, id).run(...)` 中指定本地化标题和应用级命令。该命令占用原来的 About 位置，按当前活动窗口投递 `Event::Command(id)`，没有活动窗口时禁用。所有窗口的 `MenuBar` 都应为它保留该编号，避免重复添加 About。切换窗口或替换菜单时保留该项，编号冲突时在替换前返回错误。
+
+其余标准项使用 AppKit 标准 selector，target 为 nil，沿响应链处理（`terminate:`、`performClose:`、`toggleFullScreen:` 等），不需要引擎参与。引擎的命令项统一指向委托的 `menuItemSelected:`，`tag` 携带 `CommandId`，选中时投递 `Event::Command`。勾选状态用 `Window::set_command_checked` 修改（遍历主菜单按 tag 查找），Gallery 用它做 light/dark/increase contrast 的单选勾选：选中一个时由引擎自己取消其他项。
+
+活动窗口可通过 `WindowHandler::command_enabled(&self, id: CommandId) -> bool` 控制引擎菜单项（含自定义 About）的可用性，默认返回 `true`。在 AppKit 验证和命令投递前都会查询。该方法只读取窗口状态，避免调用 AppKit。窗口正在处理事件、处理器暂不可用时，同步嵌套的验证会禁用命令。系统的 New Window、Close 等操作保留各自的验证规则。直接处理 `Event::Key` 的宿主应复用同一判断。
 
 ## 系统外观
 
