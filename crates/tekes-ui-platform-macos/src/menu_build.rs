@@ -88,20 +88,29 @@ fn command_item(
     item
 }
 
-fn app_menu(mtm: MainThreadMarker, app_name: &str) -> Retained<NSMenu> {
+fn app_menu(
+    mtm: MainThreadMarker,
+    app_name: &str,
+    target: &AnyObject,
+    about: Option<&MenuCommand>,
+) -> Retained<NSMenu> {
     let menu = new_menu(mtm, app_name);
     let cmd = Modifiers::COMMAND;
     let cmd_opt = Modifiers {
         alt: true,
         ..Modifiers::COMMAND
     };
-    menu.addItem(&new_item(
-        mtm,
-        &format!("About {app_name}"),
-        Some(sel!(orderFrontStandardAboutPanel:)),
-        "",
-        Modifiers::NONE,
-    ));
+    let about_item = match about {
+        Some(command) => command_item(mtm, target, command),
+        None => new_item(
+            mtm,
+            &format!("About {app_name}"),
+            Some(sel!(orderFrontStandardAboutPanel:)),
+            "",
+            Modifiers::NONE,
+        ),
+    };
+    menu.addItem(&about_item);
     menu.addItem(&NSMenuItem::separatorItem(mtm));
     menu.addItem(&new_item(
         mtm,
@@ -268,8 +277,8 @@ fn populate_menu_items(
     }
 }
 
-/// Only our command action and tagged separators belong to engine contributions;
-/// standard About/Hide/Quit items retain their identity and responder-chain actions.
+/// About and its separator are app-wide even when About uses command_action().
+/// Only replace window contributions below them.
 fn replace_application_items(
     mtm: MainThreadMarker,
     menu: &NSMenu,
@@ -279,6 +288,7 @@ fn replace_application_items(
     let old: Vec<_> = menu
         .itemArray()
         .iter()
+        .skip(2)
         .filter(|item| item.action() == Some(command_action()) || item.tag() == ENGINE_MENU_TAG)
         .collect();
     for item in old {
@@ -304,11 +314,17 @@ fn replace_application_items(
 }
 
 /// 构建整条菜单栏并安装到 NSApplication。
-pub(crate) fn install(mtm: MainThreadMarker, app_name: &str, bar: &MenuBar, target: &AnyObject) {
+pub(crate) fn install(
+    mtm: MainThreadMarker,
+    app_name: &str,
+    bar: &MenuBar,
+    target: &AnyObject,
+    about: Option<&MenuCommand>,
+) {
     let app = NSApplication::sharedApplication(mtm);
     let main = new_menu(mtm, "MainMenu");
 
-    let application = app_menu(mtm, app_name);
+    let application = app_menu(mtm, app_name, target, about);
     replace_application_items(mtm, &application, bar, target);
     main.addItem(&top_level(mtm, &application));
 
@@ -341,6 +357,19 @@ pub(crate) fn install(mtm: MainThreadMarker, app_name: &str, bar: &MenuBar, targ
     app.setWindowsMenu(Some(&window));
 }
 
+fn about_command(application: &NSMenu) -> Option<Retained<NSMenuItem>> {
+    application
+        .itemAtIndex(0)
+        .filter(|item| item.action() == Some(command_action()))
+}
+
+pub(crate) fn validate_about_id(bar: &MenuBar, id: CommandId) -> Result<(), &'static str> {
+    if bar.commands().any(|command| command.command == id) {
+        return Err("menu bar reuses the application About command ID");
+    }
+    Ok(())
+}
+
 /// Replace only engine contributions. AppKit's standard menus and window list
 /// retain their object identities and responder-chain actions.
 pub(crate) fn replace_engine_menus(
@@ -350,6 +379,13 @@ pub(crate) fn replace_engine_menus(
 ) -> Result<(), &'static str> {
     let app = NSApplication::sharedApplication(mtm);
     let main = app.mainMenu().ok_or("application menu is not installed")?;
+    let application = main
+        .itemAtIndex(0)
+        .and_then(|item| item.submenu())
+        .ok_or("standard application submenu is unavailable")?;
+    if let Some(about) = about_command(&application) {
+        validate_about_id(bar, CommandId(about.tag() as u32))?;
+    }
     let old: Vec<_> = main
         .itemArray()
         .iter()
@@ -358,10 +394,6 @@ pub(crate) fn replace_engine_menus(
     for item in old {
         main.removeItem(&item);
     }
-    let application = main
-        .itemAtIndex(0)
-        .and_then(|item| item.submenu())
-        .ok_or("standard application submenu is unavailable")?;
     replace_application_items(mtm, &application, bar, target);
     for (index, menu) in bar
         .menus

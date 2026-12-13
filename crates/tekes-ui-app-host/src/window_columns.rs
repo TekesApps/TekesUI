@@ -50,8 +50,11 @@ impl Host {
                         continue;
                     }
                     if let Some(local) = &mut panel.local
-                        && local
-                            .captured_pointer_event(*pointer, &mut self.text)?
+                        && self
+                            .layout
+                            .with_panel_text(local, &mut self.text, |local, text| {
+                                local.captured_pointer_event(*pointer, text)
+                            })?
                             .is_some()
                     {
                         return Ok(true);
@@ -90,8 +93,11 @@ impl Host {
                     continue;
                 }
                 if let Some(local) = &mut panel.local
-                    && local
-                        .captured_pointer_event(*pointer, &mut self.text)?
+                    && self
+                        .layout
+                        .with_panel_text(local, &mut self.text, |local, text| {
+                            local.captured_pointer_event(*pointer, text)
+                        })?
                         .is_some()
                 {
                     return Ok(true);
@@ -125,11 +131,12 @@ impl Host {
             None
         };
         let Some(index) = index else { return Ok(false) };
-        let response = self.panel_mgr.panels[index]
-            .local
-            .as_mut()
-            .unwrap()
-            .event_with_response(&content_event, &mut self.text)?;
+        let local = self.panel_mgr.panels[index].local.as_mut().unwrap();
+        let response = self
+            .layout
+            .with_panel_text(local, &mut self.text, |local, text| {
+                local.event_with_response(&content_event, text)
+            })?;
         if response.consumed {
             let mut opened_overlay = false;
             if let Some(local) = &mut self.panel_mgr.panels[index].local {
@@ -722,19 +729,26 @@ impl Host {
             let Some(local) = &mut panel.local else {
                 return Ok(false);
             };
-            let mut consumed = false;
-            local.with_host(&mut |h| {
-                let _ = h.with_text_input(&mut self.text, |h| {
-                    consumed = publication
-                        .dispatch(owner, h, *target, action.clone())
-                        .consumed;
+            let consumed = self
+                .layout
+                .with_panel_text(local, &mut self.text, |local, text| {
+                    let mut consumed = false;
+                    local.with_host(&mut |h| {
+                        let _ = h.with_text_input(text, |h| {
+                            consumed = publication
+                                .dispatch(owner, h, *target, action.clone())
+                                .consumed;
+                        });
+                    });
+                    if consumed {
+                        local.dispatch_actions();
+                        local.with_host(&mut |h| {
+                            let _ = h.with_text_input(text, |_| {});
+                        });
+                    }
+                    consumed
                 });
-            });
             if consumed {
-                local.dispatch_actions();
-                local.with_host(&mut |h| {
-                    let _ = h.with_text_input(&mut self.text, |_| {});
-                });
                 self.layout.focused = index;
                 self.set_toolbar_focus(None, false);
             }
@@ -807,7 +821,7 @@ impl Host {
             | Event::TextCommit { .. }
             | Event::TextPreedit { .. }
             | Event::TextUnmark
-            | Event::TextCommand(_) => local.window_event(event, w, &mut self.text),
+            | Event::TextCommand(_) => {}
             Event::Scroll(s) => {
                 if std::env::var_os("TEKESUI_APPHOST_BODY_SCROLL_TRACE").is_some() {
                     host_diag!(
@@ -821,10 +835,13 @@ impl Host {
                         s.timestamp
                     );
                 }
-                local.window_event(event, w, &mut self.text)
             }
-            _ => Ok(false),
+            _ => return Ok(false),
         }
+        self.layout
+            .with_panel_text(local, &mut self.text, |local, text| {
+                local.window_event(event, w, text)
+            })
     }
 }
 
@@ -3417,7 +3434,10 @@ mod audit_apphost_regression_tests {
                 if let Some(local) = &mut panel.local {
                     local.set_active(self.active.get());
                     local.prepare_render();
-                    local.render_prepared(&mut scene, &mut host.text, content, clip, palette)?;
+                    host.layout
+                        .with_panel_text(local, &mut host.text, |local, text| {
+                            local.render_prepared(&mut scene, text, content, clip, palette)
+                        })?;
                     panel.frame_seq = panel.seq;
                     panel.frame_viewport = panel.viewport;
                     panel.frame_size = panel.content_size();
@@ -3446,7 +3466,10 @@ mod audit_apphost_regression_tests {
                 let clip = frame.intersection(&panel.clip).unwrap_or_default();
                 let local = panel.local.as_mut().unwrap();
                 local.set_active(self.active.get());
-                local.render(&mut scene, &mut host.text, frame, clip, palette)?;
+                host.layout
+                    .with_panel_text(local, &mut host.text, |local, text| {
+                        local.render(&mut scene, text, frame, clip, palette)
+                    })?;
                 panel.frame_viewport = panel.viewport;
                 panel.frame_size = panel.content_size();
                 let mut presentation = Scene::new();
@@ -4492,6 +4515,92 @@ mod audit_apphost_regression_tests {
         )
         .unwrap();
         assert_eq!(mock.text_input_state.borrow().as_ref().unwrap().text, "你");
+    }
+
+    #[test]
+    fn content_zoom_scales_both_panel_editors_and_hit_testing_but_not_navigation() {
+        const FIELD: ComponentId = ComponentId(5400);
+        let editor = |id| {
+            LocalContainer::new(
+                id,
+                Content::new(FIELD, TextFieldContent::new("Editor", "MMMMMM")),
+            )
+            .unwrap()
+            .into()
+        };
+        let mut host = AppWindow::from_containers(
+            vec![editor("nav"), editor("main"), editor("extra")],
+            crate::PresentationOptions::new("main")
+                .nav_bar("nav")
+                .others(crate::OthersOptions::new(vec!["extra".into()])),
+        )
+        .unwrap()
+        .into_host(false);
+        assert!(host.mount_columns());
+        let mock = MockEventWindow::new(Rect::new(0., 0., 1200., 500.));
+        let font_sizes = |host: &mut Host| {
+            let mut sizes = Vec::new();
+            for panel in &mut host.panel_mgr.panels {
+                panel.local.as_mut().unwrap().with_host(&mut |h| {
+                    let field = h.text_surface(FIELD).unwrap();
+                    sizes.push(field.paragraph().unwrap().fonts[0].size);
+                });
+            }
+            sizes
+        };
+        host.set_type_scale(1.25);
+        mock.draw_host(&mut host).unwrap();
+        let base = font_sizes(&mut host);
+        assert_eq!(base, vec![base[0]; 3]);
+        host.set_content_zoom(2.);
+        mock.draw_host(&mut host).unwrap();
+        let zoomed = vec![base[0], base[0] * 2., base[0] * 2.];
+        assert_eq!(font_sizes(&mut host), zoomed);
+        assert_eq!(host.text.type_scale(), 1.25);
+
+        // The third insertion point at double size would hit the end at base size.
+        let mut point = Point::default();
+        host.panel_mgr.panels[1]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                let field = h.text_surface(FIELD).unwrap();
+                let origin = field.origin();
+                point = field.caret_doc(3).offset(origin.x, origin.y).center();
+            });
+        host.handle_non_settings_event(
+            mouse_event(
+                MouseEventKind::Down {
+                    button: MouseButton::Left,
+                    click_count: 1,
+                },
+                point.x,
+                point.y,
+            ),
+            &mock,
+        )
+        .unwrap();
+        assert_eq!(
+            mock.text_input_state.borrow().as_ref().unwrap().caret_index,
+            3
+        );
+        host.handle_non_settings_event(
+            Event::TextCommit {
+                text: "A".into(),
+                replacement: None,
+            },
+            &mock,
+        )
+        .unwrap();
+        assert_eq!(
+            mock.text_input_state.borrow().as_ref().unwrap().text,
+            "MMMAMMM"
+        );
+        assert_eq!(font_sizes(&mut host), zoomed);
+        host.set_content_zoom(1.);
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(font_sizes(&mut host), base);
     }
 
     #[test]

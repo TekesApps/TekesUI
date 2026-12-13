@@ -61,6 +61,12 @@ pub trait WindowHandler: 'static {
     fn allows_app_quit(&self) -> bool {
         true
     }
+    /// Availability of an engine menu command, including a custom About item.
+    /// AppKit can query repeatedly. Read window state without calling AppKit.
+    /// Standard system actions such as New Window and Close use their own rules.
+    fn command_enabled(&self, _id: CommandId) -> bool {
+        true
+    }
     /// Optional title for the standard `⌘W` menu item while this window is
     /// targeted (e.g. `"Close Tab"`). `None` uses `"Close Window"`.
     fn close_menu_title(&self) -> Option<&'static str> {
@@ -240,6 +246,14 @@ impl Shared {
 
     pub(crate) fn is_inactive_surface(&self) -> bool {
         self.closed.get() || self.dormant.get()
+    }
+
+    pub(crate) fn command_enabled(&self, command: CommandId) -> bool {
+        // A nested menu update during handle() cannot consult the handler
+        // until HandlerGuard restores it. Never enable an unvalidated action.
+        self.handler
+            .try_borrow()
+            .is_ok_and(|slot| slot.as_ref().is_some_and(|h| h.command_enabled(command)))
     }
 
     pub(crate) fn close_menu_title(&self) -> Option<&'static str> {
