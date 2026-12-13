@@ -1426,6 +1426,22 @@
       "reason": "Public keyed model, dataset/key, display/update, intent, reading, budget, reconcile or error support for the existing tui.list collection contract; not an independent component or route."
     },
     {
+      "api": "tekes_ui_controls::composition::MarkdownBlockStyle",
+      "category": "component-support",
+      "components": [
+        "tui.markdown"
+      ],
+      "reason": "Resolved block typography, ink and adjoining margins for an opt-in Markdown reader."
+    },
+    {
+      "api": "tekes_ui_controls::composition::MarkdownColor",
+      "category": "component-support",
+      "components": [
+        "tui.markdown"
+      ],
+      "reason": "Light and dark sRGB values for the optional reader profile."
+    },
+    {
       "api": "tekes_ui_controls::composition::MarkdownEditorContent",
       "category": "component-adapter",
       "components": [
@@ -1450,6 +1466,14 @@
       "reason": "Projected Markdown editor version, identity, capacity, or conflict support; not an independent component."
     },
     {
+      "api": "tekes_ui_controls::composition::MarkdownInk",
+      "category": "component-support",
+      "components": [
+        "tui.markdown"
+      ],
+      "reason": "Semantic and custom text colors for the optional reader profile."
+    },
+    {
       "api": "tekes_ui_controls::composition::MarkdownInlineKind",
       "category": "component-support",
       "components": [
@@ -1464,6 +1488,14 @@
         "tui.markdown"
       ],
       "reason": "Bidirectional UTF-16 Live-Preview Markdown projection model and inline span metadata; not an independent component."
+    },
+    {
+      "api": "tekes_ui_controls::composition::MarkdownProfile",
+      "category": "component-support",
+      "components": [
+        "tui.markdown"
+      ],
+      "reason": "Detailed typography, spacing, code background and syntax colors for Markdown readers."
     },
     {
       "api": "tekes_ui_controls::composition::MarkdownProjectedBlock",

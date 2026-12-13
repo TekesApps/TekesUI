@@ -68,8 +68,8 @@ pub use tekes_ui_module_runtime::{ComponentDefinition, ModuleDefinition, Process
 #[cfg(target_os = "macos")]
 pub use tekes_ui_platform_macos::{
     DirectoryPickerOptions, LocalApplicationInfo, PdfDocumentSummary, PdfRenderedPage,
-    inspect_pdf_bytes, open_file_with_application, pick_directory, pick_file, prompt_secret,
-    registered_applications_for_file, render_pdf_page_bytes,
+    inspect_pdf_bytes, open_file_with_application, pick_directory, pick_file, pick_rgb,
+    prompt_secret, registered_applications_for_file, render_pdf_page_bytes,
 };
 
 /// Standard `Cmd+S` File -> Save command routed to the active document container.
@@ -127,6 +127,18 @@ fn validate_components(
         ids.insert(component.id);
     }
     Ok(())
+}
+
+/// A keyboard stop scoped to a local container in the current layout.
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RegionFocusTarget<'a> {
+    /// A specific component, independent of other controls in the same container.
+    Component(&'a str, tekes_ui_controls::composition::ComponentId),
+    /// The first visible, enabled keyed list. All such lists form one region.
+    FirstList(&'a str),
+    /// The first visible, enabled focus target. The whole container is one region.
+    First(&'a str),
 }
 
 #[cfg(target_os = "macos")]

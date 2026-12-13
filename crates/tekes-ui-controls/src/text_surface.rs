@@ -244,6 +244,17 @@ pub trait TextSurfaceTextRenderer {
 /// Optional application text service for composed editable controls. The host
 /// retains its font backend; TextSurface retains editing and geometry.
 pub trait TextSurfaceHost: TextSurfaceTextRenderer {
+    /// Shape with explicit final logical point metrics using the host font registry.
+    /// Hosts without this capability retain their existing role-based typography.
+    fn shape_styled_surface(
+        &mut self,
+        _text: &str,
+        _style: &tekes_ui_text::TextStyle,
+        _minimum_line_height: f32,
+        _width: Option<f32>,
+    ) -> Option<Rc<Paragraph>> {
+        None
+    }
     /// Optional system-font paragraph at the final logical point size. The caller
     /// has already applied typography scaling; no role minimum or second scale
     /// is added. Glyphs use this host's existing font registry and paint backend.

@@ -39,10 +39,20 @@ struct ParagraphLayoutKey {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum SurfaceFont {
+    Role(proposal::TextRole, u32),
+    Explicit {
+        family: tekes_ui_text::FontFamily,
+        size: u32,
+        weight: u16,
+        minimum_line_height: u32,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct SurfaceLayoutKey {
     text: String,
-    role: proposal::TextRole,
-    type_scale: u32,
+    font: SurfaceFont,
     width: Option<u32>,
 }
 
@@ -178,21 +188,24 @@ pub fn trimmed_advance(paragraph: &Paragraph) -> f32 {
 
 /// Normalize a shaped paragraph's line tops, heights, and baselines against `role` metrics.
 pub fn normalize_role_paragraph(
-    mut paragraph: Paragraph,
+    paragraph: Paragraph,
     role: proposal::TextRole,
     type_scale: f32,
 ) -> Paragraph {
-    let metrics = role.style();
+    normalize_line_height(paragraph, f64::from(role.style().line_height * type_scale))
+}
+
+fn normalize_line_height(mut paragraph: Paragraph, minimum: f64) -> Paragraph {
     let mut top = 0.;
     for line in &mut paragraph.lines {
-        let height = f64::from(metrics.line_height * type_scale).max(line.height);
+        let height = minimum.max(line.height);
         line.top = top;
         line.height = height;
         line.baseline_y = top + (height - line.ascent - line.descent) * 0.5 + line.ascent;
         top += height;
     }
-    paragraph.height = top.max(f64::from(metrics.line_height * type_scale));
-    paragraph.default_line_height = f64::from(metrics.line_height * type_scale);
+    paragraph.height = top.max(minimum);
+    paragraph.default_line_height = minimum;
     paragraph
 }
 
@@ -736,7 +749,66 @@ impl TextSurfaceTextRenderer for CoreTextHost {
     }
 }
 
+impl CoreTextHost {
+    fn cached_surface(
+        &mut self,
+        value: &str,
+        width: Option<f32>,
+        font: impl FnOnce() -> SurfaceFont,
+        shape: impl FnOnce(&mut CoreTextShaper) -> Rc<Paragraph>,
+    ) -> Rc<Paragraph> {
+        let key = self.frame_surfaces.as_ref().map(|_| SurfaceLayoutKey {
+            text: value.to_owned(),
+            font: font(),
+            width: width.map(f32::to_bits),
+        });
+        if let Some(paragraph) = key
+            .as_ref()
+            .and_then(|key| self.frame_surfaces.as_mut()?.get(key).cloned())
+        {
+            return paragraph;
+        }
+        let paragraph = shape(&mut self.shaper);
+        if let (Some(cache), Some(key)) = (&mut self.frame_surfaces, key) {
+            cache.insert(key, paragraph.clone());
+        }
+        paragraph
+    }
+}
+
 impl TextSurfaceHost for CoreTextHost {
+    fn shape_styled_surface(
+        &mut self,
+        value: &str,
+        style: &TextStyle,
+        minimum_line_height: f32,
+        width: Option<f32>,
+    ) -> Option<Rc<Paragraph>> {
+        Some(self.cached_surface(
+            value,
+            width,
+            || SurfaceFont::Explicit {
+                family: style.family.clone(),
+                size: style.size.to_bits(),
+                weight: style.weight,
+                minimum_line_height: minimum_line_height.to_bits(),
+            },
+            |shaper| {
+                let paragraph = shaper.shape(
+                    value,
+                    style,
+                    &ShapeOptions {
+                        width: width.map(f64::from),
+                        line_spacing: 0.,
+                    },
+                );
+                Rc::new(normalize_line_height(
+                    paragraph,
+                    f64::from(minimum_line_height),
+                ))
+            },
+        ))
+    }
     fn shape_system_text_with_weight(
         &mut self,
         value: &str,
@@ -822,22 +894,12 @@ impl TextSurfaceHost for CoreTextHost {
         role: proposal::TextRole,
         width: Option<f32>,
     ) -> Rc<Paragraph> {
-        let key = self.frame_surfaces.as_ref().map(|_| SurfaceLayoutKey {
-            text: value.to_owned(),
-            role,
-            type_scale: self.type_scale.to_bits(),
-            width: width.map(f32::to_bits),
-        });
-        if let Some(paragraph) = key
-            .as_ref()
-            .and_then(|key| self.frame_surfaces.as_mut()?.get(key).cloned())
-        {
-            return paragraph;
-        }
-        let paragraph = shape_surface(&mut self.shaper, value, role, self.type_scale, width);
-        if let (Some(cache), Some(key)) = (&mut self.frame_surfaces, key) {
-            cache.insert(key, paragraph.clone());
-        }
-        paragraph
+        let scale = self.type_scale;
+        self.cached_surface(
+            value,
+            width,
+            || SurfaceFont::Role(role, scale.to_bits()),
+            |shaper| shape_surface(shaper, value, role, scale, width),
+        )
     }
 }

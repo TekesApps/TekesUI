@@ -110,6 +110,17 @@ fn append(
         "c-code-string"
     } else if has("constant.numeric") {
         "c-code-number"
+    } else if has("entity.name.function") || has("support.function") {
+        "c-code-function"
+    } else if has("entity.name.type")
+        || has("entity.name.struct")
+        || has("entity.name.enum")
+        || has("entity.name.trait")
+        || has("entity.name.class")
+        || has("support.type")
+        || has("support.class")
+    {
+        "c-code-type"
     } else if has("keyword") || has("storage.type") || has("storage.modifier") {
         "c-code-keyword"
     } else {
@@ -135,8 +146,7 @@ mod tests {
     #[cfg(feature = "syntax-highlighting")]
     #[test]
     fn rust_scopes_preserve_unicode_offsets_and_multiline_comment_state() {
-        let source =
-            "```rust\nlet title = \"你好🦀\"; /* start\n42 still comment */ let n = 12;\n```";
+        let source = "```rust\nlet title = \"你好🦀\"; /* start\n42 still comment */ let n = 12;\nstruct Sample;\nfn render() {}\n```";
         let document = RichDocument::from_markdown(source);
         let units: Vec<_> = document.text().encode_utf16().collect();
         let spans = parse(&document).unwrap();
@@ -149,6 +159,8 @@ mod tests {
                 .join("")
         };
         assert!(texts("c-code-keyword").contains("let"));
+        assert!(texts("c-code-type").contains("Sample"));
+        assert!(texts("c-code-function").contains("render"));
         assert!(texts("c-code-string").contains("你好🦀"));
         assert!(texts("c-code-number").contains("12"));
         assert!(!texts("c-code-number").contains("42"));

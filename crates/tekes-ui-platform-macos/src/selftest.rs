@@ -4624,6 +4624,7 @@ pub fn app_lifecycle_contract() {
         fn handle(&mut self, event: Event, w: &mut Window) {
             match event {
                 Event::Created => {
+                    w.set_new_window_command(Some(CommandId(9001)));
                     *self.state.wake_slot.lock().unwrap() = Some(w.wake_proxy());
                     Self::publish_ax(w);
                     w.set_animating(true);
@@ -4885,7 +4886,19 @@ pub fn app_lifecycle_contract() {
                 redraws_delta_zero_since: None,
             },
         ),
-        (1820, Action::MenuCommand(9001)),
+        // The same standard shortcut that reopened the dormant main window
+        // now routes to its registered command and creates an independent one.
+        (
+            1820,
+            Action::KeyEquivalent {
+                chars: "n",
+                key_code: 45,
+                control: false,
+                alt: false,
+                shift: false,
+                command: true,
+            },
+        ),
         (
             1960,
             Action::ExpectLifecycle {

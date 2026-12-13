@@ -250,7 +250,7 @@ impl MarkdownEditorContent {
         block_geometry_for_ranges(
             &self.field.surface,
             &ranges,
-            MarkdownStyle::default().code_inset,
+            f32::from(MarkdownStyle::default().code_inset),
         )
     }
 
@@ -873,7 +873,7 @@ impl Component for MarkdownEditorContent {
         theme: ContentTheme,
     ) {
         self.prepare_text_input(t, f, c);
-        paint_code_surfaces(s, t, theme, &self.block_geometry(), |index| {
+        paint_code_surfaces(s, t, theme, &self.block_geometry(), None, |index| {
             self.projection.blocks()[index].kind()
         });
         let block_ranges = self.block_ranges();

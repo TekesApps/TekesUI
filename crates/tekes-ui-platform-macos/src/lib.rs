@@ -28,7 +28,7 @@ pub use accessibility::{
     validate_accessibility_nodes_with_geometry,
 };
 pub use config::{AppConfig, WindowConfig};
-pub use dialog::{DirectoryPickerOptions, pick_directory, pick_file, prompt_secret};
+pub use dialog::{DirectoryPickerOptions, pick_directory, pick_file, pick_rgb, prompt_secret};
 pub use event::{
     AnimationFrame, CursorIcon, CursorRegion, Event, HapticFeedbackPattern, KeyEvent, KeyEventKind,
     Modifiers, MouseButton, MouseEvent, MouseEventKind, Point, ScrollEvent, ScrollPhase, Size,

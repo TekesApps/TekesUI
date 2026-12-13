@@ -137,6 +137,7 @@ pub(crate) struct Shared {
     pending_titlebar_zoom: Cell<bool>,
     pending_perform_close: Cell<bool>,
     cached_close_menu_title: Cell<Option<&'static str>>,
+    pub(crate) new_window_command: Cell<Option<CommandId>>,
     pub(crate) toolbar_row_height: Cell<Option<f64>>,
     toolbar_aligning: Cell<bool>,
     toolbar_alignment_pending: Cell<bool>,
@@ -207,6 +208,7 @@ impl Shared {
             pending_titlebar_zoom: Cell::new(false),
             pending_perform_close: Cell::new(false),
             cached_close_menu_title: Cell::new(initial_close_title),
+            new_window_command: Cell::new(None),
             toolbar_row_height: Cell::new(None),
             toolbar_aligning: Cell::new(false),
             toolbar_alignment_pending: Cell::new(false),
@@ -746,6 +748,13 @@ pub struct Window {
 }
 
 impl Window {
+    /// Route File → New Window (⌘N) to this window while it is key.
+    /// Passing None restores the standard main-window reopen behavior.
+    /// Finder and Dock reopen requests are independent of this registration.
+    pub fn set_new_window_command(&self, command: Option<CommandId>) {
+        self.shared.new_window_command.set(command);
+    }
+
     /// Create another native window sharing this application's event loop.
     pub fn open_window(
         &self,
