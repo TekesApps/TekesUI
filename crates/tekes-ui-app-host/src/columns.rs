@@ -127,6 +127,9 @@ pub struct LocalContainer {
     pub(crate) toolbar_items: Vec<crate::LocalToolbarItem>,
     pub(crate) frame: Rect,
     last_text_key: Option<(u32, u32)>,
+    pub(crate) header_id: Option<ComponentId>,
+    pub(crate) header_regions: Vec<Rect>,
+    pub(crate) header_frames: Option<[Rect; 2]>,
     pub(crate) options: ContainerOptions,
 }
 impl std::fmt::Debug for LocalContainer {
@@ -163,11 +166,21 @@ impl LocalContainer {
             toolbar_items: vec![],
             frame: Rect::default(),
             last_text_key: None,
+            header_id: None,
+            header_regions: Vec::new(),
+            header_frames: None,
             options: ContainerOptions::default(),
         }
     }
     pub fn options(mut self, options: ContainerOptions) -> Self {
         self.options = options;
+        self
+    }
+    /// Allow a [`crate::WindowHeaderContent`] in the original local tree to
+    /// use the free title band when this is the visible presentation focus.
+    /// Only interactive descendants claim pointer events above the body.
+    pub fn window_header(mut self, wrapper: ComponentId) -> Self {
+        self.header_id = Some(wrapper);
         self
     }
     pub fn title(mut self, title: impl Into<String>) -> Self {
@@ -519,6 +532,24 @@ impl LocalContainer {
         let mut result = Ok(());
         self.source.with_host(&mut |h| {
             h.set_window_active(self.active);
+            if let Some(id) = self.header_id {
+                let Some(wrapper) = h
+                    .get(id)
+                    .and_then(|node| node.component::<crate::WindowHeaderContent>())
+                else {
+                    result = Err(anyhow::anyhow!("Missing WindowHeaderContent at {id:?}"));
+                    return;
+                };
+                // Edge actions can move without changing the root frame. Only
+                // invalidate the layout lease when the child allocation changes.
+                if wrapper.frames != self.header_frames {
+                    h.get_mut(id)
+                        .unwrap()
+                        .component_mut::<crate::WindowHeaderContent>()
+                        .unwrap()
+                        .frames = self.header_frames;
+                }
+            }
             if same_frame
                 && self.last_text_key == Some(text_key)
                 && !h.needs_render()
@@ -532,6 +563,14 @@ impl LocalContainer {
                 .map_err(|e| anyhow::anyhow!("Container render: {e:?}"));
             if result.is_ok() {
                 self.last_text_key = Some(text_key);
+                self.header_regions.clear();
+                if let Some([header, _]) = self.header_frames {
+                    self.header_regions.extend(
+                        h.pointer_regions()
+                            .into_iter()
+                            .filter_map(|region| region.intersection(&header)),
+                    );
+                }
             } else {
                 self.last_text_key = None;
             }

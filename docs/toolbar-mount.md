@@ -12,6 +12,12 @@ New AppHost assembly uses `AppWindow::from_containers(containers, presentation)`
 
 The generic component API and original source-identity rules below still apply to each mounted host. The later window-edge examples describe the original generic consumer and historical window-owned AppHost arrangement; they do not override the new Container ownership or retained-button policy. Exact implementation/native/release evidence is tracked in [#229](https://github.com/TekesApps/TekesUI/issues/229).
 
+## A local editor in the title band
+
+In a presentation window, wrap the local pane in `Content::new(id, WindowHeaderContent::new(header, body))` and opt in with `LocalContainer::window_header(id)`. The wrapper may sit directly inside a transparent full-size shell. The visible focus pane receives the widest available interval after native controls and mounted toolbar commands have their final allocations. The body stays in the padded content frame. For other panes the two children stack inline.
+
+Use one editor in the header, including its existing `search_entry` binding. Its original content host owns text input, selection, focus and accessibility. Only interactive regions take pointer input from window dragging. When a header editor has marked text, a focus-pane exchange that would reflow the editor waits for composition to end. Toolbar menus paint above both slots.
+
 ## Minimal command group
 
 The independent, buildable consumer is `examples/composition-consumer/src/toolbar_mount.rs`; its native window is `examples/composition-consumer/examples/toolbar_mount.rs`.

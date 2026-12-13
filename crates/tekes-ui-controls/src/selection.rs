@@ -7,8 +7,9 @@ use crate::control_motion::{ProgressTransition, motion_for};
 use crate::{
     ButtonTextAlign, ButtonTextRenderer, ControlKey, ControlMotionContext, ControlState,
     extended::{
-        Axis, ControlFrame, RadioGroup, Slider, Switch, radio_on_surface_with_progress,
+        Axis, ControlFrame, MiniSwitch, RadioGroup, Slider, Switch, radio_on_surface_with_progress,
         slider_on_surface, switch_on_surface, switch_on_surface_with_thumb_progress,
+        switch_with_presentation,
     },
 };
 use std::time::Duration;
@@ -1151,6 +1152,7 @@ impl Default for RadioGroupView {
 
 #[derive(Clone, Debug)]
 pub struct SwitchView {
+    pub(crate) mini: Option<MiniSwitch>,
     surface: &'static str,
     error: bool,
     placement: ControlFrame,
@@ -1175,11 +1177,20 @@ impl SwitchView {
     pub const TRACK_WIDTH: f32 = 48.0;
     pub(crate) const TRACK_HEIGHT: f32 = 26.0;
 
-    pub(crate) fn label_offset() -> f32 {
-        Self::TRACK_WIDTH + tekes_ui_tokens::Spacing::Regular.value()
+    fn track_size(&self) -> Size {
+        if self.mini.is_some() {
+            Size::new(36., 16.)
+        } else {
+            Size::new(Self::TRACK_WIDTH, Self::TRACK_HEIGHT)
+        }
+    }
+
+    fn label_offset(&self) -> f32 {
+        self.track_size().width + tekes_ui_tokens::Spacing::Regular.value()
     }
 
     pub(crate) fn measure_labeled(
+        &self,
         text: &mut (impl ButtonTextRenderer + ?Sized),
         label: &str,
         max_width: f32,
@@ -1189,18 +1200,21 @@ impl SwitchView {
             let clamped_width = if max_width.is_nan() {
                 0.0
             } else {
-                max_width.clamp(0.0, Self::TRACK_WIDTH)
+                max_width.clamp(0.0, self.track_size().width)
             };
             return Size::new(clamped_width, min_row);
         }
         let pad_y = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
-        let label_width = (max_width - Self::label_offset()).max(0.0);
-        let measured = text
-            .measure(label, proposal::TextRole::UiBody, label_width)
-            .height;
+        let label_width = (max_width - self.label_offset()).max(0.0);
+        let measured = text.measure(label, proposal::TextRole::UiBody, label_width);
         let first_line = text.first_line_height(label, proposal::TextRole::UiBody, label_width);
-        let row_height = min_row.max(measured.max(first_line).max(0.0) + pad_y);
-        Size::new(max_width.max(0.0), row_height)
+        let row_height = min_row.max(measured.height.max(first_line).max(0.0) + pad_y);
+        let width = if self.mini.is_some() {
+            max_width.min(self.label_offset() + measured.width)
+        } else {
+            max_width
+        };
+        Size::new(width.max(0.0), row_height)
     }
 
     pub fn surface(&self) -> &'static str {
@@ -1457,7 +1471,7 @@ impl SwitchView {
         }
         let min_row = proposal::metric("size", "size-row-height").expect("switch row height");
         let pad_y = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
-        let label_offset = Self::label_offset();
+        let label_offset = self.label_offset();
         let label_width = (frame.size.width - label_offset).max(0.0);
         let (measured_size, first_line) = if label_text.is_empty() {
             (Size::default(), 0.0)
@@ -1482,19 +1496,28 @@ impl SwitchView {
                 + first_line.max(0.0) * 0.5
         };
         let optical_y = if label_text.is_empty() { 0.0 } else { 1.0 };
+        let track = self.track_size();
         let toggle_frame = Rect::new(
             normalized.min_x(),
-            first_line_center + optical_y - Self::TRACK_HEIGHT * 0.5,
-            Self::TRACK_WIDTH,
-            Self::TRACK_HEIGHT,
+            first_line_center + optical_y - track.height * 0.5,
+            track.width,
+            track.height,
         );
         let paint_clip = match (clip, outer.visible_frame()) {
             (_, None) => Some(Rect::default()),
+            (_, visible) if self.mini.is_some() => visible,
             (Some(clip), Some(_)) => Some(clip),
             (None, Some(_)) => None,
         };
         self.placement = ControlFrame::new(toggle_frame, paint_clip);
-        let hit_frame = if label_text.is_empty() {
+        let hit_frame = if label_text.is_empty() && self.mini.is_some() {
+            Rect::new(
+                normalized.min_x(),
+                normalized.min_y(),
+                track.width,
+                normalized.size.height,
+            )
+        } else if label_text.is_empty() {
             toggle_frame
         } else {
             let hit_width =
@@ -1508,9 +1531,9 @@ impl SwitchView {
         };
         self.row_visible = ControlFrame::new(hit_frame, paint_clip)
             .visible_frame()
-            .filter(|_| self.placement.visible_frame().is_some());
+            .filter(|_| !label_text.is_empty() || self.placement.visible_frame().is_some());
         if self.placement.visible_frame().is_some() {
-            if let Some(clip) = clip {
+            if let Some(clip) = paint_clip {
                 scene.push_clip(clip);
             }
             let state = ControlState {
@@ -1523,28 +1546,26 @@ impl SwitchView {
                 focus_visible: self.focus_visible,
                 ..Default::default()
             };
-            if let Some(context) = context {
-                let progress =
-                    self.prepare_thumb_progress(model.checked, model.disabled, palette, context);
-                let _ = switch_on_surface_with_thumb_progress(
-                    scene,
-                    self.placement.frame(),
-                    palette,
-                    state,
-                    progress,
-                    self.surface,
-                );
-                if self.needs_animation() {
-                    text.request_animation_frame();
-                }
+            let progress = if let Some(context) = context {
+                self.prepare_thumb_progress(model.checked, model.disabled, palette, context)
             } else {
-                let _ = self
-                    .thumb_transition
-                    .snap(if model.checked { 1.0 } else { 0.0 }, self.motion_now);
-                let _ =
-                    switch_on_surface(scene, self.placement.frame(), palette, state, self.surface);
+                let endpoint = f64::from(model.checked as u8);
+                let _ = self.thumb_transition.snap(endpoint, self.motion_now);
+                endpoint as f32
+            };
+            let _ = switch_with_presentation(
+                scene,
+                self.placement.frame(),
+                palette,
+                state,
+                progress,
+                self.surface,
+                self.mini,
+            );
+            if self.needs_animation() {
+                text.request_animation_frame();
             }
-            if clip.is_some() {
+            if paint_clip.is_some() {
                 scene.pop_clip();
             }
         }
@@ -1577,18 +1598,13 @@ impl SwitchView {
             );
             scene.pop_clip();
         }
-        if outer.visible_frame().is_none()
-            || self.placement.visible_frame().is_none()
-            || model.disabled
-        {
-            if outer.visible_frame().is_none() || self.placement.visible_frame().is_none() {
-                self.blur();
-                let _ = self
-                    .thumb_transition
-                    .snap(if model.checked { 1.0 } else { 0.0 }, self.motion_now);
-            } else {
-                self.cancel();
-            }
+        if self.row_visible.is_none() {
+            self.blur();
+            let _ = self
+                .thumb_transition
+                .snap(if model.checked { 1.0 } else { 0.0 }, self.motion_now);
+        } else if model.disabled {
+            self.cancel();
         }
         SwitchLayout {
             frame: normalized,
@@ -1729,6 +1745,7 @@ fn rows_visibility_for(layout: &RadioGroupLayout, index: usize) -> Option<Rect> 
 impl Default for SwitchView {
     fn default() -> Self {
         Self {
+            mini: None,
             surface: "canvas",
             error: false,
             placement: ControlFrame::default(),
@@ -2378,7 +2395,7 @@ mod tests {
         let label_measure = text.measure(
             "A long label that wraps across several lines",
             proposal::TextRole::UiBody,
-            90.0 - SwitchView::label_offset(),
+            90.0 - switch_view.label_offset(),
         );
         let expected_center = switch_layout.frame.min_y()
             + (switch_layout.frame.size.height - label_measure.height) * 0.5
@@ -2529,7 +2546,7 @@ mod tests {
             &mut scene,
             &mut text,
             Switch::default(),
-            Rect::new(0., 40., SwitchView::label_offset(), 32.),
+            Rect::new(0., 40., switch_view.label_offset(), 32.),
             None,
             palette,
             "No label space",
@@ -2579,6 +2596,179 @@ mod tests {
         ) {
             self.draw_count += 1;
             self.inks.push(ink);
+        }
+    }
+
+    #[test]
+    fn switch_host_delivers_one_activation_per_pointer_space_and_accessibility_toggle() {
+        use crate::composition::{
+            AccessibilityAction, Component, ComponentId, Content, ContentAction, ContentActionKind,
+            ContentActionSource, ContentEvent, ContentHost, ContentRole, SwitchContent,
+        };
+        use tekes_ui_tokens::Rgba;
+        let mut text = TestText::default();
+        let available = Size::new(200., 80.);
+        let mini = |label| {
+            SwitchContent::new(label, false).with_mini(Rgba::rgb8(10, 112, 252), Rgba::gray(1.))
+        };
+        for mut control in [
+            SwitchContent::new("Memory", false),
+            mini("Memory"),
+            mini("").with_accessible_name("Memory"),
+        ] {
+            let size = control.measure(&mut text, available).size;
+            let point = if control.label().is_empty() {
+                assert_eq!(size, Size::new(36., 32.));
+                Point::new(18., 3.) // Padding above the painted track
+            } else {
+                Point::new(70., 16.) // Label only
+            };
+            let id = ComponentId(7);
+            let mut host = ContentHost::new(Content::new(id, control)).unwrap();
+            host.set_action_events(true);
+            let frame = Rect::new(0., 0., size.width, size.height);
+            let clip = Rect::new(0., 2., size.width, size.height - 2.);
+            host.render(
+                &mut Scene::new(),
+                &mut text,
+                frame,
+                clip,
+                Theme::DARK.into(),
+            )
+            .unwrap();
+            let node = &host.semantics()[0];
+            assert_eq!(node.semantics.role, ContentRole::Switch);
+            assert_eq!(node.semantics.name, "Memory");
+            assert_eq!(node.frame, frame);
+            assert_eq!(node.visible, Some(clip));
+            let check = |host: &mut ContentHost, source, selected| {
+                assert_eq!(
+                    host.drain_actions(),
+                    [ContentAction {
+                        target: id,
+                        kind: ContentActionKind::Activate,
+                        source
+                    }]
+                );
+                assert_eq!(host.semantics()[0].semantics.selected, selected);
+            };
+            let outside = Point::new(point.x, 1.);
+            assert!(!host.event(&ContentEvent::PointerDown(outside)).consumed);
+            assert!(
+                host.event(&ContentEvent::PointerDown(point))
+                    .capture_pointer
+            );
+            assert!(host.drain_actions().is_empty());
+            assert!(host.event(&ContentEvent::PointerUp(point)).changed);
+            check(&mut host, ContentActionSource::Pointer, true);
+            let space = |down| ContentEvent::Key {
+                key: ControlKey::Space,
+                down,
+            };
+            assert!(host.event(&space(true)).consumed);
+            assert!(host.drain_actions().is_empty());
+            assert!(host.event(&space(false)).changed);
+            check(&mut host, ContentActionSource::Keyboard, false);
+            assert!(
+                host.accessibility_action(id, None, AccessibilityAction::Press)
+                    .changed
+            );
+            check(&mut host, ContentActionSource::Accessibility, true);
+            host.event(&ContentEvent::PointerDown(point));
+            host.event(&ContentEvent::PointerUp(outside));
+            assert!(host.drain_actions().is_empty());
+            assert!(host.semantics()[0].semantics.selected);
+        }
+    }
+
+    #[test]
+    fn mini_switch_keeps_the_capsule_and_state_colors_across_themes() {
+        use tekes_ui_scene::Primitive;
+        use tekes_ui_tokens::Rgba;
+        let style = MiniSwitch {
+            accent: Rgba::rgb8(20, 105, 207),
+            thumb: Rgba::gray(1.),
+        };
+        let mut view = SwitchView {
+            mini: Some(style),
+            ..Default::default()
+        };
+        let frame = Rect::new(0., 0., 36., 32.);
+        let mut text = TestText::default();
+        for theme in Theme::ALL {
+            let palette = Palette::from(theme);
+            for (checked, disabled) in [(false, false), (true, false), (true, true)] {
+                let model = Switch { checked, disabled };
+                view.focus(true);
+                let mut scene = Scene::new();
+                view.render_labeled(&mut scene, &mut text, model, frame, None, palette, "");
+                let quads: Vec<_> = scene
+                    .primitives()
+                    .iter()
+                    .filter_map(|p| match p {
+                        Primitive::Quad(q) => Some(q),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(quads[0].rect, Rect::new(0., 8., 36., 16.));
+                assert_eq!(
+                    quads[1].rect,
+                    Rect::new(if checked { 13.5 } else { 1.5 }, 9.5, 21., 13.)
+                );
+                if disabled {
+                    assert_eq!(quads.len(), 2);
+                    assert_eq!(quads[1].fill, palette.color("disabled-text").unwrap());
+                    assert!(!view.pointer_down(frame.center(), &model));
+                } else {
+                    assert_eq!(quads[1].fill, style.thumb);
+                    assert_eq!(quads[2].rect, quads[0].rect);
+                    assert_eq!(
+                        quads[2].border_color,
+                        palette.color("border-focused").unwrap()
+                    );
+                    if checked {
+                        assert_eq!(quads[0].fill, style.accent);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn switch_wrapped_label_still_toggles_when_the_track_is_scrolled_out() {
+        use tekes_ui_tokens::Rgba;
+        let mut text = TestText::default();
+        for mini in [
+            None,
+            Some(MiniSwitch {
+                accent: Rgba::gray(0.4),
+                thumb: Rgba::gray(1.),
+            }),
+        ] {
+            let mut view = SwitchView {
+                mini,
+                ..Default::default()
+            };
+            let mut model = Switch::default();
+            let label = "Automatically save this workspace";
+            let size = view.measure_labeled(&mut text, label, 110.);
+            let clip = Rect::new(0., 40., 100., 20.);
+            let layout = view.render_labeled(
+                &mut Scene::new(),
+                &mut text,
+                model,
+                Rect::new(0., 0., size.width, size.height),
+                Some(clip),
+                Theme::LIGHT.into(),
+                label,
+            );
+            assert_eq!(layout.frame.size, size);
+            assert!(layout.toggle.visible_frame().is_none());
+            let point = Point::new(85., 50.);
+            assert!(layout.label.contains(point));
+            assert!(!view.pointer_down(Point::new(105., 50.), &model));
+            assert!(view.pointer_down(point, &model));
+            assert_eq!(view.pointer_up(point, &mut model), SelectionEvent::Changed);
         }
     }
 

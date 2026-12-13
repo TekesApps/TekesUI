@@ -68,7 +68,7 @@ impl Host {
                         .position(|(i, panel)| {
                             open_panels[i]
                                 && panel.local.is_some()
-                                && panel.content_frame().contains(pointer.position)
+                                && panel.content_contains(pointer.position)
                                 && (self.layout.presentation.is_none()
                                     || panel.clip.contains(pointer.position))
                                 && panel.frame_viewport == panel.viewport
@@ -115,7 +115,7 @@ impl Host {
                 .position(|(i, panel)| {
                     open_panels[i]
                         && panel.local.is_some()
-                        && panel.content_frame().contains(pointer.position)
+                        && panel.content_contains(pointer.position)
                         && (self.layout.presentation.is_none()
                             || panel.clip.contains(pointer.position))
                         && panel.frame_viewport == panel.viewport
@@ -752,7 +752,7 @@ impl Host {
             let point = Point::new(s.position.x as f32, s.position.y as f32);
             let target = self.panel_mgr.panels.iter().position(|p| {
                 p.local.is_some()
-                    && p.content_frame().contains(point)
+                    && p.content_contains(point)
                     && (self.layout.presentation.is_none() || p.clip.contains(point))
             });
             if let Some(modal_idx) = self.local_modal_panel()
@@ -3393,6 +3393,7 @@ mod audit_apphost_regression_tests {
                 }
                 frames
             };
+            let header_owner = host.window_header_owner();
             let mut scenes = Vec::new();
             for (slot, bounds) in frames.iter().enumerate() {
                 let index = host.layout.order[slot];
@@ -3402,6 +3403,9 @@ mod audit_apphost_regression_tests {
                 }
                 let geometry = host.container_geometry(index, *bounds, 48.)?;
                 host.panel_geometry_layout(index, *bounds, 1., geometry)?;
+                if Some(index) == header_owner {
+                    continue;
+                }
                 let panel = &mut host.panel_mgr.panels[index];
                 let content = panel.content_frame();
                 let clip = if host.layout.presentation.is_some() {
@@ -3425,12 +3429,36 @@ mod audit_apphost_regression_tests {
             let mut icons = NoopIcons;
             let mut renderer =
                 tekes_ui_controls::composition::WithIconRenderer::new(&mut host.text, &mut icons);
+            let mut toolbar = Scene::new();
+            let mut overlays = Scene::new();
             for panel in &mut host.panel_mgr.panels {
                 panel
                     .mounted_toolbar
                     .host
-                    .render_layers(&mut Scene::new(), &mut Scene::new(), &mut renderer, palette)
+                    .render_layers(&mut toolbar, &mut overlays, &mut renderer, palette)
                     .map_err(|e| anyhow::anyhow!("toolbar paint: {e:?}"))?;
+            }
+            if let Some(index) = header_owner {
+                let mut scene = Scene::new();
+                host.begin_window_header(&mut scene, &mut toolbar, index, band)?;
+                let panel = &mut host.panel_mgr.panels[index];
+                let frame = panel.local_frame();
+                let clip = frame.intersection(&panel.clip).unwrap_or_default();
+                let local = panel.local.as_mut().unwrap();
+                local.set_active(self.active.get());
+                local.render(&mut scene, &mut host.text, frame, clip, palette)?;
+                panel.frame_viewport = panel.viewport;
+                panel.frame_size = panel.content_size();
+                let mut presentation = Scene::new();
+                host.paint_presentation(&mut presentation, self.whole, palette)?;
+                host.append_toolbar_layers(
+                    &mut scene,
+                    &toolbar,
+                    &presentation,
+                    &Scene::new(),
+                    &overlays,
+                )?;
+                self.last_scenes.borrow_mut().push(scene);
             }
             *self.ax_publication.borrow_mut() =
                 host.content_accessibility_publication(self.active.get());
@@ -4109,6 +4137,361 @@ mod audit_apphost_regression_tests {
         .unwrap();
         assert!(host.local_overlay_panel().is_none());
         assert_eq!(sibling_clicks.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn window_header_scrolled_body_accepts_visible_button_and_field_clicks() {
+        use tekes_ui_controls::{ScrollArea, ScrollRevealOptions, ScrollRevealPlacement};
+        const NEW: ComponentId = ComponentId(31004);
+        const NAME: ComponentId = ComponentId(31011);
+        let mut rows = vec![
+            Content::new(NEW, Button::new("New Profile")),
+            Content::new(NAME, TextFieldContent::new("Profile Name", "")),
+        ];
+        rows.extend(
+            (100..130).map(|id| Content::new(ComponentId(id), TextContent::new("Settings row"))),
+        );
+        let centered = Content::new(
+            ComponentId(8),
+            MaxWidthContent::centered(
+                770.,
+                Content::new(ComponentId(9), StackContent::vertical(16., rows)),
+            ),
+        );
+        let scroll = Content::new(
+            ComponentId(7),
+            ScrollContent::new(ScrollArea::default(), centered),
+        );
+        let page = Content::new(
+            ComponentId(5),
+            StackContent::vertical(
+                4.,
+                vec![
+                    Content::new(ComponentId(6), TextContent::caption("Profiles")),
+                    scroll,
+                ],
+            )
+            .with_flexible_child(ComponentId(7)),
+        );
+        let body = Content::new(
+            ComponentId(4),
+            StackContent::vertical(4., vec![page]).with_flexible_child(ComponentId(5)),
+        );
+        let wrapper = Content::new(
+            ComponentId(2),
+            crate::WindowHeaderContent::new(
+                Content::new(ComponentId(3), TextFieldContent::inline("Search", "", 12.)),
+                body,
+            ),
+        );
+        // Transparent full-size parent, as used by a managed application shell.
+        let shell = Content::new(
+            ComponentId(1),
+            StackContent::vertical(0., vec![wrapper]).with_flexible_child(ComponentId(2)),
+        );
+        let activations = Rc::new(Cell::new(0));
+        let count = activations.clone();
+        let detail = LocalContainer::new("detail", shell)
+            .unwrap()
+            .window_header(ComponentId(2))
+            .content_padding(16.)
+            .on_action(move |_, records| {
+                if records.iter().any(|record| record.action.target == NEW) {
+                    count.set(count.get() + 1);
+                }
+            });
+        let mut host = AppWindow::from_containers(
+            vec![detail.into()],
+            crate::PresentationOptions::new("detail"),
+        )
+        .unwrap()
+        .into_host(false);
+        assert!(host.mount_columns());
+        host.set_type_scale(1.1);
+        let mock = MockEventWindow::new(Rect::new(0., 0., 959., 800.));
+        for target in [NEW, NAME] {
+            mock.draw_host(&mut host).unwrap();
+            let mut point = Point::default();
+            host.panel_mgr.panels[0]
+                .local
+                .as_mut()
+                .unwrap()
+                .with_host(&mut |h| {
+                    // Start requires clip projection even when a fully visible
+                    // target also qualifies for the nearest-placement fast path.
+                    h.plan_host_reveal(
+                        target,
+                        ScrollRevealOptions {
+                            placement: ScrollRevealPlacement::Start(Axis::Vertical),
+                            ..Default::default()
+                        },
+                        &[],
+                        HostRevealBudget::default(),
+                    )
+                    .unwrap();
+                    point = h
+                        .text_surface(target)
+                        .and_then(|s| s.visible_frame())
+                        .unwrap_or_else(|| h.get(target).unwrap().visible().unwrap())
+                        .center();
+                });
+            host.handle_non_settings_event(
+                mouse_event(
+                    MouseEventKind::Down {
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    },
+                    point.x,
+                    point.y,
+                ),
+                &mock,
+            )
+            .unwrap();
+            host.panel_mgr.panels[0]
+                .local
+                .as_mut()
+                .unwrap()
+                .with_host(&mut |h| {
+                    assert_eq!(h.pointer_capture().map(|(id, _)| id), Some(target));
+                });
+            host.handle_non_settings_event(
+                mouse_event(
+                    MouseEventKind::Up {
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    },
+                    point.x,
+                    point.y,
+                ),
+                &mock,
+            )
+            .unwrap();
+        }
+        assert_eq!(activations.get(), 1);
+        host.handle_non_settings_event(
+            Event::TextCommit {
+                text: "新配置".into(),
+                replacement: None,
+            },
+            &mock,
+        )
+        .unwrap();
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                assert_eq!(h.focused(), Some(NAME));
+                assert_eq!(h.text_surface(NAME).unwrap().text(), "新配置");
+                assert_eq!(h.text_surface(ComponentId(3)).unwrap().text(), "");
+            });
+    }
+
+    #[test]
+    fn window_header_preserves_local_search_owner_and_blank_window_drag() {
+        const SEARCH: ComponentId = ComponentId(2);
+        let commands = Rc::new(RefCell::new(Vec::new()));
+        let dispatched = commands.clone();
+        let nav = LocalContainer::new(
+            "nav",
+            Content::new(ComponentId(1), TextContent::new("Pages")),
+        )
+        .unwrap()
+        .toolbar_items(vec![
+            LocalToolbarItem::button(10, "Previous"),
+            LocalToolbarItem::button(11, "Next"),
+        ])
+        .retain_button(10, "detail")
+        .retain_button(11, "detail")
+        .on_toolbar_action(move |_, action| {
+            dispatched.borrow_mut().push(action.id);
+            Ok(())
+        });
+        let detail = LocalContainer::new(
+            "detail",
+            Content::new(
+                ComponentId(1),
+                crate::WindowHeaderContent::new(
+                    Content::new(
+                        ComponentId(3),
+                        StackContent::horizontal(
+                            12.,
+                            vec![
+                                Content::new(ComponentId(4), TextContent::label("Page")),
+                                Content::new(SEARCH, {
+                                    let mut field =
+                                        TextFieldContent::inline("Find settings", "", 12.);
+                                    field.set_placeholder(Some("Search".to_owned()));
+                                    field
+                                }),
+                            ],
+                        )
+                        .with_flexible_child(SEARCH),
+                    ),
+                    Content::new(ComponentId(5), TextContent::new("Body")),
+                ),
+            ),
+        )
+        .unwrap()
+        .window_header(ComponentId(1))
+        .search_entry(SEARCH)
+        .content_padding(16.);
+        let mut host = AppWindow::from_containers(
+            vec![nav.into(), detail.into()],
+            crate::PresentationOptions::new("detail").nav_bar("nav"),
+        )
+        .unwrap()
+        .into_host(false);
+        assert!(host.mount_columns());
+        let mock = MockEventWindow::new(Rect::new(0., 0., 660., 540.));
+        host.layout.container_window_boundary = Some(48.);
+        let mut mount = None;
+        for collapsed in [false, true] {
+            if collapsed {
+                host.toggle_visibility(0).unwrap();
+            }
+            // The inline placeholder is intentionally hidden during editing.
+            host.panel_mgr.panels[1]
+                .local
+                .as_mut()
+                .unwrap()
+                .with_host(&mut |h| {
+                    h.focus(None, false);
+                });
+            mock.draw_host(&mut host).unwrap();
+            let ax = mock.accessibility_publication().unwrap();
+            let fields: Vec<_> = ax
+                .nodes()
+                .iter()
+                .filter(|n| n.label == "Find settings")
+                .collect();
+            assert_eq!(fields.len(), 1);
+            assert_eq!(ax.owner(fields[0].key), Some(ContentAccessibilityOwner(2)));
+            let center = ax_center(fields[0].frame);
+            assert!(center.y < 48. && host.panel_contains_point(1, center));
+            let panel = &mut host.panel_mgr.panels[1];
+            let body = panel.content_frame();
+            let mut title = Rect::default();
+            let mut field = Rect::default();
+            panel.local.as_mut().unwrap().with_host(&mut |h| {
+                let identity = h.get(SEARCH).unwrap().mount_identity();
+                assert_eq!(*mount.get_or_insert(identity), identity);
+                title = h.get(ComponentId(4)).unwrap().frame();
+                field = h.get(SEARCH).unwrap().frame();
+                assert_eq!(h.get(ComponentId(5)).unwrap().frame(), body);
+            });
+            // AX and input geometry can be correct even if the toolbar's opaque
+            // ground later covers both the breadcrumb and the placeholder.
+            let scenes = mock.last_scenes.borrow();
+            let paint = scenes.last().unwrap().primitives();
+            for frame in [title, field] {
+                use tekes_ui_scene::Primitive;
+                let (index, origin) = paint
+                    .iter()
+                    .enumerate()
+                    .find_map(|(index, op)| {
+                        let Primitive::Glyphs(run) = op else {
+                            return None;
+                        };
+                        run.glyphs
+                            .iter()
+                            .find(|g| frame.contains(g.origin))
+                            .map(|g| (index, g.origin))
+                    })
+                    .expect("header must emit visible text");
+                let covers_text = |op: &Primitive| {
+                    matches!(op,
+                    Primitive::Quad(q) | Primitive::KeyedQuad { quad: q, .. }
+                        if q.fill.a == 1. && q.rect.contains(origin))
+                };
+                assert!(
+                    paint[..index].iter().any(covers_text),
+                    "missing toolbar ground"
+                );
+                assert!(
+                    !paint[index + 1..].iter().any(covers_text),
+                    "header text obscured by a later layer"
+                );
+            }
+            drop(scenes);
+            let blank = title.center();
+            assert!(!host.panel_contains_point(1, blank));
+            assert!(host.toolbar_chrome_at(blank));
+            let header = host.panel_mgr.panels[1]
+                .local
+                .as_ref()
+                .unwrap()
+                .header_frames
+                .unwrap()[0];
+            assert!(
+                host.panel_mgr
+                    .panels
+                    .iter()
+                    .flat_map(|p| p.mounted_toolbar.occupied_frames())
+                    .all(|r| r.intersection(&header).is_none_or(|hit| hit.is_empty()))
+            );
+            let click = |host: &mut Host, point: Point| {
+                for kind in [
+                    MouseEventKind::Down {
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    },
+                    MouseEventKind::Up {
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    },
+                ] {
+                    host.handle_non_settings_event(mouse_event(kind, point.x, point.y), &mock)
+                        .unwrap();
+                }
+            };
+            if collapsed {
+                for name in ["Previous", "Next"] {
+                    let publication = mock.accessibility_publication().unwrap();
+                    let mut buttons = publication.nodes().iter().filter(|node| node.label == name);
+                    let point = ax_center(
+                        buttons
+                            .next()
+                            .expect("missing retained navigation button")
+                            .frame,
+                    );
+                    assert!(buttons.next().is_none(), "duplicated {name}");
+                    assert!(!header.contains(point));
+                    assert!(host.toolbar_target_at(point).is_some());
+                    click(&mut host, point);
+                }
+                assert_eq!(commands.borrow().as_slice(), &[10, 11]);
+            }
+            click(&mut host, center);
+            assert_eq!(host.layout.focused, 1);
+            assert!(mock.text_input_state.borrow().is_some());
+        }
+        assert!(host.focus_registered_search().unwrap());
+        mock.draw_host(&mut host).unwrap();
+        host.handle_non_settings_event(
+            Event::TextPreedit {
+                text: "ni".into(),
+                selection: 2..2,
+                clauses: vec![],
+                replacement: None,
+            },
+            &mock,
+        )
+        .unwrap();
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(
+            mock.text_input_state.borrow().as_ref().unwrap().marked,
+            Some(0..2)
+        );
+        host.handle_non_settings_event(
+            Event::TextCommit {
+                text: "你".into(),
+                replacement: None,
+            },
+            &mock,
+        )
+        .unwrap();
+        assert_eq!(mock.text_input_state.borrow().as_ref().unwrap().text, "你");
     }
 
     #[test]

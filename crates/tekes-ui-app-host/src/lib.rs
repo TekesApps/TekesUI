@@ -32,6 +32,8 @@ mod toolbar_source;
 #[cfg(target_os = "macos")]
 mod window;
 #[cfg(target_os = "macos")]
+mod window_header;
+#[cfg(target_os = "macos")]
 mod window_toolbar;
 #[cfg(target_os = "macos")]
 pub use columns::{
@@ -49,6 +51,8 @@ pub use presentation::{
     OthersGroup, OthersOptions, OthersTab, PresentationLayout, PresentationOptions,
     PresentationState,
 };
+#[cfg(target_os = "macos")]
+pub use window_header::WindowHeaderContent;
 /// Source migration helpers for the former local-only Container name.
 #[cfg(target_os = "macos")]
 pub mod legacy {
