@@ -684,6 +684,24 @@ pub fn switch_on_surface_with_thumb_progress(
     thumb_progress: f32,
     surface: &str,
 ) -> Result<(), tekes_ui_tokens::surface_palette::SurfaceError> {
+    switch_with_presentation(scene, rect, palette, state, thumb_progress, surface, None)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MiniSwitch {
+    pub accent: Rgba,
+    pub thumb: Rgba,
+}
+
+pub(crate) fn switch_with_presentation(
+    scene: &mut Scene,
+    rect: Rect,
+    palette: Palette,
+    state: ControlState,
+    thumb_progress: f32,
+    surface: &str,
+    mini: Option<MiniSwitch>,
+) -> Result<(), tekes_ui_tokens::surface_palette::SurfaceError> {
     let checked = state.selected;
     let radius = rect.size.height.max(0.) * 0.5;
     let stroke = proposal::metric("stroke", "stroke-rule").expect("Design System control stroke");
@@ -700,13 +718,29 @@ pub fn switch_on_surface_with_thumb_progress(
         .track
         .boundary
         .expect("Switch track Surface boundary");
-    scene.push_quad(
-        Quad::new(rect, toggle.track.background)
-            .with_corner_radius(radius)
-            .with_border(stroke, boundary),
-    );
-    let pad = 2.;
-    let d = (rect.size.height - pad * 2.).max(0.);
+    let enabled_mini = mini.filter(|_| !state.disabled);
+    let track = match enabled_mini {
+        Some(style) if checked => {
+            let weight = if state.pressed {
+                0.24
+            } else if state.hovered {
+                0.12
+            } else {
+                0.
+            };
+            crate::paint::mix_rgba_linear(style.accent, toggle.track.background, weight)
+        }
+        _ => toggle.track.background,
+    };
+    let outline = enabled_mini.is_none() || !checked || state.error || palette.theme.is_increased();
+    let mut ground = Quad::new(rect, track).with_corner_radius(radius);
+    if outline {
+        ground = ground.with_border(stroke, boundary);
+    }
+    scene.push_quad(ground);
+    let pad = if mini.is_some() { 1.5 } else { 2. };
+    let height = (rect.size.height - pad * 2.).max(0.);
+    let width = if mini.is_some() { 21. } else { height };
     let thumb_radius = tekes_ui_tokens::CornerRadius::concentric(radius, pad);
     let progress = if thumb_progress.is_finite() {
         thumb_progress.clamp(0., 1.)
@@ -715,23 +749,32 @@ pub fn switch_on_surface_with_thumb_progress(
     } else {
         0.
     };
-    let x = rect.min_x() + pad + (rect.size.width - d - pad * 2.).max(0.) * progress;
-    scene.push_quad(
-        Quad::new(
-            Rect::new(x, rect.min_y() + pad, d, d),
-            toggle.thumb.background,
-        )
-        .with_corner_radius(thumb_radius)
-        .with_border(
+    let x = rect.min_x() + pad + (rect.size.width - width - pad * 2.).max(0.) * progress;
+    let mut thumb = Quad::new(
+        Rect::new(x, rect.min_y() + pad, width, height),
+        enabled_mini.map_or(toggle.thumb.background, |style| style.thumb),
+    )
+    .with_corner_radius(thumb_radius);
+    if mini.is_none() || palette.theme.is_increased() {
+        thumb = thumb.with_border(
             stroke,
             toggle
                 .thumb
                 .boundary
                 .expect("Switch thumb Surface boundary"),
-        ),
-    );
+        );
+    }
+    scene.push_quad(thumb);
     if state.focused && state.focus_visible && !state.disabled {
-        focus_outline(scene, rect, palette);
+        if mini.is_some() {
+            scene.push_quad(
+                Quad::new(rect, Rgba::new(0., 0., 0., 0.))
+                    .with_corner_radius(radius)
+                    .with_border(stroke, toggle.track.focus.expect("Enabled switch focus")),
+            );
+        } else {
+            focus_outline(scene, rect, palette);
+        }
     }
     Ok(())
 }

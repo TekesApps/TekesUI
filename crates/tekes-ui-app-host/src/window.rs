@@ -564,7 +564,7 @@ impl Host {
                 if !panel.bounds.is_empty() && open_panels[index] {
                     let clip = if self.layout.presentation.is_some() {
                         panel
-                            .content_frame()
+                            .local_frame()
                             .intersection(&panel.clip)
                             .unwrap_or_default()
                     } else {
@@ -1158,8 +1158,12 @@ impl Host {
             }
         }
         let geometry_ready = diagnostic.map(|_| std::time::Instant::now());
+        let header_owner = self.window_header_owner();
         for (slot, bounds) in frames.iter().enumerate() {
             let index = self.layout.order[slot];
+            if Some(index) == header_owner {
+                continue;
+            }
             if bounds.size.width <= 0. {
                 self.retire_hidden_content(index, *bounds);
                 continue;
@@ -1207,12 +1211,38 @@ impl Host {
             &mut toolbar_scene,
             &mut toolbar_overlays,
         );
+        let rendered = rendered.and_then(|()| {
+            if let Some(index) = header_owner {
+                self.begin_window_header(
+                    &mut scene,
+                    &mut toolbar_scene,
+                    index,
+                    window_toolbar_mount::ToolbarBand {
+                        y: toolbar_y,
+                        height: toolbar_paint_height,
+                        native_leading: leading as f32,
+                    },
+                )?;
+                self.paint_panel_body(
+                    index,
+                    w.is_active() && open_panels[index],
+                    scale,
+                    palette,
+                    &mut scene,
+                    &mut renderer,
+                )?;
+            }
+            Ok(())
+        });
         self.renderer = Some(renderer);
         rendered?;
         let toolbar_scene_ready = diagnostic.map(|_| std::time::Instant::now());
         let mut toolbar_controls = Vec::new();
         for panel in &self.panel_mgr.panels {
             toolbar_controls.extend(panel.mounted_toolbar.host.content_host().pointer_regions());
+            if let Some(local) = &panel.local {
+                toolbar_controls.extend_from_slice(&local.header_regions);
+            }
         }
         if let Some(tabs) = self.layout.presentation_layout.tabs {
             toolbar_controls.push(tabs);
@@ -1726,15 +1756,19 @@ impl Host {
         // Region ground stays behind the selector even while a business menu is
         // open. Only the original host overlay pass is promoted above it.
         for layer in [toolbar, presentation, recovery, overlays] {
-            if !layer.is_empty() || layer.required_clip_geometry() != 0 {
-                scene
-                    .try_append_fragment(
-                        layer,
-                        tekes_ui_scene::FragmentBudget::default(),
-                        tekes_ui_scene::FragmentTransform::default(),
-                    )
-                    .map_err(|error| anyhow::anyhow!("append host layer: {error:?}"))?;
-            }
+            Self::append_host_layer(scene, layer)?;
+        }
+        Ok(())
+    }
+    fn append_host_layer(scene: &mut Scene, layer: &Scene) -> Result<()> {
+        if !layer.is_empty() || layer.required_clip_geometry() != 0 {
+            scene
+                .try_append_fragment(
+                    layer,
+                    tekes_ui_scene::FragmentBudget::default(),
+                    tekes_ui_scene::FragmentTransform::default(),
+                )
+                .map_err(|error| anyhow::anyhow!("append host layer: {error:?}"))?;
         }
         Ok(())
     }
@@ -2091,7 +2125,7 @@ impl Host {
                         || self.layout.trailing_visible
                         || index != self.layout.order[2]))
             && (self.layout.presentation.is_none() || v.clip.contains(p))
-            && v.content_frame().contains(p)
+            && v.content_contains(p)
     }
 
     pub(super) fn handle_non_settings_event<W: HostEventWindow>(
@@ -2947,7 +2981,7 @@ impl Host {
         });
         let body_surface = if is_nav { "sidebar" } else { "panel" };
         let p = &mut self.panel_mgr.panels[index];
-        let content = p.content_frame();
+        let content = p.local_frame();
         if self.layout.presentation.is_some() {
             scene.push_clip(p.clip);
         }
@@ -3224,8 +3258,12 @@ impl Host {
                 self.panel_geometry_layout(index, *bounds, scale, geometry)?;
             }
         }
+        let header_owner = self.window_header_owner();
         for (slot, bounds) in frames.iter().enumerate() {
             let index = self.layout.order[slot];
+            if Some(index) == header_owner {
+                continue;
+            }
             if bounds.size.width <= 0. {
                 self.retire_hidden_content(index, *bounds);
                 continue;
@@ -3264,6 +3302,19 @@ impl Host {
             &mut toolbar_scene,
             &mut toolbar_overlays,
         )?;
+        if let Some(index) = header_owner {
+            self.begin_window_header(
+                &mut scene,
+                &mut toolbar_scene,
+                index,
+                window_toolbar_mount::ToolbarBand {
+                    y: toolbar_y,
+                    height: toolbar_paint_height,
+                    native_leading: 0.,
+                },
+            )?;
+            self.paint_panel_body(index, active, scale, palette, &mut scene, renderer)?;
+        }
         if self.layout.presentation.is_some() {
             self.paint_presentation_with_renderer(
                 &mut presentation_scene,

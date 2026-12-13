@@ -1636,6 +1636,14 @@ impl Host {
                 return None;
             }
             let panel_content = panel.content_frame();
+            // A header becomes inline on a Focus/Others exchange. Its editor
+            // no longer has a predictable body-relative position, so preserve
+            // marked text by declining that exchange until composition ends.
+            let header_body = panel
+                .local
+                .as_ref()
+                .and_then(|local| local.header_frames)
+                .map(|[_, body]| body);
             let mut local_marked = None;
             if let Some(local) = &mut panel.local {
                 local.with_host(&mut |host| {
@@ -1643,10 +1651,12 @@ impl Host {
                         .focused_text()
                         .filter(|surface| surface.marked().is_some())
                     {
-                        let old_content = host
-                            .last_layout_allocation()
-                            .map(|(outer, _)| outer)
-                            .filter(|rect| !rect.is_empty())
+                        let old_content = header_body
+                            .or_else(|| {
+                                host.last_layout_allocation()
+                                    .map(|(outer, _)| outer)
+                                    .filter(|rect| !rect.is_empty())
+                            })
                             .unwrap_or(panel_content);
                         let editor_frame = surface
                             .outer()
@@ -1662,18 +1672,21 @@ impl Host {
                                 let outer = surface.outer();
                                 (!outer.is_empty()).then_some(outer)
                             });
-                        let relative_editor = (!old_content.is_empty())
-                            .then(|| {
-                                editor_frame.map(|ef| {
-                                    Rect::new(
-                                        ef.origin.x - old_content.origin.x,
-                                        ef.origin.y - old_content.origin.y,
-                                        ef.size.width,
-                                        ef.size.height,
-                                    )
-                                })
+                        let relative_editor = (!old_content.is_empty()
+                            && !header_body.is_some_and(|body| {
+                                editor_frame.is_some_and(|editor| editor.max_y() <= body.min_y())
+                            }))
+                        .then(|| {
+                            editor_frame.map(|ef| {
+                                Rect::new(
+                                    ef.origin.x - old_content.origin.x,
+                                    ef.origin.y - old_content.origin.y,
+                                    ef.size.width,
+                                    ef.size.height,
+                                )
                             })
-                            .flatten();
+                        })
+                        .flatten();
                         local_marked = Some(relative_editor);
                     }
                 });
@@ -2610,6 +2623,82 @@ impl Host {
             );
         }
     }
+    /// Defer only the visible focus pane that requested shared window chrome.
+    /// A pane moving to Others reverts to the ordinary inline allocation.
+    pub(super) fn window_header_owner(&mut self) -> Option<usize> {
+        let focus = self
+            .layout
+            .presentation
+            .as_ref()
+            .map(|state| state.focus_id());
+        let mut owner = None;
+        for (index, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+            if let Some(local) = panel
+                .local
+                .as_mut()
+                .filter(|local| local.header_id.is_some())
+            {
+                if focus == Some(panel.module_id.as_str()) && !panel.bounds.is_empty() {
+                    owner = Some(index);
+                } else {
+                    local.header_frames = None;
+                    local.header_regions.clear();
+                }
+            }
+        }
+        owner
+    }
+
+    /// Use final original control allocations, including retained commands
+    /// when navigation is collapsed. No independent toolbar width estimates.
+    pub(super) fn begin_window_header(
+        &mut self,
+        scene: &mut Scene,
+        toolbar: &mut Scene,
+        index: usize,
+        band: window_toolbar_mount::ToolbarBand,
+    ) -> Result<()> {
+        // ToolbarHost paints an opaque background over its full allocation,
+        // including the unoccupied interval. Composite that pass exactly once
+        // before the shared pane. Menus stay in the final overlay pass.
+        Self::append_host_layer(scene, toolbar)?;
+        *toolbar = Scene::new();
+        let body = self.panel_mgr.panels[index].content_frame();
+        let mut left = body.min_x().max(band.native_leading).min(body.max_x());
+        let right = body.max_x();
+        let mut occupied: Vec<_> = self
+            .panel_mgr
+            .panels
+            .iter()
+            .flat_map(|panel| panel.mounted_toolbar.occupied_frames())
+            .filter(|r| {
+                r.max_y() > band.y
+                    && r.min_y() < band.y + band.height
+                    && r.max_x() > left
+                    && r.min_x() < right
+            })
+            .collect();
+        occupied.sort_by(|a, b| a.min_x().total_cmp(&b.min_x()));
+        let mut widest = (left, 0.);
+        for end in occupied
+            .into_iter()
+            .chain(std::iter::once(Rect::new(right, band.y, 0., 0.)))
+        {
+            let width = end.min_x() - left;
+            if width > widest.1 {
+                widest = (left, width);
+            }
+            left = left.max(end.max_x());
+        }
+        let header = Rect::new(widest.0, band.y, widest.1, band.height);
+        self.panel_mgr.panels[index]
+            .local
+            .as_mut()
+            .unwrap()
+            .header_frames = Some([header, body]);
+        Ok(())
+    }
+
     fn window_partition_frame(
         &self,
         region: ComponentId,
@@ -2880,6 +2969,23 @@ impl Host {
             .iter()
             .position(|panel| panel.module_id == state.focus_id())
             .unwrap();
+        // The focused pane's window header is an existing destination even
+        // without a static title. The same pane shown inline in Others is not.
+        let retained_destination = |retained: &crate::RetainedButton| {
+            panels.iter().position(|target| {
+                target.module_id == retained.target
+                    && !target.bounds.is_empty()
+                    && (target.has_toolbar_items()
+                        || target.options.title.is_some()
+                        || (target.module_id == state.focus_id()
+                            && !state.others_expanded()
+                            && target.options.toolbar_host == crate::ContainerToolbarHost::Window
+                            && target
+                                .local
+                                .as_ref()
+                                .is_some_and(|local| local.header_id.is_some())))
+            })
+        };
         let mut local_menu_panels = Vec::new();
         for (index, panel) in panels.iter().enumerate() {
             let visible = panel.bounds.size.width > 0. && panel.bounds.size.height > 0.;
@@ -2926,15 +3032,7 @@ impl Host {
                         .retained_buttons
                         .iter()
                         .find(|retained| retained.command == action.id)
-                        .and_then(|retained| {
-                            panels.iter().position(|target| {
-                                target.module_id == retained.target
-                                    && target.bounds.size.width > 0.
-                                    && target.bounds.size.height > 0.
-                                    && (target.has_toolbar_items()
-                                        || target.options.title.is_some())
-                            })
-                        })
+                        .and_then(retained_destination)
                 };
                 if let Some(target) = target {
                     let retained_target = !visible;
@@ -3235,15 +3333,7 @@ impl Host {
                         .retained_buttons
                         .iter()
                         .find(|retained| retained.command == item.id())
-                        .and_then(|retained| {
-                            panels.iter().position(|target| {
-                                target.module_id == retained.target
-                                    && target.bounds.size.width > 0.
-                                    && target.bounds.size.height > 0.
-                                    && (target.has_toolbar_items()
-                                        || target.options.title.is_some())
-                            })
-                        })
+                        .and_then(retained_destination)
                 };
                 if let Some(target) = target {
                     let retained_target = !visible;

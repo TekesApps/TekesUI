@@ -468,6 +468,29 @@ impl Panel {
         )
     }
 
+    /// The body keeps its normal geometry. Only the original local tree spans
+    /// the band, and only its interactive header regions receive extra hits.
+    pub(super) fn local_frame(&self) -> Rect {
+        let body = self.content_frame();
+        if let Some([header, _]) = self.local.as_ref().and_then(|local| local.header_frames) {
+            return Rect::new(
+                body.min_x(),
+                header.min_y(),
+                body.size.width,
+                (body.max_y() - header.min_y()).max(0.),
+            );
+        }
+        body
+    }
+
+    pub(super) fn content_contains(&self, point: Point) -> bool {
+        self.content_frame().contains(point)
+            || self
+                .local
+                .as_ref()
+                .is_some_and(|local| local.header_regions.iter().any(|r| r.contains(point)))
+    }
+
     pub(super) fn content_size(&self) -> (u32, u32) {
         let content = self.content_frame();
         (

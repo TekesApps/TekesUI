@@ -110,6 +110,13 @@ impl SwitchContent {
             label: label.into(),
         }
     }
+    /// Use a 36 × 16 pt track with a full row-height pointer and accessibility target.
+    /// Supply the active track accent and a light thumb for both enabled positions.
+    /// Disabled, focus and validation colors follow the current surface palette.
+    pub fn with_mini(mut self, accent: Rgba, thumb: Rgba) -> Self {
+        self.view.mini = Some(crate::extended::MiniSwitch { accent, thumb });
+        self
+    }
     /// Provide a name for assistive technology without painting a second row label.
     pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
         self.accessible_name = Some(name.into());
@@ -170,6 +177,7 @@ impl Component for SwitchContent {
                     .pointer_up_in_region(*point, &mut self.model, inside);
                 response.consumed = result != SelectionEvent::Ignored;
                 response.changed = result == SelectionEvent::Changed;
+                response.activated = response.changed;
             }
             _ => return event.deliver(self),
         }
@@ -198,7 +206,7 @@ impl Component for SwitchContent {
     }
 
     fn measure(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
-        MeasuredChild::new(SwitchView::measure_labeled(t, &self.label, a.width))
+        MeasuredChild::new(self.view.measure_labeled(t, &self.label, a.width))
     }
     fn paint(
         &mut self,
@@ -255,9 +263,11 @@ impl Component for SwitchContent {
                 let e = self.view.pointer_up(*p, &mut self.model);
                 r.consumed = e != SelectionEvent::Ignored;
                 r.changed = e == SelectionEvent::Changed;
+                r.activated = r.changed;
             }
             ContentEvent::Key { key, down } => {
                 let e = self.view.key(*key, *down, &mut self.model);
+                r.activated = e == SelectionEvent::Changed;
                 r.consumed = e != SelectionEvent::Ignored;
                 r.changed = r.consumed;
             }
