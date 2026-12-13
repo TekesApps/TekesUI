@@ -63,7 +63,7 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Cache Cargo dependencies and build artifacts
+      - name: Cache Cargo dependencies
         if: ${{ steps.changes.outputs.code_changed == 'true' }}
         uses: actions/cache@v4
         with:
@@ -71,10 +71,9 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-deps-v2-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-${{ runner.arch }}-cargo-deps-v2-
 
       - name: Public icon catalog projections and assets
         run: |
@@ -264,17 +263,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: Cache Cargo dependencies and build artifacts
+      - name: Cache Cargo dependencies
         uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-            target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-deps-v2-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-cargo-
+            ${{ runner.os }}-${{ runner.arch }}-cargo-deps-v2-
       - name: Verify package.json version matches release tag
         run: |
           node -e "const v = JSON.parse(require('fs').readFileSync('package.json','utf8')).version; if ('v' + v !== process.env.GITHUB_REF_NAME) { console.error('package.json version mismatch:', v, process.env.GITHUB_REF_NAME); process.exit(1); }"
