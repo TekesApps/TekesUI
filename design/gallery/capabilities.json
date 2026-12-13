@@ -87491,7 +87491,7 @@
                 "expected": "c1f6c6d8a04918e69eed664f8da03e4b37ebc0c158f797b4cfd8e015e2a4347d"
               },
               "crates/tekes-ui-platform-macos/src/lib.rs": {
-                "actual": "793cdda1ee28b338044617ddcc4176453d3ddfe776266e562a35fbd17d9a6f6d",
+                "actual": "229e6ab913bb279e340a77647dce906a80955670f7dd03b0562775f6d878d5fb",
                 "expected": "0fec47c5594731eb304781f3781902b658828ef9fe7c9b1693ee658543c93ab7"
               }
             },
@@ -91126,7 +91126,7 @@
     "crates/tekes-ui-app-host/src/container_factory.rs": "60097a496f1414e680bed2a85f4bca527bb29104f5d416deced25066f693cf06",
     "crates/tekes-ui-app-host/src/diagnostics.rs": "afdb65c0f0ae4cd007b2f0c237f56b6f3d38d6656ce2f8b945722e8a01ecbbb4",
     "crates/tekes-ui-app-host/src/gpu.rs": "7c06c1e8eb52319ba8c2211bff31bf7f5819ac02328992e74837631334371111",
-    "crates/tekes-ui-app-host/src/lib.rs": "fa0bd9eebe7ccc3b691c3df7555b65925b7008a9aa03383a6d82f1f483630513",
+    "crates/tekes-ui-app-host/src/lib.rs": "7181704ea5c97729c06fd3cd0c1f3284e2937088c4e37e021124d73d8413644f",
     "crates/tekes-ui-app-host/src/local_toolbar.rs": "9bbd8590594c3758fda0ec131dd758ed6cfe9a304ed8fcd9dab1d73d0bfe80a8",
     "crates/tekes-ui-app-host/src/module_process.rs": "6f052cb33081edad27cd901f1c493ddc7da22dcd1a10a07718b8866f2244782d",
     "crates/tekes-ui-app-host/src/navigation/host.rs": "68dbf499f9e1fc638f1c6523459d5ca5925c9745e87fe2ef04afda2c6e929ff5",
@@ -91148,7 +91148,7 @@
     "crates/tekes-ui-app-host/src/window_container_geometry.rs": "a1ff18525f4843494becf433e5fa7227b04ff5b717101450a66bc29f763dfb89",
     "crates/tekes-ui-app-host/src/window_creation.rs": "887d1b8ee4921fd76ac3619538002e4f223ab04359b0248a612752d3f0a7a5d9",
     "crates/tekes-ui-app-host/src/window_layout.rs": "a9609f6ad85982dec2b5c9067ca310d62506036add9d40d0a406d02777e89dcb",
-    "crates/tekes-ui-app-host/src/window_navigation_recovery.rs": "790a29a2c11d30b32a0a5a9a70d9468158a49e7981e7b73bee5e41d03102ef22",
+    "crates/tekes-ui-app-host/src/window_navigation_recovery.rs": "5c6ae9a4a847e84cce0621bd328fbdf6b7f903d65e2ee188391a07389e839e07",
     "crates/tekes-ui-app-host/src/window_panels.rs": "40f88f2c6b0ddf3bbf4fbb0bf8db65b5ccd724496510a232c3ac22b4e75f9c14",
     "crates/tekes-ui-app-host/src/window_presentation.rs": "6e061921248ce7893ebf9ee529b932f75d67f0d06cd707f4df5791dd359ff211",
     "crates/tekes-ui-app-host/src/window_settings.rs": "49500795a78ac53e105d39f482f80be910033accae37f5465c55e77f50b45234",
@@ -91587,9 +91587,9 @@
     "crates/tekes-ui-platform-macos/src/appearance.rs": "d0d8b3cfd6cd0b062edafa4053c1380b4c9baf00ea601492d820acdf1a69ad94",
     "crates/tekes-ui-platform-macos/src/combo_native_contract.rs": "7fe629c129daff3b7f1fe283cc7010133da5f159052a3327a1f5112a8dc65be4",
     "crates/tekes-ui-platform-macos/src/config.rs": "2e1e7a43367ec725181267f243eb5ae9565881555441a3f8a81e49e0f795c70b",
-    "crates/tekes-ui-platform-macos/src/dialog.rs": "6871718a47974bbe482d6f90b7ec4744b8153717a86b82ba5a6eb5f3719f1539",
+    "crates/tekes-ui-platform-macos/src/dialog.rs": "aa08b6d74a3c525bb345f10cec7ee384e68b4c37856837519ea6a42d98d15bd6",
     "crates/tekes-ui-platform-macos/src/event.rs": "6585460118cffb609f19b00ca9812a68909592bb26b9ce98a74f8e1cddfcae17",
-    "crates/tekes-ui-platform-macos/src/lib.rs": "793cdda1ee28b338044617ddcc4176453d3ddfe776266e562a35fbd17d9a6f6d",
+    "crates/tekes-ui-platform-macos/src/lib.rs": "229e6ab913bb279e340a77647dce906a80955670f7dd03b0562775f6d878d5fb",
     "crates/tekes-ui-platform-macos/src/menu.rs": "fbd600ccdea74cd768713e9ff3fd21c4abd783fb11b2e8cd886b90d66076a360",
     "crates/tekes-ui-platform-macos/src/menu_build.rs": "c15a98a173a1d2be2fa4e6deb62ea5a9cb67a90396a613f22864ed5ca966cfc9",
     "crates/tekes-ui-platform-macos/src/open_with.rs": "2b91d014ce1f1e50eefeeb2639c5941540cfcb51a9331c995ada832252d609b5",

@@ -1,6 +1,6 @@
 {
   "format": "tekesui-composition-audit/1",
-  "head": "b511e3965eb24b7405a3d0b7f4b171c59a546300",
+  "head": "4ba80632f9138f697378c8208f72abf10667343a",
   "source": "Incremental #294 source review on fedb69b6: affected original Gallery fixtures and AppHost/Controls integration; scoped CPU checks through Check380 and release build Check381 passed. Original programs and failed checks retain identity; r3 native acceptance and public delivery remain separate.",
   "audited_at": "2026-11-23",
   "issue14_updated_at": "2026-10-17T08:15:16Z",
@@ -2079,7 +2079,7 @@
   ],
   "source_sha256": {
     "DESIGN.md": "81f081a10712545ee4c12287ba1e08733bd4bf9ac190423675e84ab5da9531df",
-    "crates/tekes-ui-app-host/src/lib.rs": "fa0bd9eebe7ccc3b691c3df7555b65925b7008a9aa03383a6d82f1f483630513",
+    "crates/tekes-ui-app-host/src/lib.rs": "7181704ea5c97729c06fd3cd0c1f3284e2937088c4e37e021124d73d8413644f",
     "crates/tekes-ui-app-host/src/window.rs": "aecedc0e0f0c26e1cc6eb2c881b417216aa821b1c5a728645471b0304cd35011",
     "crates/tekes-ui-app-host/src/window_toolbar.rs": "08dae2c785e399d808f7c428addac9ac5131f356ffd4ec1e004f7a922507c4ba",
     "crates/tekes-ui-controls/src/chart.rs": "a762cd537e54cc9699993ee621cc48b8eb2e89c7732afaa28d89e28d19f2d23d",
@@ -2170,7 +2170,7 @@
     "crates/tekes-ui-platform-macos/src/accessibility.rs": "e07de95c9f09bfadd20375607c5d3b1996e7544a2d1d27d2c130775aae5a1f2e",
     "crates/tekes-ui-platform-macos/src/app.rs": "1e2c26795125ea337481c560e0ce308d87e3d3b74b27f3d7039e3e26277e9d3f",
     "crates/tekes-ui-platform-macos/src/event.rs": "6585460118cffb609f19b00ca9812a68909592bb26b9ce98a74f8e1cddfcae17",
-    "crates/tekes-ui-platform-macos/src/lib.rs": "793cdda1ee28b338044617ddcc4176453d3ddfe776266e562a35fbd17d9a6f6d",
+    "crates/tekes-ui-platform-macos/src/lib.rs": "229e6ab913bb279e340a77647dce906a80955670f7dd03b0562775f6d878d5fb",
     "crates/tekes-ui-platform-macos/src/shared.rs": "5c4b55cbb2e6897b273e020dcc1e16422e59cd7d46652bcd876558d3f107916a",
     "crates/tekes-ui-platform-macos/src/text_key.rs": "2d17364ccd846719db6bba796959a3e58ce9cbe5def6b7c2c51929dc91274115",
     "crates/tekes-ui-platform-macos/src/view.rs": "62df3624a8baabdf93a2371948fd5682b4b662e2d7ef930e8fa430fbd7a3e5ca",
@@ -2735,7 +2735,7 @@
     },
     {
       "path": "crates/tekes-ui-app-host/src/lib.rs",
-      "line": 341,
+      "line": 352,
       "anchor": "pub fn from_containers("
     },
     {

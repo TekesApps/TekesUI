@@ -68,7 +68,7 @@ pub use tekes_ui_module_runtime::{ComponentDefinition, ModuleDefinition, Process
 #[cfg(target_os = "macos")]
 pub use tekes_ui_platform_macos::{
     DirectoryPickerOptions, LocalApplicationInfo, PdfDocumentSummary, PdfRenderedPage,
-    inspect_pdf_bytes, open_file_with_application, pick_directory,
+    inspect_pdf_bytes, open_file_with_application, pick_directory, pick_file, prompt_secret,
     registered_applications_for_file, render_pdf_page_bytes,
 };
 
@@ -194,6 +194,17 @@ impl HostedWindow {
 
     pub fn navigation_status(&self) -> Option<&NavigationStatus> {
         self.0.navigation_status()
+    }
+
+    /// Switch the active window to another isolated history under the same data root.
+    /// Call after native window initialization. The new scope first publishes
+    /// Recovering, then resumes normal input after the usual publication handshake.
+    pub fn rebind_navigation(
+        &mut self,
+        scope: NavigationScope,
+        initial_entries: Vec<navigation::Entry>,
+    ) -> anyhow::Result<()> {
+        self.0.rebind_navigation(None, scope, initial_entries)
     }
 
     pub fn renderer_mut(&mut self) -> Option<&mut tekes_ui_render::Renderer> {

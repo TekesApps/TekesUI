@@ -39,6 +39,8 @@ Key properties of the container model:
 - **Stable Identity on Reorder/Swap**: Moving any single container between `others` and `focus` swaps the container identity directly without cloning module state or restarting worker processes. The aggregated `List` tab displays participating non-focused `others` containers vertically with reorder support while sharing the exact same container state.
 - **Settings & Display Preferences**: `SettingsOwner` loads and validates TOML-backed schema settings (`tekes-ui-settings`) on background threads, manages undo/redo revisions in process (`settings_undo`), and propagates committed text-size and appearance (`System` / `Light` / `Dark`) changes to live hosts via weak wake subscriptions.
 - **Navigation History**: Navigation history and cursor state (`navigation`) run in-process without blocking the UI thread or spawning helper OS processes for undo/history storage.
+- [Project switches and system dialogs (#503)](https://github.com/TekesApps/TekesUI/issues/503) use the native window's existing event loop. After initialization, `HostedWindow::rebind_navigation` switches history within the current data root, retires the old publication and broadcasts `Recovering`. The consumer requests redraw and waits for confirmation before routing input. Rebinding joins the old workers, so an outstanding operation can delay a switch.
+- `pick_file` and `prompt_secret` use the AppKit main thread. Both return `None` on cancellation or off-thread calls. The secure field starts empty. Confirmation transfers plaintext to the caller, which owns storage and must keep it out of logs and ordinary editor drafts.
 
 ## 3. Process Transport & Compositing
 
