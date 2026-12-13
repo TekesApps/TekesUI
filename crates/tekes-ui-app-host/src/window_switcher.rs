@@ -1203,6 +1203,7 @@ mod tests {
                 .update_presentation(|_| panic!("cannot hide a composing editor"))
                 .unwrap()
         );
+        assert!(!window.open_factory("inspector").unwrap());
         assert!(window.0.composition_in_progress());
     }
     #[test]

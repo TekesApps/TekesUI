@@ -509,7 +509,9 @@ impl ToolbarControl {
         } else {
             frame.size.height
         };
-        let needs_overflow = natural_main > available_main;
+        // A parent toolbar adds and then removes its own scaled insets.
+        // At 110% that round trip can lose one ULP of an exact-fit icon.
+        let needs_overflow = natural_main > available_main.next_up();
         let mut overflow = self.overflow_size(text);
         if horizontal {
             overflow.height = overflow

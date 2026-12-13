@@ -1,6 +1,6 @@
 {
   "format": "tekesui-composition-audit/1",
-  "head": "5e66d5d99729e79c904b8b589badc0b6b15f8bf5",
+  "head": "fd9abe02e56e9c5fe34c4592e13f6da71c05b0fe",
   "source": "Incremental #294 source review on fedb69b6: affected original Gallery fixtures and AppHost/Controls integration; scoped CPU checks through Check380 and release build Check381 passed. Original programs and failed checks retain identity; r3 native acceptance and public delivery remain separate.",
   "audited_at": "2026-11-23",
   "issue14_updated_at": "2026-10-17T08:15:16Z",
@@ -2132,7 +2132,7 @@
     "crates/tekes-ui-controls/src/text_input.rs": "5394dee44e0ac623a5c1e52b3df0551d48e514f0925e52975db144c6b031c247",
     "crates/tekes-ui-controls/src/text_input/external.rs": "872c6a58fc112c17f7711ce3fe88c868a6ecb0e2ee32fc394ed8877fa30626ca",
     "crates/tekes-ui-controls/src/text_surface.rs": "17aba02b5b8bcd047689bb67308a912d4d49b450c29a896bef535af1830f4b46",
-    "crates/tekes-ui-controls/src/toolbar.rs": "2607ec5b55590ec1b797036869d65b22f77073490e67d7430ac9390a9e01e820",
+    "crates/tekes-ui-controls/src/toolbar.rs": "0f2e99aa0fd3ddb2f320989f7ea2cd0773de4efa9229a81a49992b208e164e11",
     "crates/tekes-ui-controls/src/widgets.rs": "a779929b05ca3e459277e600b8ec9fe4aed29e46aca4cf6cacb2748b524669c0",
     "crates/tekes-ui-controls/tests/choice_contract.rs": "3e8046fab2df4354fdf9508f72733ba516c9c20552d3836611d169fa34de431e",
     "crates/tekes-ui-controls/tests/choice_selection_states.rs": "632bf1464108b4cd97c03f4dd068f14ec5e0edf638192f030c9f8e5461661607",
@@ -2257,7 +2257,7 @@
     "docs/archive/design-logs/media-viewer-design-20261031.md": "1b3205a11b7d11f67c8d628e9a7c684283ddfea46a1fb5c54097d86ab11d52b0",
     "crates/tekes-ui-app-host/src/columns.rs": "ce06ea1ae3dc716adfcef4063e7b30add50216b13c8a12ad3c2e40976d9462a7",
     "crates/tekes-ui-app-host/src/presentation.rs": "8a0241e81699f4a74b87e4a867dcbba28c9798e8324188aa7e9554543c3c0fc3",
-    "crates/tekes-ui-app-host/src/window_presentation.rs": "e9f7baec09324c425a91acce59db34130da3c1f262b169860719bb07fe6f2062",
+    "crates/tekes-ui-app-host/src/window_presentation.rs": "601f344f91ebc6b37279f7a6956ab97848d3ec7a8c3c66b02894054658b0c848",
     "crates/tekes-ui-controls/src/composition/toolbar_host.rs": "693c11db0d132a34f7a194735bd5662620d7870e8c1c702e2c6ab25f4450a53f",
     "crates/tekes-ui-controls/src/composition/tab_strip.rs": "7f93582fa4fda7373ca07e4768299ebb4237e1025666035428762e90ca2caed7",
     "crates/tekes-ui-controls/src/composition/inspection.rs": "3617aee5acba9f29bdc36714d453c01de44a058823e7bd9f102a8919c6e0e8bf",
@@ -2725,7 +2725,7 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/toolbar.rs",
-      "line": 816,
+      "line": 818,
       "anchor": "impl crate::composition::Component for ToolbarControl {"
     },
     {
