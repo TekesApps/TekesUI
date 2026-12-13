@@ -282,8 +282,48 @@ pub struct RichLinkAction {
     pub source: ContentActionSource,
 }
 
+/// Type roles and whole-point spacing at the reader's normal scale.
+/// The last heading role covers heading levels four through six.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkdownStyle {
+    pub body: proposal::TextRole,
+    pub headings: [proposal::TextRole; 4],
+    pub bullet: proposal::TextRole,
+    pub code: proposal::TextRole,
+    pub block_gap: u8,
+    pub code_inset: u8,
+}
+
+impl Default for MarkdownStyle {
+    fn default() -> Self {
+        let spacing =
+            proposal::metric("spacing", "space-relaxed").expect("code surface inset") as u8;
+        Self {
+            body: proposal::TextRole::UiBody,
+            headings: [proposal::TextRole::UiHeading; 4],
+            bullet: proposal::TextRole::UiBody,
+            code: proposal::TextRole::Code,
+            block_gap: spacing,
+            code_inset: spacing,
+        }
+    }
+}
+
+mod preferences {
+    thread_local! {
+        pub(super) static STYLE: std::cell::Cell<super::MarkdownStyle> = std::cell::Cell::default();
+    }
+}
+
+/// Install preferences for opted-in readers on this UI thread.
+/// Request layout in the host after changing preferences.
+pub fn set_markdown_style(style: MarkdownStyle) {
+    preferences::STYLE.set(style);
+}
+
 #[derive(Debug)]
 pub struct RichContent {
+    preferences: Option<MarkdownStyle>,
     field: TextFieldContent,
     code_spans: Vec<CodeSpan>,
     paint_cache: Option<CachedRichPaint>,
@@ -326,6 +366,7 @@ impl RichContent {
         }
         let next_link_part = document.links().len();
         Ok(Self {
+            preferences: None,
             field,
             code_spans,
             paint_cache: None,
@@ -337,6 +378,26 @@ impl RichContent {
             next_link_part,
         })
     }
+    /// Follow the UI thread's Markdown style on each layout and paint.
+    /// Plain readers, the editor and diff views need no preferences.
+    pub fn with_markdown_preferences(mut self) -> Self {
+        self.preferences = Some(preferences::STYLE.get());
+        self.field.surface.invalidate_text_layout();
+        self
+    }
+
+    fn specs(&mut self) -> Vec<ShapedBlockSpec> {
+        if let Some(style) = &mut self.preferences {
+            let latest = preferences::STYLE.get();
+            if latest != *style {
+                *style = latest;
+                self.field.surface.invalidate_text_layout();
+                self.paint_cache = None;
+            }
+        }
+        document_specs(&self.document, self.preferences)
+    }
+
     pub fn document(&self) -> &RichDocument {
         &self.document
     }
@@ -419,7 +480,11 @@ impl RichContent {
             .iter()
             .map(|b| (b.display.clone(), b.kind))
             .collect();
-        block_geometry_for_ranges(&self.field.surface, &ranges)
+        block_geometry_for_ranges(
+            &self.field.surface,
+            &ranges,
+            self.preferences.unwrap_or_default().code_inset,
+        )
     }
     fn link_rects(&self, index: usize) -> Vec<Rect> {
         self.document
@@ -467,24 +532,27 @@ impl Component for RichContent {
         Some(layout)
     }
     fn measure(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
-        let specs = document_specs(&self.document);
+        let specs = self.specs();
         self.field.measure(
-            &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None),
+            &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None)
+                .with_style(self.preferences),
             a,
         )
     }
     fn arrange(&mut self, t: &mut dyn ButtonTextRenderer, f: Rect, c: Rect) {
-        let specs = document_specs(&self.document);
+        let specs = self.specs();
         self.field.arrange(
-            &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None),
+            &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None)
+                .with_style(self.preferences),
             f,
             c,
         )
     }
     fn prepare_text_input(&mut self, t: &mut dyn ButtonTextRenderer, f: Rect, c: Rect) {
-        let specs = document_specs(&self.document);
+        let specs = self.specs();
         self.field.prepare_text_input(
-            &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None),
+            &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None)
+                .with_style(self.preferences),
             f,
             c,
         );
@@ -530,7 +598,7 @@ impl Component for RichContent {
             .iter()
             .map(|b| (b.display.clone(), b.kind))
             .collect();
-        let specs = document_specs(&self.document);
+        let specs = self.specs();
         self.field.paint(
             s,
             &mut RichRenderer::new(
@@ -540,7 +608,8 @@ impl Component for RichContent {
                 &self.code_spans,
                 self.paint_cache.as_ref(),
                 Some(theme.palette),
-            ),
+            )
+            .with_style(self.preferences),
             f,
             c,
             theme,
@@ -552,7 +621,15 @@ impl Component for RichContent {
             .filter(|b| matches!(b.kind, RichBlockKind::Code | RichBlockKind::Diff { .. }))
             .map(|b| (b.display.clone(), b.kind))
             .collect();
-        paint_code_line_numbers(s, t, &self.field.surface, c, theme, &numbered);
+        paint_code_line_numbers(
+            s,
+            t,
+            &self.field.surface,
+            c,
+            theme,
+            &numbered,
+            self.preferences.unwrap_or_default().code_inset,
+        );
         paint_link_underlines(
             s,
             &self.field.surface,
@@ -657,6 +734,7 @@ impl Component for RichContent {
 }
 
 pub(super) struct RichRenderer<'a> {
+    style: MarkdownStyle,
     host: &'a mut dyn ButtonTextRenderer,
     specs: &'a [ShapedBlockSpec],
     block_ranges: &'a [(Range<usize>, RichBlockKind)],
@@ -718,10 +796,18 @@ impl TextSurfaceHost for RichRenderer<'_> {
         if self.specs.is_empty() {
             return host.shape_surface(text, role, width);
         }
-        Rc::new(shape_block_sequence(host, text, self.specs, width))
+        Rc::new(shape_block_sequence(
+            host, text, self.specs, width, self.style,
+        ))
     }
 }
 impl RichRenderer<'_> {
+    fn with_style(mut self, style: Option<MarkdownStyle>) -> Self {
+        if let Some(style) = style {
+            self.style = style;
+        }
+        self
+    }
     pub(super) fn new<'a>(
         host: &'a mut dyn ButtonTextRenderer,
         specs: &'a [ShapedBlockSpec],
@@ -734,6 +820,7 @@ impl RichRenderer<'_> {
             .text_surface_host()
             .map_or((1., true), |text| (text.type_scale(), text.caret_visible()));
         RichRenderer {
+            style: MarkdownStyle::default(),
             host,
             specs,
             block_ranges,
@@ -799,13 +886,21 @@ pub(super) struct ShapedBlockSpec {
     pub gap_after: bool,
 }
 
-fn document_specs(document: &RichDocument) -> Vec<ShapedBlockSpec> {
+fn document_specs(document: &RichDocument, style: Option<MarkdownStyle>) -> Vec<ShapedBlockSpec> {
     document
         .blocks()
         .iter()
         .map(|block| ShapedBlockSpec {
             display: block.display.clone(),
-            role: block.role,
+            role: style.map_or(block.role, |style| match block.kind {
+                RichBlockKind::Heading { level } => {
+                    style.headings[usize::from(level.clamp(1, 4) - 1)]
+                }
+                RichBlockKind::Paragraph => style.body,
+                RichBlockKind::Bullet => style.bullet,
+                RichBlockKind::Code => style.code,
+                RichBlockKind::Diff { .. } => block.role,
+            }),
             kind: block.kind,
             gap_after: true,
         })
@@ -817,6 +912,7 @@ pub(super) fn shape_block_sequence(
     text: &str,
     specs: &[ShapedBlockSpec],
     width: Option<f32>,
+    style: MarkdownStyle,
 ) -> Paragraph {
     let units: Vec<_> = text.encode_utf16().collect();
     let mut result = Paragraph {
@@ -869,7 +965,7 @@ pub(super) fn shape_block_sequence(
         } else {
             0.
         };
-        let inset = code_inset(block.kind) as f64;
+        let inset = code_inset(block.kind, style.code_inset) as f64;
         y += inset;
         let text_offset = gutter + inset;
         let paragraph = host.shape_surface(
@@ -971,7 +1067,7 @@ pub(super) fn shape_block_sequence(
             y += if is_diff_pair {
                 tekes_ui_tokens::Spacing::Micro.value() as f64 * f64::from(host.type_scale())
             } else {
-                proposal::metric("spacing", "space-relaxed").unwrap_or(12.) as f64
+                f64::from(style.block_gap)
             };
         }
         byte_offset += value.len();
@@ -981,9 +1077,9 @@ pub(super) fn shape_block_sequence(
 }
 
 // Match the existing CodeBlockView surface inset; it is part of text geometry.
-pub(super) fn code_inset(kind: RichBlockKind) -> f32 {
+fn code_inset(kind: RichBlockKind, inset: u8) -> f32 {
     if kind == RichBlockKind::Code {
-        proposal::metric("spacing", "space-relaxed").expect("code surface inset")
+        f32::from(inset)
     } else {
         0.
     }
@@ -1004,6 +1100,7 @@ pub(super) fn order_document_carets(carets: &mut [(usize, Rect)]) {
 pub(super) fn block_geometry_for_ranges(
     surface: &TextSurface,
     ranges: &[(Range<usize>, RichBlockKind)],
+    inset: u8,
 ) -> Vec<RichBlockGeometry> {
     let Some(paragraph) = surface
         .paragraph
@@ -1020,7 +1117,7 @@ pub(super) fn block_geometry_for_ranges(
             let lines = block_lines(&paragraph.lines, display);
             let first = lines.first()?;
             let last = lines.last()?;
-            let inset = code_inset(*kind);
+            let inset = code_inset(*kind, inset);
             let frame = Rect::new(
                 origin.x,
                 origin.y + first.top as f32 - inset,
@@ -1097,6 +1194,7 @@ pub(super) fn paint_code_line_numbers(
     clip: Rect,
     theme: ContentTheme,
     blocks: &[(Range<usize>, RichBlockKind)],
+    inset: u8,
 ) {
     if blocks.is_empty() {
         return;
@@ -1158,7 +1256,7 @@ pub(super) fn paint_code_line_numbers(
         for line in block_lines(&paragraph.lines, display) {
             if first {
                 let frame = Rect::new(
-                    origin.x + code_inset(*kind),
+                    origin.x + code_inset(*kind, inset),
                     origin.y + line.top as f32,
                     gutter,
                     line.height as f32,
@@ -1608,6 +1706,49 @@ mod tests {
     }
 
     #[test]
+    fn opted_in_reader_reflows_existing_text_without_changing_plain_readers() {
+        let doc = RichDocument::from_markdown("# Title\n\nBody\n\n```\ncode\n```");
+        let mut plain = RichContent::new("plain", 1, doc.clone()).unwrap();
+        let mut reader = RichContent::new("reader", 1, doc.clone())
+            .unwrap()
+            .with_markdown_preferences();
+        let frame = Rect::new(0., 0., 320., 400.);
+        let mut host = RecordingTextHost::new(1.);
+        reader.arrange(&mut host, frame, frame);
+        reader.field.set_selection(8, 2);
+        let before = reader.block_geometry();
+        let version = reader.version();
+        host.shaped_inputs.clear();
+        set_markdown_style(MarkdownStyle {
+            headings: [proposal::TextRole::UiLabel; 4],
+            block_gap: 4,
+            code_inset: 2,
+            ..MarkdownStyle::default()
+        });
+        reader.arrange(&mut host, frame, frame);
+        let after = reader.block_geometry();
+        assert!(
+            host.shaped_inputs
+                .iter()
+                .any(|(s, r)| s.starts_with("Title") && *r == proposal::TextRole::UiLabel)
+        );
+        assert_eq!(after[1].frame.min_y() - after[0].frame.max_y(), 4.);
+        assert_eq!(
+            before[2].frame.size.height - after[2].frame.size.height,
+            20.
+        );
+        assert_eq!(reader.document(), &doc);
+        assert_eq!(reader.version(), version);
+        let input = reader.field.surface.input();
+        assert_eq!((input.anchor(), input.caret()), (8, 2));
+        plain.arrange(&mut host, frame, frame);
+        assert_eq!(plain.block_geometry(), before);
+        set_markdown_style(MarkdownStyle::default());
+        reader.arrange(&mut host, frame, frame);
+        assert_eq!(reader.block_geometry(), before);
+    }
+
+    #[test]
     fn diff_blocks_use_micro_line_gap_and_code_blocks_use_relaxed_inset() {
         for scale in [1.0, 2.0] {
             let mut host = RecordingTextHost::new(scale);
@@ -1626,6 +1767,9 @@ mod tests {
                 "expected 2.0 * {scale} inter-diff gap, got {gap}"
             );
         }
-        assert_eq!(code_inset(RichBlockKind::Code), 12.0);
+        assert_eq!(
+            code_inset(RichBlockKind::Code, MarkdownStyle::default().code_inset),
+            12.0
+        );
     }
 }

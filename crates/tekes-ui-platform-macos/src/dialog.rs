@@ -1,4 +1,4 @@
-//! Native macOS directory picker dialog backed by `NSOpenPanel`.
+//! Native macOS path pickers and secure text entry.
 
 use std::path::PathBuf;
 
@@ -27,14 +27,33 @@ impl Default for DirectoryPickerOptions {
 /// Returns `None` if cancelled or invoked off the AppKit main thread.
 #[cfg(target_os = "macos")]
 pub fn pick_directory(options: &DirectoryPickerOptions) -> Option<PathBuf> {
+    pick_path(options, true)
+}
+
+/// Choose one existing file. Cancellation or a call off the main thread returns None.
+#[cfg(target_os = "macos")]
+pub fn pick_file(initial_dir: Option<&str>) -> Option<PathBuf> {
+    pick_path(
+        &DirectoryPickerOptions {
+            prompt: None,
+            title: None,
+            initial_directory: initial_dir.map(PathBuf::from),
+            can_create_directories: false,
+        },
+        false,
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn pick_path(options: &DirectoryPickerOptions, directory: bool) -> Option<PathBuf> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
     use objc2_foundation::{NSString, NSURL};
 
     let mtm = MainThreadMarker::new()?;
     let panel = NSOpenPanel::openPanel(mtm);
-    panel.setCanChooseFiles(false);
-    panel.setCanChooseDirectories(true);
+    panel.setCanChooseFiles(!directory);
+    panel.setCanChooseDirectories(directory);
     panel.setAllowsMultipleSelection(false);
     panel.setCanCreateDirectories(options.can_create_directories);
 
@@ -68,6 +87,42 @@ pub fn pick_directory(_options: &DirectoryPickerOptions) -> Option<PathBuf> {
     None
 }
 
+#[cfg(not(target_os = "macos"))]
+pub fn pick_file(_initial_dir: Option<&str>) -> Option<PathBuf> {
+    None
+}
+
+/// Ask for a secret in a fresh native secure field without populating the
+/// application's editor, undo history or draft. Only confirmation reads it.
+/// The caller owns the returned plaintext and its storage policy.
+#[cfg(target_os = "macos")]
+pub fn prompt_secret(title: &str, message: &str) -> Option<String> {
+    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSSecureTextField};
+    use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+
+    let mtm = MainThreadMarker::new()?;
+    let alert = NSAlert::new(mtm);
+    alert.setMessageText(&NSString::from_str(title));
+    alert.setInformativeText(&NSString::from_str(message));
+    let field = NSSecureTextField::initWithFrame(
+        NSSecureTextField::alloc(mtm),
+        NSRect::new(NSPoint::new(0., 0.), NSSize::new(320., 24.)),
+    );
+    alert.setAccessoryView(Some(&field));
+    alert.addButtonWithTitle(&NSString::from_str("OK"));
+    alert
+        .addButtonWithTitle(&NSString::from_str("Cancel"))
+        .setKeyEquivalent(&NSString::from_str("\u{1b}"));
+    alert.window().setInitialFirstResponder(Some(&field));
+    (alert.runModal() == NSAlertFirstButtonReturn).then(|| field.stringValue().to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn prompt_secret(_title: &str, _message: &str) -> Option<String> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -82,10 +137,13 @@ mod tests {
     }
 
     #[test]
-    fn pick_directory_returns_none_off_main_thread() {
-        let picked = std::thread::spawn(|| pick_directory(&DirectoryPickerOptions::default()))
-            .join()
-            .expect("spawn thread");
-        assert!(picked.is_none());
+    fn dialogs_return_none_off_main_thread() {
+        std::thread::spawn(|| {
+            assert!(pick_directory(&DirectoryPickerOptions::default()).is_none());
+            assert!(pick_file(None).is_none());
+            assert!(prompt_secret("Title", "Message").is_none());
+        })
+        .join()
+        .expect("spawn thread");
     }
 }

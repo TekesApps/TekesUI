@@ -439,9 +439,124 @@ fn pointer_drag_freezes_projection_between_down_move_and_up() {
 }
 
 #[test]
+fn composer_submits_canonical_source_once_after_ime_and_shift_return() {
+    let composer = MarkdownEditorContent::new("composer", 1, "")
+        .unwrap()
+        .with_viewport(TextViewport::Fixed(120.))
+        .with_placeholder("Write")
+        .with_submit_policy(TextSubmitPolicy::Enter);
+    let mut host = ContentHost::new(Content::new(EDITOR_ID, composer)).unwrap();
+    host.set_action_events(true);
+    let mut text = TestTextHost::default();
+    render_editor(&mut host, &mut text);
+    assert!(text.pushed_colors.iter().any(|(_, glyphs)| *glyphs == 5));
+    assert_eq!(editor(&host).source(), "");
+    assert!(host.focus(Some(EDITOR_ID), true));
+    let enter = |shift, repeat| {
+        ContentEvent::KeyInput(ContentKeyEvent {
+            key: Some(ControlKey::Enter),
+            down: true,
+            repeat,
+            modifiers: InputModifiers {
+                shift,
+                ..Default::default()
+            },
+            native_code: 36,
+            characters: String::new(),
+            characters_ignoring_modifiers: String::new(),
+        })
+    };
+    host.event(&ContentEvent::Preedit {
+        text: "ni".into(),
+        selection: 2..2,
+        clauses: vec![],
+        replacement: None,
+    });
+    host.event(&enter(false, false));
+    assert!(editor(&host).is_composing());
+    host.event(&ContentEvent::Commit {
+        text: "# 你".into(),
+        replacement: None,
+    });
+    host.event(&enter(true, false));
+    assert_eq!(editor(&host).source(), "# 你\n");
+    assert!(host.drain_actions().is_empty());
+    host.event(&enter(false, false));
+    host.event(&enter(false, true));
+    assert_eq!(
+        host.drain_actions(),
+        [ContentAction {
+            target: EDITOR_ID,
+            kind: ContentActionKind::Submit,
+            source: ContentActionSource::Keyboard,
+        }]
+    );
+    assert_eq!(editor(&host).source(), "# 你\n");
+}
+
+#[test]
+fn controlled_draft_requires_an_exact_acknowledgement_before_clear() {
+    let mut host = mount_editor("");
+    render_editor(&mut host, &mut TestTextHost::default());
+    assert!(host.focus(Some(EDITOR_ID), true));
+    host.event(&ContentEvent::Commit {
+        text: "**draft**".into(),
+        replacement: None,
+    });
+    let field = editor_mut(&mut host);
+    let version = field.version();
+    let selection = field.source_selection();
+    assert_eq!(
+        field
+            .apply_external_source(
+                &version,
+                "",
+                2,
+                ExternalSelection::Reset,
+                ExternalUndo::Reset
+            )
+            .unwrap(),
+        ExternalValueResult::Conflict(ExternalValueConflict::StaleBaseline)
+    );
+    assert_eq!(
+        field
+            .apply_external_source(
+                &version,
+                "**draft**",
+                2,
+                ExternalSelection::Preserve,
+                ExternalUndo::Preserve
+            )
+            .unwrap(),
+        ExternalValueResult::Applied {
+            changed: false,
+            document_changed: false
+        }
+    );
+    assert_eq!(field.source_selection(), selection);
+    field
+        .apply_external_source(
+            &field.version(),
+            "",
+            3,
+            ExternalSelection::Reset,
+            ExternalUndo::Transaction,
+        )
+        .unwrap();
+    assert_eq!(field.source(), "");
+    host.event(&ContentEvent::TextCommand(TextEditCommand::Undo));
+    assert_eq!(editor(&host).source(), "**draft**");
+}
+
+#[test]
 fn link_activation_via_accessibility_cmd_click_and_cmd_enter() {
     let source = "Read [Manual](docs/manual.md) now";
-    let mut host = mount_editor(source);
+    let field = MarkdownEditorContent::new("notes", 1, source)
+        .unwrap()
+        .with_viewport(TextViewport::Fixed(240.))
+        .with_submit_policy(TextSubmitPolicy::CommandEnter);
+    let mut host = ContentHost::new(Content::new(EDITOR_ID, field)).unwrap();
+    host.set_action_events(true);
     let mut text = TestTextHost::default();
     render_editor(&mut host, &mut text);
 
@@ -493,6 +608,7 @@ fn link_activation_via_accessibility_cmd_click_and_cmd_enter() {
     let actions = editor_mut(&mut host).drain_link_actions();
     assert_eq!(actions.len(), 1);
     assert_eq!(actions[0].source, ContentActionSource::Keyboard);
+    assert!(host.drain_actions().is_empty());
 }
 
 #[test]

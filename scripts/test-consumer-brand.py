@@ -129,8 +129,10 @@ class ConsumerBrandTests(unittest.TestCase):
             own_config = self.config(name,seed); shutil.copy2(own_config, project / 'BrandConfig.json')
             artifact = compiler.compile_artifact(project / 'BrandConfig.json', project / 'offline-design')
             env = dict(environment(), TEKESUI_DESIGN_ARTIFACT=str(artifact))
+            # Reconcile this standalone manifest with the copied workspace pins.
+            # Generating from scratch rejects yanked versions in a cold offline cache.
             lock_sync = subprocess.run(
-                ['cargo', 'generate-lockfile', '--offline', '--manifest-path', str(manifest)],
+                ['cargo', 'metadata', '--format-version', '1', '--offline', '--manifest-path', str(manifest)],
                 env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             )
             self.assertEqual(lock_sync.returncode, 0, lock_sync.stdout[-5000:])

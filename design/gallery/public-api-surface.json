@@ -1482,6 +1482,14 @@
       "reason": "Bidirectional UTF-16 Live-Preview Markdown projection model between canonical LF source and display text; not an independent component."
     },
     {
+      "api": "tekes_ui_controls::composition::MarkdownStyle",
+      "category": "component-support",
+      "components": [
+        "tui.markdown"
+      ],
+      "reason": "Optional UI-thread typography and spacing preferences for read-only RichContent Markdown documents."
+    },
+    {
       "api": "tekes_ui_controls::composition::MaxWidthContent",
       "category": "composition",
       "components": [],

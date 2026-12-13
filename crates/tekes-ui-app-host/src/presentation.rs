@@ -196,7 +196,7 @@ impl std::fmt::Debug for OthersListScroll {
             .finish()
     }
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Member {
     id: String,
     list_height: Option<f32>,
@@ -699,6 +699,12 @@ impl PresentationState {
         self.options.nav_width = width;
         Ok(())
     }
+    pub fn focus_fraction(&self) -> f32 {
+        self.options.focus_fraction
+    }
+    pub(crate) fn same_members(&self, other: &Self) -> bool {
+        self.members == other.members
+    }
     pub fn set_focus_fraction(&mut self, fraction: f32) -> Result<()> {
         ensure!(
             fraction.is_finite() && fraction > 0. && fraction < 1.,
@@ -735,7 +741,9 @@ impl PresentationState {
             .and_then(|m| m.list_height)
             .unwrap_or(0.)
     }
-    pub(crate) fn configured_nav_width(&self, area: Rect) -> f32 {
+    /// Configured sidebar allocation, including when hidden. Check nav_bar_visible
+    /// before subtracting this width and its divider from the visible workspace.
+    pub fn configured_nav_width(&self, area: Rect) -> f32 {
         if self.nav_bar_id().is_none() {
             return 0.;
         }

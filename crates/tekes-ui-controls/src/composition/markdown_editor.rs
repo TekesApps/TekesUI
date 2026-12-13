@@ -161,6 +161,19 @@ impl MarkdownEditorContent {
         self
     }
 
+    /// Opt into typed submission. The default keeps Enter as a newline.
+    /// Command-Enter on a link still activates the link first.
+    pub fn with_submit_policy(mut self, policy: TextSubmitPolicy) -> Self {
+        self.field.set_submit_policy(policy);
+        self
+    }
+
+    /// Show a hint while the original editor is empty and unfocused.
+    pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.field.set_placeholder(Some(placeholder.into()));
+        self
+    }
+
     pub fn with_label(mut self, label: impl Into<String>) -> Self {
         self.field.field.label = label.into();
         self
@@ -234,7 +247,11 @@ impl MarkdownEditorContent {
 
     pub fn block_geometry(&self) -> Vec<RichBlockGeometry> {
         let ranges = self.block_ranges();
-        block_geometry_for_ranges(&self.field.surface, &ranges)
+        block_geometry_for_ranges(
+            &self.field.surface,
+            &ranges,
+            MarkdownStyle::default().code_inset,
+        )
     }
 
     pub fn has_link_actions(&self) -> bool {
@@ -268,6 +285,8 @@ impl MarkdownEditorContent {
 
     /// Apply a controlled or streaming external Markdown source update at canonical
     /// LF coordinates while honoring local composition and unacknowledged edits.
+    /// A newer revision echoing the exact current source acknowledges local edits.
+    /// Use the current version and Preserve selection/undo for that acknowledgement.
     pub fn apply_external_source(
         &mut self,
         expected: &MarkdownEditorVersion,
@@ -367,7 +386,7 @@ impl MarkdownEditorContent {
         }
         if expected.source_epoch != self.source_epoch
             || expected.binding != ContentTextInput::local_binding(&self.field.surface)
-            || self.source != self.last_acknowledged.1
+            || (self.source != self.last_acknowledged.1 && next_source != self.source)
         {
             return Ok(Err(ExternalValueConflict::StaleBaseline));
         }
@@ -880,7 +899,15 @@ impl Component for MarkdownEditorContent {
             .filter(|b| b.kind() == RichBlockKind::Code)
             .map(|b| (b.body_display(), b.kind()))
             .collect();
-        paint_code_line_numbers(s, t, &self.field.surface, c, theme, &numbered);
+        paint_code_line_numbers(
+            s,
+            t,
+            &self.field.surface,
+            c,
+            theme,
+            &numbered,
+            MarkdownStyle::default().code_inset,
+        );
         let link_displays: Vec<_> = self
             .projection
             .links()
@@ -956,6 +983,9 @@ impl Component for MarkdownEditorContent {
         let reveal = r.changed;
         self.finish_delegated_input(was_frozen, before_rev, &mut r, reveal);
         r
+    }
+    fn action_kinds(&self, response: &ContentResponse) -> Vec<ContentActionKind> {
+        self.field.action_kinds(response)
     }
     fn key_event(&mut self, key: &ContentKeyEvent) -> ContentResponse {
         if key.down

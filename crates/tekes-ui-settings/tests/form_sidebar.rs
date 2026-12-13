@@ -157,13 +157,21 @@ fn shared_form_uses_real_controls_and_keeps_mounts_across_value_updates() {
             .component::<TextFieldContent>()
             .is_some()
     );
-    assert!(
-        form.host()
-            .get(ComponentId(101))
-            .unwrap()
-            .component::<SwitchContent>()
-            .is_some()
-    );
+    let switch = form
+        .host()
+        .get(ComponentId(101))
+        .unwrap()
+        .component::<SwitchContent>()
+        .unwrap();
+    assert_eq!(switch.label(), "");
+    let control = form
+        .host()
+        .semantics()
+        .into_iter()
+        .find(|node| node.id == ComponentId(101))
+        .unwrap();
+    assert_eq!(control.semantics.name, s.settings[1].label);
+    assert!(control.semantics.selected);
     assert!(
         form.host()
             .get(ComponentId(102))

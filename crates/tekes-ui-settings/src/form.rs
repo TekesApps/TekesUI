@@ -221,9 +221,10 @@ impl SettingsForm {
                 for (position, &(index, f)) in fields.iter().enumerate() {
                     let raw = draft.display(f);
                     let control = match f.kind {
-                        FieldType::Boolean => {
-                            Content::new(ids[index], SwitchContent::new("", raw == "true"))
-                        }
+                        FieldType::Boolean => Content::new(
+                            ids[index],
+                            SwitchContent::new("", raw == "true").with_accessible_name(&f.label),
+                        ),
                         FieldType::Enum if f.presentation == FieldPresentation::Radio => {
                             let mut radio = RadioGroupContent::new(
                                 &f.label,

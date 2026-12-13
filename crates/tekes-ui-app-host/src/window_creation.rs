@@ -340,7 +340,17 @@ mod tests {
         let original_instance = host.panel_mgr.panels[1].instance;
         host.panel_mgr.panels[1].seq = 27;
         host.close_container(&single).unwrap();
-        assert_eq!(host.create_container("inspector").unwrap(), single);
+        let mut window = crate::HostedWindow(host);
+        assert!(window.open_factory("unknown").is_err());
+        assert!(window.open_factory("inspector").unwrap());
+        assert!(
+            window
+                .presentation()
+                .unwrap()
+                .others_ids()
+                .contains(&single)
+        );
+        let mut host = window.0;
         assert_eq!(constructed.get(), 1);
         assert_eq!(host.panel_mgr.panels[1].instance, original_instance);
         assert_eq!(host.panel_mgr.panels[1].seq, 27);

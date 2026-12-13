@@ -119,6 +119,29 @@ impl Host {
         self.nav_mgr.navigation.as_ref().map(|nav| &nav.status)
     }
 
+    pub(crate) fn rebind_navigation(
+        &mut self,
+        data_root: Option<std::path::PathBuf>,
+        scope: crate::NavigationScope,
+        initial_entries: Vec<crate::navigation::Entry>,
+    ) -> Result<()> {
+        let nav = self
+            .nav_mgr
+            .navigation
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("window has no initialized navigation"))?;
+        nav.rebind_scope(data_root, scope, initial_entries)?;
+        self.nav_mgr.navigation_ack = None;
+        self.nav_mgr.navigation_order = None;
+        self.nav_mgr.navigation_content_seq.clear();
+        self.nav_mgr.navigation_title = None;
+        self.nav_mgr.recovery_surface = None;
+        if let Some(status) = nav.take_status_update() {
+            self.broadcast_navigation_status(&status);
+        }
+        Ok(())
+    }
+
     pub(super) fn navigation_confirmed(&self) -> bool {
         self.nav_mgr.navigation.as_ref().is_none_or(|nav| {
             nav.host.input_open && !nav.busy && nav.error.is_none() && nav.failure.is_none()
@@ -616,20 +639,10 @@ impl Host {
                             initial_entries,
                             window_title,
                         } => {
-                            self.nav_mgr.navigation_ack = None;
-                            self.nav_mgr.navigation_order = None;
-                            self.nav_mgr.navigation_content_seq.clear();
-                            self.nav_mgr.navigation_title = None;
-                            self.nav_mgr.recovery_surface = None;
+                            self.rebind_navigation(data_root, scope, initial_entries)?;
                             if let Some(title) = window_title {
                                 self.window_title = Some(title.clone());
                                 w.set_title(&title);
-                            }
-                            if let Some(nav) = &mut self.nav_mgr.navigation {
-                                nav.rebind_scope(data_root, scope, initial_entries)?;
-                                if let Some(status) = nav.take_status_update() {
-                                    self.broadcast_navigation_status(&status);
-                                }
                             }
                             w.request_redraw();
                             break;

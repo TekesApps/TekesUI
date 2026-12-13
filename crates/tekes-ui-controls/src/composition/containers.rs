@@ -52,7 +52,7 @@ impl StackContent {
         )
     }
 
-    /// Designate one child `ComponentId` to re-measure in the remaining main-axis space.
+    /// Designate one child `ComponentId` to measure in the remaining main-axis space.
     pub fn with_flexible_child(mut self, id: ComponentId) -> Self {
         self.flexible_child = Some(id);
         self
@@ -274,27 +274,22 @@ impl StackContent {
         available: Size,
         intrinsic: bool,
     ) -> Vec<MeasuredChild> {
-        let mut measured: Vec<_> = self
-            .children
-            .iter_mut()
-            .map(|c| {
-                if intrinsic {
-                    c.measure_intrinsic(text, available)
-                } else {
-                    c.measure(text, available)
-                }
-            })
-            .collect();
-        if let Some(i) = self
+        let flexible = self
             .flexible_child
-            .and_then(|id| self.children.iter().position(|c| c.id == id))
-        {
+            .and_then(|id| self.children.iter().position(|c| c.id == id));
+        let mut measured = Vec::with_capacity(self.children.len());
+        for (i, child) in self.children.iter_mut().enumerate() {
+            // Measuring a flexible subtree before its siblings doubles the
+            // work at each nesting level. Only its final constraint is useful.
+            if Some(i) != flexible {
+                measured.push(child.measure_content(text, available, intrinsic));
+            }
+        }
+        if let Some(i) = flexible {
             let horizontal = self.model.axis == Axis::Horizontal;
             let fixed = measured
                 .iter()
-                .enumerate()
-                .filter(|(n, _)| *n != i)
-                .map(|(_, m)| {
+                .map(|m| {
                     if horizontal {
                         m.size.width
                     } else {
@@ -314,11 +309,10 @@ impl StackContent {
             } else {
                 Size::new(available.width, left)
             };
-            measured[i] = if intrinsic {
-                self.children[i].measure_intrinsic(text, constrained)
-            } else {
-                self.children[i].measure(text, constrained)
-            };
+            measured.insert(
+                i,
+                self.children[i].measure_content(text, constrained, intrinsic),
+            );
         }
         measured
     }
@@ -1066,12 +1060,9 @@ impl Component for ScrollContent {
             .map(|c| c.measure(text, available).size.height)
             .collect();
         let mut height = insets.top + insets.bottom + child_heights.iter().sum::<f32>();
-        if self.scroll.scrollbar_requested(true)
-            && self.scroll.scroll_policy().1 != crate::ScrollPolicy::Disabled
-            && height > frame.size.height
-        {
-            let extra = self.overflow_gutter(bleed, insets.right);
-            width = (width - extra).max(0.);
+        let overflow_width = (width - self.overflow_gutter(bleed, insets.right)).max(0.);
+        if height > frame.size.height && overflow_width < width {
+            width = overflow_width;
             let available = Size::new(width, 1e8);
             child_heights = self
                 .children
@@ -1638,6 +1629,81 @@ mod section_and_insets_tests {
         }
     }
 
+    #[derive(Default)]
+    struct LabelMetrics(Vec<f32>);
+    impl ButtonTextRenderer for LabelMetrics {
+        fn measure(&mut self, value: &str, _: proposal::TextRole, width: f32) -> Size {
+            if value == "label" {
+                self.0.push(width);
+                Size::new(width, if width < 200. { 48. } else { 24. })
+            } else {
+                Size::new(40., 24.)
+            }
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: proposal::TextRole,
+            _: Rect,
+            _: ButtonTextAlign,
+            _: Rgba,
+        ) {
+        }
+    }
+
+    #[test]
+    fn nested_flexible_labels_measure_once_at_remaining_width() {
+        let mut label = Content::new(ComponentId(1), TextContent::new("label"));
+        for i in 1..=5 {
+            let fixed = Content::new(ComponentId(i * 2), TextContent::new("fixed"));
+            let row = StackContent::horizontal(4., vec![label, fixed])
+                .with_flexible_child(ComponentId(i * 2 - 1));
+            label = Content::new(ComponentId(i * 2 + 1), row);
+        }
+        for intrinsic in [false, true] {
+            let mut text = LabelMetrics::default();
+            let measured = label.measure_content(&mut text, Size::new(400., 100.), intrinsic);
+            eprintln!(
+                "intrinsic={intrinsic} label measures={} size={:?}",
+                text.0.len(),
+                measured.size
+            );
+            assert_eq!(measured.size, Size::new(400., 48.));
+            assert_eq!(text.0, [180.]);
+        }
+    }
+
+    #[test]
+    fn scrolling_settings_rows_remeasure_only_when_scrollbar_reduces_width() {
+        for padding in [16., 0.] {
+            let rows = (1..=100)
+                .map(|i| Content::new(ComponentId(i), TextContent::new("label")))
+                .collect();
+            let mut scroll = ScrollContent::document(Content::new(
+                ComponentId(101),
+                StackContent::vertical(0., rows),
+            ))
+            .content_padding(padding);
+            let frame = Rect::new(0., 0., 210., 100.);
+            let mut text = LabelMetrics::default();
+            scroll.arrange(&mut text, frame, frame);
+            assert!(scroll.scroll_by(0., 60.));
+            text.0.clear();
+            scroll.arrange(&mut text, frame, frame);
+            eprintln!(
+                "padding={padding} label measures={} widths={:?} offset={:?} limit={:?}",
+                text.0.len(),
+                text.0.iter().step_by(100).collect::<Vec<_>>(),
+                scroll.offset(),
+                scroll.max_offset()
+            );
+            assert_eq!(scroll.offset().y, 60.);
+            assert!(scroll.max_offset().y >= 4700.);
+            assert_eq!(text.0.len(), if padding == 16. { 200 } else { 300 });
+        }
+    }
+
     #[test]
     fn scroll_content_insets_and_flush_scrollbar_preserve_four_edge_geometry() {
         let mut scroll = ScrollContent::new(
@@ -1779,6 +1845,33 @@ mod section_and_insets_tests {
             host.get(ComponentId(21)).unwrap().frame().min_y(),
             host.get(ComponentId(23)).unwrap().frame().min_y()
         );
+    }
+
+    #[test]
+    fn centered_column_tracks_wide_and_narrow_scrolled_viewports() {
+        let column = Content::new(
+            ComponentId(2),
+            MaxWidthContent::centered(240., Content::new(ComponentId(3), TextContent::new("Row"))),
+        );
+        let mut host = ContentHost::new(Content::new(
+            ComponentId(1),
+            ScrollContent::document(column),
+        ))
+        .unwrap();
+        for width in [500., 200.] {
+            let frame = Rect::new(80., 12., width, 180.);
+            host.render(
+                &mut Scene::new(),
+                &mut Text,
+                frame,
+                frame,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+            let row = host.get(ComponentId(3)).unwrap().frame();
+            assert_eq!(row.center().x, frame.center().x);
+            assert_eq!(row.size.width, (width - 32.).min(240.));
+        }
     }
 
     #[test]
@@ -1959,6 +2052,7 @@ impl Component for ResponsiveGridContent {
 /// Single-child container capping measured and arranged width to `max_width`.
 #[derive(Debug)]
 pub struct MaxWidthContent {
+    centered: bool,
     max_width: f32,
     children: Vec<Content>,
     arranged_child: Option<(ComponentId, u64)>,
@@ -1967,9 +2061,18 @@ pub struct MaxWidthContent {
 impl MaxWidthContent {
     pub fn new(max_width: f32, child: Content) -> Self {
         Self {
+            centered: false,
             max_width: finite(max_width),
             children: vec![child],
             arranged_child: None,
+        }
+    }
+
+    /// Fill available width and center the capped child inside that allocation.
+    pub fn centered(max_width: f32, child: Content) -> Self {
+        Self {
+            centered: true,
+            ..Self::new(max_width, child)
         }
     }
 
@@ -2031,10 +2134,14 @@ impl Component for MaxWidthContent {
 
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
         self.arranged_child = None;
-        self.children[0].measure(
+        let mut measured = self.children[0].measure(
             text,
             Size::new(available.width.min(self.max_width), available.height),
-        )
+        );
+        if self.centered {
+            measured.size.width = available.width;
+        }
+        measured
     }
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
@@ -2048,7 +2155,12 @@ impl Component for MaxWidthContent {
         } else {
             frame.size.height
         };
-        let capped = Rect::new(frame.min_x(), frame.min_y(), width, height);
+        let x = if self.centered {
+            frame.min_x() + (frame.size.width - width) / 2.
+        } else {
+            frame.min_x()
+        };
+        let capped = Rect::new(x, frame.min_y(), width, height);
         self.children[0].arrange(text, capped, clip);
         self.arranged_child = self
             .children

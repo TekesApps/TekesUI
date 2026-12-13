@@ -1474,6 +1474,10 @@ impl Host {
             .iter()
             .position(|panel| panel.module_id == id)
             .unwrap();
+        self.cancel_presentation_input();
+        Ok(true)
+    }
+    fn cancel_presentation_input(&mut self) {
         self.cancel_toolbar_input();
         if let Some(header) = &mut self.layout.presentation_tabs {
             header.event(&ContentEvent::Cancel);
@@ -1484,7 +1488,6 @@ impl Host {
         self.layout.drag_split = None;
         self.layout.outer_view.cancel(&mut self.layout.outer);
         self.layout.inner_view.cancel(&mut self.layout.inner);
-        Ok(true)
     }
     pub(super) fn switch_workspace_focus(
         &mut self,
@@ -3581,6 +3584,81 @@ fn measure_presentation_toolbar_host(
     }
 }
 
+impl crate::HostedWindow {
+    /// Current presentation of the mounted containers, when configured.
+    pub fn presentation(&self) -> Option<&PresentationState> {
+        self.0.layout.presentation.as_ref()
+    }
+
+    /// Open a registered container using the same eligibility and lifetime
+    /// rules as the creation menu. Request redraw on true. During marked
+    /// input no factory is invoked and the caller may retry after composition.
+    pub fn open_factory(&mut self, factory_id: &str) -> Result<bool> {
+        let host = &mut self.0;
+        if host.composition_in_progress() {
+            return Ok(false);
+        }
+        host.open_creation_choice(&format!("create:{factory_id}"))?;
+        host.cancel_presentation_input();
+        Ok(true)
+    }
+
+    /// Apply a batch of static panel changes atomically, then request redraw
+    /// from the owning window. During IME composition the closure is skipped
+    /// and false tells the caller to retry after the marked text resolves.
+    pub fn update_presentation(
+        &mut self,
+        update: impl FnOnce(&mut PresentationState) -> Result<()>,
+    ) -> Result<bool> {
+        let host = &mut self.0;
+        if host.composition_in_progress() {
+            return Ok(false);
+        }
+        let current = host
+            .layout
+            .presentation
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("window has no presentation"))?;
+        let mut next = current.clone();
+        update(&mut next)?;
+        // A saved snapshot can predate creation or disposal of factory panels.
+        // Their close path must also retire resources and release dedup keys.
+        anyhow::ensure!(current.same_members(&next), "presentation members changed");
+        for panel in host
+            .panel_mgr
+            .panels
+            .iter()
+            .filter(|p| p.dispose_when_closed && !p.retired)
+        {
+            anyhow::ensure!(
+                next.focus_id() == panel.module_id || next.others_ids().contains(&panel.module_id),
+                "use the container close action for factory panels"
+            );
+        }
+        host.layout.presentation = Some(next);
+        host.cancel_presentation_input();
+        Ok(true)
+    }
+
+    /// Update the title used by the container toolbar and switcher on the
+    /// next redraw. Returns true if the caller should request a redraw.
+    pub fn set_container_title(&mut self, id: &str, title: impl Into<String>) -> Result<bool> {
+        let panel = self
+            .0
+            .panel_mgr
+            .panels
+            .iter_mut()
+            .find(|panel| !panel.retired && panel.module_id == id)
+            .ok_or_else(|| anyhow::anyhow!("unknown container: {id}"))?;
+        let title = title.into();
+        if panel.options.title.as_ref() == Some(&title) {
+            return Ok(false);
+        }
+        panel.options.title = Some(title);
+        Ok(true)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5188,6 +5266,75 @@ mod input_regressions {
             .unwrap();
         t52_refresh(host);
     }
+    fn paint_window_icons(host: &mut Host, now: std::time::Duration) -> Scene {
+        let whole = Rect::new(0., 0., 1200., 700.);
+        host.text.begin_frame(now, false);
+        // Real production declaration projection with icon capability; use
+        // existing prepared-image services, no GPU renderer or alternate widget.
+        let mut declarations = host.presentation_toolbar_declarations_with_icons(true);
+        let regions: Vec<_> = (0..host.panel_mgr.panels.len())
+            .map(|index| host.container_toolbar_regions(index, 1, whole, &test_band()))
+            .collect();
+        for (index, panel) in host.panel_mgr.panels.iter_mut().enumerate() {
+            panel
+                .mounted_toolbar
+                .sync(
+                    whole,
+                    regions[index].clone(),
+                    std::mem::take(&mut declarations[index]),
+                )
+                .unwrap();
+        }
+        let palette = host.palette();
+        render_test_tabs(
+            &mut host.panel_mgr.panels[1].mounted_toolbar.host,
+            &mut Scene::new(),
+            &mut host.text,
+            palette,
+        )
+        .unwrap();
+        let mut toolbar = Scene::new();
+        for panel in &mut host.panel_mgr.panels {
+            render_test_tabs(
+                &mut panel.mounted_toolbar.host,
+                &mut toolbar,
+                &mut host.text,
+                palette,
+            )
+            .unwrap();
+        }
+        let mut presentation = Scene::new();
+        host.paint_presentation(&mut presentation, whole, palette)
+            .unwrap();
+        let mut scene = Scene::new();
+        host.append_toolbar_layers(
+            &mut scene,
+            &toolbar,
+            &presentation,
+            &Scene::new(),
+            &Scene::new(),
+        )
+        .unwrap();
+        scene
+    }
+    #[test]
+    fn window_edge_icons_remain_direct_targets_at_110_percent() {
+        let mut zoomed = window_chrome_fixture();
+        zoomed.set_type_scale(1.1);
+        zoomed
+            .layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .toggle_others()
+            .unwrap();
+        t52_refresh(&mut zoomed);
+        paint_window_icons(&mut zoomed, std::time::Duration::ZERO);
+        for name in ["Hide NavBar", "Show Others"] {
+            let hit = t52_button(&zoomed, name);
+            assert!(zoomed.toolbar_target_at(hit.center()).is_some());
+        }
+    }
     #[test]
     fn t52_window_switch_icon_hover_reaches_original_button_and_survives_measure_paint() {
         use std::time::Duration;
@@ -5201,58 +5348,7 @@ mod input_regressions {
         }];
         host.panel_mgr.panels[1].options.focus_switch_command = Some(1);
         t52_refresh(&mut host);
-        let whole = Rect::new(0., 0., 1200., 700.);
-        let paint_icons = |host: &mut Host, now| {
-            host.text.begin_frame(now, false);
-            // Real production declaration projection with icon capability; use
-            // existing prepared-image services, no GPU renderer or alternate widget.
-            let mut declarations = host.presentation_toolbar_declarations_with_icons(true);
-            let regions: Vec<_> = (0..host.panel_mgr.panels.len())
-                .map(|index| host.container_toolbar_regions(index, 1, whole, &test_band()))
-                .collect();
-            for (index, panel) in host.panel_mgr.panels.iter_mut().enumerate() {
-                panel
-                    .mounted_toolbar
-                    .sync(
-                        whole,
-                        regions[index].clone(),
-                        std::mem::take(&mut declarations[index]),
-                    )
-                    .unwrap();
-            }
-            let palette = host.palette();
-            render_test_tabs(
-                &mut host.panel_mgr.panels[1].mounted_toolbar.host,
-                &mut Scene::new(),
-                &mut host.text,
-                palette,
-            )
-            .unwrap();
-            let mut toolbar = Scene::new();
-            for panel in &mut host.panel_mgr.panels {
-                render_test_tabs(
-                    &mut panel.mounted_toolbar.host,
-                    &mut toolbar,
-                    &mut host.text,
-                    palette,
-                )
-                .unwrap();
-            }
-            let mut presentation = Scene::new();
-            host.paint_presentation(&mut presentation, whole, palette)
-                .unwrap();
-            let mut scene = Scene::new();
-            host.append_toolbar_layers(
-                &mut scene,
-                &toolbar,
-                &presentation,
-                &Scene::new(),
-                &Scene::new(),
-            )
-            .unwrap();
-            scene
-        };
-        paint_icons(&mut host, Duration::ZERO);
+        paint_window_icons(&mut host, Duration::ZERO);
         let frame = t52_button(&host, "Switch to Others");
         let target = host.toolbar_target_at(frame.center()).unwrap();
         let pointer = ContentEvent::Pointer(PointerEvent {
@@ -5263,8 +5359,8 @@ mod input_regressions {
             modifiers: Default::default(),
         });
         host.dispatch_toolbar(target, &pointer).unwrap();
-        paint_icons(&mut host, Duration::from_millis(10));
-        let scene = paint_icons(&mut host, Duration::from_millis(500));
+        paint_window_icons(&mut host, Duration::from_millis(10));
+        let scene = paint_window_icons(&mut host, Duration::from_millis(500));
         let hover = tekes_ui_tokens::surface_palette::resolve_surface(
             host.palette(),
             "toolbar",
@@ -5283,8 +5379,8 @@ mod input_regressions {
         );
         host.dispatch_toolbar(target, &ContentEvent::PointerMove(Point::new(-1., -1.)))
             .unwrap();
-        paint_icons(&mut host, Duration::from_millis(510));
-        let scene = paint_icons(&mut host, Duration::from_millis(1000));
+        paint_window_icons(&mut host, Duration::from_millis(510));
+        let scene = paint_window_icons(&mut host, Duration::from_millis(1000));
         let rest = tekes_ui_tokens::surface_palette::resolve_surface(
             host.palette(),
             "toolbar",
