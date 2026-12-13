@@ -1,4 +1,4 @@
-//! Native macOS path pickers and secure text entry.
+//! Native macOS file and color pickers and secure text entry.
 
 use std::path::PathBuf;
 
@@ -92,6 +92,71 @@ pub fn pick_file(_initial_dir: Option<&str>) -> Option<PathBuf> {
     None
 }
 
+/// Edit an opaque sRGB color in a native color well. Only confirmation
+/// returns a value. Cancellation, a non-main-thread call or a color that
+/// cannot be represented in sRGB leaves the caller's draft untouched.
+#[cfg(target_os = "macos")]
+pub fn pick_rgb(title: &str, initial: [u8; 3]) -> Option<[u8; 3]> {
+    use objc2::{MainThreadMarker, MainThreadOnly};
+    use objc2_app_kit::{
+        NSAlert, NSAlertFirstButtonReturn, NSColor, NSColorPanel, NSColorSpace, NSColorWell,
+        NSColorWellStyle,
+    };
+    use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+
+    let mtm = MainThreadMarker::new()?;
+    let alert = NSAlert::new(mtm);
+    alert.setMessageText(&NSString::from_str(title));
+    let well = NSColorWell::initWithFrame(
+        NSColorWell::alloc(mtm),
+        NSRect::new(NSPoint::new(0., 0.), NSSize::new(160., 32.)),
+    );
+    if objc2::available!(macos = 13.0) {
+        well.setColorWellStyle(NSColorWellStyle::Expanded);
+    }
+    if objc2::available!(macos = 14.0) {
+        well.setSupportsAlpha(false);
+    }
+    let [r, g, b] = initial.map(|channel| f64::from(channel) / 255.);
+    well.setColor(&NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, 1.));
+    alert.setAccessoryView(Some(&well));
+    alert.addButtonWithTitle(&NSString::from_str("OK"));
+    alert
+        .addButtonWithTitle(&NSString::from_str("Cancel"))
+        .setKeyEquivalent(&NSString::from_str("\u{1b}"));
+    alert.window().setInitialFirstResponder(Some(&well));
+    // AppKit shares the full color panel across wells and windows. Only
+    // dismiss a panel that was opened for this dialog.
+    let panel_visible = || {
+        NSColorPanel::sharedColorPanelExists(mtm) && NSColorPanel::sharedColorPanel(mtm).isVisible()
+    };
+    let already_visible = panel_visible();
+    let confirmed = alert.runModal() == NSAlertFirstButtonReturn;
+    well.deactivate();
+    if !already_visible && panel_visible() {
+        NSColorPanel::sharedColorPanel(mtm).orderOut(None);
+    }
+    if !confirmed {
+        return None;
+    }
+    let color = well
+        .color()
+        .colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
+    Some(
+        [
+            color.redComponent(),
+            color.greenComponent(),
+            color.blueComponent(),
+        ]
+        .map(|channel| (channel.clamp(0., 1.) * 255.).round() as u8),
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn pick_rgb(_title: &str, _initial: [u8; 3]) -> Option<[u8; 3]> {
+    None
+}
+
 /// Ask for a secret in a fresh native secure field without populating the
 /// application's editor, undo history or draft. Only confirmation reads it.
 /// The caller owns the returned plaintext and its storage policy.
@@ -141,6 +206,7 @@ mod tests {
         std::thread::spawn(|| {
             assert!(pick_directory(&DirectoryPickerOptions::default()).is_none());
             assert!(pick_file(None).is_none());
+            assert!(pick_rgb("Color", [12, 34, 56]).is_none());
             assert!(prompt_secret("Title", "Message").is_none());
         })
         .join()

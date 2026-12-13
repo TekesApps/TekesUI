@@ -11,6 +11,8 @@ use std::{
 };
 use tekes_ui_text::Paragraph;
 
+mod profile;
+pub use profile::{MarkdownBlockStyle, MarkdownColor, MarkdownInk, MarkdownProfile};
 pub(super) mod syntax;
 use syntax::CodeSpan;
 
@@ -20,21 +22,10 @@ enum RichInk {
     DiffAdded,
     DiffRemoved,
     CodeToken(&'static str),
+    Block(RichBlockKind),
 }
 
 impl RichInk {
-    const COUNT: usize = 7;
-
-    const ALL: [Self; Self::COUNT] = [
-        Self::Default,
-        Self::DiffAdded,
-        Self::DiffRemoved,
-        Self::CodeToken("c-code-keyword"),
-        Self::CodeToken("c-code-string"),
-        Self::CodeToken("c-code-number"),
-        Self::CodeToken("c-code-comment"),
-    ];
-
     fn from_diff(kind: RichBlockKind) -> Self {
         match kind {
             RichBlockKind::Diff {
@@ -47,22 +38,32 @@ impl RichInk {
         }
     }
 
-    fn slot_index(self) -> usize {
-        match self {
-            Self::Default => 0,
-            Self::DiffAdded => 1,
-            Self::DiffRemoved => 2,
-            Self::CodeToken("c-code-keyword") => 3,
-            Self::CodeToken("c-code-string") => 4,
-            Self::CodeToken("c-code-number") => 5,
-            Self::CodeToken("c-code-comment") => 6,
-            Self::CodeToken(_) => 0,
+    fn resolve(
+        self,
+        palette: Palette,
+        default_ink: Rgba,
+        profile: Option<&MarkdownProfile>,
+    ) -> Rgba {
+        if let Some(style) = profile {
+            match self {
+                Self::Block(kind) => return style.block(kind).ink.resolve(palette),
+                Self::CodeToken(key) => {
+                    return match key {
+                        "c-code-keyword" => style.code_keyword,
+                        "c-code-string" => style.code_string,
+                        "c-code-number" => style.code_number,
+                        "c-code-comment" => style.code_comment,
+                        "c-code-type" => style.code_type,
+                        "c-code-function" => style.code_function,
+                        _ => unreachable!("known syntax category"),
+                    }
+                    .resolve(palette);
+                }
+                _ => {}
+            }
         }
-    }
-
-    fn resolve(self, palette: Palette, default_ink: Rgba) -> Rgba {
         match self {
-            Self::Default => default_ink,
+            Self::Default | Self::Block(_) => default_ink,
             Self::DiffAdded => palette.color("status-succeeded").unwrap(),
             Self::DiffRemoved => palette.color("status-failed").unwrap(),
             Self::CodeToken(key) => palette.color(key).expect("shared code token"),
@@ -87,7 +88,13 @@ impl CachedRichPaint {
         blocks: &[(Range<usize>, RichBlockKind)],
         code_spans: &[CodeSpan],
     ) -> Self {
-        Self::build_ranges_with_weak(Rc::downgrade(paragraph), paragraph, blocks, code_spans)
+        Self::build_ranges_with_weak(
+            Rc::downgrade(paragraph),
+            paragraph,
+            blocks,
+            code_spans,
+            false,
+        )
     }
 
     pub(super) fn build_ranges_with_weak(
@@ -95,6 +102,7 @@ impl CachedRichPaint {
         paragraph: &Paragraph,
         blocks: &[(Range<usize>, RichBlockKind)],
         code_spans: &[CodeSpan],
+        detailed: bool,
     ) -> Self {
         let has_diff_ink = blocks.iter().any(|(_, kind)| {
             matches!(
@@ -104,7 +112,7 @@ impl CachedRichPaint {
                 }
             )
         });
-        if code_spans.is_empty() && !has_diff_ink {
+        if !detailed && code_spans.is_empty() && !has_diff_ink {
             return Self {
                 source,
                 plain: true,
@@ -112,7 +120,14 @@ impl CachedRichPaint {
             };
         }
 
-        let mut buckets: [Vec<tekes_ui_text::Line>; RichInk::COUNT] = Default::default();
+        let mut buckets: Vec<(RichInk, Vec<tekes_ui_text::Line>)> = Vec::new();
+        let mut push = |ink: RichInk, line| {
+            if let Some((_, lines)) = buckets.iter_mut().find(|(key, _)| *key == ink) {
+                lines.push(line);
+            } else {
+                buckets.push((ink, vec![line]));
+            }
+        };
         let mut block_idx = 0usize;
         let mut span_idx = 0usize;
         let mut cached_block_idx = usize::MAX;
@@ -123,11 +138,11 @@ impl CachedRichPaint {
                 block_idx += 1;
             }
             let Some((block_display, block_kind)) = blocks.get(block_idx) else {
-                buckets[RichInk::Default.slot_index()].push(line.clone());
+                push(RichInk::Default, line.clone());
                 continue;
             };
             if !(line.utf16.start < block_display.end && line.utf16.end > block_display.start) {
-                buckets[RichInk::Default.slot_index()].push(line.clone());
+                push(RichInk::Default, line.clone());
                 continue;
             }
             if cached_block_idx != block_idx {
@@ -144,16 +159,20 @@ impl CachedRichPaint {
                 block_span_range = span_idx..end;
                 span_idx = end;
             }
-            let base_ink = RichInk::from_diff(*block_kind);
+            let base_ink = if detailed && !matches!(block_kind, RichBlockKind::Diff { .. }) {
+                RichInk::Block(*block_kind)
+            } else {
+                RichInk::from_diff(*block_kind)
+            };
             let block_spans = &code_spans[block_span_range.clone()];
             if block_spans.is_empty() {
-                buckets[base_ink.slot_index()].push(line.clone());
+                push(base_ink, line.clone());
                 continue;
             }
 
-            let mut line_runs: [Vec<tekes_ui_text::ShapedRun>; 5] = Default::default();
+            let mut line_runs: [Vec<tekes_ui_text::ShapedRun>; 7] = Default::default();
             for run in &line.runs {
-                let mut split_glyphs: [Vec<tekes_ui_text::ShapedGlyph>; 5] = Default::default();
+                let mut split_glyphs: [Vec<tekes_ui_text::ShapedGlyph>; 7] = Default::default();
                 for glyph in &run.glyphs {
                     let cluster_start = glyph.cluster_utf16.start;
                     let found =
@@ -166,6 +185,8 @@ impl CachedRichPaint {
                             "c-code-string" => 2,
                             "c-code-number" => 3,
                             "c-code-comment" => 4,
+                            "c-code-type" if detailed => 5,
+                            "c-code-function" if detailed => 6,
                             _ => 0,
                         });
                     split_glyphs[token_slot].push(glyph.clone());
@@ -190,32 +211,35 @@ impl CachedRichPaint {
                     2 => RichInk::CodeToken("c-code-string"),
                     3 => RichInk::CodeToken("c-code-number"),
                     4 => RichInk::CodeToken("c-code-comment"),
+                    5 => RichInk::CodeToken("c-code-type"),
+                    6 => RichInk::CodeToken("c-code-function"),
                     _ => unreachable!(),
                 };
-                buckets[target_ink.slot_index()].push(tekes_ui_text::Line {
-                    index: line.index,
-                    utf16: line.utf16.clone(),
-                    bytes: line.bytes.clone(),
-                    ascent: line.ascent,
-                    descent: line.descent,
-                    leading: line.leading,
-                    height: line.height,
-                    top: line.top,
-                    baseline_y: line.baseline_y,
-                    width: line.width,
-                    width_trimmed: line.width_trimmed,
-                    runs,
-                    carets: line.carets.clone(),
-                    graphemes: line.graphemes.clone(),
-                    has_newline: line.has_newline,
-                });
+                push(
+                    target_ink,
+                    tekes_ui_text::Line {
+                        index: line.index,
+                        utf16: line.utf16.clone(),
+                        bytes: line.bytes.clone(),
+                        ascent: line.ascent,
+                        descent: line.descent,
+                        leading: line.leading,
+                        height: line.height,
+                        top: line.top,
+                        baseline_y: line.baseline_y,
+                        width: line.width,
+                        width_trimmed: line.width_trimmed,
+                        runs,
+                        carets: line.carets.clone(),
+                        graphemes: line.graphemes.clone(),
+                        has_newline: line.has_newline,
+                    },
+                );
             }
         }
 
-        let batches = RichInk::ALL
+        let batches = buckets
             .into_iter()
-            .zip(buckets)
-            .filter(|(_, lines)| !lines.is_empty())
             .map(|(ink, lines)| {
                 (
                     ink,
@@ -309,21 +333,40 @@ impl Default for MarkdownStyle {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ReaderPreferences {
+    roles: MarkdownStyle,
+    profile: Option<Rc<MarkdownProfile>>,
+}
+
 mod preferences {
     thread_local! {
-        pub(super) static STYLE: std::cell::Cell<super::MarkdownStyle> = std::cell::Cell::default();
+        pub(super) static STYLE: std::cell::RefCell<super::ReaderPreferences> = std::cell::RefCell::default();
     }
 }
 
-/// Install preferences for opted-in readers on this UI thread.
-/// Request layout in the host after changing preferences.
+/// Install role-based preferences for opted-in readers on this UI thread,
+/// replacing any detailed profile. Request layout in the host after changes.
 pub fn set_markdown_style(style: MarkdownStyle) {
-    preferences::STYLE.set(style);
+    preferences::STYLE.replace(ReaderPreferences {
+        roles: style,
+        profile: None,
+    });
+}
+
+/// Install resolved block styles for opted-in Markdown readers on this UI thread.
+/// Request layout after changing preferences. Hosts without styled text shaping
+/// use role-based fonts with the profile's geometry and colors.
+pub fn set_markdown_profile(profile: MarkdownProfile) {
+    preferences::STYLE.replace(ReaderPreferences {
+        roles: MarkdownStyle::default(),
+        profile: Some(Rc::new(profile)),
+    });
 }
 
 #[derive(Debug)]
 pub struct RichContent {
-    preferences: Option<MarkdownStyle>,
+    preferences: Option<ReaderPreferences>,
     field: TextFieldContent,
     code_spans: Vec<CodeSpan>,
     paint_cache: Option<CachedRichPaint>,
@@ -381,21 +424,21 @@ impl RichContent {
     /// Follow the UI thread's Markdown style on each layout and paint.
     /// Plain readers, the editor and diff views need no preferences.
     pub fn with_markdown_preferences(mut self) -> Self {
-        self.preferences = Some(preferences::STYLE.get());
+        self.preferences = Some(preferences::STYLE.with_borrow(Clone::clone));
         self.field.surface.invalidate_text_layout();
         self
     }
 
     fn specs(&mut self) -> Vec<ShapedBlockSpec> {
         if let Some(style) = &mut self.preferences {
-            let latest = preferences::STYLE.get();
+            let latest = preferences::STYLE.with_borrow(Clone::clone);
             if latest != *style {
                 *style = latest;
                 self.field.surface.invalidate_text_layout();
                 self.paint_cache = None;
             }
         }
-        document_specs(&self.document, self.preferences)
+        document_specs(&self.document, self.preferences.as_ref().map(|p| p.roles))
     }
 
     pub fn document(&self) -> &RichDocument {
@@ -483,7 +526,17 @@ impl RichContent {
         block_geometry_for_ranges(
             &self.field.surface,
             &ranges,
-            self.preferences.unwrap_or_default().code_inset,
+            self.preferences.as_ref().map_or_else(
+                || f32::from(MarkdownStyle::default().code_inset),
+                |style| {
+                    style
+                        .profile
+                        .as_ref()
+                        .map_or(f32::from(style.roles.code_inset), |profile| {
+                            profile.code_inset_vertical * self.field.surface.type_scale()
+                        })
+                },
+            ),
         )
     }
     fn link_rects(&self, index: usize) -> Vec<Rect> {
@@ -535,7 +588,7 @@ impl Component for RichContent {
         let specs = self.specs();
         self.field.measure(
             &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None)
-                .with_style(self.preferences),
+                .with_style(self.preferences.as_ref()),
             a,
         )
     }
@@ -543,7 +596,7 @@ impl Component for RichContent {
         let specs = self.specs();
         self.field.arrange(
             &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None)
-                .with_style(self.preferences),
+                .with_style(self.preferences.as_ref()),
             f,
             c,
         )
@@ -552,7 +605,7 @@ impl Component for RichContent {
         let specs = self.specs();
         self.field.prepare_text_input(
             &mut RichRenderer::new(t, &specs, &[], &self.code_spans, None, None)
-                .with_style(self.preferences),
+                .with_style(self.preferences.as_ref()),
             f,
             c,
         );
@@ -568,10 +621,14 @@ impl Component for RichContent {
                     .iter()
                     .map(|b| (b.display.clone(), b.kind))
                     .collect();
-                self.paint_cache = Some(CachedRichPaint::build_ranges(
+                self.paint_cache = Some(CachedRichPaint::build_ranges_with_weak(
+                    Rc::downgrade(paragraph),
                     paragraph,
                     &ranges,
                     &self.code_spans,
+                    self.preferences
+                        .as_ref()
+                        .is_some_and(|p| p.profile.is_some()),
                 ));
             }
         } else {
@@ -589,9 +646,14 @@ impl Component for RichContent {
         // Prepare the same retained layout before painting surfaces. TextSurface
         // paints selection before glyphs, so backgrounds must precede its paint.
         self.prepare_text_input(t, f, c);
-        paint_code_surfaces(s, t, theme, &self.block_geometry(), |index| {
-            self.document.blocks()[index].kind
-        });
+        paint_code_surfaces(
+            s,
+            t,
+            theme,
+            &self.block_geometry(),
+            self.preferences.as_ref().and_then(|p| p.profile.as_deref()),
+            |index| self.document.blocks()[index].kind,
+        );
         let block_ranges: Vec<_> = self
             .document
             .blocks()
@@ -609,16 +671,20 @@ impl Component for RichContent {
                 self.paint_cache.as_ref(),
                 Some(theme.palette),
             )
-            .with_style(self.preferences),
+            .with_style(self.preferences.as_ref()),
             f,
             c,
             theme,
         );
+        let preferences = self.preferences.clone().unwrap_or_default();
         let numbered: Vec<_> = self
             .document
             .blocks()
             .iter()
-            .filter(|b| matches!(b.kind, RichBlockKind::Code | RichBlockKind::Diff { .. }))
+            .filter(|b| {
+                matches!(b.kind, RichBlockKind::Diff { .. })
+                    || (b.kind == RichBlockKind::Code && preferences.profile.is_none())
+            })
             .map(|b| (b.display.clone(), b.kind))
             .collect();
         paint_code_line_numbers(
@@ -628,7 +694,7 @@ impl Component for RichContent {
             c,
             theme,
             &numbered,
-            self.preferences.unwrap_or_default().code_inset,
+            preferences.roles.code_inset,
         );
         paint_link_underlines(
             s,
@@ -734,7 +800,7 @@ impl Component for RichContent {
 }
 
 pub(super) struct RichRenderer<'a> {
-    style: MarkdownStyle,
+    style: ReaderPreferences,
     host: &'a mut dyn ButtonTextRenderer,
     specs: &'a [ShapedBlockSpec],
     block_ranges: &'a [(Range<usize>, RichBlockKind)],
@@ -797,14 +863,18 @@ impl TextSurfaceHost for RichRenderer<'_> {
             return host.shape_surface(text, role, width);
         }
         Rc::new(shape_block_sequence(
-            host, text, self.specs, width, self.style,
+            host,
+            text,
+            self.specs,
+            width,
+            &self.style,
         ))
     }
 }
 impl RichRenderer<'_> {
-    fn with_style(mut self, style: Option<MarkdownStyle>) -> Self {
+    fn with_style(mut self, style: Option<&ReaderPreferences>) -> Self {
         if let Some(style) = style {
-            self.style = style;
+            self.style = style.clone();
         }
         self
     }
@@ -820,7 +890,7 @@ impl RichRenderer<'_> {
             .text_surface_host()
             .map_or((1., true), |text| (text.type_scale(), text.caret_visible()));
         RichRenderer {
-            style: MarkdownStyle::default(),
+            style: ReaderPreferences::default(),
             host,
             specs,
             block_ranges,
@@ -846,6 +916,7 @@ impl TextSurfaceTextRenderer for RichRenderer<'_> {
                     p,
                     self.block_ranges,
                     self.code_spans,
+                    self.style.profile.is_some(),
                 );
                 &fallback
             };
@@ -854,7 +925,13 @@ impl TextSurfaceTextRenderer for RichRenderer<'_> {
                 return;
             }
             for (rich_ink, batch) in &cache.batches {
-                host.push_visible(s, batch, origin, rich_ink.resolve(palette, ink), clip);
+                host.push_visible(
+                    s,
+                    batch,
+                    origin,
+                    rich_ink.resolve(palette, ink, self.style.profile.as_deref()),
+                    clip,
+                );
             }
         } else {
             host.push_visible(s, p, origin, ink, clip);
@@ -907,12 +984,12 @@ fn document_specs(document: &RichDocument, style: Option<MarkdownStyle>) -> Vec<
         .collect()
 }
 
-pub(super) fn shape_block_sequence(
+fn shape_block_sequence(
     host: &mut dyn TextSurfaceHost,
     text: &str,
     specs: &[ShapedBlockSpec],
     width: Option<f32>,
-    style: MarkdownStyle,
+    style: &ReaderPreferences,
 ) -> Paragraph {
     let units: Vec<_> = text.encode_utf16().collect();
     let mut result = Paragraph {
@@ -929,7 +1006,10 @@ pub(super) fn shape_block_sequence(
     let has_diff = specs
         .iter()
         .any(|block| matches!(block.kind, RichBlockKind::Diff { .. }));
-    let code_gutter = if has_gutter {
+    let profile = style.profile.as_deref().filter(|_| !has_diff);
+    let scale = host.type_scale();
+    // The detailed reader follows native Markdown's unnumbered code surface.
+    let code_gutter = if has_gutter && profile.is_none() {
         let number_w = host
             .shape_surface(
                 &line_number_sample_str(text),
@@ -965,14 +1045,41 @@ pub(super) fn shape_block_sequence(
         } else {
             0.
         };
-        let inset = code_inset(block.kind, style.code_inset) as f64;
-        y += inset;
+        let (inset, vertical) = match (profile, block.kind) {
+            (Some(profile), RichBlockKind::Code) => (
+                f64::from(profile.code_inset_horizontal * scale),
+                f64::from(profile.code_inset_vertical * scale),
+            ),
+            _ => {
+                let inset = f64::from(code_inset(block.kind, style.roles.code_inset));
+                (inset, inset)
+            }
+        };
+        y += vertical;
         let text_offset = gutter + inset;
-        let paragraph = host.shape_surface(
-            &value,
-            block.role,
-            width.map(|w| (w - gutter as f32 - 2. * inset as f32).max(0.)),
-        );
+        let available = width.map(|w| (w - gutter as f32 - 2. * inset as f32).max(0.));
+        let paragraph = profile
+            .and_then(|profile| {
+                let face = profile.block(block.kind);
+                let size = face.size * scale;
+                let font = tekes_ui_text::TextStyle {
+                    family: face
+                        .family
+                        .as_ref()
+                        .map_or(tekes_ui_text::FontFamily::SystemUi, |name| {
+                            tekes_ui_text::FontFamily::Named(name.clone())
+                        }),
+                    size,
+                    weight: face.weight,
+                };
+                host.shape_styled_surface(
+                    &value,
+                    &font,
+                    size * face.line_height_multiple,
+                    available,
+                )
+            })
+            .unwrap_or_else(|| host.shape_surface(&value, block.role, available));
         result.default_line_height = result
             .default_line_height
             .max(paragraph.default_line_height);
@@ -1030,9 +1137,7 @@ pub(super) fn shape_block_sequence(
                 .lines
                 .first()
                 .map_or(paragraph.default_line_height, |l| l.height)
-                .max(f64::from(
-                    block.role.style().line_height * host.type_scale(),
-                ));
+                .max(paragraph.default_line_height);
             let ascent = paragraph
                 .lines
                 .first()
@@ -1060,14 +1165,25 @@ pub(super) fn shape_block_sequence(
             });
             result.width = result.width.max(text_offset + inset);
         }
-        y = result.lines.last().map_or(y, |line| line.top + line.height) + inset;
+        y = result.lines.last().map_or(y, |line| line.top + line.height) + vertical;
         if index + 1 < specs.len() && block.gap_after {
             let is_diff_pair = matches!(block.kind, RichBlockKind::Diff { .. })
                 && matches!(specs[index + 1].kind, RichBlockKind::Diff { .. });
-            y += if is_diff_pair {
+            y += if let Some(profile) = profile {
+                let next = specs[index + 1].kind;
+                let gap = if block.kind == RichBlockKind::Bullet && next == RichBlockKind::Bullet {
+                    profile.list_item_gap
+                } else {
+                    profile
+                        .block(block.kind)
+                        .below
+                        .max(profile.block(next).above)
+                };
+                f64::from(gap * scale)
+            } else if is_diff_pair {
                 tekes_ui_tokens::Spacing::Micro.value() as f64 * f64::from(host.type_scale())
             } else {
-                f64::from(style.block_gap)
+                f64::from(style.roles.block_gap)
             };
         }
         byte_offset += value.len();
@@ -1077,9 +1193,9 @@ pub(super) fn shape_block_sequence(
 }
 
 // Match the existing CodeBlockView surface inset; it is part of text geometry.
-fn code_inset(kind: RichBlockKind, inset: u8) -> f32 {
+fn code_inset(kind: RichBlockKind, inset: impl Into<f32>) -> f32 {
     if kind == RichBlockKind::Code {
-        f32::from(inset)
+        inset.into()
     } else {
         0.
     }
@@ -1100,7 +1216,7 @@ pub(super) fn order_document_carets(carets: &mut [(usize, Rect)]) {
 pub(super) fn block_geometry_for_ranges(
     surface: &TextSurface,
     ranges: &[(Range<usize>, RichBlockKind)],
-    inset: u8,
+    inset: f32,
 ) -> Vec<RichBlockGeometry> {
     let Some(paragraph) = surface
         .paragraph
@@ -1168,6 +1284,7 @@ pub(super) fn paint_code_surfaces(
     t: &mut dyn ButtonTextRenderer,
     theme: ContentTheme,
     geometry: &[RichBlockGeometry],
+    profile: Option<&MarkdownProfile>,
     kind_at: impl Fn(usize) -> RichBlockKind,
 ) {
     for block in geometry {
@@ -1175,13 +1292,24 @@ pub(super) fn paint_code_surfaces(
             && let Some(visible) = block.visible
         {
             s.push_clip(visible);
-            crate::paint::surface_kind_at_scale(
-                s,
-                block.frame,
-                theme.palette,
-                crate::paint::SurfaceKind::Code,
-                t.backing_scale(),
-            );
+            if let Some(profile) = profile {
+                let scale = t.text_surface_host().map_or(1., |host| host.type_scale());
+                s.push_quad(
+                    tekes_ui_scene::Quad::new(
+                        block.frame,
+                        profile.code_fill.resolve(theme.palette),
+                    )
+                    .with_corner_radius(profile.code_corner_radius * scale),
+                );
+            } else {
+                crate::paint::surface_kind_at_scale(
+                    s,
+                    block.frame,
+                    theme.palette,
+                    crate::paint::SurfaceKind::Code,
+                    t.backing_scale(),
+                );
+            }
             s.pop_clip();
         }
     }

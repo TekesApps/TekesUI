@@ -1315,6 +1315,14 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         &mut actual,
         "tekes_ui_controls::composition::ListRowDisplay",
     );
+    public_type::<tekes_ui_controls::composition::MarkdownBlockStyle>(
+        &mut actual,
+        "tekes_ui_controls::composition::MarkdownBlockStyle",
+    );
+    public_type::<tekes_ui_controls::composition::MarkdownColor>(
+        &mut actual,
+        "tekes_ui_controls::composition::MarkdownColor",
+    );
     public_type::<tekes_ui_controls::composition::MarkdownEditorContent>(
         &mut actual,
         "tekes_ui_controls::composition::MarkdownEditorContent",
@@ -1327,6 +1335,10 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         &mut actual,
         "tekes_ui_controls::composition::MarkdownEditorVersion",
     );
+    public_type::<tekes_ui_controls::composition::MarkdownInk>(
+        &mut actual,
+        "tekes_ui_controls::composition::MarkdownInk",
+    );
     public_type::<tekes_ui_controls::composition::MarkdownInlineKind>(
         &mut actual,
         "tekes_ui_controls::composition::MarkdownInlineKind",
@@ -1334,6 +1346,10 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
     public_type::<tekes_ui_controls::composition::MarkdownInlineSpan>(
         &mut actual,
         "tekes_ui_controls::composition::MarkdownInlineSpan",
+    );
+    public_type::<tekes_ui_controls::composition::MarkdownProfile>(
+        &mut actual,
+        "tekes_ui_controls::composition::MarkdownProfile",
     );
     public_type::<tekes_ui_controls::composition::MarkdownProjectedBlock>(
         &mut actual,
@@ -1423,7 +1439,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::composition::NumberFieldContent",
     );
     #[allow(dead_code)]
-    fn public_trait_217<T: tekes_ui_controls::composition::NumberFormat + ?Sized>() {}
+    fn public_trait_221<T: tekes_ui_controls::composition::NumberFormat + ?Sized>() {}
     actual.push("tekes_ui_controls::composition::NumberFormat");
     public_type::<tekes_ui_controls::composition::NumberParseError>(
         &mut actual,
@@ -2332,7 +2348,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::layout_view::IconLayout",
     );
     #[allow(dead_code)]
-    fn public_trait_443<T: tekes_ui_controls::layout_view::IconRenderer + ?Sized>() {}
+    fn public_trait_447<T: tekes_ui_controls::layout_view::IconRenderer + ?Sized>() {}
     actual.push("tekes_ui_controls::layout_view::IconRenderer");
     public_type::<tekes_ui_controls::layout_view::IconView>(
         &mut actual,

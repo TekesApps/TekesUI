@@ -122,6 +122,16 @@ impl tekes_ui_controls::TextSurfaceTextRenderer for Text {
 }
 
 impl tekes_ui_controls::TextSurfaceHost for Text {
+    fn shape_styled_surface(
+        &mut self,
+        text: &str,
+        style: &tekes_ui_text::TextStyle,
+        minimum_line_height: f32,
+        width: Option<f32>,
+    ) -> Option<Rc<tekes_ui_text::Paragraph>> {
+        self.0
+            .shape_styled_surface(text, style, minimum_line_height, width)
+    }
     fn shape_system_text_with_weight(
         &mut self,
         value: &str,
@@ -198,6 +208,99 @@ mod tests {
         push_paragraph,
     };
     use tekes_ui_tokens::Theme;
+
+    #[test]
+    fn markdown_profile_zoom_reflow_and_paint_share_coretext_geometry() {
+        use tekes_ui_scene::Primitive;
+        use tekes_ui_tokens::Palette;
+        let mut text = Text::new();
+        text.set_body_size(proposal::TextRole::UiBody.style().size * 1.5);
+        text.begin_frame(std::time::Duration::ZERO, false);
+        let mut profile = MarkdownProfile::default();
+        profile.headings[0].size = 20.5;
+        profile.headings[0].below = 6.25;
+        profile.body.above = 9.5;
+        profile.body.ink = MarkdownInk::Custom(MarkdownColor {
+            light: [0.1, 0.2, 0.3, 1.],
+            dark: [0.6, 0.7, 0.8, 1.],
+        });
+        profile.code_inset_horizontal = 7.25;
+        profile.code_inset_vertical = 5.5;
+        profile.code_corner_radius = 3.25;
+        set_markdown_profile(profile.clone());
+        let doc = RichDocument::from_markdown("# 标题 Title\n\nBody\n\n```\ncode\n```");
+        let code_start = doc.blocks()[2].display().start;
+        let mut reader = RichContent::new("markdown", 1, doc)
+            .unwrap()
+            .with_markdown_preferences();
+        let frame = Rect::new(0., 0., 480., 400.);
+        reader.arrange(&mut text, frame, frame);
+        let blocks = reader.block_geometry();
+        let surface = reader.text_surface().unwrap();
+        let paragraph = surface.paragraph().unwrap().clone();
+        assert!(
+            paragraph
+                .fonts
+                .iter()
+                .any(|f| (f.size - 30.75).abs() < 0.01)
+        );
+        assert!(
+            paragraph
+                .fonts
+                .iter()
+                .any(|f| f.post_script_name.starts_with("Menlo"))
+        );
+        assert!((blocks[1].frame.min_y() - blocks[0].frame.max_y() - 14.25).abs() < 0.01);
+        let layout = reader.semantic_text_layout().unwrap();
+        let caret = layout
+            .carets
+            .iter()
+            .find(|(i, _)| *i == code_start)
+            .unwrap()
+            .1;
+        assert!((caret.min_x() - blocks[2].frame.min_x() - 10.875).abs() < 0.01);
+        assert!((caret.min_y() - blocks[2].frame.min_y() - 8.25).abs() < 0.01);
+        assert_eq!(surface.hit(caret.center()), Some(code_start));
+        for (theme, ink, fill) in [
+            (
+                Theme::LIGHT,
+                Rgba::new(0.1, 0.2, 0.3, 1.),
+                Rgba::new(0.47, 0.49, 0.53, 0.07),
+            ),
+            (
+                Theme::DARK,
+                Rgba::new(0.6, 0.7, 0.8, 1.),
+                Rgba::new(1., 1., 1., 0.045),
+            ),
+        ] {
+            let mut scene = Scene::new();
+            reader.paint(
+                &mut scene,
+                &mut text,
+                frame,
+                frame,
+                Palette::from(theme).into(),
+            );
+            assert!(
+                scene
+                    .primitives()
+                    .iter()
+                    .any(|p| matches!(p,Primitive::Glyphs(run) if run.color==ink))
+            );
+            assert!(scene.primitives().iter().any(
+                |p| matches!(p,Primitive::Quad(q) if q.fill==fill && q.rect==blocks[2].frame)
+            ));
+        }
+        profile.body.line_height_multiple = 2.5;
+        set_markdown_profile(profile);
+        reader.arrange(&mut text, frame, frame);
+        let updated = reader.block_geometry();
+        assert!((updated[1].frame.size.height - 52.5).abs() < 0.01);
+        assert!(updated[2].frame.min_y() > blocks[2].frame.min_y());
+        set_markdown_style(MarkdownStyle::default());
+        reader.arrange(&mut text, frame, frame);
+        assert!(reader.block_geometry()[1].frame.size.height < 52.5);
+    }
 
     #[test]
     fn final_system_size_shapes_real_digits_without_role_minimum_or_double_scale() {

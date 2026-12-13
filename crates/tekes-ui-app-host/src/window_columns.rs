@@ -1,5 +1,21 @@
 //! Local column routing uses the original ContentHost; process columns keep IPC.
 use super::*;
+use crate::RegionFocusTarget;
+
+impl crate::HostedWindow {
+    /// Move keyboard ownership in a caller-defined cycle, skipping hidden or disabled
+    /// stops. Returns false when there is no destination or an overlay, composition
+    /// or transition owns input. No container is opened or switched by this operation.
+    pub fn cycle_region_focus(
+        &mut self,
+        window: &Window,
+        route: &[RegionFocusTarget<'_>],
+        reverse: bool,
+    ) -> Result<bool> {
+        self.0.cycle_region_focus(window, route, reverse)
+    }
+}
+
 impl Host {
     /// Preserve non-primary native gestures for local Content owners. Capture
     /// lives in the original Host, so hiding/unmounting/cancelling that owner
@@ -211,32 +227,103 @@ impl Host {
             && key.modifiers.command && !key.modifiers.control && !key.modifiers.alt && !key.modifiers.shift && !key.modifiers.function
             && key.characters_ignoring_modifiers.eq_ignore_ascii_case("f"))
     }
-    /// Resolve the declared destination only while ordinary input may change focus.
-    fn available_search_entry(&mut self) -> Option<(usize, ComponentId)> {
+    fn local_focus_blocked(&mut self) -> bool {
         if self.layout.sidebar_motion.needs_frame()
             || self.open_toolbar().is_some()
             || self.composition_in_progress()
-            || self
-                .layout
-                .presentation_tabs
-                .as_ref()
-                .is_some_and(|tabs| tabs.content_host().input_overlay_owner().is_some())
-            || self
-                .layout
-                .presentation_creation_grid
-                .as_ref()
-                .is_some_and(|grid| grid.host.input_overlay_owner().is_some())
+            || self.switcher_overlay_active()
         {
-            return None;
+            return true;
         }
-        for panel in &mut self.panel_mgr.panels {
+        self.panel_mgr.panels.iter_mut().any(|panel| {
+            let mut overlay = false;
             if let Some(local) = &mut panel.local {
-                let mut overlay = false;
                 local.with_host(&mut |host| overlay = host.input_overlay_owner().is_some());
-                if overlay {
-                    return None;
-                }
             }
+            overlay
+        })
+    }
+
+    fn cycle_region_focus(
+        &mut self,
+        window: &impl HostEventWindow,
+        route: &[RegionFocusTarget<'_>],
+        reverse: bool,
+    ) -> Result<bool> {
+        use RegionFocusTarget::*;
+        use tekes_ui_controls::composition::KeyedSelectableListContent;
+
+        if !window.is_active()
+            || !window.is_key_window()
+            || self.settings_mgr.is_settings_window
+            || !self.navigation_confirmed()
+            || self.local_focus_blocked()
+        {
+            return Ok(false);
+        }
+        let mut stops = Vec::new();
+        let mut current = None;
+        for &target in route {
+            let (Component(container, _) | FirstList(container) | First(container)) = target;
+            let Some((index, panel)) =
+                self.panel_mgr.panels.iter_mut().enumerate().find(|(_, p)| {
+                    p.module_id == container
+                        && !p.retired
+                        && p.logically_visible
+                        && !p.bounds.is_empty()
+                })
+            else {
+                continue;
+            };
+            let Some(local) = &mut panel.local else {
+                continue;
+            };
+            local.with_host(&mut |host| {
+                let matches = |id| {
+                    host.get(id).is_some_and(|node| {
+                        node.visible().is_some_and(|rect| !rect.is_empty())
+                            && match target {
+                                Component(_, wanted) => id == wanted,
+                                FirstList(_) => {
+                                    node.component::<KeyedSelectableListContent>().is_some()
+                                }
+                                First(_) => true,
+                            }
+                    })
+                };
+                if let Some((id, _)) = host
+                    .focus_targets()
+                    .into_iter()
+                    .find(|&(id, _)| matches(id))
+                {
+                    if self.layout.focused == index && host.focused().is_some_and(matches) {
+                        current = Some((index, id));
+                    }
+                    stops.push((index, id));
+                }
+            });
+        }
+        if reverse {
+            stops.reverse();
+        }
+        if let Some(pos) = stops.iter().position(|&stop| Some(stop) == current) {
+            stops.rotate_left(pos + 1);
+            stops.pop();
+        }
+        for (index, id) in stops {
+            if self.focus_local_target(index, id)? {
+                window.set_text_input_state(self.local_text_state(true));
+                window.request_redraw();
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Resolve the declared destination only while ordinary input may change focus.
+    fn available_search_entry(&mut self) -> Option<(usize, ComponentId)> {
+        if self.local_focus_blocked() {
+            return None;
         }
         let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
             .map(|i| self.panel_input_open(i))
@@ -297,6 +384,9 @@ impl Host {
         if self.panel_mgr.panels[index].bounds.is_empty() {
             return Ok(false);
         }
+        self.focus_local_target(index, target)
+    }
+    fn focus_local_target(&mut self, index: usize, target: ComponentId) -> Result<bool> {
         let mut accepted = false;
         self.panel_mgr.panels[index]
             .local
@@ -3302,6 +3392,131 @@ mod audit_apphost_regression_tests {
     }
 
     #[test]
+    fn region_focus_transfers_keyboard_and_native_text_without_stealing_preedit() {
+        use RegionFocusTarget::*;
+        use tekes_ui_controls::extended::{
+            KeyedListItem, KeyedListSnapshot, ListBudget, ListDatasetKey, ListItemKey,
+        };
+
+        const EDITOR: ComponentId = ComponentId(1);
+        const SEND: ComponentId = ComponentId(2);
+        const LIST: ComponentId = ComponentId(3);
+        let run = LocalContainer::new(
+            "run",
+            Content::new(
+                ComponentId(10),
+                StackContent::vertical(
+                    4.,
+                    vec![
+                        Content::new(EDITOR, TextFieldContent::new("Draft", "hello")),
+                        Content::new(SEND, Button::new("Send")),
+                        Content::new(ComponentId(4), Button::new("Disabled").with_disabled(true)),
+                    ],
+                ),
+            ),
+        )
+        .unwrap();
+        let key = ListItemKey(1);
+        let list = SelectableListContent::keyed(
+            "Threads",
+            &KeyedListSnapshot {
+                dataset: ListDatasetKey(1),
+                items: vec![KeyedListItem {
+                    key,
+                    name: "First".into(),
+                }],
+                display_items: vec![key],
+            },
+            &mut vec![ListRowDisplay {
+                key,
+                row_id: ComponentId(5),
+                display: ListDisplayUpdate::Keep,
+            }],
+            ListBudget {
+                max_items: 10,
+                max_display_items: 10,
+                max_utf8_bytes: 1000,
+                max_staging_units: 100,
+            },
+        )
+        .unwrap();
+        let sidebar = LocalContainer::new(
+            "sidebar",
+            Content::new(
+                ComponentId(10),
+                StackContent::vertical(
+                    4.,
+                    vec![
+                        // A sidebar action intentionally shares the composer's container-scoped ID.
+                        Content::new(EDITOR, Button::new("Add")),
+                        Content::new(LIST, list),
+                    ],
+                ),
+            ),
+        )
+        .unwrap();
+        let mut host = AppWindow::from_columns(vec![run.into(), sidebar.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        let mock = MockEventWindow::new(Rect::new(0., 0., 800., 500.));
+        mock.draw_host(&mut host).unwrap();
+        let route = [
+            Component("run", EDITOR),
+            Component("run", SEND),
+            Component("run", ComponentId(4)),
+            FirstList("sidebar"),
+            First("closed"),
+        ];
+        let focused = |host: &mut Host, index: usize| {
+            let mut id = None;
+            host.panel_mgr.panels[index]
+                .local
+                .as_mut()
+                .unwrap()
+                .with_host(&mut |h| id = h.focused());
+            id
+        };
+        assert!(host.cycle_region_focus(&mock, &route, false).unwrap());
+        assert_eq!(
+            mock.text_input_state.borrow().as_ref().unwrap().text,
+            "hello"
+        );
+        assert!(host.cycle_region_focus(&mock, &route, false).unwrap());
+        assert_eq!(focused(&mut host, 0), Some(SEND));
+        assert!(mock.text_input_state.borrow().is_none());
+        assert!(host.cycle_region_focus(&mock, &route, false).unwrap());
+        assert_eq!(focused(&mut host, 0), None);
+        assert_eq!(focused(&mut host, 1), Some(LIST));
+        assert!(host.cycle_region_focus(&mock, &route, true).unwrap());
+        assert_eq!(focused(&mut host, 0), Some(SEND));
+        assert_eq!(focused(&mut host, 1), None);
+        host.panel_mgr.panels[1].logically_visible = false;
+        assert!(host.cycle_region_focus(&mock, &route, false).unwrap());
+        assert_eq!(focused(&mut host, 0), Some(EDITOR));
+        host.handle_non_settings_event(
+            Event::TextPreedit {
+                text: "ni".into(),
+                selection: 2..2,
+                clauses: std::iter::once(0..2).collect(),
+                replacement: None,
+            },
+            &mock,
+        )
+        .unwrap();
+        assert!(!host.cycle_region_focus(&mock, &route, false).unwrap());
+        assert_eq!(focused(&mut host, 0), Some(EDITOR));
+        assert!(
+            mock.text_input_state
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .marked
+                .is_some()
+        );
+    }
+
+    #[test]
     fn local_modal_dialog_blocks_outside_clicks_and_isolates_accessibility() {
         const DIALOG: ComponentId = ComponentId(5001);
         const DIALOG_FIELD: ComponentId = ComponentId(5002);
@@ -3430,6 +3645,11 @@ mod audit_apphost_regression_tests {
         host.layout.focused = 0;
         mock.draw_host(&mut host).unwrap();
         assert_eq!(host.local_modal_panel(), Some(0));
+        assert!(
+            !host
+                .cycle_region_focus(&mock, &[RegionFocusTarget::First("panel-b")], false)
+                .unwrap()
+        );
         host.panel_mgr.panels[0]
             .local
             .as_mut()

@@ -407,7 +407,14 @@ define_class!(
         #[unsafe(method(tekesReopenMainWindow:))]
         fn reopen_menu_selected(&self, _sender: Option<&AnyObject>) {
             crate::ffi_boundary("AppDelegate::reopen_menu_selected", || {
-                self.reopen_main_window();
+                if let Some(owner) = active_window_shared(self.mtm())
+                    && owner.objects().is_some_and(|o| o.window.isKeyWindow())
+                    && let Some(command) = owner.new_window_command.get()
+                {
+                    owner.dispatch(Event::Command(command));
+                } else {
+                    self.reopen_main_window();
+                }
             });
         }
 

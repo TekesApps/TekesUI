@@ -14,7 +14,13 @@
 
 ### 架构关系与已交付边界（2026-10-26）
 
-当前 `v0.5.1` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+当前 `v0.5.2` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+
+### 窗口命令、颜色和阅读样式（`v0.5.2`）
+
+- [#507](https://github.com/TekesApps/TekesUI/issues/507) 的原生新窗口命令交给已注册的活动窗口。没有注册时保留现有重开行为。宿主定义区域焦点顺序，AppHost 按可见性及当前输入所有权决定是否交接。折叠区域、输入法预编辑和覆盖层保持原有语义。
+- [#508](https://github.com/TekesApps/TekesUI/issues/508) 通过系统颜色控件选择不透明的 sRGB 值。取消操作保持原值，调用方负责草稿和保存。
+- [#509](https://github.com/TekesApps/TekesUI/issues/509) 为选择启用阅读偏好的 Markdown 文档增加字体、字重、明暗字色、段落间距、代码块和语法颜色。使用同一份 CoreText 布局处理绘制、命中与选区。旧样式接口与未启用的视图保留原行为。
 
 ### 弹性布局与滚动文档测量（`v0.5.1` / [#501](https://github.com/TekesApps/TekesUI/issues/501)）
 
