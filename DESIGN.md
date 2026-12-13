@@ -14,7 +14,11 @@
 
 ### 架构关系与已交付边界（2026-10-26）
 
-当前 `v0.5.0` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+当前 `v0.5.1` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+
+### 弹性布局与滚动文档测量（`v0.5.1` / [#501](https://github.com/TekesApps/TekesUI/issues/501)）
+
+每轮 Stack 测量先计算固定子项与间距，再按主轴剩余空间测量一次弹性子项，排列仍按原顺序。滚动文档溢出时，仅在滚动条实际压缩内容宽度时重新测量换行高度。此优化只减少本轮布局工作，不跨帧缓存控件尺寸。原生输入延迟与整窗帧耗时需独立验证。
 
 ### 交互手感、无障碍、虚拟化与宿主能力演进（`v0.5.0` / #131, #439, #444–#457, #465–#498）
 
