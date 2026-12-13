@@ -1,6 +1,6 @@
 {
   "format": "tekesui-composition-audit/1",
-  "head": "e51f785e473f1bcf9c5ca39a3dfe10eeaa386c50",
+  "head": "95f9003cbe18df2798663b815fb756ced1e0270b",
   "source": "Incremental #294 source review on fedb69b6: affected original Gallery fixtures and AppHost/Controls integration; scoped CPU checks through Check380 and release build Check381 passed. Original programs and failed checks retain identity; r3 native acceptance and public delivery remain separate.",
   "audited_at": "2026-11-23",
   "issue14_updated_at": "2026-10-17T08:15:16Z",
@@ -2078,7 +2078,7 @@
     "tui.data-table"
   ],
   "source_sha256": {
-    "DESIGN.md": "991d9b367ff15deac591afe3d38a84ce9c239d713c0d9bcdc5ae0ed406ded9dd",
+    "DESIGN.md": "88aa492a33ee22189337ba4edab02eaac327c17de78a7e7a98004324d7cd5fcd",
     "crates/tekes-ui-app-host/src/lib.rs": "7181704ea5c97729c06fd3cd0c1f3284e2937088c4e37e021124d73d8413644f",
     "crates/tekes-ui-app-host/src/window.rs": "aecedc0e0f0c26e1cc6eb2c881b417216aa821b1c5a728645471b0304cd35011",
     "crates/tekes-ui-app-host/src/window_toolbar.rs": "08dae2c785e399d808f7c428addac9ac5131f356ffd4ec1e004f7a922507c4ba",
@@ -2302,10 +2302,10 @@
     "examples/composition-consumer/examples/viewport_acceptance.rs": "ee9640b0c8bdf9c8de8d9b742bf3727760a1eb4bba13ea21951601fab6f337fc",
     "crates/tekes-ui-app-host/src/window_accessibility.rs": "e14817bd4f9f404fdcbc4da5720bec3848d1ff5af903b08c0785f4530e0435af",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_collections.rs": "f10e91ce6e7afa6257beead127a7e795985ff546e37de8c04434c7a8bdb9a8a8",
-    "crates/tekes-ui-controls/src/composition/markdown_editor.rs": "78e1a1b3ece6dae0799ab733c9f921cab70a82db032695a9857714dd921852d4",
+    "crates/tekes-ui-controls/src/composition/markdown_editor.rs": "012fa5b4269b247dfbb68853dd32b3328895dc15654fe94f0a43b4b0adcaba11",
     "crates/tekes-ui-controls/src/composition/markdown_projection.rs": "5f0080352e36c01dcb84b75bcfbd64f2e99a8ade2b941aab38e0704aa9f555c8",
     "crates/tekes-ui-controls/src/composition/rich_content/syntax.rs": "9a68d16346a5233148d339d0912ce281253d3f8ee0ad7fe9c9def9841cf5cfd6",
-    "crates/tekes-ui-controls/tests/markdown_projected_editing.rs": "269d780e6426591d5e4f46e210b697c6e4188f64bada9222b0f4209b29be3e8c",
+    "crates/tekes-ui-controls/tests/markdown_projected_editing.rs": "44df7e43911d104d103ae22d9783b6f837ba9f9347d1c1e4e41a7b02281c32f3",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_display.rs": "a4915544a2d7e3503127b8259853bd54cc0c8b5ce43fa13e063b72174a36063d",
     "crates/tekes-ui-gallery/src/gallery/apphost_workbench_tests.rs": "427d7422880571b15ae41ab16dd6a7708d08986b1b6fe41e8022a4b2eb6b5bad",
     "docs/design/markdown-projected-editing.md": "8e375ca74864c2c7d26dc4919b490327747e005c12f2499ed3a2c7a7d02ec254",

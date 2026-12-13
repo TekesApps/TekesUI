@@ -24,6 +24,8 @@
 
 只读 Markdown 通过 `RichContent::with_markdown_preferences()` 选择跟随当前 UI 线程的 `MarkdownStyle`。宿主调用 `set_markdown_style` 后应请求重新布局。正文、四档标题（第 4–6 级共用一档）、列表与代码使用既有文字角色，块间距和代码内边距使用整点值。样式更新保留原文与文档版本，未启用偏好的阅读器、默认 Diff 和 Markdown 编辑器保持原样。
 
+[格式化输入（Tekes #59）](https://github.com/TekesApps/Tekes/issues/59) 可在 `MarkdownEditorContent` 上启用占位提示与 `TextSubmitPolicy::Enter`。空白失焦时显示提示，Return 投递一次 `Submit`，Shift+Return 换行，预编辑期间由输入法处理，链接上的 Command+Return 保留链接操作。默认编辑器仍用 Return 换行。宿主确认本地编辑时须用当前版本、新修订号和相同源码调用 `apply_external_source`，保留选区与撤销记录。确认后才能按新版本替换草稿。
+
 ### 交互手感、无障碍、虚拟化与宿主能力演进（`v0.5.0` / #131, #439, #444–#457, #465–#498）
 
 - **审计缺陷收敛（#465–#474, PR #475）**：修复 `ToolbarItem`/`RadioGroup`/`Tooltip`/`List`/`Tree`/`DataTable` 状态与选中连续性、补齐组合输入与模态焦点恢复/AX 隔离，并落地跨 `AppHost` 文本编辑、可读性与键盘路由一致性修复。
