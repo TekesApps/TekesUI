@@ -1848,6 +1848,33 @@ mod section_and_insets_tests {
     }
 
     #[test]
+    fn centered_column_tracks_wide_and_narrow_scrolled_viewports() {
+        let column = Content::new(
+            ComponentId(2),
+            MaxWidthContent::centered(240., Content::new(ComponentId(3), TextContent::new("Row"))),
+        );
+        let mut host = ContentHost::new(Content::new(
+            ComponentId(1),
+            ScrollContent::document(column),
+        ))
+        .unwrap();
+        for width in [500., 200.] {
+            let frame = Rect::new(80., 12., width, 180.);
+            host.render(
+                &mut Scene::new(),
+                &mut Text,
+                frame,
+                frame,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+            let row = host.get(ComponentId(3)).unwrap().frame();
+            assert_eq!(row.center().x, frame.center().x);
+            assert_eq!(row.size.width, (width - 32.).min(240.));
+        }
+    }
+
+    #[test]
     fn responsive_grid_max_width_and_theme_scope_behave_as_containers() {
         let mut grid = ResponsiveGridContent::new(
             1,
@@ -2025,6 +2052,7 @@ impl Component for ResponsiveGridContent {
 /// Single-child container capping measured and arranged width to `max_width`.
 #[derive(Debug)]
 pub struct MaxWidthContent {
+    centered: bool,
     max_width: f32,
     children: Vec<Content>,
     arranged_child: Option<(ComponentId, u64)>,
@@ -2033,9 +2061,18 @@ pub struct MaxWidthContent {
 impl MaxWidthContent {
     pub fn new(max_width: f32, child: Content) -> Self {
         Self {
+            centered: false,
             max_width: finite(max_width),
             children: vec![child],
             arranged_child: None,
+        }
+    }
+
+    /// Fill available width and center the capped child inside that allocation.
+    pub fn centered(max_width: f32, child: Content) -> Self {
+        Self {
+            centered: true,
+            ..Self::new(max_width, child)
         }
     }
 
@@ -2097,10 +2134,14 @@ impl Component for MaxWidthContent {
 
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
         self.arranged_child = None;
-        self.children[0].measure(
+        let mut measured = self.children[0].measure(
             text,
             Size::new(available.width.min(self.max_width), available.height),
-        )
+        );
+        if self.centered {
+            measured.size.width = available.width;
+        }
+        measured
     }
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
@@ -2114,7 +2155,12 @@ impl Component for MaxWidthContent {
         } else {
             frame.size.height
         };
-        let capped = Rect::new(frame.min_x(), frame.min_y(), width, height);
+        let x = if self.centered {
+            frame.min_x() + (frame.size.width - width) / 2.
+        } else {
+            frame.min_x()
+        };
+        let capped = Rect::new(x, frame.min_y(), width, height);
         self.children[0].arrange(text, capped, clip);
         self.arranged_child = self
             .children

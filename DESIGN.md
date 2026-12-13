@@ -26,6 +26,10 @@
 
 [格式化输入（Tekes #59）](https://github.com/TekesApps/Tekes/issues/59) 可在 `MarkdownEditorContent` 上启用占位提示与 `TextSubmitPolicy::Enter`。空白失焦时显示提示，Return 投递一次 `Submit`，Shift+Return 换行，预编辑期间由输入法处理，链接上的 Command+Return 保留链接操作。默认编辑器仍用 Return 换行。宿主确认本地编辑时须用当前版本、新修订号和相同源码调用 `apply_external_source`，保留选区与撤销记录。确认后才能按新版本替换草稿。
 
+### 设置栏与辅助名称（[架构 #503](https://github.com/TekesApps/TekesUI/issues/503) / [开关 #460](https://github.com/TekesApps/TekesUI/issues/460)）
+
+`MaxWidthContent::centered` 在宽视口内平分左右余量，窄视口内收缩到可用宽度。原构造方式保留左对齐。分组设置中的布尔开关通过 `with_accessible_name` 在可操作节点上发布字段名，行标签仍只绘制一次。其余设置控件的名称和原生 VoiceOver 验收仍由 #460 跟踪。
+
 ### 交互手感、无障碍、虚拟化与宿主能力演进（`v0.5.0` / #131, #439, #444–#457, #465–#498）
 
 - **审计缺陷收敛（#465–#474, PR #475）**：修复 `ToolbarItem`/`RadioGroup`/`Tooltip`/`List`/`Tree`/`DataTable` 状态与选中连续性、补齐组合输入与模态焦点恢复/AX 隔离，并落地跨 `AppHost` 文本编辑、可读性与键盘路由一致性修复。

@@ -1077,6 +1077,51 @@ mod tests {
         );
     }
     #[test]
+    fn hosted_restore_publishes_updated_title_and_rolls_back_invalid_batches() {
+        let mut window = crate::HostedWindow(fixture());
+        paint(&mut window.0, 600.);
+        let before = window.presentation().unwrap().focus_fraction();
+        assert!(
+            window
+                .update_presentation(|state| {
+                    state.set_focus_fraction(0.75)?;
+                    state.open("unknown")
+                })
+                .is_err()
+        );
+        assert_eq!(window.presentation().unwrap().focus_fraction(), before);
+        assert!(
+            window
+                .set_container_title("first", "Thread details")
+                .unwrap()
+        );
+        assert!(
+            !window
+                .set_container_title("first", "Thread details")
+                .unwrap()
+        );
+        assert!(
+            window
+                .update_presentation(|state| {
+                    state.set_focus_fraction(0.75)?;
+                    state.select_tab(OthersTab::Container("first".into()))
+                })
+                .unwrap()
+        );
+        paint(&mut window.0, 600.);
+        assert_eq!(window.presentation().unwrap().focus_fraction(), 0.75);
+        assert!(!target(&window.0, "Thread details").1.is_empty());
+        assert!(
+            window
+                .0
+                .layout
+                .presentation_switcher
+                .items
+                .iter()
+                .any(|item| item.selected && item.title == "Thread details")
+        );
+    }
+    #[test]
     fn t64_rejected_ime_selection_reprojects_authoritative_tab() {
         use tekes_ui_controls::composition::TextFieldContent;
         let mut members = members();
@@ -1152,6 +1197,13 @@ mod tests {
             .unwrap();
         assert_eq!(strip.selected(), 0);
         assert!(host.composition_in_progress());
+        let mut window = crate::HostedWindow(host);
+        assert!(
+            !window
+                .update_presentation(|_| panic!("cannot hide a composing editor"))
+                .unwrap()
+        );
+        assert!(window.0.composition_in_progress());
     }
     #[test]
     fn default_presentation_still_rejects_promote_while_composing() {

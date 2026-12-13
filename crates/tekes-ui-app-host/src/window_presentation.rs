@@ -1474,6 +1474,10 @@ impl Host {
             .iter()
             .position(|panel| panel.module_id == id)
             .unwrap();
+        self.cancel_presentation_input();
+        Ok(true)
+    }
+    fn cancel_presentation_input(&mut self) {
         self.cancel_toolbar_input();
         if let Some(header) = &mut self.layout.presentation_tabs {
             header.event(&ContentEvent::Cancel);
@@ -1484,7 +1488,6 @@ impl Host {
         self.layout.drag_split = None;
         self.layout.outer_view.cancel(&mut self.layout.outer);
         self.layout.inner_view.cancel(&mut self.layout.inner);
-        Ok(true)
     }
     pub(super) fn switch_workspace_focus(
         &mut self,
@@ -3578,6 +3581,68 @@ fn measure_presentation_toolbar_host(
                 .render(&mut measure, text, palette)
                 .map_err(|error| anyhow::anyhow!("window toolbar measure: {error:?}"))
         }
+    }
+}
+
+impl crate::HostedWindow {
+    /// Current presentation of the mounted containers, when configured.
+    pub fn presentation(&self) -> Option<&PresentationState> {
+        self.0.layout.presentation.as_ref()
+    }
+
+    /// Apply a batch of static panel changes atomically, then request redraw
+    /// from the owning window. During IME composition the closure is skipped
+    /// and false tells the caller to retry after the marked text resolves.
+    pub fn update_presentation(
+        &mut self,
+        update: impl FnOnce(&mut PresentationState) -> Result<()>,
+    ) -> Result<bool> {
+        let host = &mut self.0;
+        if host.composition_in_progress() {
+            return Ok(false);
+        }
+        let current = host
+            .layout
+            .presentation
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("window has no presentation"))?;
+        let mut next = current.clone();
+        update(&mut next)?;
+        // A saved snapshot can predate creation or disposal of factory panels.
+        // Their close path must also retire resources and release dedup keys.
+        anyhow::ensure!(current.same_members(&next), "presentation members changed");
+        for panel in host
+            .panel_mgr
+            .panels
+            .iter()
+            .filter(|p| p.dispose_when_closed && !p.retired)
+        {
+            anyhow::ensure!(
+                next.focus_id() == panel.module_id || next.others_ids().contains(&panel.module_id),
+                "use the container close action for factory panels"
+            );
+        }
+        host.layout.presentation = Some(next);
+        host.cancel_presentation_input();
+        Ok(true)
+    }
+
+    /// Update the title used by the container toolbar and switcher on the
+    /// next redraw. Returns true if the caller should request a redraw.
+    pub fn set_container_title(&mut self, id: &str, title: impl Into<String>) -> Result<bool> {
+        let panel = self
+            .0
+            .panel_mgr
+            .panels
+            .iter_mut()
+            .find(|panel| !panel.retired && panel.module_id == id)
+            .ok_or_else(|| anyhow::anyhow!("unknown container: {id}"))?;
+        let title = title.into();
+        if panel.options.title.as_ref() == Some(&title) {
+            return Ok(false);
+        }
+        panel.options.title = Some(title);
+        Ok(true)
     }
 }
 
