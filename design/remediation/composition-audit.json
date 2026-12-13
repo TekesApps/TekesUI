@@ -1,6 +1,6 @@
 {
   "format": "tekesui-composition-audit/1",
-  "head": "f61b82721e4884c5b5eb34ea9c189b81337aebb0",
+  "head": "f5fe3ed8f3966350a6f77328852443762d03f67e",
   "source": "Incremental #294 source review on fedb69b6: affected original Gallery fixtures and AppHost/Controls integration; scoped CPU checks through Check380 and release build Check381 passed. Original programs and failed checks retain identity; r3 native acceptance and public delivery remain separate.",
   "audited_at": "2026-11-23",
   "issue14_updated_at": "2026-10-17T08:15:16Z",
@@ -2114,7 +2114,7 @@
     "crates/tekes-ui-controls/src/composition/radio.rs": "909379d98f21b9516a1669416eedd266a3369f952b080c64d86ec1373a1dcda6",
     "crates/tekes-ui-controls/src/composition/rich_content.rs": "f7d8a481ee12dab7f1fd6800269d6b4e98c83d8536e59a654396c53f437e9fbc",
     "crates/tekes-ui-controls/src/composition/rich_document.rs": "c470ec6fa949744bd1939e7925d9b58aefcfd04c3122416c31b88490b43b6887",
-    "crates/tekes-ui-controls/src/composition/segmented.rs": "57b1257d17294c75a146342491950da2de5b72df41adc868f98b5ea88e5ba963",
+    "crates/tekes-ui-controls/src/composition/segmented.rs": "3fb0c51e2a15238774747cd324f70492c017bc3e5e620724bb702545f3ed4f1c",
     "crates/tekes-ui-controls/src/composition/separator.rs": "8d633863422a439011c5e26f08441e62cb83ac0cab8c6c433b98ee57da49f7bc",
     "crates/tekes-ui-controls/src/composition/skeleton.rs": "ee0d63af2cbc5eb1eda045870cff969636e4ca25431e28ccabdc060c9bffbefe",
     "crates/tekes-ui-controls/src/composition/split_view.rs": "d3a568876c807c90669fbf567651eef12044934883abe20c3d7bf10ca309f51b",
