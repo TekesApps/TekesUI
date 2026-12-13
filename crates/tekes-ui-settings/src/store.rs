@@ -12,11 +12,25 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+// A child spawned while settings are open can inherit the descriptor until
+// exec. Release the lock when the last provider drops, even if close alone
+// would leave the shared open file description alive in that child.
+#[derive(Debug)]
+struct WriterLock(File);
+
+impl Drop for WriterLock {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.unlock() {
+            eprintln!("Failed to release settings writer lock: {error}");
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct FileProvider {
     path: PathBuf,
     namespace: String,
-    _writer: Arc<File>,
+    _writer: Arc<WriterLock>,
     gate: Arc<Mutex<()>>,
 }
 #[derive(Serialize, Deserialize)]
@@ -72,7 +86,7 @@ impl FileProvider {
         Ok(Self {
             path,
             namespace,
-            _writer: Arc::new(writer),
+            _writer: Arc::new(WriterLock(writer)),
             gate: Arc::new(Mutex::new(())),
         })
     }
@@ -223,4 +237,23 @@ impl FileProvider {
             Ok(None)
         }
     }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn last_provider_releases_writer_even_with_an_inherited_descriptor() {
+    let path = std::env::temp_dir().join(format!("tekes-writer-{}.toml", std::process::id()));
+    let open = || FileProvider::open(path.clone(), "test".into());
+    let provider = open().unwrap();
+    // Like fork before exec, dup retains the same open file description.
+    let inherited = provider._writer.0.try_clone().unwrap();
+    let active = provider.clone();
+    drop(provider);
+    assert!(matches!(open(), Err(SettingsError::ProviderLocked(_))));
+    drop(active);
+    let next = open().unwrap();
+    drop(inherited);
+    assert!(matches!(open(), Err(SettingsError::ProviderLocked(_))));
+    drop(next);
+    fs::remove_file(sidecar_path(&path, ".lock")).unwrap();
 }

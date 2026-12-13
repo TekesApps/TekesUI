@@ -91670,7 +91670,7 @@
     "crates/tekes-ui-settings/src/lib.rs": "ea0121c00fef87b05129422c5a9d92c4dc16b2866c2ba0a4e7c2e83ee850f412",
     "crates/tekes-ui-settings/src/model.rs": "b40f84a90aa9daf244651e7dd31c93327e64e66cb422d3f6f4dc602a4756530c",
     "crates/tekes-ui-settings/src/sidebar.rs": "1c2c37ef7738a0df598ad9d5ba001287918d6f6bf45697c47feeb9e360b527aa",
-    "crates/tekes-ui-settings/src/store.rs": "6016e76044eebff571b22c966cdb97726ba25066b9027d2e0bc6a6a204d27b63",
+    "crates/tekes-ui-settings/src/store.rs": "dee5c57c71dbf642114fae7d36b2217a18b4b4e443e7f255bdee40dcd67e616b",
     "crates/tekes-ui-settings/tests/form_sidebar.rs": "70766a1cf48dc52c08ae2c0bb0a85df6cf3be81e85247af3e0432cd392a3926d",
     "crates/tekes-ui-settings/tests/model_store.rs": "606da4d90885cc6af7374dd9584cfda04a6ee4140746014fd0b04d895c56d202",
     "crates/tekes-ui-settings/tests/number_field.rs": "6806e9c3cafd4d056b7ec2f0eb145e625369241e631dd8805e1f7fb056bfed17",
