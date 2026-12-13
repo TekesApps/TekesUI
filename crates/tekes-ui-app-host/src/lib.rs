@@ -67,9 +67,9 @@ pub use tekes_ui_icons::Glyph;
 pub use tekes_ui_module_runtime::{ComponentDefinition, ModuleDefinition, ProcessComponentOptions};
 #[cfg(target_os = "macos")]
 pub use tekes_ui_platform_macos::{
-    DirectoryPickerOptions, LocalApplicationInfo, PdfDocumentSummary, PdfRenderedPage,
-    inspect_pdf_bytes, open_file_with_application, pick_directory, pick_file, pick_rgb,
-    prompt_secret, registered_applications_for_file, render_pdf_page_bytes,
+    DirectoryPickerOptions, ExternalInput, LocalApplicationInfo, PdfDocumentSummary,
+    PdfRenderedPage, inspect_pdf_bytes, open_file_with_application, pick_directory, pick_file,
+    pick_files, pick_rgb, prompt_secret, registered_applications_for_file, render_pdf_page_bytes,
 };
 
 /// Standard `Cmd+S` File -> Save command routed to the active document container.

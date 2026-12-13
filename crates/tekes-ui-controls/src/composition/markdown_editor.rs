@@ -651,6 +651,7 @@ impl MarkdownEditorContent {
         let mut specs = Vec::with_capacity(blocks.len() + 1);
         if blocks[0].display().start > 0 {
             specs.push(ShapedBlockSpec {
+                extras: Default::default(),
                 display: 0..0,
                 role: proposal::TextRole::UiBody,
                 kind: RichBlockKind::Paragraph,
@@ -659,6 +660,7 @@ impl MarkdownEditorContent {
         }
         for block in blocks {
             specs.push(ShapedBlockSpec {
+                extras: Default::default(),
                 display: block.display(),
                 role: block.role(),
                 kind: block.kind(),

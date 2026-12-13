@@ -147,3 +147,102 @@ impl Default for MarkdownProfile {
         }
     }
 }
+
+/// Additional design-point metrics and decoration colors for styled Markdown.
+/// Distances are nonnegative; the contrast multiplier applies to alpha only.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MarkdownDecorations {
+    pub small_text_point_size: f32,
+    pub code_header_above: f32,
+    pub code_header_below: f32,
+    pub code_header_leading_inset: f32,
+    pub inline_code_corner_radius: f32,
+    pub inline_code_horizontal_inflation: f32,
+    pub inline_code_vertical_inflation: f32,
+    pub quote_above: f32,
+    pub quote_below: f32,
+    pub quote_leading_indent: f32,
+    pub quote_bar_width: f32,
+    pub quote_bar_corner_radius: f32,
+    pub list_marker_column_width: f32,
+    pub list_marker_gap: f32,
+    pub list_indent_step: f32,
+    pub table_above: f32,
+    pub table_below: f32,
+    pub table_cell_padding_horizontal: f32,
+    pub table_cell_padding_vertical: f32,
+    pub thematic_break_above: f32,
+    pub thematic_break_below: f32,
+    pub rule_thickness: f32,
+    pub image_max_height: f32,
+    pub image_corner_radius: f32,
+    pub increase_contrast_alpha_boost: f32,
+    pub inline_code_fill: MarkdownColor,
+    pub quote_bar: MarkdownColor,
+    pub rule: MarkdownColor,
+    pub table_header_rule: MarkdownColor,
+    pub table_row_rule: MarkdownColor,
+}
+
+impl Default for MarkdownDecorations {
+    fn default() -> Self {
+        Self {
+            small_text_point_size: 12.0,
+            code_header_above: 14.0,
+            code_header_below: 2.0,
+            code_header_leading_inset: 14.0,
+            inline_code_corner_radius: 4.0,
+            inline_code_horizontal_inflation: 4.0,
+            inline_code_vertical_inflation: 1.0,
+            quote_above: 14.0,
+            quote_below: 14.0,
+            quote_leading_indent: 16.0,
+            quote_bar_width: 2.0,
+            quote_bar_corner_radius: 1.0,
+            list_marker_column_width: 16.0,
+            list_marker_gap: 6.0,
+            list_indent_step: 22.0,
+            table_above: 14.0,
+            table_below: 16.0,
+            table_cell_padding_horizontal: 12.0,
+            table_cell_padding_vertical: 7.0,
+            thematic_break_above: 28.0,
+            thematic_break_below: 28.0,
+            rule_thickness: 1.0,
+            image_max_height: 320.0,
+            image_corner_radius: 12.0,
+            increase_contrast_alpha_boost: 1.6,
+            inline_code_fill: MarkdownColor {
+                light: [0.47, 0.49, 0.53, 0.11],
+                dark: [1.0, 1.0, 1.0, 0.09],
+            },
+            quote_bar: MarkdownColor {
+                light: [0.0, 0.0, 0.0, 0.16],
+                dark: [1.0, 1.0, 1.0, 0.22],
+            },
+            rule: MarkdownColor {
+                light: [0.0, 0.0, 0.0, 0.08],
+                dark: [1.0, 1.0, 1.0, 0.1],
+            },
+            table_header_rule: MarkdownColor {
+                light: [0.0, 0.0, 0.0, 0.16],
+                dark: [1.0, 1.0, 1.0, 0.2],
+            },
+            table_row_rule: MarkdownColor {
+                light: [0.0, 0.0, 0.0, 0.06],
+                dark: [1.0, 1.0, 1.0, 0.07],
+            },
+        }
+    }
+}
+
+impl MarkdownDecorations {
+    pub(super) fn fill(&self, pair: MarkdownColor, palette: Palette) -> Rgba {
+        let color = pair.resolve(palette);
+        if palette.theme.contrast == tekes_ui_tokens::Contrast::Increased {
+            color.with_alpha((color.a * self.increase_contrast_alpha_boost).min(1.))
+        } else {
+            color
+        }
+    }
+}

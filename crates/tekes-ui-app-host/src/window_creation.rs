@@ -45,19 +45,25 @@ impl Host {
                 ));
             }
         }
-        choices.extend(self.panel_mgr.container_factories.iter().map(|factory| {
-            (
-                format!("create:{}", factory.definition.id),
-                factory.definition.title.clone(),
-                factory.definition.icon.clone(),
-                factory.single.as_ref().is_some_and(|id| {
-                    self.layout
-                        .presentation
-                        .as_ref()
-                        .is_some_and(|s| s.focus_id() == id)
+        choices.extend(
+            self.panel_mgr
+                .container_factories
+                .iter()
+                .filter(|factory| factory.definition.available())
+                .map(|factory| {
+                    (
+                        format!("create:{}", factory.definition.id),
+                        factory.definition.title.clone(),
+                        factory.definition.icon.clone(),
+                        factory.single.as_ref().is_some_and(|id| {
+                            self.layout
+                                .presentation
+                                .as_ref()
+                                .is_some_and(|s| s.focus_id() == id)
+                        }),
+                    )
                 }),
-            )
-        }));
+        );
         choices
     }
     pub(super) fn creation_entries(&self) -> Vec<tekes_ui_controls::composition::MenuEntry> {
@@ -137,6 +143,12 @@ impl Host {
             .iter()
             .position(|f| f.definition.id == factory_id)
             .ok_or_else(|| anyhow::anyhow!("unknown container factory: {factory_id}"))?;
+        ensure!(
+            self.panel_mgr.container_factories[index]
+                .definition
+                .available(),
+            "container factory currently unavailable: {factory_id}"
+        );
         ensure!(
             self.layout
                 .presentation
@@ -318,6 +330,27 @@ mod tests {
         .unwrap()
         .into_host(false)
     }
+    #[test]
+    fn unavailable_parent_prevents_creation_even_after_opening_the_menu() {
+        let available = Rc::new(Cell::new(true));
+        let selected = available.clone();
+        let mut host = host(vec![
+            ContainerFactory::local("child", "Child", ContainerMultiplicity::Multiple, |id| {
+                Ok(local(id))
+            })
+            .available_when(move || selected.get()),
+        ]);
+        let choice = host.creation_choices().pop().unwrap().0;
+        available.set(false);
+        assert!(host.creation_choices().is_empty());
+        assert!(host.open_creation_choice(&choice).is_err());
+        assert!(host.create_container("child").is_err());
+        assert_eq!(host.panel_mgr.panels.len(), 1);
+        available.set(true);
+        host.open_creation_choice(&choice).unwrap();
+        assert_eq!(host.panel_mgr.panels.len(), 2);
+    }
+
     #[test]
     fn registered_single_reopens_original_panel_while_multiple_creates_independent_instances() {
         let constructed = Rc::new(Cell::new(0));

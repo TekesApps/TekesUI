@@ -14,7 +14,13 @@
 
 ### 架构关系与已交付边界（2026-10-26）
 
-当前 `v0.5.2` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+当前 `v0.5.3` 代码基线的机器状态为 `theme_system.delivery_status = theme-and-surface-packets-active`：`tekes-ui-tokens` 与 `tekes-ui-controls` 已在共享控件与组合适配器中接入 `resolve_surface*` / `resolve_toggle_surface` / `resolve_range_surface` 状态包并启用柔和对比度 token，Gallery 已接入同一 Theme 管线；Design System 统一拥有 Gold7 体验目标、Theme Schema/定义、生成校验和组件契约，完整整页视觉与原生交互验收继续单独追踪（[#55](https://github.com/TekesApps/TekesUI/issues/55)、[#56](https://github.com/TekesApps/TekesUI/issues/56)、[#12](https://github.com/TekesApps/TekesUI/issues/12)）。
+
+### 原生编辑、窗口缩放与 Markdown 阅读（`v0.5.3`）
+
+- [#511](https://github.com/TekesApps/TekesUI/issues/511) 在 Edit 菜单中通过当前响应者处理匹配样式粘贴和选区删除。[#512](https://github.com/TekesApps/TekesUI/issues/512) 允许本地容器按显式目标接收文件 URL 和图像。宿主负责决定是否将这些数据作为会话附件。
+- [#513](https://github.com/TekesApps/TekesUI/issues/513) 在窗口缩小后首次重绘时保留原生按钮的实际横向占位。[#514](https://github.com/TekesApps/TekesUI/issues/514) 支持在面板收起时显示视图菜单，创建项按窗口当前状态过滤。未配置的窗口保留原有菜单。
+- [#509](https://github.com/TekesApps/TekesUI/issues/509) 的详细阅读器使用 `RichDocument::from_styled_markdown` 和 `MarkdownDecorations`。继续保留原始文档与 UTF-16 选区映射。引用、行内代码、列表、语言标题、分隔线、表格和图像采用可配置样式。宿主提供已解析的位图，阅读器不会根据文档中的地址自行访问文件或网络。
 
 ### 窗口命令、颜色和阅读样式（`v0.5.2`）
 

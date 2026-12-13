@@ -244,6 +244,57 @@ impl Host {
         })
     }
 
+    pub(super) fn route_external_input(
+        &mut self,
+        active: bool,
+        position: Option<tekes_ui_platform_macos::Point>,
+        items: Vec<crate::ExternalInput>,
+    ) -> bool {
+        if self.settings_mgr.is_settings_window
+            || !self.navigation_confirmed()
+            || self.local_focus_blocked()
+        {
+            return false;
+        }
+        let point = position.map(|p| Point::new(p.x as f32, p.y as f32));
+        // A Finder drag can begin while Finder is still the active application.
+        // It targets the visible card by position, never a retained keyboard owner.
+        let index = if let Some(point) = point {
+            let Some(index) = self.panel_mgr.panels.iter().position(|panel| {
+                !panel.retired
+                    && panel.logically_visible
+                    && panel.content_frame().contains(point)
+                    && (self.layout.presentation.is_none() || panel.clip.contains(point))
+            }) else {
+                return false;
+            };
+            index
+        } else {
+            if !active
+                || self.actual_toolbar_owner().is_some()
+                || self
+                    .layout
+                    .presentation_tabs
+                    .as_ref()
+                    .is_some_and(|tabs| tabs.content_host().focused().is_some())
+                || self
+                    .layout
+                    .presentation_creation_grid
+                    .as_ref()
+                    .is_some_and(|grid| grid.host.focused().is_some())
+            {
+                return false;
+            }
+            self.layout.focused
+        };
+        self.panel_mgr
+            .panels
+            .get_mut(index)
+            .filter(|panel| !panel.retired && panel.logically_visible && !panel.bounds.is_empty())
+            .and_then(|panel| panel.local.as_mut())
+            .is_some_and(|local| local.external_input(point, items))
+    }
+
     fn cycle_region_focus(
         &mut self,
         window: &impl HostEventWindow,
@@ -1510,6 +1561,31 @@ mod local_clipboard_tests {
         value
     }
     #[test]
+    fn local_clipboard_edit_menu_selection_and_plain_paste_preserve_clipboard_and_undo() {
+        use tekes_ui_platform_macos::TextEditCommand;
+        for (selector, selection, expected) in [
+            ("delete:", 1..3, "a"),
+            ("delete:", 1..1, "abc"),
+            ("pasteAsPlainText:", 1..3, "a📝"),
+        ] {
+            let mut host = host(selection);
+            let clipboard = Clipboard::new(Some("📝"));
+            let command = TextEditCommand::from_objc_selector(selector).unwrap();
+            assert!(
+                host.local_content_input(&Event::TextCommand(command), &clipboard)
+                    .unwrap()
+            );
+            assert_eq!(value(&mut host), expected);
+            assert_eq!(clipboard.clipboard_text().as_deref(), Some("📝"));
+            assert!(clipboard.writes.borrow().is_empty());
+            if expected != "abc" {
+                host.local_content_input(&Event::TextCommand(TextEditCommand::Undo), &clipboard)
+                    .unwrap();
+                assert_eq!(value(&mut host), "abc");
+            }
+        }
+    }
+    #[test]
     fn local_clipboard_empty_cut_preserves_text_and_clipboard() {
         let mut host = host(3..3);
         let clipboard = Clipboard::new(Some("keep"));
@@ -1738,6 +1814,7 @@ mod local_clipboard_tests {
     fn local_clipboard_readonly_disabled_and_marked_reject_edits() {
         for mode in ["readonly", "disabled", "marked"] {
             for event in [
+                Event::TextCommand(tekes_ui_platform_macos::TextEditCommand::DeleteSelection),
                 shortcut("x"),
                 shortcut("v"),
                 Event::TextCommand(tekes_ui_platform_macos::TextEditCommand::Cut),
@@ -3389,6 +3466,117 @@ mod audit_apphost_regression_tests {
             },
             modifiers: Default::default(),
         })
+    }
+
+    #[test]
+    fn external_input_drops_hit_the_card_and_paste_requires_its_editable_focus() {
+        use crate::ExternalInput;
+        const CARD: ComponentId = ComponentId(10);
+        const FIELD: ComponentId = ComponentId(11);
+        const ADD: ComponentId = ComponentId(12);
+        let batches = Rc::new(RefCell::new(Vec::new()));
+        let received = batches.clone();
+        let card = LocalContainer::new(
+            "run",
+            Content::new(
+                CARD,
+                StackContent::vertical(
+                    4.,
+                    vec![
+                        Content::new(FIELD, TextFieldContent::new("Draft", "hello")),
+                        Content::new(ADD, Button::new("Add")),
+                    ],
+                ),
+            ),
+        )
+        .unwrap()
+        .on_external_input(FIELD, move |_, items| {
+            received.borrow_mut().push(items);
+            true
+        })
+        .external_drop_target(CARD);
+        let mut host = AppWindow::from_columns(vec![card.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        let mock = MockEventWindow::new(Rect::new(0., 0., 600., 400.));
+        mock.draw_host(&mut host).unwrap();
+        let mut hit = None;
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                let p = h.get(ADD).unwrap().visible().unwrap().center();
+                hit = Some(tekes_ui_platform_macos::Point {
+                    x: p.x.into(),
+                    y: p.y.into(),
+                });
+                assert!(!h.get(FIELD).unwrap().visible().unwrap().contains(p));
+            });
+        let file = ExternalInput::File("/tmp/File A".into());
+        let image = ExternalInput::Image {
+            media_type: "image/png".into(),
+            bytes: vec![1, 2, 3],
+        };
+        assert!(host.route_external_input(false, hit, vec![]));
+        assert!(batches.borrow().is_empty());
+        assert!(host.route_external_input(false, hit, vec![file.clone()]));
+        assert!(!host.route_external_input(true, None, vec![image.clone()]));
+        assert!(!host.route_external_input(
+            true,
+            Some(tekes_ui_platform_macos::Point { x: 5., y: 5. }),
+            vec![file.clone()]
+        ));
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                h.focus(Some(FIELD), true);
+                assert!(
+                    h.get_mut(FIELD)
+                        .unwrap()
+                        .component_mut::<TextFieldContent>()
+                        .unwrap()
+                        .select_range(1..3)
+                );
+            });
+        assert!(!host.route_external_input(false, None, vec![image.clone()]));
+        assert!(host.route_external_input(true, None, vec![image.clone()]));
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                let snapshot = h.text_input_snapshot().unwrap();
+                assert_eq!(snapshot.text, "hello");
+                assert_eq!(snapshot.selection, 1..3);
+                assert!(
+                    h.get_mut(FIELD)
+                        .unwrap()
+                        .component_mut::<TextFieldContent>()
+                        .unwrap()
+                        .set_marked_range(Some(1..3))
+                );
+            });
+        assert!(!host.route_external_input(true, None, vec![image.clone()]));
+        assert!(!host.route_external_input(true, hit, vec![file.clone()]));
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                let field = h
+                    .get_mut(FIELD)
+                    .unwrap()
+                    .component_mut::<TextFieldContent>()
+                    .unwrap();
+                field.set_marked_range(None);
+                field.set_read_only(true);
+            });
+        assert!(!host.route_external_input(true, hit, vec![file.clone()]));
+        assert_eq!(*batches.borrow(), vec![vec![file], vec![image]]);
     }
 
     #[test]

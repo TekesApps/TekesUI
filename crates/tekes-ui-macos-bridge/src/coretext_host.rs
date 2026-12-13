@@ -777,6 +777,33 @@ impl CoreTextHost {
 }
 
 impl TextSurfaceHost for CoreTextHost {
+    /// Use a second face inside the same wrapped paragraph. Ranges are local
+    /// UTF-16 grapheme boundaries. Single-face hosts retain base typography.
+    fn shape_styled_runs(
+        &mut self,
+        text: &str,
+        style: &tekes_ui_text::TextStyle,
+        alternate: &tekes_ui_text::TextStyle,
+        spans: &[std::ops::Range<usize>],
+        minimum_line_height: f32,
+        width: Option<f32>,
+    ) -> Option<Rc<tekes_ui_text::Paragraph>> {
+        let paragraph = self.shaper.shape_with_inline_font(
+            text,
+            style,
+            alternate,
+            spans,
+            &ShapeOptions {
+                width: width.map(f64::from),
+                line_spacing: 0.,
+            },
+        )?;
+        Some(Rc::new(normalize_line_height(
+            paragraph,
+            f64::from(minimum_line_height),
+        )))
+    }
+
     fn shape_styled_surface(
         &mut self,
         value: &str,

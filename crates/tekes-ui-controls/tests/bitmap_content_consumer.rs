@@ -907,3 +907,73 @@ fn two_x_pixel_source_keeps_logical_size_when_constraints_change() {
         Size::new(2.0, 1.0)
     );
 }
+
+#[test]
+fn styled_markdown_only_draws_supplied_images_and_clips_their_scaled_corners() {
+    use tekes_ui_controls::composition::{
+        Component, MarkdownDecorations, MarkdownProfile, MarkdownStyle, RichContent, RichDocument,
+        set_markdown_profile_with_decorations, set_markdown_style,
+    };
+    let mut renderer =
+        Renderer::new_headless().expect("headless adapter required for bitmap acceptance");
+    let lease = renderer
+        .register_bitmap_image(&[255, 0, 0, 255], 1, 1)
+        .unwrap();
+    let image = ImageContent::ready(
+        lease,
+        Size::new(160., 80.),
+        ImageSemantics::Alternative("chart".into()),
+    )
+    .unwrap();
+    let doc = RichDocument::from_styled_markdown("![chart](known)\n![missing](file:///unknown)");
+    let mut reader = RichContent::new("image", 1, doc)
+        .unwrap()
+        .with_markdown_preferences();
+    let style = MarkdownDecorations {
+        image_max_height: 32.,
+        image_corner_radius: 12.,
+        ..Default::default()
+    };
+    set_markdown_profile_with_decorations(MarkdownProfile::default(), style);
+    let frame = Rect::new(0., 0., 220., 180.);
+    let mut text = Text::new();
+    reader.arrange(&mut text, frame, frame);
+    let before = reader.block_geometry();
+    reader.set_markdown_image("known", image);
+    reader.arrange(&mut text, frame, frame);
+    let after = reader.block_geometry();
+    assert_eq!(reader.document().text(), "chart\nmissing");
+    assert!((after[1].frame.min_y() - before[1].frame.min_y() - 32.).abs() < 0.01);
+    let mut scene = Scene::new();
+    reader.paint(
+        &mut scene,
+        &mut text,
+        frame,
+        frame,
+        Palette::from(Theme::LIGHT).into(),
+    );
+    let images = scene
+        .primitives()
+        .iter()
+        .filter_map(|p| match p {
+            Primitive::ControlledTransformedImage { quad: image, .. } => Some(image.quad.rect),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(images.len(), 1);
+    let rect = images[0];
+    assert_eq!(rect.size, Size::new(64., 32.));
+    let pixels = renderer
+        .render_to_rgba8(
+            &scene,
+            &mut GlyphAtlas::default(),
+            (220, 180),
+            1.,
+            Rgba::gray(0.),
+        )
+        .unwrap();
+    let red = |x: f32, y: f32| pixels[(y as usize * 220 + x as usize) * 4];
+    assert!(red(rect.center().x, rect.center().y) > 230);
+    assert!(red(rect.min_x() + 1., rect.min_y() + 1.) < 50);
+    set_markdown_style(MarkdownStyle::default());
+}

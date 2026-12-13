@@ -27,13 +27,24 @@ impl Default for DirectoryPickerOptions {
 /// Returns `None` if cancelled or invoked off the AppKit main thread.
 #[cfg(target_os = "macos")]
 pub fn pick_directory(options: &DirectoryPickerOptions) -> Option<PathBuf> {
-    pick_path(options, true)
+    pick_paths(options, true, false).into_iter().next()
 }
 
 /// Choose one existing file. Cancellation or a call off the main thread returns None.
 #[cfg(target_os = "macos")]
 pub fn pick_file(initial_dir: Option<&str>) -> Option<PathBuf> {
-    pick_path(
+    pick_files_impl(initial_dir, false).into_iter().next()
+}
+
+/// Choose one or more files. Cancellation or an off-main-thread call returns an empty list.
+#[cfg(target_os = "macos")]
+pub fn pick_files(initial_dir: Option<&str>) -> Vec<PathBuf> {
+    pick_files_impl(initial_dir, true)
+}
+
+#[cfg(target_os = "macos")]
+fn pick_files_impl(initial_dir: Option<&str>, multiple: bool) -> Vec<PathBuf> {
+    pick_paths(
         &DirectoryPickerOptions {
             prompt: None,
             title: None,
@@ -41,20 +52,23 @@ pub fn pick_file(initial_dir: Option<&str>) -> Option<PathBuf> {
             can_create_directories: false,
         },
         false,
+        multiple,
     )
 }
 
 #[cfg(target_os = "macos")]
-fn pick_path(options: &DirectoryPickerOptions, directory: bool) -> Option<PathBuf> {
+fn pick_paths(options: &DirectoryPickerOptions, directory: bool, multiple: bool) -> Vec<PathBuf> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::{NSModalResponseOK, NSOpenPanel};
     use objc2_foundation::{NSString, NSURL};
 
-    let mtm = MainThreadMarker::new()?;
+    let Some(mtm) = MainThreadMarker::new() else {
+        return vec![];
+    };
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseFiles(!directory);
     panel.setCanChooseDirectories(directory);
-    panel.setAllowsMultipleSelection(false);
+    panel.setAllowsMultipleSelection(multiple);
     panel.setCanCreateDirectories(options.can_create_directories);
 
     if let Some(prompt) = options.prompt.as_deref().filter(|s| !s.is_empty()) {
@@ -74,11 +88,13 @@ fn pick_path(options: &DirectoryPickerOptions, directory: bool) -> Option<PathBu
     }
 
     if panel.runModal() != NSModalResponseOK {
-        return None;
+        return vec![];
     }
-    let url = panel.URL()?;
-    let path_ns = url.path()?;
-    Some(PathBuf::from(path_ns.to_string()))
+    panel
+        .URLs()
+        .iter()
+        .filter_map(|url| url.path().map(|path| PathBuf::from(path.to_string())))
+        .collect()
 }
 
 /// Non-macOS stub for cross-platform compilation and unit tests.
@@ -90,6 +106,11 @@ pub fn pick_directory(_options: &DirectoryPickerOptions) -> Option<PathBuf> {
 #[cfg(not(target_os = "macos"))]
 pub fn pick_file(_initial_dir: Option<&str>) -> Option<PathBuf> {
     None
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn pick_files(_initial_dir: Option<&str>) -> Vec<PathBuf> {
+    vec![]
 }
 
 /// Edit an opaque sRGB color in a native color well. Only confirmation
@@ -206,6 +227,7 @@ mod tests {
         std::thread::spawn(|| {
             assert!(pick_directory(&DirectoryPickerOptions::default()).is_none());
             assert!(pick_file(None).is_none());
+            assert!(pick_files(None).is_empty());
             assert!(pick_rgb("Color", [12, 34, 56]).is_none());
             assert!(prompt_secret("Title", "Message").is_none());
         })

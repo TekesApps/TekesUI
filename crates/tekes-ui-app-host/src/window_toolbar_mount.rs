@@ -368,6 +368,17 @@ impl Host {
             let mut exchanged = false;
             let result = match invocation.source {
                 Source::Visibility(side) => self.toggle_visibility(side),
+                Source::Views => {
+                    if let Some(tekes_ui_controls::composition::ContentActionPayload::MenuSelection(selection)) = invocation.payload
+                        && let Some([value]) = selection.value_path()
+                        && self.layout.views_menu.as_ref().is_some_and(|menu| menu.entries.iter().any(|entry| {
+                            matches!(entry, tekes_ui_controls::composition::MenuEntry::Item { value: id, disabled: false, .. } if id == value)
+                        }))
+                    {
+                        self.layout.views_command = Some(tekes_ui_platform_macos::CommandId(value.parse()?));
+                    }
+                    Ok(())
+                }
                 Source::Navigation(source) => {
                     if self.prepare_settings_item_navigation() {
                         self.nav_mgr
@@ -880,6 +891,7 @@ impl Host {
                             presenter,
                         }),
                         Source::PanelOverflow { .. }
+                        | Source::Views
                         | Source::Expand { .. }
                         | Source::WorkspaceSwitch { .. } => {
                             Some(ToolbarTarget::Contribution { presenter, group })

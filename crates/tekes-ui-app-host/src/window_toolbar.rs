@@ -7,6 +7,7 @@ use tekes_ui_scene::Rect;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Source {
     Visibility(usize),
+    Views,
     Navigation(ComponentSource),
     Undo(ComponentSource),
     Title,

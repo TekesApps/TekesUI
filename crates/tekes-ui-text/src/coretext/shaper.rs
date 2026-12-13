@@ -663,6 +663,47 @@ impl CoreTextShaper {
         prepared
     }
 
+    /// Shape a paragraph with an alternate face on complete UTF-16 spans.
+    /// Reject out-of-bounds or split grapheme ranges before entering CoreText.
+    pub fn shape_with_inline_font(
+        &mut self,
+        text: &str,
+        base: &TextStyle,
+        alternate: &TextStyle,
+        spans: &[Range<usize>],
+        options: &ShapeOptions,
+    ) -> Option<Paragraph> {
+        let prepared = &mut self.prepare(text, base);
+        let boundary = |i: usize| {
+            i == prepared.typeset.utf16_len
+                || prepared.grapheme_lengths.get(i).is_some_and(|&len| len > 0)
+        };
+        if spans
+            .iter()
+            .any(|span| span.is_empty() || !boundary(span.start) || !boundary(span.end))
+        {
+            return None;
+        }
+        let font = self.fonts.create_font(alternate);
+        let alternate_font: &CTFont = &font;
+        for span in spans {
+            // SAFETY: the checked ranges are inside this attributed string and
+            // the alternate CTFont is retained while installing attributes.
+            unsafe {
+                CFMutableAttributedString::set_attribute(
+                    Some(&prepared.typeset.attributed),
+                    cf_range(span),
+                    Some(kCTFontAttributeName),
+                    Some(alternate_font.as_ref()),
+                );
+            }
+        }
+        // SAFETY: the attributed string and its retained fonts are valid.
+        prepared.typeset.typesetter =
+            unsafe { CTTypesetter::with_attributed_string(&prepared.typeset.attributed) };
+        Some(self.shape_prepared(prepared, options))
+    }
+
     /// Recompute line breaks and geometry without replacing the document's
     /// attributed string or typesetter. Font registration stays in this shaper.
     pub fn shape_prepared(&mut self, prepared: &PreparedText, options: &ShapeOptions) -> Paragraph {
@@ -877,6 +918,30 @@ mod tests {
 
     fn len_at(text: &str, utf16: usize) -> usize {
         grapheme_len_at(&CFString::from_str(text), utf16)
+    }
+
+    #[test]
+    fn inline_font_rejects_split_surrogates_and_combining_marks_before_coretext() {
+        let mut shaper = CoreTextShaper::new(CoreTextFonts::new());
+        let mut shape = |range| {
+            shaper.shape_with_inline_font(
+                "🦀e\u{301}code",
+                &TextStyle::system(14.),
+                &TextStyle::named("Menlo", 14.),
+                std::slice::from_ref(&range),
+                &ShapeOptions::default(),
+            )
+        };
+        assert!(shape(1..4).is_none());
+        assert!(shape(2..3).is_none());
+        assert!(shape(4..9).is_none());
+        let complete = shape(4..8).unwrap();
+        assert!(
+            complete
+                .fonts
+                .iter()
+                .any(|font| font.post_script_name.starts_with("Menlo"))
+        );
     }
 
     #[test]

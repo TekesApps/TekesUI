@@ -244,6 +244,20 @@ pub trait TextSurfaceTextRenderer {
 /// Optional application text service for composed editable controls. The host
 /// retains its font backend; TextSurface retains editing and geometry.
 pub trait TextSurfaceHost: TextSurfaceTextRenderer {
+    /// Use a second face inside the same wrapped paragraph. Ranges are local
+    /// UTF-16 grapheme boundaries. Single-face hosts retain base typography.
+    fn shape_styled_runs(
+        &mut self,
+        text: &str,
+        style: &tekes_ui_text::TextStyle,
+        _alternate: &tekes_ui_text::TextStyle,
+        _spans: &[std::ops::Range<usize>],
+        minimum_line_height: f32,
+        width: Option<f32>,
+    ) -> Option<Rc<tekes_ui_text::Paragraph>> {
+        self.shape_styled_surface(text, style, minimum_line_height, width)
+    }
+
     /// Shape with explicit final logical point metrics using the host font registry.
     /// Hosts without this capability retain their existing role-based typography.
     fn shape_styled_surface(

@@ -1442,6 +1442,14 @@
       "reason": "Light and dark sRGB values for the optional reader profile."
     },
     {
+      "api": "tekes_ui_controls::composition::MarkdownDecorations",
+      "category": "component-support",
+      "components": [
+        "tui.markdown"
+      ],
+      "reason": "Resolved inline code, list, header, quote, table, rule and image styles for the detailed Markdown reader."
+    },
+    {
       "api": "tekes_ui_controls::composition::MarkdownEditorContent",
       "category": "component-adapter",
       "components": [

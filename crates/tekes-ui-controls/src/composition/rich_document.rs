@@ -20,6 +20,8 @@
 use std::ops::Range;
 
 use unicode_segmentation::UnicodeSegmentation;
+mod styled;
+pub(super) use styled::Decoration;
 
 use crate::extended::{CodeBlock, DiffKind, DiffView, MarkdownBlock};
 use tekes_ui_tokens::proposal::TextRole;
@@ -35,6 +37,9 @@ pub enum RichBlockKind {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RichBlock {
+    pub(super) decoration: Decoration,
+    /// Local display UTF-16 ranges, with delimiters removed.
+    pub(super) inline_code: Vec<Range<usize>>,
     pub(super) display: Range<usize>,
     pub(super) source: Range<usize>,
     pub(super) role: TextRole,
@@ -101,6 +106,7 @@ struct Fragment {
 }
 #[derive(Clone, Debug)]
 struct PendingBlock {
+    decoration: Decoration,
     fragments: Vec<Fragment>,
     source_bytes: Range<usize>,
     role: TextRole,
@@ -117,12 +123,18 @@ struct PendingLink {
 
 impl RichDocument {
     pub fn from_markdown(source: &str) -> Self {
-        let pending = parse_markdown(source);
-        Self::build(source, pending)
+        let pending = parse_markdown(source, false);
+        Self::build(source, pending, false)
+    }
+
+    /// Project additional reading elements while preserving the original source.
+    /// Pair with RichContent::with_markdown_preferences and a decorated profile.
+    pub fn from_styled_markdown(source: &str) -> Self {
+        Self::build(source, parse_markdown(source, true), true)
     }
 
     pub(crate) fn markdown_blocks(source: &str) -> Vec<MarkdownBlock> {
-        parse_markdown(source)
+        parse_markdown(source, false)
             .into_iter()
             .filter_map(|block| block.legacy)
             .collect()
@@ -132,6 +144,7 @@ impl RichDocument {
         let source = code.source.clone();
         let fragments = normalized_fragments(&source, 0);
         let pending = vec![PendingBlock {
+            decoration: Decoration::Plain,
             fragments,
             source_bytes: 0..source.len(),
             role: TextRole::Code,
@@ -139,7 +152,7 @@ impl RichDocument {
             language: Some(code.language.clone()),
             legacy: None,
         }];
-        Self::build(&source, pending)
+        Self::build(&source, pending, false)
     }
 
     pub fn from_diff(diff: &DiffView) -> Self {
@@ -153,6 +166,7 @@ impl RichDocument {
             source.push_str(&line.text);
             let end = source.len();
             pending.push(PendingBlock {
+                decoration: Decoration::Plain,
                 fragments: normalized_fragments(&line.text, start),
                 source_bytes: start..end,
                 role: TextRole::Code,
@@ -161,7 +175,7 @@ impl RichDocument {
                 legacy: None,
             });
         }
-        Self::build(&source, pending)
+        Self::build(&source, pending, false)
     }
 
     pub fn source(&self) -> &str {
@@ -274,7 +288,7 @@ impl RichDocument {
             })
     }
 
-    fn build(source: &str, pending: Vec<PendingBlock>) -> Self {
+    fn build(source: &str, pending: Vec<PendingBlock>, styled: bool) -> Self {
         let mut text = String::new();
         let mut blocks = Vec::with_capacity(pending.len());
         let mut links = Vec::new();
@@ -299,11 +313,14 @@ impl RichDocument {
             let display_start = text.encode_utf16().count();
             let display_block_byte_start = text.len();
             let fragments = normalize_fragment_line_endings(source, block.fragments);
+            let mut inline_code = Vec::new();
             let (fragments, mut block_links) =
-                if matches!(block.kind, RichBlockKind::Code | RichBlockKind::Diff { .. }) {
+                if matches!(block.kind, RichBlockKind::Code | RichBlockKind::Diff { .. })
+                    || matches!(block.decoration, Decoration::Image(_) | Decoration::Header)
+                {
                     (fragments, Vec::new())
                 } else {
-                    linkify(fragments)
+                    linkify(fragments, styled, &mut inline_code)
                 };
             for fragment in fragments {
                 append_fragment(source, &mut text, fragment, &mut map);
@@ -320,7 +337,15 @@ impl RichDocument {
                     target: link.target,
                 });
             }
+            let display_text = &text[display_block_byte_start..];
             blocks.push(RichBlock {
+                decoration: block.decoration,
+                inline_code: inline_code
+                    .into_iter()
+                    .map(|r| {
+                        byte_to_utf16(display_text, r.start)..byte_to_utf16(display_text, r.end)
+                    })
+                    .collect(),
                 display: display_start..display_end,
                 source: byte_to_utf16(source, block.source_bytes.start)
                     ..byte_to_utf16(source, block.source_bytes.end),
@@ -540,12 +565,12 @@ pub(super) fn is_fence_close(raw: &str, open_ticks: usize) -> bool {
     ticks >= open_ticks && after[ticks..].trim().is_empty()
 }
 type SourceLines = Vec<(String, Range<usize>)>;
-fn parse_markdown(source: &str) -> Vec<PendingBlock> {
-    let lines = source_lines(source);
+fn parse_markdown(source: &str, styled: bool) -> Vec<PendingBlock> {
+    let mut lines = source_lines(source).into_iter().peekable();
     let mut out = Vec::new();
     let mut paragraph: SourceLines = Vec::new();
     let mut code: Option<(usize, String, SourceLines)> = None;
-    for line in lines {
+    while let Some(line) = lines.next() {
         let raw = &source[line.content.clone()];
         let trimmed = raw.trim();
         let leading = raw.len() - raw.trim_start().len();
@@ -567,11 +592,17 @@ fn parse_markdown(source: &str) -> Vec<PendingBlock> {
         }
         if let Some((ticks, lang)) = parse_fence_open(raw) {
             flush_paragraph(source, &mut out, &mut paragraph);
+            if styled && !lang.is_empty() {
+                out.push(styled::header(raw, line.content.start, lang));
+            }
             code = Some((ticks, lang.to_owned(), Vec::new()));
             continue;
         }
         if trimmed.is_empty() {
             flush_paragraph(source, &mut out, &mut paragraph);
+            continue;
+        }
+        if styled && styled::parse_special(source, &line, &mut lines, &mut out, &mut paragraph) {
             continue;
         }
         let hashes = trimmed.chars().take_while(|c| *c == '#').count();
@@ -587,6 +618,7 @@ fn parse_markdown(source: &str) -> Vec<PendingBlock> {
                 source_bytes: body_start..body_start + body.len(),
             }];
             out.push(PendingBlock {
+                decoration: Decoration::Plain,
                 fragments: std::mem::take(&mut fragments),
                 source_bytes: line_start..body_start + body.len(),
                 role: TextRole::UiHeading,
@@ -618,6 +650,7 @@ fn parse_markdown(source: &str) -> Vec<PendingBlock> {
                 },
             ];
             out.push(PendingBlock {
+                decoration: Decoration::Plain,
                 fragments,
                 source_bytes: line_start..source_range.end,
                 role: TextRole::UiBody,
@@ -645,6 +678,7 @@ fn parse_markdown(source: &str) -> Vec<PendingBlock> {
 }
 fn empty_code_block(language: String, at: usize) -> PendingBlock {
     PendingBlock {
+        decoration: Decoration::Plain,
         fragments: Vec::new(),
         source_bytes: at..at,
         role: TextRole::Code,
@@ -697,6 +731,7 @@ fn make_lines_block(
         });
     }
     Some(PendingBlock {
+        decoration: Decoration::Plain,
         fragments,
         source_bytes: lines.first().unwrap().1.start..lines.last().unwrap().1.end,
         role,
@@ -843,7 +878,11 @@ pub(super) fn try_parse_simple_link<'a>(
     }
 }
 
-fn linkify(fragments: Vec<Fragment>) -> (Vec<Fragment>, Vec<PendingLink>) {
+fn linkify(
+    fragments: Vec<Fragment>,
+    styled: bool,
+    inline_code: &mut Vec<Range<usize>>,
+) -> (Vec<Fragment>, Vec<PendingLink>) {
     let mut output: Vec<Fragment> = Vec::new();
     let mut links = Vec::new();
     let mut display_byte = 0;
@@ -865,9 +904,46 @@ fn linkify(fragments: Vec<Fragment>) -> (Vec<Fragment>, Vec<PendingLink>) {
         while scan < bytes.len() {
             let b = bytes[scan];
             if b == b'`' {
-                scan = match find_backtick_span(value, scan) {
-                    Ok((_, _, closed)) | Err(closed) => closed,
+                let (ticks, close, end) = match find_backtick_span(value, scan) {
+                    Ok(span) => span,
+                    Err(next) => {
+                        scan = next;
+                        continue;
+                    }
                 };
+                if !styled {
+                    scan = end;
+                    continue;
+                }
+                let body = &value[scan + ticks..close];
+                let before = &value[plain_start..scan];
+                let joined = format!("{before}{body}{}", &value[end..]);
+                if !before.ends_with('\\')
+                    && [scan, scan + ticks, close, end]
+                        .iter()
+                        .all(|&i| grapheme_boundary(value, byte_to_utf16(value, i)))
+                    && [before.len(), before.len() + body.len()]
+                        .iter()
+                        .all(|&i| grapheme_boundary(&joined, byte_to_utf16(&joined, i)))
+                {
+                    if !before.is_empty() {
+                        output.push(Fragment {
+                            text: before.to_owned(),
+                            source_bytes: fragment.source_bytes.start + plain_start
+                                ..fragment.source_bytes.start + scan,
+                        });
+                        display_byte += before.len();
+                    }
+                    output.push(Fragment {
+                        text: body.to_owned(),
+                        source_bytes: fragment.source_bytes.start + scan + ticks
+                            ..fragment.source_bytes.start + close,
+                    });
+                    inline_code.push(display_byte..display_byte + body.len());
+                    display_byte += body.len();
+                    plain_start = end;
+                }
+                scan = end;
                 continue;
             }
             if b != b'[' {
