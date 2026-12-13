@@ -234,7 +234,11 @@ impl MarkdownEditorContent {
 
     pub fn block_geometry(&self) -> Vec<RichBlockGeometry> {
         let ranges = self.block_ranges();
-        block_geometry_for_ranges(&self.field.surface, &ranges)
+        block_geometry_for_ranges(
+            &self.field.surface,
+            &ranges,
+            MarkdownStyle::default().code_inset,
+        )
     }
 
     pub fn has_link_actions(&self) -> bool {
@@ -880,7 +884,15 @@ impl Component for MarkdownEditorContent {
             .filter(|b| b.kind() == RichBlockKind::Code)
             .map(|b| (b.body_display(), b.kind()))
             .collect();
-        paint_code_line_numbers(s, t, &self.field.surface, c, theme, &numbered);
+        paint_code_line_numbers(
+            s,
+            t,
+            &self.field.surface,
+            c,
+            theme,
+            &numbered,
+            MarkdownStyle::default().code_inset,
+        );
         let link_displays: Vec<_> = self
             .projection
             .links()

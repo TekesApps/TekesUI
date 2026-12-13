@@ -97,7 +97,8 @@ pub use markdown_projection::{
     MarkdownInlineKind, MarkdownInlineSpan, MarkdownProjectedBlock, MarkdownProjection,
 };
 pub use rich_content::{
-    RichBlockGeometry, RichContent, RichContentError, RichContentVersion, RichLinkAction,
+    MarkdownStyle, RichBlockGeometry, RichContent, RichContentError, RichContentVersion,
+    RichLinkAction, set_markdown_style,
 };
 pub use rich_document::{RichBlock, RichBlockKind, RichDocument, RichLink};
 mod adapters;
