@@ -1,11 +1,17 @@
-//! 系统外观：深浅色与“增强对比度”。
+//! 系统外观：深浅色、“增强对比度”、降低透明度、系统字号与系统强调色。
 
+use std::cell::Cell;
+
+use objc2::msg_send;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSFont,
-    NSFontTextStyleBody, NSFontTextStyleOptionKey, NSView, NSWorkspace,
+    NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSColor,
+    NSColorSpace, NSFont, NSFontTextStyleBody, NSFontTextStyleOptionKey, NSView, NSWorkspace,
 };
+use objc2_core_foundation::CGFloat;
 use objc2_foundation::{NSArray, NSDictionary};
+
+use crate::event::Rgba;
 
 /// 读取视图当前生效的外观。返回 `(dark, increase_contrast)`。
 ///
@@ -23,6 +29,35 @@ pub(crate) fn read(view: &NSView) -> (bool, bool) {
     let increase_contrast =
         NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     (dark, increase_contrast)
+}
+
+/// Convert `NSColor::controlAccentColor()` safely into encoded sRGB [`Rgba`].
+pub(crate) fn control_accent_color() -> Option<Rgba> {
+    let srgb = NSColorSpace::sRGBColorSpace();
+    let converted = NSColor::controlAccentColor().colorUsingColorSpace(&srgb)?;
+    let mut r: CGFloat = 0.0;
+    let mut g: CGFloat = 0.0;
+    let mut b: CGFloat = 0.0;
+    let mut a: CGFloat = 0.0;
+    // SAFETY: `converted` was explicitly converted to `NSColorSpace::sRGBColorSpace()`
+    // and all four output pointers point to valid initialized stack slots.
+    unsafe {
+        converted.getRed_green_blue_alpha(&mut r, &mut g, &mut b, &mut a);
+    }
+    Rgba::from_srgb_components(r, g, b, a)
+}
+
+/// Read `NSColor::controlAccentColor()` resolved under `view`'s effective `NSAppearance`.
+pub(crate) fn control_accent_color_for_view(view: &NSView) -> Option<Rgba> {
+    let result = Cell::new(None);
+    let block = block2::StackBlock::new(|| {
+        result.set(control_accent_color());
+    });
+    let appearance = view.effectiveAppearance();
+    // SAFETY: `-[NSAppearance performAsCurrentDrawingAppearance:]` is synchronous and
+    // accepts a `void (^)(void)` stack block on macOS 11+.
+    let (): () = unsafe { msg_send![&*appearance, performAsCurrentDrawingAppearance: &*block] };
+    result.get()
 }
 
 /// Read the system Reduce Transparency accessibility preference.
@@ -77,5 +112,15 @@ mod tests {
 
         assert_eq!(normalize_font_scale(5.0, 13.0), 0.75);
         assert_eq!(normalize_font_scale(50.0, 13.0), 2.5);
+    }
+
+    #[test]
+    fn control_accent_color_reads_valid_srgb_on_macos() {
+        let accent = control_accent_color().expect("macOS controlAccentColor converts to sRGB");
+        for channel in [accent.r, accent.g, accent.b, accent.a] {
+            assert!(channel.is_finite());
+            assert!((0.0..=1.0).contains(&channel));
+        }
+        assert!(accent.a > 0.0);
     }
 }

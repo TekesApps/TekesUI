@@ -154,7 +154,10 @@ pub(crate) struct Shared {
     pub last_motion: Cell<Option<bool>>,
     pub last_reduce_transparency: Cell<Option<bool>>,
     pub last_font_scale: Cell<Option<u32>>,
+    pub last_accent_color: Cell<Option<[u32; 4]>>,
     pub last_appearance: Cell<Option<(bool, bool)>>,
+    pub requested_vibrancy: Cell<Option<crate::config::WindowVibrancy>>,
+    vibrancy_view: RefCell<Option<Retained<objc2_app_kit::NSVisualEffectView>>>,
     objects: RefCell<Option<Objects>>,
     /// 窗口摆放的选择结果（autosave 恢复了位置时为 None）。
     pub placement: RefCell<Option<PlacementReport>>,
@@ -225,7 +228,10 @@ impl Shared {
             last_motion: Cell::new(None),
             last_reduce_transparency: Cell::new(None),
             last_font_scale: Cell::new(None),
+            last_accent_color: Cell::new(None),
             last_appearance: Cell::new(None),
+            requested_vibrancy: Cell::new(None),
+            vibrancy_view: RefCell::new(None),
             objects: RefCell::new(None),
             placement: RefCell::new(None),
             ready: Cell::new(false),
@@ -645,6 +651,7 @@ impl Shared {
         let reduce_transparency = crate::appearance::reduce_transparency();
         if force || self.last_reduce_transparency.get() != Some(reduce_transparency) {
             self.last_reduce_transparency.set(Some(reduce_transparency));
+            self.apply_vibrancy(reduce_transparency);
             self.dispatch(Event::SystemReduceTransparencyChanged(reduce_transparency));
         }
         let font_scale = crate::appearance::font_scale();
@@ -652,6 +659,13 @@ impl Shared {
         if force || self.last_font_scale.get() != Some(font_scale_bits) {
             self.last_font_scale.set(Some(font_scale_bits));
             self.dispatch(Event::SystemFontScaleChanged(font_scale));
+        }
+        if let Some(accent) = crate::appearance::control_accent_color_for_view(&o.view) {
+            let accent_bits = accent.to_bits();
+            if force || self.last_accent_color.get() != Some(accent_bits) {
+                self.last_accent_color.set(Some(accent_bits));
+                self.dispatch(Event::SystemAccentColorChanged(accent));
+            }
         }
         let now = crate::appearance::read(&o.view);
         if !force && self.last_appearance.get() == Some(now) {
@@ -662,6 +676,103 @@ impl Shared {
             dark: now.0,
             increase_contrast: now.1,
         });
+    }
+
+    pub(crate) fn apply_vibrancy(&self, reduce_transparency: bool) {
+        use objc2::MainThreadOnly;
+        use objc2_app_kit::{
+            NSAutoresizingMaskOptions, NSColor, NSVisualEffectState, NSVisualEffectView,
+        };
+
+        if self.is_inactive_surface() {
+            return;
+        }
+        let Some(o) = self.objects() else {
+            return;
+        };
+        let resolved = crate::config::WindowVibrancy::resolve(
+            self.requested_vibrancy.get(),
+            reduce_transparency,
+        );
+        let was_first_responder = o.window.firstResponder().is_some_and(|responder| {
+            std::ptr::eq(
+                Retained::as_ptr(&responder).cast::<c_void>(),
+                Retained::as_ptr(&o.view).cast::<c_void>(),
+            )
+        });
+        if let Some(cfg) = resolved.config {
+            let effect_view = {
+                let existing = self.vibrancy_view.borrow().clone();
+                if let Some(view) = existing {
+                    view
+                } else {
+                    let created = NSVisualEffectView::initWithFrame(
+                        NSVisualEffectView::alloc(self.mtm),
+                        o.view.frame(),
+                    );
+                    created.setAutoresizingMask(
+                        NSAutoresizingMaskOptions::ViewWidthSizable
+                            | NSAutoresizingMaskOptions::ViewHeightSizable,
+                    );
+                    *self.vibrancy_view.borrow_mut() = Some(created.clone());
+                    created
+                }
+            };
+            effect_view.setMaterial(native_vibrancy_material(cfg.material));
+            effect_view.setBlendingMode(native_vibrancy_blending_mode(cfg.blending_mode));
+            effect_view.setState(NSVisualEffectState::FollowsWindowActiveState);
+            effect_view.setEmphasized(cfg.emphasized);
+            effect_view.setHidden(false);
+
+            let already_mounted = o.window.contentView().is_some_and(|cv| {
+                std::ptr::eq(
+                    Retained::as_ptr(&cv).cast::<c_void>(),
+                    Retained::as_ptr(&effect_view).cast::<c_void>(),
+                )
+            });
+            if !already_mounted {
+                let frame = o.view.frame();
+                effect_view.setFrame(frame);
+                o.view.setAutoresizingMask(
+                    NSAutoresizingMaskOptions::ViewWidthSizable
+                        | NSAutoresizingMaskOptions::ViewHeightSizable,
+                );
+                o.window.setContentView(Some(&effect_view));
+                o.view.setFrame(effect_view.bounds());
+                effect_view.addSubview(&o.view);
+                if was_first_responder {
+                    let _ = o.window.makeFirstResponder(Some(&o.view));
+                }
+            }
+            o.window.setOpaque(false);
+            o.window.setBackgroundColor(Some(&NSColor::clearColor()));
+            o.view.set_vibrant(true);
+        } else {
+            o.view.set_vibrant(false);
+            let existing = self.vibrancy_view.borrow().clone();
+            if let Some(effect_view) = existing {
+                effect_view.setState(NSVisualEffectState::Inactive);
+                effect_view.setHidden(true);
+                let mounted = o.window.contentView().is_some_and(|cv| {
+                    std::ptr::eq(
+                        Retained::as_ptr(&cv).cast::<c_void>(),
+                        Retained::as_ptr(&effect_view).cast::<c_void>(),
+                    )
+                });
+                if mounted {
+                    let frame = effect_view.frame();
+                    o.view.removeFromSuperview();
+                    o.view.setFrame(frame);
+                    o.window.setContentView(Some(&o.view));
+                    if was_first_responder {
+                        let _ = o.window.makeFirstResponder(Some(&o.view));
+                    }
+                }
+                o.window.setOpaque(true);
+                o.window
+                    .setBackgroundColor(Some(&NSColor::windowBackgroundColor()));
+            }
+        }
     }
 
     /// 应用结束时丢弃处理器，让它的 Drop 在 `run()` 返回之前执行。
@@ -700,6 +811,7 @@ impl Shared {
         self.animating.set(false);
         self.discard_metal_frames();
         self.queue.borrow_mut().clear();
+        let vibrancy_view = self.vibrancy_view.borrow_mut().take();
         let objects = self.objects.borrow_mut().take();
         if let Some(o) = &objects {
             o.view.cancel_pending_performs();
@@ -708,6 +820,7 @@ impl Shared {
         }
         let handler = self.handler.borrow_mut().take();
         drop(handler);
+        drop(vibrancy_view);
         drop(objects);
     }
 
@@ -1443,6 +1556,71 @@ impl Window {
                 objc2_app_kit::NSHapticFeedbackPerformanceTime::Default,
             );
     }
+
+    /// Read the current macOS system accent color (`NSColor::controlAccentColor`)
+    /// resolved under this window view's effective appearance in encoded sRGB.
+    pub fn system_accent_color(&self) -> Option<crate::Rgba> {
+        crate::appearance::control_accent_color_for_view(&self.view)
+    }
+
+    /// Opt in to (or disable) native macOS `NSVisualEffectView` vibrancy backing.
+    ///
+    /// Automatically degrades to a strictly opaque window and backing layer whenever
+    /// the OS Reduce Transparency preference is enabled.
+    pub fn set_vibrancy(&self, vibrancy: Option<crate::WindowVibrancy>) {
+        self.shared.requested_vibrancy.set(vibrancy);
+        let reduce = self
+            .shared
+            .last_reduce_transparency
+            .get()
+            .unwrap_or_else(crate::appearance::reduce_transparency);
+        self.shared.apply_vibrancy(reduce);
+    }
+
+    /// Return the requested opt-in vibrancy configuration for this window.
+    pub fn vibrancy(&self) -> Option<crate::WindowVibrancy> {
+        self.shared.requested_vibrancy.get()
+    }
+
+    /// Return the effective vibrancy state after applying Reduce Transparency.
+    pub fn effective_vibrancy(&self) -> crate::ResolvedVibrancy {
+        let reduce = self
+            .shared
+            .last_reduce_transparency
+            .get()
+            .unwrap_or_else(crate::appearance::reduce_transparency);
+        crate::config::WindowVibrancy::resolve(self.shared.requested_vibrancy.get(), reduce)
+    }
+
+    /// Re-apply `CAMetalLayer.opaque` to match the effective vibrancy state after
+    /// renderer surface configuration.
+    pub fn sync_vibrancy_layer(&self) {
+        self.view.sync_layer_opacity();
+    }
+}
+
+fn native_vibrancy_material(
+    material: crate::VibrancyMaterial,
+) -> objc2_app_kit::NSVisualEffectMaterial {
+    use objc2_app_kit::NSVisualEffectMaterial;
+    match material {
+        crate::VibrancyMaterial::Sidebar => NSVisualEffectMaterial::Sidebar,
+        crate::VibrancyMaterial::Popover => NSVisualEffectMaterial::Popover,
+        crate::VibrancyMaterial::UnderWindowBackground => {
+            NSVisualEffectMaterial::UnderWindowBackground
+        }
+        crate::VibrancyMaterial::HeaderView => NSVisualEffectMaterial::HeaderView,
+    }
+}
+
+fn native_vibrancy_blending_mode(
+    mode: crate::VibrancyBlendingMode,
+) -> objc2_app_kit::NSVisualEffectBlendingMode {
+    use objc2_app_kit::NSVisualEffectBlendingMode;
+    match mode {
+        crate::VibrancyBlendingMode::BehindWindow => NSVisualEffectBlendingMode::BehindWindow,
+        crate::VibrancyBlendingMode::WithinWindow => NSVisualEffectBlendingMode::WithinWindow,
+    }
 }
 
 fn native_haptic_pattern(
@@ -1656,6 +1834,35 @@ mod tests {
         assert_eq!(
             native_haptic_pattern(crate::HapticFeedbackPattern::LevelChange).0,
             2
+        );
+    }
+
+    #[test]
+    fn native_vibrancy_mappings_match_appkit_constants() {
+        use objc2_app_kit::{NSVisualEffectBlendingMode, NSVisualEffectMaterial};
+        assert_eq!(
+            native_vibrancy_material(crate::VibrancyMaterial::Sidebar),
+            NSVisualEffectMaterial::Sidebar
+        );
+        assert_eq!(
+            native_vibrancy_material(crate::VibrancyMaterial::Popover),
+            NSVisualEffectMaterial::Popover
+        );
+        assert_eq!(
+            native_vibrancy_material(crate::VibrancyMaterial::UnderWindowBackground),
+            NSVisualEffectMaterial::UnderWindowBackground
+        );
+        assert_eq!(
+            native_vibrancy_material(crate::VibrancyMaterial::HeaderView),
+            NSVisualEffectMaterial::HeaderView
+        );
+        assert_eq!(
+            native_vibrancy_blending_mode(crate::VibrancyBlendingMode::BehindWindow),
+            NSVisualEffectBlendingMode::BehindWindow
+        );
+        assert_eq!(
+            native_vibrancy_blending_mode(crate::VibrancyBlendingMode::WithinWindow),
+            NSVisualEffectBlendingMode::WithinWindow
         );
     }
 }

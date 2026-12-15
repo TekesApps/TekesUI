@@ -137,6 +137,7 @@ pub(crate) struct ViewIvars {
     metal_link: RefCell<Option<Retained<CAMetalDisplayLink>>>,
     metal_start_pending: Cell<bool>,
     live_resizing: Cell<bool>,
+    vibrant: Cell<bool>,
     pub(crate) scrolling_active: Cell<bool>,
     cursor_tracking_dirty: Cell<bool>,
 }
@@ -424,10 +425,16 @@ define_class!(
             })
         }
 
-        /// 整个视图不透明，让窗口服务器不必混合下层。
+        /// 默认整个视图不透明，让窗口服务器不必混合下层；启用 opt-in vibrancy 且未开启
+        /// Reduce Transparency 时返回 false，允许下层 NSVisualEffectView 透过。
         #[unsafe(method(isOpaque))]
         fn is_opaque(&self) -> bool {
-            crate::ffi_boundary("TekesView::isOpaque", || true)
+            crate::ffi_boundary("TekesView::isOpaque", || !self.ivars().vibrant.get())
+        }
+
+        #[unsafe(method(allowsVibrancy))]
+        fn allows_vibrancy(&self) -> bool {
+            crate::ffi_boundary("TekesView::allowsVibrancy", || self.ivars().vibrant.get())
         }
 
         #[unsafe(method(acceptsFirstResponder))]
@@ -462,7 +469,7 @@ define_class!(
                 // 不让系统把显示器的色域再转换一次。
                 let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
                 layer.setColorspace(srgb.as_deref());
-                layer.setOpaque(true);
+                layer.setOpaque(!self.ivars().vibrant.get());
                 // drawableSize 归渲染器管（wgpu 配置 surface 时设置），平台层不碰；
                 // 在渲染器接管之前，CAMetalLayer 自己按 bounds * contentsScale 算。
                 layer.setContentsScale(self.scale_factor());
@@ -1380,6 +1387,7 @@ impl TekesView {
             metal_link: RefCell::new(None),
             metal_start_pending: Cell::new(false),
             live_resizing: Cell::new(false),
+            vibrant: Cell::new(false),
             scrolling_active: Cell::new(false),
             cursor_tracking_dirty: Cell::new(false),
         });
@@ -1619,6 +1627,22 @@ impl TekesView {
 
     pub(crate) fn is_live_resizing(&self) -> bool {
         self.ivars().live_resizing.get()
+    }
+
+    pub(crate) fn set_vibrant(&self, vibrant: bool) {
+        let changed = self.ivars().vibrant.replace(vibrant) != vibrant;
+        if changed || self.ivars().layer.borrow().is_some() {
+            self.sync_layer_opacity();
+        }
+    }
+
+    pub(crate) fn sync_layer_opacity(&self) {
+        let opaque = !self.ivars().vibrant.get();
+        if let Some(layer) = self.ivars().layer.borrow().clone()
+            && layer.isOpaque() != opaque
+        {
+            layer.setOpaque(opaque);
+        }
     }
 
     pub(crate) fn size_points(&self) -> Size {

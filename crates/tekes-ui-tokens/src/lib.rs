@@ -151,6 +151,7 @@ mod migration_tests {
     }
 }
 pub mod palette;
+mod system_accent;
 pub use palette::{CustomPaletteSource, Palette, PaletteSource};
 
 #[cfg(test)]

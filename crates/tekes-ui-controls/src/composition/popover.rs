@@ -52,6 +52,8 @@ pub struct PopoverContent {
     initial_focus: Option<ComponentId>,
     /// Optional body constraint. The existing shell owns insets/placement/clip.
     max_content_width: Option<f32>,
+    steals_focus: bool,
+    keyboard_target: Option<ComponentId>,
     model: Popover,
     view: PopoverView,
     body: Vec<Content>,
@@ -109,6 +111,8 @@ impl PopoverContent {
             name: name.into(),
             initial_focus: None,
             max_content_width: None,
+            steals_focus: true,
+            keyboard_target: None,
             model: Popover::default(),
             view: PopoverView::default(),
             body: vec![body],
@@ -127,6 +131,42 @@ impl PopoverContent {
             size: Size::default(),
             dismiss_focused: false,
         }
+    }
+    /// Non-focus-stealing floating popover (`steals_focus == false`, built-in
+    /// Dismiss button hidden by default). Renders with [`crate::paint::SurfaceKind::Floating`]
+    /// elevation shadows, `radius-floating`, hairline border, and viewport-safe
+    /// placement while preserving focus and IME preedit state on the host editor.
+    pub fn non_modal(name: impl Into<String>, body: Content) -> Self {
+        let mut popup = Self::new(name, body);
+        popup.steals_focus = false;
+        popup.view.set_dismiss_visible(false);
+        popup
+    }
+    pub fn steals_focus(&self) -> bool {
+        self.steals_focus
+    }
+    pub fn is_non_modal(&self) -> bool {
+        !self.steals_focus
+    }
+    pub fn with_steals_focus(mut self, steals_focus: bool) -> Self {
+        self.steals_focus = steals_focus;
+        self
+    }
+    pub fn set_steals_focus(&mut self, steals_focus: bool) {
+        self.steals_focus = steals_focus;
+    }
+    /// Optional descendant target that receives delegated keyboard navigation
+    /// (`Up`, `Down`, `Home`, `End`, `Enter`) while this popover is non-modal.
+    /// When `None`, the first active list inside the popover body is used.
+    pub fn keyboard_target(&self) -> Option<ComponentId> {
+        self.keyboard_target
+    }
+    pub fn with_keyboard_target(mut self, target: Option<ComponentId>) -> Self {
+        self.keyboard_target = target;
+        self
+    }
+    pub fn set_keyboard_target(&mut self, target: Option<ComponentId>) {
+        self.keyboard_target = target;
     }
     pub fn is_open(&self) -> bool {
         self.model.open
@@ -247,6 +287,15 @@ impl Component for PopoverContent {
     fn ignores_pointer_actions(&self) -> bool {
         true
     }
+    fn active(&self) -> bool {
+        self.model.open && self.enabled
+    }
+    fn participates_in_focus_traversal(&self) -> bool {
+        self.steals_focus
+    }
+    fn preserves_activation_focus(&self) -> bool {
+        !self.steals_focus
+    }
 
     fn default_surface(&self) -> Option<&'static str> {
         Some("popover")
@@ -279,7 +328,7 @@ impl Component for PopoverContent {
         self.is_presented()
     }
     fn overlay_scope(&self) -> Option<OverlayScope> {
-        Some(OverlayScope {
+        self.steals_focus.then_some(OverlayScope {
             initial_focus: self.initial_focus,
         })
     }
@@ -330,11 +379,18 @@ impl Component for PopoverContent {
             ContentEvent::PointerMove(p) => {
                 self.view.pointer_move(*p);
                 return ContentResponse {
-                    changed: true,
+                    changed: self.steals_focus || self.view.dismiss_visible(),
                     ..Default::default()
                 };
             }
             ContentEvent::PointerDown(p) => {
+                if !self.steals_focus
+                    && !self.view.layout().hit_test(*p)
+                    && self.anchor_frame.contains(*p)
+                {
+                    self.view.cancel();
+                    return ContentResponse::default();
+                }
                 let handled = self.view.pointer_down(&mut self.model, *p);
                 return ContentResponse {
                     consumed: handled,
@@ -379,7 +435,7 @@ impl Component for PopoverContent {
         ContentResponse::default()
     }
     fn focusable(&self) -> bool {
-        self.model.open && self.view.logical_focus_target().is_some()
+        self.steals_focus && self.model.open && self.view.logical_focus_target().is_some()
     }
     fn set_focus(&mut self, focused: bool, visible: bool) {
         self.dismiss_focused = focused;
@@ -464,6 +520,39 @@ impl Content {
             .children()
             .iter()
             .find_map(|child| child.popover_ancestor(target, parent))
+    }
+    /// Returns true if `target` is inside (or is) a non-focus-stealing surface
+    /// such as a non-modal [`PopoverContent`] or a [`FloatingSurface`].
+    pub(super) fn inside_non_focus_stealing_surface(&self, target: ComponentId) -> bool {
+        fn walk(node: &Content, target: ComponentId, non_focus_stealing: bool) -> bool {
+            let next = non_focus_stealing
+                || node
+                    .component::<PopoverContent>()
+                    .is_some_and(|popup| !popup.steals_focus)
+                || node.component::<FloatingSurface>().is_some();
+            if node.id == target {
+                return next;
+            }
+            node.component
+                .children()
+                .iter()
+                .any(|child| walk(child, target, next))
+        }
+        walk(self, target, false)
+    }
+    fn first_non_modal_list_target(&self) -> Option<ComponentId> {
+        if !self.active() || self.component.semantics().disabled {
+            return None;
+        }
+        if self.component::<KeyedSelectableListContent>().is_some()
+            || self.component::<SelectableListContent>().is_some()
+        {
+            return Some(self.id);
+        }
+        self.component
+            .children()
+            .iter()
+            .find_map(Content::first_non_modal_list_target)
     }
 }
 impl ContentHost {
@@ -561,8 +650,13 @@ impl ContentHost {
             generation: popup.generation,
         };
         popup.anchor = Some(binding);
-        popup.restore = restore;
-        popup.restore_fallbacks = restore_fallbacks;
+        if popup.steals_focus {
+            popup.restore = restore;
+            popup.restore_fallbacks = restore_fallbacks;
+        } else {
+            popup.restore = None;
+            popup.restore_fallbacks.clear();
+        }
         popup.session = Some(session);
         popup.paint_session = Some(session);
         popup.last_close = None;
@@ -578,18 +672,19 @@ impl ContentHost {
     /// A stale completion from an earlier opening or replaced owner cannot close
     /// the current form. Saving/error updates stay in the original body tree.
     pub fn close_popover(&mut self, session: PopoverSession) -> bool {
-        let (restore, restore_fallbacks) = self
+        let (steals_focus, restore, restore_fallbacks) = self
             .root
             .find(session.owner)
             .filter(|node| node.mount == session.mount)
             .and_then(|node| node.component::<PopoverContent>())
             .map(|popup| {
                 (
+                    popup.steals_focus,
                     popup.return_focus(),
                     popup.return_focus_fallbacks().to_vec(),
                 )
             })
-            .unwrap_or((None, Vec::new()));
+            .unwrap_or((false, None, Vec::new()));
         let closed = self
             .root
             .find_mut(session.owner)
@@ -602,7 +697,7 @@ impl ContentHost {
             // Closing an ancestor may retire the active nested popup first.
             // Finish the explicit original owner's intent only if no newer
             // eligible focus owner has already taken over.
-            if self.focused.is_none() {
+            if steals_focus && self.focused.is_none() {
                 self.restore_focus_with_fallbacks(restore, &restore_fallbacks);
             }
             self.dirty = true;
@@ -643,9 +738,292 @@ impl ContentHost {
                 .find_active(session.owner)
                 .filter(|node| node.mount == session.mount)
                 .and_then(|node| node.component::<PopoverContent>())
-                .filter(|popup| popup.session == Some(*session))
+                .filter(|popup| popup.steals_focus && popup.session == Some(*session))
                 .map(|_| session.owner)
         })
+    }
+    pub(super) fn top_non_modal_popover_id(&self) -> Option<ComponentId> {
+        self.popover_order.iter().rev().find_map(|session| {
+            self.scope()
+                .find_active(session.owner)
+                .filter(|node| node.mount == session.mount)
+                .and_then(|node| node.component::<PopoverContent>())
+                .filter(|popup| {
+                    !popup.steals_focus && popup.session == Some(*session) && popup.is_open()
+                })
+                .map(|_| session.owner)
+        })
+    }
+    pub(super) fn dispatch_non_modal_popover_event(
+        &mut self,
+        event: &ContentEvent,
+    ) -> Option<ContentResponse> {
+        let popover_id = self.top_non_modal_popover_id()?;
+        let routing = event.routing_event();
+        let routed = routing.as_ref();
+
+        if let Some(key) = Self::delegated_non_modal_key(event, routed) {
+            return self.dispatch_non_modal_popover_key(popover_id, key);
+        }
+
+        if matches!(
+            routed,
+            ContentEvent::Key {
+                key: ControlKey::Escape,
+                down: true,
+            }
+        ) {
+            let response = self.root.find_mut(popover_id).unwrap().deliver_actions(
+                event,
+                true,
+                &mut self.actions,
+            );
+            if response.consumed {
+                return Some(response);
+            }
+            return None;
+        }
+
+        match routed {
+            ContentEvent::PointerMove(position) => {
+                let (inside, dismiss_visible) = self
+                    .root
+                    .find(popover_id)
+                    .and_then(|node| node.component::<PopoverContent>())
+                    .map(|popup| {
+                        (
+                            popup.layout().hit_test(*position),
+                            popup.view.dismiss_visible(),
+                        )
+                    })
+                    .unwrap_or((false, false));
+                if inside {
+                    let mut changed = false;
+                    if dismiss_visible {
+                        changed |= self
+                            .root
+                            .find_mut(popover_id)
+                            .unwrap()
+                            .deliver_actions(event, true, &mut self.actions)
+                            .changed;
+                    }
+                    let (hit, move_changed) = self.root.find_mut(popover_id).unwrap().move_pointer(
+                        event,
+                        *position,
+                        &mut self.actions,
+                    );
+                    let (_, mut response, bubbles) =
+                        hit.unwrap_or((ComponentId(0), ContentResponse::default(), false));
+                    response.changed |= changed || move_changed;
+                    self.event_bubbled = Some(bubbles);
+                    return Some(response);
+                }
+                let exit_point = Point::new(f32::MIN, f32::MIN);
+                let exit_event = ContentEvent::PointerMove(exit_point);
+                let (_, exit_changed) = self.root.find_mut(popover_id).unwrap().move_pointer(
+                    &exit_event,
+                    exit_point,
+                    &mut self.actions,
+                );
+                if exit_changed {
+                    self.dirty = true;
+                }
+                None
+            }
+            ContentEvent::PointerDown(position) => {
+                let (inside, dismiss_visible) = self
+                    .root
+                    .find(popover_id)
+                    .and_then(|node| node.component::<PopoverContent>())
+                    .map(|popup| {
+                        (
+                            popup.layout().hit_test(*position),
+                            popup.view.dismiss_visible(),
+                        )
+                    })
+                    .unwrap_or((false, false));
+                if inside {
+                    if dismiss_visible {
+                        let dismiss = self.root.find_mut(popover_id).unwrap().deliver_actions(
+                            event,
+                            true,
+                            &mut self.actions,
+                        );
+                        if dismiss.consumed {
+                            return Some(dismiss);
+                        }
+                    }
+                    if event.is_primary_pointer()
+                        && let Some(response) =
+                            self.try_prepared_pointer_in(popover_id, event, *position)
+                    {
+                        return Some(response);
+                    }
+                    let routed_hit = self.root.find_mut(popover_id).unwrap().route(
+                        event,
+                        *position,
+                        &mut self.actions,
+                    );
+                    if let Some((id, r, bubbles)) = routed_hit {
+                        self.record_reading_scroll(event, id, &r);
+                        self.event_bubbled = Some(bubbles);
+                        if r.capture_pointer {
+                            self.capture_epoch = self
+                                .capture_epoch
+                                .checked_add(1)
+                                .expect("pointer capture identity exhausted");
+                            self.captured = Some(id);
+                            self.captured_button = event.pointer_button();
+                            self.captured_mount = self.root.find_active(id).map(|node| node.mount);
+                            self.captured_overlay = false;
+                            self.captured_overlay_handler = false;
+                        }
+                        return Some(r);
+                    }
+                    self.event_bubbled = Some(false);
+                    return Some(ContentResponse::consumed(false));
+                }
+                let response = self.root.find_mut(popover_id).unwrap().deliver_actions(
+                    event,
+                    true,
+                    &mut self.actions,
+                );
+                if response.consumed {
+                    return Some(response);
+                }
+                None
+            }
+            ContentEvent::PointerUp(position) => {
+                let response = self.root.find_mut(popover_id).unwrap().deliver_actions(
+                    event,
+                    true,
+                    &mut self.actions,
+                );
+                if response.consumed {
+                    return Some(response);
+                }
+                let inside = self
+                    .root
+                    .find(popover_id)
+                    .and_then(|node| node.component::<PopoverContent>())
+                    .is_some_and(|popup| popup.layout().hit_test(*position));
+                if inside {
+                    if let Some((id, r, bubbles)) = self.root.find_mut(popover_id).unwrap().route(
+                        event,
+                        *position,
+                        &mut self.actions,
+                    ) {
+                        self.record_reading_scroll(event, id, &r);
+                        self.event_bubbled = Some(bubbles);
+                        return Some(r);
+                    }
+                    self.event_bubbled = Some(false);
+                    return Some(ContentResponse::consumed(false));
+                }
+                None
+            }
+            ContentEvent::Scroll { position, .. } => {
+                let inside = self
+                    .root
+                    .find(popover_id)
+                    .and_then(|node| node.component::<PopoverContent>())
+                    .is_some_and(|popup| popup.layout().hit_test(*position));
+                if inside {
+                    if let Some((id, r, bubbles)) = self.root.find_mut(popover_id).unwrap().route(
+                        event,
+                        *position,
+                        &mut self.actions,
+                    ) {
+                        self.record_reading_scroll(event, id, &r);
+                        self.event_bubbled = Some(bubbles);
+                        return Some(r);
+                    }
+                    self.event_bubbled = Some(false);
+                    return Some(ContentResponse::consumed(false));
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+    fn delegated_non_modal_key(event: &ContentEvent, routed: &ContentEvent) -> Option<ControlKey> {
+        match event {
+            ContentEvent::KeyInput(input)
+                if input.down
+                    && !input.modifiers.command
+                    && !input.modifiers.alt
+                    && !input.modifiers.control =>
+            {
+                match input.key {
+                    Some(
+                        key @ (ControlKey::Up
+                        | ControlKey::Down
+                        | ControlKey::Home
+                        | ControlKey::End
+                        | ControlKey::Enter),
+                    ) => Some(key),
+                    _ => None,
+                }
+            }
+            ContentEvent::TextCommand(TextEditCommand::MoveUp) => Some(ControlKey::Up),
+            ContentEvent::TextCommand(TextEditCommand::MoveDown) => Some(ControlKey::Down),
+            ContentEvent::TextCommand(TextEditCommand::InsertNewline) => Some(ControlKey::Enter),
+            _ => match routed {
+                ContentEvent::Key {
+                    key:
+                        key @ (ControlKey::Up
+                        | ControlKey::Down
+                        | ControlKey::Home
+                        | ControlKey::End
+                        | ControlKey::Enter),
+                    down: true,
+                } => Some(*key),
+                _ => None,
+            },
+        }
+    }
+    fn dispatch_non_modal_popover_key(
+        &mut self,
+        popover_id: ComponentId,
+        key: ControlKey,
+    ) -> Option<ContentResponse> {
+        let target_id = {
+            let popup_node = self.root.find(popover_id)?;
+            let popup = popup_node.component::<PopoverContent>()?;
+            if let Some(explicit) = popup.keyboard_target {
+                popup_node
+                    .find_active(explicit)
+                    .filter(|node| !node.component.semantics().disabled)
+                    .map(|_| explicit)?
+            } else {
+                popup
+                    .body
+                    .first()
+                    .and_then(Content::first_non_modal_list_target)?
+            }
+        };
+        let needs_transient_list_focus = self.root.find(target_id).is_some_and(|node| {
+            node.component::<KeyedSelectableListContent>().is_some()
+                || node.component::<SelectableListContent>().is_some()
+        });
+        let delegated_event = ContentEvent::Key { key, down: true };
+        let response = {
+            let target = self.root.find_mut(target_id)?;
+            if needs_transient_list_focus {
+                target.component.set_focus(true, false);
+            }
+            let response = target.deliver_actions(&delegated_event, false, &mut self.actions);
+            if needs_transient_list_focus {
+                target.component.set_focus(false, false);
+            }
+            response
+        };
+        if response.consumed || response.changed || response.activated {
+            self.event_bubbled = Some(false);
+            Some(response)
+        } else {
+            None
+        }
     }
     pub(super) fn popover_animation_pending(&self) -> bool {
         self.popover_order.iter().any(|session| {
@@ -771,6 +1149,7 @@ impl ContentHost {
             }
             popup.place(text, viewport, owner_clip);
             node.frame = popup.layout().frame;
+            node.update_arrange_flags();
         }
     }
 }
@@ -1243,6 +1622,239 @@ impl ContentHost {
                 popup.popup.anchor_frame = anchor;
                 popup.popup.place(text, viewport, clip);
             }
+        }
+    }
+}
+
+/// Non-focus-stealing floating surface primitive with [`crate::paint::SurfaceKind::Floating`]
+/// elevation shadows, `radius-floating` corner radius, hairline border, and
+/// viewport-safe margin clamping.
+///
+/// Drop-in replacement for flat zero-shadow `PanelContent` when hosting inline
+/// completion menus (`/`, `@`, `+`) or auxiliary floating palettes: pointer and
+/// accessibility activation inside its subtree preserves focus and active IME
+/// composition on the host editor.
+#[derive(Debug)]
+pub struct FloatingSurface {
+    child: Vec<Content>,
+    padding: Option<crate::Insets>,
+    max_width: Option<f32>,
+    viewport_margin: f32,
+    backing_scale: f32,
+    arranged_frame: Rect,
+}
+
+impl FloatingSurface {
+    pub fn new(child: Content) -> Self {
+        Self {
+            child: vec![child],
+            padding: None,
+            max_width: None,
+            viewport_margin: tekes_ui_tokens::Spacing::Snug.value(),
+            backing_scale: 1.0,
+            arranged_frame: Rect::default(),
+        }
+    }
+    pub fn with_padding(mut self, padding: crate::Insets) -> Self {
+        self.set_padding(Some(padding));
+        self
+    }
+    pub fn set_padding(&mut self, padding: Option<crate::Insets>) {
+        self.padding = padding.filter(|p| {
+            [p.top, p.right, p.bottom, p.left]
+                .iter()
+                .all(|v| v.is_finite() && *v >= 0.0)
+        });
+    }
+    pub fn padding(&self) -> crate::Insets {
+        self.insets()
+    }
+    pub fn with_max_width(mut self, max_width: Option<f32>) -> Self {
+        self.set_max_width(max_width);
+        self
+    }
+    pub fn set_max_width(&mut self, max_width: Option<f32>) {
+        self.max_width = max_width.filter(|w| w.is_finite() && *w >= 0.0);
+    }
+    pub fn max_width(&self) -> Option<f32> {
+        self.max_width
+    }
+    pub fn with_viewport_margin(mut self, margin: f32) -> Self {
+        self.set_viewport_margin(margin);
+        self
+    }
+    pub fn set_viewport_margin(&mut self, margin: f32) {
+        self.viewport_margin = if margin.is_finite() && margin >= 0.0 {
+            margin
+        } else {
+            0.0
+        };
+    }
+    pub fn viewport_margin(&self) -> f32 {
+        self.viewport_margin
+    }
+    pub fn child(&self) -> &Content {
+        &self.child[0]
+    }
+    pub fn child_mut(&mut self) -> &mut Content {
+        &mut self.child[0]
+    }
+    /// Final arranged frame after viewport-safe margin clamping.
+    pub fn arranged_frame(&self) -> Rect {
+        self.arranged_frame
+    }
+    fn insets(&self) -> crate::Insets {
+        self.padding.unwrap_or_else(|| {
+            let p = tekes_ui_tokens::proposal::metric("spacing", "space-regular")
+                .unwrap_or(tekes_ui_tokens::Spacing::Regular.value());
+            crate::Insets {
+                top: p,
+                right: p,
+                bottom: p,
+                left: p,
+            }
+        })
+    }
+    fn clamp_to_viewport(frame: Rect, clip: Rect, margin: f32) -> Rect {
+        let m = if margin.is_finite() && margin > 0.0 {
+            margin
+        } else {
+            0.0
+        };
+        if m == 0.0 || clip.is_empty() || frame.is_empty() {
+            return frame;
+        }
+        let safe = if clip.size.width > m * 2.0 && clip.size.height > m * 2.0 {
+            Rect::new(
+                clip.min_x() + m,
+                clip.min_y() + m,
+                clip.size.width - m * 2.0,
+                clip.size.height - m * 2.0,
+            )
+        } else {
+            clip
+        };
+        let width = frame.size.width.min(safe.size.width).max(0.0);
+        let height = frame.size.height.min(safe.size.height).max(0.0);
+        let max_x = (safe.max_x() - width).max(safe.min_x());
+        let max_y = (safe.max_y() - height).max(safe.min_y());
+        let x = frame.min_x().clamp(safe.min_x(), max_x);
+        let y = frame.min_y().clamp(safe.min_y(), max_y);
+        Rect::new(x, y, width, height)
+    }
+}
+
+impl Component for FloatingSurface {
+    fn has_stable_hooks(&self) -> bool {
+        true
+    }
+    fn supports_prepared_lifecycle(&self) -> bool {
+        true
+    }
+    fn ignores_pointer_actions(&self) -> bool {
+        true
+    }
+    fn fixed_slots(&self) -> bool {
+        true
+    }
+    fn default_surface(&self) -> Option<&'static str> {
+        Some("popover")
+    }
+    fn participates_in_focus_traversal(&self) -> bool {
+        false
+    }
+    fn preserves_activation_focus(&self) -> bool {
+        true
+    }
+    fn children(&self) -> &[Content] {
+        &self.child
+    }
+    fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
+        Some(&mut self.child)
+    }
+    fn validate(&self) -> Result<(), CompositionError> {
+        if self.child.len() != 1 {
+            return Err(CompositionError::InvalidSlotCount);
+        }
+        Ok(())
+    }
+    fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
+        let p = self.insets();
+        let mut outer_width = available.width;
+        if let Some(max_width) = self.max_width {
+            outer_width = outer_width.min(max_width);
+        }
+        let mut measured = self.child[0].measure(
+            text,
+            Size::new(
+                (outer_width - p.left - p.right).max(0.0),
+                (available.height - p.top - p.bottom).max(0.0),
+            ),
+        );
+        measured.size.width += p.left + p.right;
+        if let Some(max_width) = self.max_width {
+            measured.size.width = measured.size.width.min(max_width);
+        }
+        measured.size.height += p.top + p.bottom;
+        measured.first_baseline = measured.first_baseline.map(|baseline| baseline + p.top);
+        measured
+    }
+    fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
+        self.backing_scale = text.backing_scale();
+        let mut sized = frame;
+        if let Some(max_width) = self.max_width {
+            sized.size.width = sized.size.width.min(max_width);
+        }
+        let clamped = Self::clamp_to_viewport(sized, clip, self.viewport_margin);
+        self.arranged_frame = clamped;
+        let p = self.insets();
+        let allocation = Rect::new(
+            clamped.min_x() + p.left,
+            clamped.min_y() + p.top,
+            (clamped.size.width - p.left - p.right).max(0.0),
+            (clamped.size.height - p.top - p.bottom).max(0.0),
+        );
+        let child_clip = clamped.intersection(&clip).unwrap_or_default();
+        self.child[0].arrange(text, allocation, child_clip);
+    }
+    fn paint(
+        &mut self,
+        scene: &mut Scene,
+        _text: &mut dyn ButtonTextRenderer,
+        frame: Rect,
+        _clip: Rect,
+        theme: ContentTheme,
+    ) {
+        let rect = if self.arranged_frame.is_empty() {
+            frame
+        } else {
+            self.arranged_frame
+        };
+        if rect.is_empty() {
+            return;
+        }
+        let colors = tekes_ui_tokens::surface_palette::resolve_surface(
+            theme.palette,
+            theme.surface(),
+            "surface-frame",
+            "rest",
+        )
+        .expect("validated FloatingSurface surface");
+        crate::paint::surface_kind_with_elevation_colors_at_scale(
+            scene,
+            rect,
+            theme.palette,
+            crate::paint::SurfaceKind::Floating,
+            self.backing_scale,
+            "popover",
+            colors,
+        );
+    }
+    fn semantic_frame(&self, frame: Rect) -> Rect {
+        if self.arranged_frame.is_empty() {
+            frame
+        } else {
+            self.arranged_frame
         }
     }
 }

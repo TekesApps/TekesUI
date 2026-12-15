@@ -650,3 +650,511 @@ fn original_frame_demand_crosses_renderer_adapter_and_retires_after_motion() {
     host.set_window_active(false);
     assert!(!host.animation_frame_requested());
 }
+
+struct InlineEditorText;
+
+impl ButtonTextRenderer for InlineEditorText {
+    fn measure(&mut self, s: &str, role: proposal::TextRole, width: f32) -> Size {
+        Text.measure(s, role, width)
+    }
+    fn draw(
+        &mut self,
+        scene: &mut Scene,
+        s: &str,
+        role: proposal::TextRole,
+        frame: Rect,
+        align: ButtonTextAlign,
+        color: Rgba,
+    ) {
+        Text.draw(scene, s, role, frame, align, color);
+    }
+    fn text_surface_host(&mut self) -> Option<&mut dyn tekes_ui_controls::TextSurfaceHost> {
+        Some(self)
+    }
+}
+
+impl tekes_ui_controls::TextSurfaceTextRenderer for InlineEditorText {
+    fn push_visible(
+        &mut self,
+        _: &mut Scene,
+        _: &tekes_ui_text::model::Paragraph,
+        _: Point,
+        _: Rgba,
+        _: Rect,
+    ) {
+    }
+}
+
+impl tekes_ui_controls::TextSurfaceHost for InlineEditorText {
+    fn shape_surface(
+        &mut self,
+        text: &str,
+        role: proposal::TextRole,
+        _: Option<f32>,
+    ) -> std::rc::Rc<tekes_ui_text::model::Paragraph> {
+        use tekes_ui_text::model::{Line, Paragraph};
+        let line_height = role.style().line_height.max(18.0) as f64;
+        let mut lines = Vec::new();
+        let mut byte_offset = 0;
+        let mut utf16_offset = 0;
+        for (index, raw_line) in text.split('\n').enumerate() {
+            let byte_len = raw_line.len();
+            let utf16_len = raw_line.encode_utf16().count();
+            let has_newline = byte_offset + byte_len < text.len();
+            let extra_bytes = usize::from(has_newline);
+            let extra_utf16 = usize::from(has_newline);
+            let top = index as f64 * line_height;
+            lines.push(Line {
+                index,
+                utf16: utf16_offset..(utf16_offset + utf16_len + extra_utf16),
+                bytes: byte_offset..(byte_offset + byte_len + extra_bytes),
+                ascent: line_height * 0.8,
+                descent: line_height * 0.2,
+                leading: 0.0,
+                height: line_height,
+                top,
+                baseline_y: top + line_height * 0.8,
+                width: 220.0,
+                width_trimmed: 220.0,
+                runs: Vec::new(),
+                carets: vec![(utf16_offset, 0.0), (utf16_offset + utf16_len, 220.0)],
+                graphemes: Vec::new(),
+                has_newline,
+            });
+            byte_offset += byte_len + extra_bytes;
+            utf16_offset += utf16_len + extra_utf16;
+        }
+        let height = (lines.len() as f64 * line_height).max(line_height);
+        std::rc::Rc::new(Paragraph {
+            lines,
+            height,
+            width: 220.0,
+            default_line_height: line_height,
+            fonts: Vec::new(),
+            utf16_len: utf16_offset,
+        })
+    }
+}
+
+fn render_with_editor(host: &mut ContentHost, w: f32, h: f32) -> Scene {
+    let f = Rect::new(0., 0., w, h);
+    let mut scene = Scene::new();
+    host.render(&mut scene, &mut InlineEditorText, f, f, Theme::LIGHT.into())
+        .unwrap();
+    scene
+}
+
+fn completion_list(id: ComponentId) -> Content {
+    use tekes_ui_controls::extended::{
+        KeyedListItem, KeyedListSnapshot, ListBudget, ListDatasetKey, ListItemKey,
+    };
+    let snap = KeyedListSnapshot {
+        dataset: ListDatasetKey(7),
+        items: vec![
+            KeyedListItem {
+                key: ListItemKey(1),
+                name: "/heading".into(),
+            },
+            KeyedListItem {
+                key: ListItemKey(2),
+                name: "/callout".into(),
+            },
+            KeyedListItem {
+                key: ListItemKey(3),
+                name: "/code".into(),
+            },
+        ],
+        display_items: vec![ListItemKey(1), ListItemKey(2), ListItemKey(3)],
+    };
+    let mut rows: Vec<ListRowDisplay> = snap
+        .items
+        .iter()
+        .map(|item| ListRowDisplay {
+            key: item.key,
+            row_id: ComponentId(100 + item.key.0),
+            display: ListDisplayUpdate::Keep,
+        })
+        .collect();
+    let budget = ListBudget {
+        max_items: 32,
+        max_display_items: 32,
+        max_utf8_bytes: 16_384,
+        max_staging_units: 4_096,
+    };
+    let mut list =
+        SelectableListContent::keyed("Slash commands", &snap, &mut rows, budget).unwrap();
+    let _ = list.select_key(ListItemKey(1));
+    Content::new(id, list)
+}
+
+#[test]
+fn non_modal_popover_renders_floating_surface_and_preserves_editor_focus_and_ime() {
+    use tekes_ui_controls::extended::ListItemKey;
+    use tekes_ui_scene::Primitive;
+
+    const ROOT: ComponentId = ComponentId(1);
+    const EDITOR: ComponentId = ComponentId(2);
+    const POPUP: ComponentId = ComponentId(3);
+    const LIST: ComponentId = ComponentId(4);
+    const BG: ComponentId = ComponentId(6);
+
+    let mut host = ContentHost::new(Content::new(
+        ROOT,
+        Screen {
+            children: vec![
+                Content::new(
+                    POPUP,
+                    PopoverContent::non_modal("Slash Commands", completion_list(LIST))
+                        .with_max_content_width(Some(240.0)),
+                ),
+                Content::new(EDITOR, TextFieldContent::new("Draft", "")),
+                Content::new(BG, Button::new("Background action")),
+            ],
+            anchor: Rect::new(20., 20., 240., 40.),
+            popup_clip: None,
+            active: true,
+        },
+    ))
+    .unwrap();
+    host.set_action_events(true);
+    render_with_editor(&mut host, 600., 500.);
+
+    // Focus inline editor and start an active Chinese IME preedit composition.
+    assert!(host.focus(Some(EDITOR), false));
+    let epoch_before = host.focus_epoch();
+    host.event(&ContentEvent::Preedit {
+        text: "nihao".into(),
+        selection: 5..5,
+        replacement: None,
+        clauses: vec![],
+    });
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focused_text().unwrap().input().text(), "nihao");
+    assert_eq!(host.focused_text().unwrap().input().marked(), Some(0..5));
+
+    // Opening the non-modal floating popover must NOT steal focus or clear IME preedit.
+    let session = host.show_popover(POPUP, EDITOR).unwrap();
+    let scene = render_with_editor(&mut host, 600., 500.);
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+    assert_eq!(host.focused_text().unwrap().input().text(), "nihao");
+    assert_eq!(host.focused_text().unwrap().input().marked(), Some(0..5));
+
+    // Verify SurfaceKind::Floating elevation shadows, floating radius, and hairline border.
+    let popup_frame = state(&host).layout().frame;
+    assert!(!popup_frame.is_empty());
+    let floating_radius = proposal::metric("radius", "radius-floating").unwrap();
+    assert!(
+        scene
+            .primitives()
+            .iter()
+            .any(|p| matches!(p, Primitive::Shadow(_))),
+        "non-modal popover must paint Floating elevation shadows"
+    );
+    assert!(
+        scene.primitives().iter().any(|p| matches!(
+            p,
+            Primitive::Quad(q)
+                if (q.rect.min_x() - popup_frame.min_x()).abs() < 0.5
+                    && (q.rect.min_y() - popup_frame.min_y()).abs() < 0.5
+                    && (q.corner_radii.top_left - floating_radius).abs() < 0.5
+                    && q.border_width > 0.0
+        )),
+        "non-modal popover must paint floating radius and hairline border"
+    );
+
+    // While IME composition is active, navigation/Escape keys belong to the composing editor.
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Down,
+        down: true,
+    });
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Escape,
+        down: true,
+    });
+    assert!(state(&host).is_open());
+    assert_eq!(
+        host.get(LIST)
+            .unwrap()
+            .component::<KeyedSelectableListContent>()
+            .unwrap()
+            .selected_key(),
+        Some(ListItemKey(1))
+    );
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+
+    // Commit IME text into the editor while the floating popover remains open.
+    host.event(&ContentEvent::Commit {
+        text: "你好".into(),
+        replacement: None,
+    });
+    assert_eq!(host.focused_text().unwrap().input().text(), "你好");
+    assert_eq!(host.focused_text().unwrap().input().marked(), None);
+    assert!(state(&host).is_open());
+    assert_eq!(host.focused(), Some(EDITOR));
+
+    // When not composing, Down / TextCommand::MoveDown / MoveUp / Enter navigate the
+    // floating list while keeping focus and focus_epoch exclusively on the editor.
+    host.drain_actions();
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Down,
+        down: true,
+    });
+    assert_eq!(
+        host.get(LIST)
+            .unwrap()
+            .component::<KeyedSelectableListContent>()
+            .unwrap()
+            .selected_key(),
+        Some(ListItemKey(2))
+    );
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+
+    host.event(&ContentEvent::TextCommand(TextEditCommand::MoveDown));
+    assert_eq!(
+        host.get(LIST)
+            .unwrap()
+            .component::<KeyedSelectableListContent>()
+            .unwrap()
+            .selected_key(),
+        Some(ListItemKey(3))
+    );
+    host.event(&ContentEvent::TextCommand(TextEditCommand::MoveUp));
+    assert_eq!(
+        host.get(LIST)
+            .unwrap()
+            .component::<KeyedSelectableListContent>()
+            .unwrap()
+            .selected_key(),
+        Some(ListItemKey(2))
+    );
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+
+    // Accessibility tree must report ONLY the inline editor as focused.
+    let focused_ax: Vec<_> = host
+        .semantics()
+        .into_iter()
+        .filter(|node| node.focused)
+        .map(|node| node.id)
+        .collect();
+    assert_eq!(focused_ax, vec![EDITOR]);
+
+    // Enter activates the selected candidate without stealing focus.
+    host.drain_action_records();
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Enter,
+        down: true,
+    });
+    let actions = host.drain_action_records();
+    assert!(actions.iter().any(|a| {
+        a.action.target == LIST
+            && matches!(
+                a.payload,
+                Some(ContentActionPayload::ListIntent(ref intent))
+                    if intent.kind == ListIntentKind::Activated
+                        && intent.key == ListItemKey(2)
+            )
+    }));
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+
+    // Typing and starting a fresh IME composition continue seamlessly while open.
+    host.event(&ContentEvent::Commit {
+        text: "/".into(),
+        replacement: None,
+    });
+    assert_eq!(host.focused_text().unwrap().input().text(), "你好/");
+    host.event(&ContentEvent::Preedit {
+        text: "zhong".into(),
+        selection: 5..5,
+        replacement: None,
+        clauses: vec![],
+    });
+    assert_eq!(host.focused_text().unwrap().input().text(), "你好/zhong");
+    assert!(host.focused_text().unwrap().input().marked().is_some());
+
+    // Clicking a candidate row inside the floating popover (above background BG)
+    // selects/activates it without stealing focus or clearing IME preedit.
+    render_with_editor(&mut host, 600., 500.);
+    let row3_point = host
+        .semantics()
+        .into_iter()
+        .find(|n| n.id == LIST)
+        .unwrap()
+        .parts[2]
+        .frame
+        .center();
+    assert!(
+        host.get(BG)
+            .unwrap()
+            .visible()
+            .unwrap()
+            .contains(row3_point),
+        "test setup expects popup row to overlap background sibling"
+    );
+    host.drain_actions();
+    host.event(&ContentEvent::PointerDown(row3_point));
+    host.event(&ContentEvent::PointerUp(row3_point));
+    let click_actions = host.drain_actions();
+    assert!(click_actions.iter().all(|a| a.target != BG));
+    assert!(click_actions.iter().any(|a| a.target == LIST));
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+    assert!(host.focused_text().unwrap().input().marked().is_some());
+
+    // Closing programmatically preserves focus, focus_epoch, and IME preedit.
+    assert!(host.close_popover(session));
+    assert!(!state(&host).is_open());
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+    assert!(host.focused_text().unwrap().input().marked().is_some());
+
+    // Re-open, clear preedit, and verify Escape dismissal preserves editor focus.
+    host.event(&ContentEvent::Unmark);
+    let esc_session = host.show_popover(POPUP, EDITOR).unwrap();
+    render_with_editor(&mut host, 600., 500.);
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Escape,
+        down: true,
+    });
+    assert!(!state(&host).is_open());
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+    assert!(closed(&mut host).contains(&PopoverClosed {
+        session: esc_session,
+        reason: PopoverCloseReason::Escape,
+    }));
+
+    // Re-open: clicking inside the anchor editor keeps the popover open;
+    // clicking outside dismisses with OutsidePointer while keeping editor focused.
+    let outside_session = host.show_popover(POPUP, EDITOR).unwrap();
+    render_with_editor(&mut host, 600., 500.);
+    let anchor_center = state(&host).layout().anchor.center();
+    host.event(&ContentEvent::PointerDown(anchor_center));
+    host.event(&ContentEvent::PointerUp(anchor_center));
+    assert!(state(&host).is_open());
+
+    let outside_point = Point::new(550., 450.);
+    host.event(&ContentEvent::PointerDown(outside_point));
+    host.event(&ContentEvent::PointerUp(outside_point));
+    assert!(!state(&host).is_open());
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert!(closed(&mut host).contains(&PopoverClosed {
+        session: outside_session,
+        reason: PopoverCloseReason::OutsidePointer,
+    }));
+}
+
+#[test]
+fn floating_surface_renders_floating_elevation_clamps_to_viewport_and_never_steals_focus() {
+    use tekes_ui_scene::Primitive;
+
+    #[derive(Debug)]
+    struct FloatingHostScreen {
+        children: Vec<Content>,
+    }
+    impl Component for FloatingHostScreen {
+        fn children(&self) -> &[Content] {
+            &self.children
+        }
+        fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
+            Some(&mut self.children)
+        }
+        fn measure(&mut self, _: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
+            MeasuredChild::new(a)
+        }
+        fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
+            for child in &mut self.children {
+                let f = match child.id().0 {
+                    2 => Rect::new(20., 120., 240., 40.),
+                    // Flush against the top-left viewport edge to test viewport_margin clamping.
+                    3 => Rect::new(0., 0., 200., 52.),
+                    _ => frame,
+                };
+                child.arrange(text, f, clip);
+            }
+        }
+    }
+
+    const ROOT: ComponentId = ComponentId(1);
+    const EDITOR: ComponentId = ComponentId(2);
+    const SURFACE: ComponentId = ComponentId(3);
+    const ACTION: ComponentId = ComponentId(4);
+
+    let surface = FloatingSurface::new(Content::new(ACTION, Button::new("Insert heading")))
+        .with_viewport_margin(6.0);
+    let mut host = ContentHost::new(Content::new(
+        ROOT,
+        FloatingHostScreen {
+            children: vec![
+                Content::new(EDITOR, TextFieldContent::new("Draft", "")),
+                Content::new(SURFACE, surface),
+            ],
+        },
+    ))
+    .unwrap();
+    host.set_action_events(true);
+    let scene = render_with_editor(&mut host, 600., 500.);
+
+    // Viewport-safe clamping keeps the floating card inset by viewport_margin.
+    let arranged = host
+        .get(SURFACE)
+        .unwrap()
+        .component::<FloatingSurface>()
+        .unwrap()
+        .arranged_frame();
+    assert!(arranged.min_x() >= 6.0 && arranged.min_y() >= 6.0);
+
+    // Renders SurfaceKind::Floating elevation shadows, floating radius, and hairline border.
+    let floating_radius = proposal::metric("radius", "radius-floating").unwrap();
+    assert!(
+        scene
+            .primitives()
+            .iter()
+            .any(|p| matches!(p, Primitive::Shadow(_))),
+        "FloatingSurface must emit elevation shadow primitives"
+    );
+    assert!(
+        scene.primitives().iter().any(|p| matches!(
+            p,
+            Primitive::Quad(q)
+                if (q.rect.min_x() - arranged.min_x()).abs() < 0.5
+                    && (q.rect.min_y() - arranged.min_y()).abs() < 0.5
+                    && (q.corner_radii.top_left - floating_radius).abs() < 0.5
+                    && q.border_width > 0.0
+        )),
+        "FloatingSurface must emit floating radius and hairline border"
+    );
+
+    // Focus the inline editor and start an IME preedit composition.
+    assert!(host.focus(Some(EDITOR), false));
+    let epoch_before = host.focus_epoch();
+    host.event(&ContentEvent::Preedit {
+        text: "biaoti".into(),
+        selection: 6..6,
+        replacement: None,
+        clauses: vec![],
+    });
+
+    // Clicking the button inside FloatingSurface activates it without stealing focus or IME.
+    let button_point = host.get(ACTION).unwrap().visible().unwrap().center();
+    host.event(&ContentEvent::PointerDown(button_point));
+    host.event(&ContentEvent::PointerUp(button_point));
+    let actions = host.drain_actions();
+    assert!(actions.iter().any(|a| a.target == ACTION));
+    assert_eq!(host.focused(), Some(EDITOR));
+    assert_eq!(host.focus_epoch(), epoch_before);
+    assert_eq!(host.focused_text().unwrap().input().text(), "biaoti");
+    assert_eq!(host.focused_text().unwrap().input().marked(), Some(0..6));
+
+    // Tab traversal must skip FloatingSurface and keep focus on the editor.
+    host.event(&ContentEvent::Unmark);
+    host.event(&ContentEvent::Key {
+        key: ControlKey::Tab { reverse: false },
+        down: true,
+    });
+    assert_eq!(host.focused(), Some(EDITOR));
+}
