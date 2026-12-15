@@ -2930,13 +2930,17 @@ mod redraw_efficiency_tests {
                 );
             });
 
-        // Verify hover_event_needs_redraw also accounts for mutations made inside on_action.
+        // Verify hover_event_needs_redraw skips on_action when records are empty (#528),
+        // keeping AX publication current and avoiding redundant callback/text-input work.
+        let hover_cb_calls = Rc::new(Cell::new(0usize));
+        let hover_cb_calls_clone = hover_cb_calls.clone();
         let hover_cb_local = LocalContainer::new(
             "hover-cb",
             Content::new(ComponentId(710), TextContent::new("hover-before")),
         )
         .unwrap()
-        .on_action(|h, _| {
+        .on_action(move |h, _| {
+            hover_cb_calls_clone.set(hover_cb_calls_clone.get() + 1);
             if h.get(ComponentId(710))
                 .unwrap()
                 .component::<TextContent>()
@@ -2976,29 +2980,6 @@ mod redraw_efficiency_tests {
         let hover_pub_before = hover_host.content_accessibility_publication(true).unwrap();
         assert!(hover_pub_before.is_current());
         assert!(
-            hover_host.panel_mgr.panels[0]
-                .local
-                .as_mut()
-                .unwrap()
-                .hover_event_needs_redraw(&blank_move, &mut hover_host.text)
-                .unwrap()
-        );
-        assert!(!hover_pub_before.is_current());
-        hover_host.panel_mgr.panels[0]
-            .local
-            .as_mut()
-            .unwrap()
-            .render(
-                &mut Scene::new(),
-                &mut hover_host.text,
-                frame,
-                frame,
-                Theme::LIGHT.into(),
-            )
-            .unwrap();
-        let hover_pub_after = hover_host.content_accessibility_publication(true).unwrap();
-        assert!(hover_pub_after.is_current());
-        assert!(
             !hover_host.panel_mgr.panels[0]
                 .local
                 .as_mut()
@@ -3006,7 +2987,12 @@ mod redraw_efficiency_tests {
                 .hover_event_needs_redraw(&blank_move, &mut hover_host.text)
                 .unwrap()
         );
-        assert!(hover_pub_after.is_current());
+        assert_eq!(
+            hover_cb_calls.get(),
+            0,
+            "passive hover with empty records must not invoke on_action"
+        );
+        assert!(hover_pub_before.is_current());
         let _ = btn_center;
     }
 

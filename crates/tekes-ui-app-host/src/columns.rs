@@ -552,7 +552,7 @@ impl LocalContainer {
             }
             if same_frame
                 && self.last_text_key == Some(text_key)
-                && !h.needs_render()
+                && h.can_repaint_current()
                 && h.last_layout_allocation() == Some((frame, clip))
                 && h.repaint_current(scene, text, frame, clip, palette).is_ok()
             {
@@ -653,8 +653,10 @@ impl LocalContainer {
             let event_result = h.event_with_text(event, text);
             if let Some(callback) = callback {
                 let records = h.drain_action_records();
-                callback(h, records);
-                let _ = h.with_text_input(text, |_| {});
+                if !records.is_empty() {
+                    callback(h, records);
+                    let _ = h.with_text_input(text, |_| {});
+                }
             }
             match event_result {
                 Ok(response) => {

@@ -355,7 +355,7 @@ fn presented_frames(frames: &[Rect], whole: Rect, progress: [f32; 2], scale: f32
     }
     result
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum ToolbarTarget {
     Visibility(usize),
     Navigation,
@@ -454,6 +454,9 @@ pub struct Host {
     settings_mgr: window_settings::SettingsHostState,
     nav_mgr: NavigationCoordinator,
     diagnostics: HostDiagnostics,
+    last_ax_publication_key: Option<u64>,
+    last_cursor_regions_key: Option<u64>,
+    ax_publication_rebuild_count: u64,
 }
 impl Host {
     fn cursor_region(
@@ -659,6 +662,128 @@ impl Host {
             settings_mgr: window_settings::SettingsHostState::new(),
             nav_mgr: NavigationCoordinator::new(navigation_options),
             diagnostics: HostDiagnostics::new(acceptance),
+            last_ax_publication_key: None,
+            last_cursor_regions_key: None,
+            ax_publication_rebuild_count: 0,
+        }
+    }
+
+    pub(super) fn ax_publication_key(&mut self, active: bool) -> u64 {
+        use std::hash::{Hash as _, Hasher as _};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        active.hash(&mut hasher);
+        if !active {
+            return hasher.finish();
+        }
+        let open_toolbar = self.open_toolbar();
+        open_toolbar.hash(&mut hasher);
+        let switcher_active = self.switcher_overlay_active();
+        switcher_active.hash(&mut hasher);
+        let local_overlay = if !self.settings_mgr.is_settings_window
+            && open_toolbar.is_none()
+            && !switcher_active
+        {
+            self.local_overlay_panel()
+        } else {
+            None
+        };
+        local_overlay.hash(&mut hasher);
+        self.layout.leading_visible.hash(&mut hasher);
+        self.layout.sidebar_motion.needs_frame().hash(&mut hasher);
+        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+            .map(|i| self.panel_input_open(i))
+            .collect();
+        self.panel_mgr.panels.len().hash(&mut hasher);
+        for (i, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+            panel.instance.hash(&mut hasher);
+            open_panels[i].hash(&mut hasher);
+            (panel.bounds.size.width > 0.).hash(&mut hasher);
+            panel.mounted_toolbar.modal().hash(&mut hasher);
+            panel
+                .mounted_toolbar
+                .host
+                .content_host()
+                .ax_publication_stamp()
+                .hash(&mut hasher);
+            if let Some(local) = &mut panel.local {
+                let mut stamp = None;
+                let mut host_ptr = 0usize;
+                local.with_host(&mut |h| {
+                    host_ptr = (h as *const ContentHost) as usize;
+                    stamp = Some(h.ax_publication_stamp());
+                });
+                host_ptr.hash(&mut hasher);
+                stamp.hash(&mut hasher);
+            }
+        }
+        if let Some(tabs) = &self.layout.presentation_tabs {
+            true.hash(&mut hasher);
+            tabs.content_host().ax_publication_stamp().hash(&mut hasher);
+        } else {
+            false.hash(&mut hasher);
+        }
+        if let Some(grid) = &self.layout.presentation_creation_grid {
+            true.hash(&mut hasher);
+            grid.host.ax_publication_stamp().hash(&mut hasher);
+        } else {
+            false.hash(&mut hasher);
+        }
+        if let Some(recovery) = &self.nav_mgr.recovery_surface {
+            true.hash(&mut hasher);
+            recovery.host.ax_publication_stamp().hash(&mut hasher);
+        } else {
+            false.hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
+    fn cursor_regions_key(
+        &self,
+        ax_key: u64,
+        transitioning: bool,
+        resize_regions: &[(Rect, Axis)],
+    ) -> u64 {
+        use std::hash::{Hash as _, Hasher as _};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        ax_key.hash(&mut hasher);
+        transitioning.hash(&mut hasher);
+        resize_regions.len().hash(&mut hasher);
+        for (r, axis) in resize_regions {
+            [
+                r.min_x().to_bits(),
+                r.min_y().to_bits(),
+                r.size.width.to_bits(),
+                r.size.height.to_bits(),
+            ]
+            .hash(&mut hasher);
+            matches!(axis, Axis::Horizontal).hash(&mut hasher);
+        }
+        for panel in &self.panel_mgr.panels {
+            [
+                panel.bounds.min_x().to_bits(),
+                panel.bounds.min_y().to_bits(),
+                panel.bounds.size.width.to_bits(),
+                panel.bounds.size.height.to_bits(),
+                panel.clip.min_x().to_bits(),
+                panel.clip.min_y().to_bits(),
+                panel.clip.size.width.to_bits(),
+                panel.clip.size.height.to_bits(),
+            ]
+            .hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
+    pub(super) fn should_rebuild_accessibility_publication(
+        &mut self,
+        active: bool,
+        existing_current: bool,
+    ) -> Option<u64> {
+        let ax_key = self.ax_publication_key(active);
+        if existing_current && self.last_ax_publication_key == Some(ax_key) {
+            None
+        } else {
+            Some(ax_key)
         }
     }
     pub(crate) fn from_columns(
@@ -1344,15 +1469,20 @@ impl Host {
         if self.layout.presentation.is_some() {
             resize_regions.extend(self.presentation_resize_regions());
         }
-        let mut cursor_regions = self.visible_content_cursor_regions(!transitioning);
-        // Native lookup is back-to-front: top-level splitters retain priority over
-        // panel splitters, links, and text.
-        cursor_regions.extend(
-            resize_regions
-                .into_iter()
-                .map(|(r, axis)| Self::cursor_region(r, Self::axis_cursor_icon(axis))),
-        );
-        w.set_cursor_regions(cursor_regions);
+        let ax_key = self.ax_publication_key(w.is_active());
+        let cursor_key = self.cursor_regions_key(ax_key, transitioning, &resize_regions);
+        if self.last_cursor_regions_key != Some(cursor_key) {
+            let mut cursor_regions = self.visible_content_cursor_regions(!transitioning);
+            // Native lookup is back-to-front: top-level splitters retain priority over
+            // panel splitters, links, and text.
+            cursor_regions.extend(
+                resize_regions
+                    .into_iter()
+                    .map(|(r, axis)| Self::cursor_region(r, Self::axis_cursor_icon(axis))),
+            );
+            w.set_cursor_regions(cursor_regions);
+            self.last_cursor_regions_key = Some(cursor_key);
+        }
         w.set_external_input_enabled(self.panel_mgr.panels.iter().any(|panel| {
             !panel.retired
                 && panel.logically_visible
@@ -1388,9 +1518,18 @@ impl Host {
         if self.diagnostics.acceptance {
             self.diagnostics.acceptance_draws += 1;
         }
-        w.set_content_accessibility_publication(
-            self.content_accessibility_publication(w.is_active()),
-        );
+        let existing_ax_current = w
+            .content_accessibility_publication()
+            .is_some_and(|publication| publication.is_current());
+        if let Some(ax_key) =
+            self.should_rebuild_accessibility_publication(w.is_active(), existing_ax_current)
+        {
+            w.set_content_accessibility_publication(
+                self.content_accessibility_publication(w.is_active()),
+            );
+            self.last_ax_publication_key = Some(ax_key);
+            self.ax_publication_rebuild_count += 1;
+        }
         w.set_text_input_state(self.local_text_state(w.is_active()));
         if cfg!(debug_assertions)
             && (transitioning || w.is_animating())
@@ -2167,6 +2306,18 @@ impl Host {
                         );
                     }
                     w.request_redraw();
+                } else if matches!(
+                    &event,
+                    Event::Mouse(mouse)
+                        if matches!(
+                            mouse.kind,
+                            MouseEventKind::Moved
+                                | MouseEventKind::Entered
+                                | MouseEventKind::Exited
+                                | MouseEventKind::Dragged { .. }
+                        )
+                ) {
+                    w.request_redraw();
                 } else {
                     w.draw_host(self)?;
                 }
@@ -2174,8 +2325,22 @@ impl Host {
             }
         }
         if self.route_toolbar_event(&event, w)? {
-            // Publish current geometry before the next native input/AX callback.
-            w.draw_host(self)?;
+            if matches!(
+                &event,
+                Event::Mouse(mouse)
+                    if matches!(
+                        mouse.kind,
+                        MouseEventKind::Moved
+                            | MouseEventKind::Entered
+                            | MouseEventKind::Exited
+                            | MouseEventKind::Dragged { .. }
+                    )
+            ) {
+                w.request_redraw();
+            } else {
+                // Publish current geometry before the next native input/AX callback.
+                w.draw_host(self)?;
+            }
             return Ok(true);
         }
         if !self.settings_mgr.is_settings_window && self.local_content_event(&event, w)? {
@@ -2607,10 +2772,12 @@ impl Host {
                     .inner_view
                     .set_window_active(false, &mut self.layout.inner);
                 w.set_cursor_regions(Vec::new());
+                self.last_cursor_regions_key = None;
                 self.layout.drag_split = None;
                 // Resign-active does not schedule a paint. Revoke the native
                 // snapshot now without restarting rendering or animations.
                 w.set_content_accessibility_publication(None);
+                self.last_ax_publication_key = None;
             }
             Event::CloseRequested => w.close(),
             _ => {}
@@ -5894,5 +6061,433 @@ mod shared_settings_owner_tests {
         assert!((host.text.type_scale() - 2.0).abs() < 1e-6);
         assert!(host.apply_system_preference_event(&Event::SystemFontScaleChanged(1.1)));
         assert!((host.text.type_scale() - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn perf_527_528_passive_hover_skips_ax_rebuild_on_action_and_unhit_toolbar_dispatch() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use tekes_ui_controls::ButtonTextRenderer;
+        use tekes_ui_controls::composition::{
+            Button, Component, Content, ContentSemantics, ContentTheme, StackContent, TextContent,
+        };
+        use tekes_ui_controls::layout::MeasuredChild;
+        use tekes_ui_scene::Size;
+
+        #[derive(Debug)]
+        struct MeasureProbe {
+            measures: Rc<Cell<usize>>,
+            arranges: Rc<Cell<usize>>,
+            children: Vec<Content>,
+        }
+        impl Component for MeasureProbe {
+            fn children(&self) -> &[Content] {
+                &self.children
+            }
+            fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
+                Some(&mut self.children)
+            }
+            fn measure(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
+                self.measures.set(self.measures.get() + 1);
+                self.children[0].measure(t, a)
+            }
+            fn arrange(&mut self, t: &mut dyn ButtonTextRenderer, f: Rect, c: Rect) {
+                self.arranges.set(self.arranges.get() + 1);
+                self.children[0].arrange(t, f, c);
+            }
+            fn paint(
+                &mut self,
+                _: &mut Scene,
+                _: &mut dyn ButtonTextRenderer,
+                _: Rect,
+                _: Rect,
+                _: ContentTheme,
+            ) {
+            }
+            fn semantics(&self) -> ContentSemantics {
+                ContentSemantics::new(
+                    tekes_ui_controls::composition::ContentRole::Group,
+                    "MeasureProbe",
+                )
+            }
+        }
+
+        struct PerfMockWindow {
+            whole: Rect,
+            redraw_requests: Cell<usize>,
+            sync_draws: Cell<usize>,
+            ax_pub: RefCell<
+                Option<
+                    tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication,
+                >,
+            >,
+        }
+        impl tekes_ui_module_runtime::ContentClipboard for PerfMockWindow {
+            fn clipboard_text(&self) -> Option<String> {
+                None
+            }
+            fn set_clipboard_text(&self, _: &str) {}
+        }
+        impl HostEventWindow for PerfMockWindow {
+            fn is_active(&self) -> bool {
+                true
+            }
+            fn is_key_window(&self) -> bool {
+                true
+            }
+            fn request_redraw(&self) {
+                self.redraw_requests.set(self.redraw_requests.get() + 1);
+            }
+            fn set_text_input_state(&self, _: Option<tekes_ui_platform_macos::TextInputState>) {}
+            fn accessibility_publication(
+                &self,
+            ) -> Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication>
+            {
+                self.ax_pub.borrow().clone()
+            }
+            fn try_titlebar_double_click(&self) -> bool {
+                false
+            }
+            fn try_begin_titlebar_drag(&self) -> bool {
+                false
+            }
+            fn titlebar_safe_area(&self) -> (f64, f64) {
+                (0., 0.)
+            }
+            fn draw_host(&self, host: &mut Host) -> Result<()> {
+                self.sync_draws.set(self.sync_draws.get() + 1);
+                let palette = host.palette();
+                let frames = vec![
+                    Rect::new(0., 40., 320., self.whole.size.height - 40.),
+                    Rect::new(320., 40., 380., self.whole.size.height - 40.),
+                ];
+                let band = window_toolbar_mount::ToolbarBand {
+                    y: 0.,
+                    height: 40.,
+                    native_leading: 0.,
+                };
+                for (i, frame) in frames.iter().enumerate() {
+                    host.panel_mgr.panels[i].bounds = *frame;
+                    host.panel_mgr.panels[i].clip = *frame;
+                    host.panel_mgr.panels[i].geometry.content = *frame;
+                    host.panel_mgr.panels[i].content_padding = 0.;
+                    if let Some(local) = &mut host.panel_mgr.panels[i].local {
+                        local.set_active(true);
+                        local.prepare_render();
+                        local.render_prepared(
+                            &mut Scene::new(),
+                            &mut host.text,
+                            *frame,
+                            *frame,
+                            palette,
+                        )?;
+                    }
+                    host.panel_mgr.panels[i].frame_viewport = host.panel_mgr.panels[i].viewport;
+                    host.panel_mgr.panels[i].frame_size = host.panel_mgr.panels[i].content_size();
+                }
+                host.sync_toolbar(self, self.whole, &frames, band, "Test".into())?;
+                for panel in &mut host.panel_mgr.panels {
+                    window_presentation::render_test_tabs_layers(
+                        &mut panel.mounted_toolbar.host,
+                        &mut Scene::new(),
+                        &mut Scene::new(),
+                        &mut host.text,
+                        palette,
+                    )?;
+                }
+                let existing_current = self
+                    .ax_pub
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|publication| publication.is_current());
+                if let Some(next_key) =
+                    host.should_rebuild_accessibility_publication(true, existing_current)
+                {
+                    *self.ax_pub.borrow_mut() = host.content_accessibility_publication(true);
+                    host.last_ax_publication_key = Some(next_key);
+                    host.ax_publication_rebuild_count += 1;
+                }
+                Ok(())
+            }
+            fn open_settings_on_host(&self, _: &mut Host) -> Result<()> {
+                Ok(())
+            }
+            fn set_title(&self, _: &str) {}
+            fn open_app_window(
+                &self,
+                _: crate::AppWindow,
+                _: tekes_ui_platform_macos::WindowConfig,
+            ) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        const BTN: ComponentId = ComponentId(7001);
+        let measures = Rc::new(Cell::new(0));
+        let arranges = Rc::new(Cell::new(0));
+        let action_calls = Rc::new(Cell::new(0));
+        let action_calls_cb = action_calls.clone();
+
+        let panel_a = crate::LocalContainer::new(
+            "left",
+            Content::new(
+                ComponentId(7000),
+                MeasureProbe {
+                    measures: measures.clone(),
+                    arranges: arranges.clone(),
+                    children: vec![Content::new(
+                        ComponentId(7002),
+                        StackContent::vertical(
+                            8.,
+                            vec![
+                                Content::new(BTN, Button::new("Inspect")),
+                                Content::new(ComponentId(7003), TextContent::new("Body text")),
+                            ],
+                        ),
+                    )],
+                },
+            ),
+        )
+        .unwrap()
+        .toolbar_items(vec![crate::LocalToolbarItem::Menu(
+            crate::LocalToolbarMenu::new(
+                9001,
+                "Actions",
+                vec![
+                    tekes_ui_controls::composition::MenuEntry::Item {
+                        value: "one".into(),
+                        label: "First".into(),
+                        checked: None,
+                        disabled: false,
+                    },
+                    tekes_ui_controls::composition::MenuEntry::Item {
+                        value: "two".into(),
+                        label: "Second".into(),
+                        checked: None,
+                        disabled: false,
+                    },
+                ],
+            ),
+        )])
+        .on_action(move |_, _| {
+            action_calls_cb.set(action_calls_cb.get() + 1);
+        });
+        let panel_b = crate::LocalContainer::new(
+            "right",
+            Content::new(ComponentId(7010), TextContent::new("Sibling panel")),
+        )
+        .unwrap();
+
+        let mut host = crate::AppWindow::from_columns(vec![panel_a.into(), panel_b.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        let mock = PerfMockWindow {
+            whole: Rect::new(0., 0., 700., 320.),
+            redraw_requests: Cell::new(0),
+            sync_draws: Cell::new(0),
+            ax_pub: RefCell::new(None),
+        };
+        mock.draw_host(&mut host).unwrap();
+        let m0 = measures.get();
+        let a0 = arranges.get();
+        let ax_rebuilds_0 = host.ax_publication_rebuild_count;
+        assert_eq!(ax_rebuilds_0, 1);
+
+        let move_ev = |x: f32, y: f32| {
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Moved,
+                position: tekes_ui_platform_macos::Point {
+                    x: f64::from(x),
+                    y: f64::from(y),
+                },
+                modifiers: tekes_ui_platform_macos::Modifiers::NONE,
+            })
+        };
+
+        // 1. Passive PointerMove across blank body: 0 on_action, 0 unhit toolbar dispatch, 0 measure/arrange, 0 AX rebuild.
+        for x in [250., 260., 270., 500.] {
+            assert!(host.toolbar_target_at(Point::new(x, 200.)).is_none());
+            host.handle_non_settings_event(move_ev(x, 200.), &mock)
+                .unwrap();
+        }
+        assert_eq!(action_calls.get(), 0);
+        assert_eq!(host.toolbar_mgr.toolbar_miss_event_count, 0);
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+        assert_eq!(host.ax_publication_rebuild_count, ax_rebuilds_0);
+
+        // 2. Passive PointerMove onto Button & across 120Hz hover animation frames:
+        //    0 on_action, 0 measure/arrange, 0 AX rebuild!
+        let mut btn_center = Point::new(40., 56.);
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                btn_center = h.get(BTN).unwrap().frame().center();
+            });
+        host.handle_non_settings_event(move_ev(btn_center.x, btn_center.y), &mock)
+            .unwrap();
+        assert_eq!(action_calls.get(), 0);
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+        assert_eq!(
+            host.ax_publication_rebuild_count, ax_rebuilds_0,
+            "paint-only hover frame must not rebuild AX snapshot"
+        );
+        // Hover exit also skips measure/arrange and AX rebuild.
+        host.handle_non_settings_event(move_ev(280., 220.), &mock)
+            .unwrap();
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+        assert_eq!(host.ax_publication_rebuild_count, ax_rebuilds_0);
+
+        // 3. Toolbar menu hover + click + move inside expanded dropdown menu:
+        //    mouseMoved inside open menu uses request_redraw() (0 sync draw_host)!
+        let menu_pt = mock
+            .accessibility_publication()
+            .unwrap()
+            .nodes()
+            .iter()
+            .find(|n| n.label == "Actions")
+            .map(|n| {
+                Point::new(
+                    (n.frame.origin.x + n.frame.size.width * 0.5) as f32,
+                    (n.frame.origin.y + n.frame.size.height * 0.5) as f32,
+                )
+            })
+            .expect("toolbar menu button present in AX");
+        assert!(host.toolbar_target_at(menu_pt).is_some());
+        let sync_before_hover = mock.sync_draws.get();
+        let redraw_before_hover = mock.redraw_requests.get();
+        host.handle_non_settings_event(move_ev(menu_pt.x, menu_pt.y), &mock)
+            .unwrap();
+        assert_eq!(
+            mock.sync_draws.get(),
+            sync_before_hover,
+            "toolbar hover move must not synchronously call draw_host"
+        );
+        assert!(mock.redraw_requests.get() > redraw_before_hover);
+
+        // Open menu with Down + Up, then sweep mouseMoved inside menu: must use request_redraw().
+        for kind in [
+            MouseEventKind::Down {
+                button: MouseButton::Left,
+                click_count: 1,
+            },
+            MouseEventKind::Up {
+                button: MouseButton::Left,
+                click_count: 1,
+            },
+        ] {
+            host.handle_non_settings_event(
+                Event::Mouse(MouseEvent {
+                    kind,
+                    position: tekes_ui_platform_macos::Point {
+                        x: f64::from(menu_pt.x),
+                        y: f64::from(menu_pt.y),
+                    },
+                    modifiers: tekes_ui_platform_macos::Modifiers::NONE,
+                }),
+                &mock,
+            )
+            .unwrap();
+        }
+        assert!(host.open_toolbar().is_some());
+        let sync_before_menu_sweep = mock.sync_draws.get();
+        let redraw_before_menu_sweep = mock.redraw_requests.get();
+        for dy in [30., 45., 60., 75.] {
+            host.handle_non_settings_event(move_ev(menu_pt.x, menu_pt.y + dy), &mock)
+                .unwrap();
+        }
+        assert_eq!(
+            mock.sync_draws.get(),
+            sync_before_menu_sweep,
+            "moving inside expanded dropdown menu must coalesce via request_redraw, not draw_host"
+        );
+        assert!(mock.redraw_requests.get() > redraw_before_menu_sweep);
+
+        // 4. Genuine focus change DOES trigger AX snapshot rebuild so VoiceOver stays current.
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                assert!(h.focus(Some(BTN), true));
+            });
+        mock.draw_host(&mut host).unwrap();
+        assert!(
+            host.ax_publication_rebuild_count > ax_rebuilds_0,
+            "focus change must publish fresh AX snapshot"
+        );
+    }
+
+    #[test]
+    fn perf_528_presentation_toolbar_sync_cache_skips_redundant_measure_renders() {
+        use tekes_ui_controls::composition::{Content, TextContent};
+        let focus = crate::LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(8100), TextContent::new("Focus")),
+        )
+        .unwrap()
+        .title("Focus")
+        .toolbar_items(vec![crate::LocalToolbarItem::Button(
+            crate::LocalToolbarButton::new(101, "Run"),
+        )]);
+        let other = crate::LocalContainer::new(
+            "other",
+            Content::new(ComponentId(8101), TextContent::new("Other")),
+        )
+        .unwrap()
+        .title("Other")
+        .toolbar_items(vec![crate::LocalToolbarItem::Button(
+            crate::LocalToolbarButton::new(102, "Inspect"),
+        )]);
+        let pres = crate::PresentationOptions::new("focus")
+            .others(crate::OthersOptions::new(vec!["other".into()]));
+        let mut host = crate::AppWindow::from_containers(vec![focus.into(), other.into()], pres)
+            .unwrap()
+            .into_host(false);
+        host.mount_initial_containers();
+        let whole = Rect::new(0., 0., 900., 600.);
+        let band = window_toolbar_mount::ToolbarBand {
+            y: 0.,
+            height: 40.,
+            native_leading: 70.,
+        };
+        host.panel_mgr.panels[0].bounds = Rect::new(0., 40., 500., 560.);
+        host.panel_mgr.panels[1].bounds = Rect::new(500., 40., 400., 560.);
+
+        host.sync_container_toolbars(true, whole, band, 40.)
+            .unwrap();
+        let first_measures = host.toolbar_mgr.presentation_measure_count;
+        assert!(first_measures >= 1);
+
+        // Repeated identical frames hit the presentation sync cache (0 new measure renders).
+        for _ in 0..5 {
+            host.sync_container_toolbars(true, whole, band, 40.)
+                .unwrap();
+        }
+        assert_eq!(
+            host.toolbar_mgr.presentation_measure_count, first_measures,
+            "unchanged presentation toolbar frames must not re-run measure_presentation_toolbar_host"
+        );
+
+        // Changing window width invalidates cache cleanly.
+        let wider = Rect::new(0., 0., 1040., 600.);
+        host.sync_container_toolbars(true, wider, band, 40.)
+            .unwrap();
+        assert!(host.toolbar_mgr.presentation_measure_count > first_measures);
+
+        // Changing font scale invalidates cache cleanly.
+        let after_width = host.toolbar_mgr.presentation_measure_count;
+        host.set_type_scale(1.25);
+        host.sync_container_toolbars(true, wider, band, 40.)
+            .unwrap();
+        assert!(host.toolbar_mgr.presentation_measure_count > after_width);
     }
 }
