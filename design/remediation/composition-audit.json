@@ -2099,7 +2099,7 @@
     "crates/tekes-ui-controls/src/composition/help.rs": "4d91da8ab907395625c6033a1b5ac0b854ad001972468b110b0af5c11deac5ea",
     "crates/tekes-ui-controls/src/composition/icon.rs": "d547e2d63ece2959ea81677c11b99cd479fd572d615a3683d7306bdd8f624db4",
     "crates/tekes-ui-controls/src/composition/key.rs": "bdb31cd9fc38b6ef8ddefaea41d9fe51908534e08a185be9c2f6a6d207bf2760",
-    "crates/tekes-ui-controls/src/composition/label.rs": "30aefd08aa6a064714231b669cccbfb80d43cd98b4fb5c4f418cc073b9999dc9",
+    "crates/tekes-ui-controls/src/composition/label.rs": "78e9065388095ca422f77f1e1a537f4ca797d38264e2dc956a5371ed8a01efa1",
     "crates/tekes-ui-controls/src/composition/link.rs": "c023d6ae7c57fa7b8e9341466f192f26e70a9270eb22395d3d2e0818f14fb45a",
     "crates/tekes-ui-controls/src/composition/menu.rs": "339972e0f461be24c2c9d226f85bdf91bd035817e0459d07eec2c5752287863f",
     "crates/tekes-ui-controls/src/composition/navigation.rs": "e94950dd66b95470dbb408176866a3c4e8ec9b158c8826cd48c1323f0296e794",
@@ -2294,9 +2294,9 @@
     "crates/tekes-ui-controls/src/composite/dialog.rs": "deba5548f25b833979d16dfa8982f0fe9a6c25686fe36734919c65d05723bddc",
     "crates/tekes-ui-controls/src/feedback_view/notices.rs": "158116eb001fedae68abd8888ea083d520d44a43beb949abc9eecb1811fd1270",
     "crates/tekes-ui-controls/src/feedback_view/status_and_empty.rs": "5c25a0b5e06a404388b29cf92995845edad9b039aa1d49ab128422bd2675de30",
-    "crates/tekes-ui-controls/src/composition/host.rs": "721fbe4c03d7bf04fe4cc81e09fb5970158780917d0e8d731ade01ce6af8edc6",
+    "crates/tekes-ui-controls/src/composition/host.rs": "76a590db4c833cffa25aba9f043291fe6746b4876877d60b41953bc9b32b9ffb",
     "crates/tekes-ui-controls/src/composition/host_ops.rs": "482ebec4e7d7b21089fca8564ed6443a8ee986add695d8870d4f862c562ffe8c",
-    "crates/tekes-ui-controls/src/composition/content_node.rs": "a47e176c4494f281f708381121e0b89eb36bacee27fc0c6e26cdc19cfb2564fd",
+    "crates/tekes-ui-controls/src/composition/content_node.rs": "a9f70f101cc46503f5ce345bc6e12ba0a95590b332f2288d2e236b3cfa2bc186",
     "examples/composition-consumer/examples/actions_acceptance.rs": "ba17812ecd156f95bd5b74b33e7c37c109fdaa8b5164eb2dbad2c550a0de3e58",
     "examples/composition-consumer/examples/controlled_acceptance.rs": "142987ad0b9868d186b67c13ce0e7f4fdf4d3c419e1197de27d4b211adb551db",
     "examples/composition-consumer/examples/viewport_acceptance.rs": "ee9640b0c8bdf9c8de8d9b742bf3727760a1eb4bba13ea21951601fab6f337fc",
@@ -2332,12 +2332,12 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/host.rs",
-      "line": 771,
+      "line": 782,
       "anchor": "pub fn render("
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/host.rs",
-      "line": 1372,
+      "line": 1390,
       "anchor": "pub fn event(&mut self, event: &ContentEvent) -> ContentResponse {"
     },
     {
@@ -2377,7 +2377,7 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/content_node.rs",
-      "line": 917,
+      "line": 969,
       "anchor": "pub(super) fn lifecycle(&mut self, event: Lifecycle) {"
     },
     {
@@ -2549,13 +2549,13 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/host.rs",
-      "line": 614,
+      "line": 625,
       "anchor": "pub fn capture_focus(&self) -> Option<(ComponentId, u64)> {",
       "purpose": "Existing mount identity reused for temporary presentation focus intent"
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/host.rs",
-      "line": 686,
+      "line": 697,
       "anchor": "pub fn restore_focus(&mut self, captured: Option<(ComponentId, u64)>) -> bool {",
       "purpose": "Same mount/current eligibility validation; Dialog shares this implementation"
     },
@@ -2609,7 +2609,7 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/content_node.rs",
-      "line": 240,
+      "line": 241,
       "anchor": "pub fn with_label_layout(",
       "purpose": "Explicit readonly Content label opt-in on original components"
     },
@@ -2627,7 +2627,7 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/host.rs",
-      "line": 715,
+      "line": 726,
       "anchor": "fn check_text_services(",
       "purpose": "Single existing text-capability traversal and cancellation reused at all render layout boundaries"
     },
