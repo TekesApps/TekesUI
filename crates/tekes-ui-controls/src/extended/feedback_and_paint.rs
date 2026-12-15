@@ -1174,8 +1174,8 @@ pub(crate) fn link_underline_with_content_on_surface(
     }
     scene.push_quad(background);
     let focused = state.focused && state.focus_visible && !state.disabled;
-    if focused && let Some(focus) = colors.focus {
-        crate::paint::focus_ring_with_color(scene, rect, focus, radius);
+    if focused && colors.focus.is_some() {
+        crate::paint::focus_ring(scene, rect, palette, radius);
     }
     let thickness = proposal::metric(
         "stroke",

@@ -977,8 +977,20 @@ fn link_render_consumes_palette_inks_for_interaction_states_and_theme_changes() 
                 palette.color(role).expect("generated Link semantic color"),
                 "{state} in {theme:?}"
             );
+            let expected_focus_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                2.
+            } else {
+                crate::paint::FOCUS_CRISP_WIDTH
+            };
+            let expected_focus_ink = crate::paint::focus_ring_ink(palette);
             let has_keyboard_focus = scene.primitives().iter().any(|primitive| {
-                matches!(primitive, tekes_ui_scene::Primitive::Quad(quad) if quad.border_width == 2.)
+                matches!(
+                    primitive,
+                    tekes_ui_scene::Primitive::Quad(quad)
+                        if quad.fill.a == 0.
+                            && quad.border_width == expected_focus_width
+                            && quad.border_color == expected_focus_ink
+                )
             });
             assert_eq!(has_keyboard_focus, focused, "{state} in {theme:?}");
         }
@@ -1005,15 +1017,30 @@ fn link_focus_ring_uses_ancestor_clip_while_text_keeps_its_frame_clip() {
         );
         let mut clips = Vec::new();
         let mut found = false;
+        let expected_outset = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+            4.
+        } else {
+            crate::paint::FOCUS_CRISP_WIDTH
+        };
+        let expected_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+            2.
+        } else {
+            crate::paint::FOCUS_CRISP_WIDTH
+        };
+        let expected_ink = crate::paint::focus_ring_ink(Palette::from(theme));
         for primitive in scene.primitives() {
             match primitive {
                 tekes_ui_scene::Primitive::PushClip(rect) => clips.push(*rect),
                 tekes_ui_scene::Primitive::PopClip => {
                     clips.pop();
                 }
-                tekes_ui_scene::Primitive::Quad(q) if q.fill.a == 0. && q.border_width == 2. => {
+                tekes_ui_scene::Primitive::Quad(q)
+                    if q.fill.a == 0.
+                        && q.border_width == expected_width
+                        && q.border_color == expected_ink =>
+                {
                     assert_eq!(clips, vec![ancestor]);
-                    assert_eq!(q.rect, frame.inset(-4.));
+                    assert_eq!(q.rect, frame.inset(-expected_outset));
                     assert!(ancestor.contains(q.rect.origin));
                     found = true;
                 }

@@ -87,6 +87,20 @@ class Gold7CalmAuditTests(unittest.TestCase):
         codes = {v["code"] for v in AUDITOR.audit(root)["violations"]}
         self.assertIn("IC_TEXT_FLOOR", codes)
 
+    def test_rejects_harsh_or_invisible_input_border_and_faint_light_sidebar_selection(self):
+        root = self.staged_root()
+        self.mutate_base(
+            root,
+            {
+                "p-input-border": {"light": "#555555", "dark": "#2C2C27"},
+                "p-row-selection": {"light": "#ECEAE5"},
+            },
+        )
+        codes = {v["code"] for v in AUDITOR.audit(root)["violations"]}
+        self.assertIn("HARSH_INPUT_BORDER", codes)
+        self.assertIn("LOW_INPUT_BORDER", codes)
+        self.assertIn("LOW_SIDEBAR_SELECTION", codes)
+
     def test_scan_components_is_read_only(self):
         tracked = [
             ROOT / "design/theme/rules.json",

@@ -18,8 +18,8 @@ ARTIFACT_LOCK = 'design/theme/artifact.lock.json'
 ARTIFACT_LOCK_SCHEMA = 'design/theme/artifact-lock.schema.json'
 CHANNELS = ['background', 'text', 'icon', 'boundary', 'focus', 'marker', 'helper']
 STATES = ['rest', 'hover', 'pressed', 'disabled', 'selected', 'selected-hover', 'selected-pressed', 'selected-disabled']
-USES = {'content': ['rest', 'disabled'], 'action-quiet': STATES, 'action-primary': STATES, 'input': STATES, 'selection': STATES, 'link': STATES[:4], 'text-selection':['rest','disabled'], 'content-selectable':['rest','disabled']}
-for _use in ['input-readonly','input-error','input-readonly-error','action-quiet-error','action-primary-error','selection-error','check-unchecked','check-checked','check-mixed','check-unchecked-error','check-checked-error','check-mixed-error']:
+USES = {'content': ['rest', 'disabled'], 'action-quiet': STATES, 'action-primary': STATES, 'action-secondary': STATES, 'action-destructive': STATES, 'action-destructive-solid': STATES, 'input': STATES, 'selection': STATES, 'link': STATES[:4], 'text-selection':['rest','disabled'], 'content-selectable':['rest','disabled']}
+for _use in ['input-readonly','input-error','input-readonly-error','action-quiet-error','action-primary-error','action-secondary-error','action-destructive-error','action-destructive-solid-error','selection-error','check-unchecked','check-checked','check-mixed','check-unchecked-error','check-checked-error','check-mixed-error']:
     USES[_use] = STATES
 for _use in ['control-label','toggle-track','toggle-track-error','toggle-thumb']:
     USES[_use] = STATES

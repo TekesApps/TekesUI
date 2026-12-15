@@ -51,12 +51,12 @@ impl NavigationRecoverySurface {
         ));
         let mut action_children = vec![Content::new(NAV_RECOVERY_RETRY, retry)];
         if can_open_settings {
-            let mut settings = Button::new("Settings").with_variant(ButtonVariant::Quiet);
+            let mut settings = Button::new("Settings").with_variant(ButtonVariant::Secondary);
             settings.set_help(Some("Open Settings".into()));
             action_children.push(Content::new(NAV_RECOVERY_SETTINGS, settings));
         }
         if can_switch_workspace {
-            let mut switch = Button::new("Switch Workspace").with_variant(ButtonVariant::Quiet);
+            let mut switch = Button::new("Switch Workspace").with_variant(ButtonVariant::Secondary);
             switch.set_help(Some("Switch to another workspace or project".into()));
             action_children.push(Content::new(NAV_RECOVERY_SWITCH_WORKSPACE, switch));
         }
@@ -115,6 +115,13 @@ impl NavigationRecoverySurface {
 }
 
 impl Host {
+    pub(super) fn panel_body_surface(&self, index: usize) -> &'static str {
+        let is_nav = self.layout.presentation.as_ref().is_some_and(|state| {
+            state.nav_bar_id() == Some(self.panel_mgr.panels[index].module_id.as_str())
+        });
+        if is_nav { "sidebar" } else { "canvas" }
+    }
+
     pub(crate) fn navigation_status(&self) -> Option<&NavigationStatus> {
         self.nav_mgr.navigation.as_ref().map(|nav| &nav.status)
     }
@@ -830,5 +837,132 @@ mod tests {
             pub_res.is_some(),
             "content_accessibility_publication returned None"
         );
+    }
+
+    #[test]
+    fn issue_524_and_525_pane_grounds_and_secondary_recovery_buttons() {
+        use crate::{AppWindow, LocalContainer, PresentationOptions};
+        let sidebar_host =
+            ContentHost::new(Content::new(ComponentId(101), TextContent::new("Sidebar"))).unwrap();
+        let detail_host =
+            ContentHost::new(Content::new(ComponentId(102), TextContent::new("Detail"))).unwrap();
+        let sidebar = LocalContainer::from_source("sidebar", sidebar_host).title("Sidebar");
+        let detail = LocalContainer::from_source("detail", detail_host).title("Detail");
+        let presentation = PresentationOptions::new("detail")
+            .nav_bar("sidebar")
+            .navigation_toolbar("sidebar");
+        let mut host =
+            AppWindow::from_containers(vec![sidebar.into(), detail.into()], presentation)
+                .unwrap()
+                .into_host(false);
+        assert!(host.mount_columns());
+
+        // #524: nav bar preserves "sidebar" (surface-0) while Focus/Others panes use "canvas" (document-canvas).
+        assert_eq!(host.panel_body_surface(0), "sidebar");
+        assert_eq!(host.panel_body_surface(1), "canvas");
+        for theme in Theme::ALL {
+            let palette = Palette::from(theme);
+            let sidebar_bg = super::surface_ground(palette, "sidebar");
+            let canvas_bg = super::surface_ground(palette, "canvas");
+            let panel_bg = super::surface_ground(palette, "panel");
+            assert_eq!(sidebar_bg, palette.color("surface-0").unwrap());
+            assert_eq!(canvas_bg, palette.color("document-canvas").unwrap());
+            assert_eq!(panel_bg, palette.color("surface-panel").unwrap());
+            assert_ne!(sidebar_bg, canvas_bg, "{theme:?}");
+            if theme != Theme::LIGHT_INCREASED {
+                assert_ne!(canvas_bg, panel_bg, "{theme:?}");
+            }
+        }
+
+        // #525: NavigationRecoverySurface uses Primary for Retry and Secondary for Settings/Switch Workspace.
+        let failure = NavigationRecoveryFailure {
+            kind: NavigationFailureKind::ScopeMismatch {
+                expected: "alpha".into(),
+                found: "beta".into(),
+            },
+            scope: "alpha".into(),
+            storage_dir: PathBuf::from("/tmp/scope-525"),
+            history_path: PathBuf::from("/tmp/scope-525/nav.json"),
+            pending_path: PathBuf::from("/tmp/scope-525/nav.pending.json"),
+            original_files_preserved: true,
+            message: "scope mismatch".into(),
+        };
+        let mut surface = NavigationRecoverySurface::build(failure, true, true).unwrap();
+        assert_eq!(
+            surface
+                .host
+                .get(NAV_RECOVERY_RETRY)
+                .unwrap()
+                .component::<Button>()
+                .unwrap()
+                .variant(),
+            ButtonVariant::Primary
+        );
+        assert_eq!(
+            surface
+                .host
+                .get(NAV_RECOVERY_SETTINGS)
+                .unwrap()
+                .component::<Button>()
+                .unwrap()
+                .variant(),
+            ButtonVariant::Secondary
+        );
+        assert_eq!(
+            surface
+                .host
+                .get(NAV_RECOVERY_SWITCH_WORKSPACE)
+                .unwrap()
+                .component::<Button>()
+                .unwrap()
+                .variant(),
+            ButtonVariant::Secondary
+        );
+        let recovery_frame = Rect::new(0., 0., 560., 280.);
+        surface.host.set_window_active(true);
+        for theme in Theme::ALL {
+            let palette = Palette::from(theme);
+            let mut scene = Scene::new();
+            surface
+                .host
+                .render(
+                    &mut scene,
+                    &mut host.text,
+                    recovery_frame,
+                    recovery_frame,
+                    palette,
+                )
+                .unwrap();
+            let settings_frame = surface.host.get(NAV_RECOVERY_SETTINGS).unwrap().frame();
+            let switch_frame = surface
+                .host
+                .get(NAV_RECOVERY_SWITCH_WORKSPACE)
+                .unwrap()
+                .frame();
+            let expected_bg = palette.color("button-secondary-ground").unwrap();
+            let expected_border = palette.color("button-secondary-border").unwrap();
+            for (name, frame) in [
+                ("Settings", settings_frame),
+                ("Switch Workspace", switch_frame),
+            ] {
+                let quad = scene
+                    .primitives()
+                    .iter()
+                    .find_map(|p| match p {
+                        tekes_ui_scene::Primitive::Quad(q) if q.rect == frame => Some(q),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{name} button quad missing in {theme:?}"));
+                assert_eq!(quad.fill, expected_bg, "{name} fill in {theme:?}");
+                assert_eq!(
+                    quad.border_color, expected_border,
+                    "{name} border in {theme:?}"
+                );
+                assert!(
+                    quad.border_width > 0.0,
+                    "{name} hairline border in {theme:?}"
+                );
+            }
+        }
     }
 }

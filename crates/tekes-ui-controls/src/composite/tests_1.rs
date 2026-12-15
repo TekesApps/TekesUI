@@ -704,13 +704,19 @@ fn menu_rows_use_selected_fill_without_strokes_and_keep_popup_and_keyboard_focus
                 };
                 assert_eq!(row.fill, palette.color(fill).unwrap());
                 if phase == 0 {
-                    let outset = proposal::metric("stroke", "c-focus-width").unwrap()
-                        + proposal::metric("spacing", "c-focus-offset").unwrap();
+                    let expected_ink = crate::paint::focus_ring_ink(palette);
+                    let expected_rect = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                        let outset = proposal::metric("stroke", "c-focus-width").unwrap()
+                            + proposal::metric("spacing", "c-focus-offset").unwrap();
+                        selected.frame.inset(-outset)
+                    } else {
+                        selected.frame.inset(-crate::paint::FOCUS_CRISP_WIDTH)
+                    };
                     assert_eq!(
                         quads
                             .iter()
-                            .filter(|quad| quad.rect == selected.frame.inset(-outset)
-                                && quad.border_color == palette.color("border-focused").unwrap())
+                            .filter(|quad| quad.rect == expected_rect
+                                && quad.border_color == expected_ink)
                             .count(),
                         1,
                         "keyboard highlight keeps one independent focus ring"

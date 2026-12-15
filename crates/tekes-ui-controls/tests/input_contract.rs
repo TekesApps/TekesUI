@@ -169,13 +169,19 @@ fn input_states_preserve_draft_selection_geometry_and_editability() {
                                 }
                             })
                             .unwrap();
+                        let is_increased = theme.contrast == tekes_ui_tokens::Contrast::Increased;
+                        let editing_focus = focused && !disabled;
                         assert_eq!(
                             boundary.border_color,
                             palette
                                 .color(if surface.error() {
                                     "status-failed"
-                                } else if focused && !disabled {
-                                    "border-focused"
+                                } else if editing_focus {
+                                    if is_increased {
+                                        "border-focused"
+                                    } else {
+                                        "accent-outline"
+                                    }
                                 } else {
                                     proposal::control_boundary("required-input", theme).unwrap()
                                 })
@@ -185,7 +191,7 @@ fn input_states_preserve_draft_selection_geometry_and_editability() {
                             boundary.border_width,
                             proposal::metric(
                                 "stroke",
-                                if focused && !disabled {
+                                if editing_focus && is_increased {
                                     "c-focus-width"
                                 } else {
                                     "stroke-rule"
@@ -193,7 +199,20 @@ fn input_states_preserve_draft_selection_geometry_and_editability() {
                             )
                             .unwrap()
                         );
-                        assert!(!blink_on.primitives().iter().any(|p| matches!(p, Primitive::Quad(q) if q.fill.a == 0. && q.border_width > 0. && q.rect.center() == frame.center())), "Field focus has no separate outer contour");
+                        let has_outer_halo = blink_on.primitives().iter().any(|p| {
+                            matches!(
+                                p,
+                                Primitive::Quad(q)
+                                    if q.fill.a == 0.
+                                        && q.border_width > 0.
+                                        && q.rect.center() == frame.center()
+                            )
+                        });
+                        assert_eq!(
+                            has_outer_halo,
+                            editing_focus && !is_increased,
+                            "Normal Field editing focus paints a soft outer halo; IC and unfocused do not"
+                        );
                         assert_eq!(surface.text(), draft);
                         assert_eq!(surface.input().selection(), selection);
                         assert_eq!(surface.visible_frame(), Some(frame));

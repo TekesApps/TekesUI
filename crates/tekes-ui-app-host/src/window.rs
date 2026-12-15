@@ -3160,10 +3160,7 @@ impl Host {
         scene: &mut Scene,
         renderer: &mut Renderer,
     ) -> Result<()> {
-        let is_nav = self.layout.presentation.as_ref().is_some_and(|state| {
-            state.nav_bar_id() == Some(self.panel_mgr.panels[index].module_id.as_str())
-        });
-        let body_surface = if is_nav { "sidebar" } else { "panel" };
+        let body_surface = self.panel_body_surface(index);
         let p = &mut self.panel_mgr.panels[index];
         let content = p.local_frame();
         if self.layout.presentation.is_some() {

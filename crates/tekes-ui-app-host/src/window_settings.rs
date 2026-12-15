@@ -1321,7 +1321,7 @@ impl Host {
         let whole = Rect::new(0., 0., size.width as f32, size.height as f32);
         let mut scene = Scene::new();
         let mut toolbar_scene = Scene::new();
-        scene.push_quad(Quad::new(whole, super::surface_ground(palette, "panel")));
+        scene.push_quad(Quad::new(whole, super::surface_ground(palette, "canvas")));
         self.layout.outer.min_pane = 160.;
         // Arrange now; paint only after current toolbar hit regions are known.
         let layout = self
@@ -1411,7 +1411,7 @@ impl Host {
         };
         scene.push_quad(Quad::new(
             frames[1],
-            super::surface_ground(palette, "panel"),
+            super::surface_ground(palette, "canvas"),
         ));
         render_local_content(
             local,
@@ -1496,7 +1496,7 @@ impl Host {
         renderer.render(
             &scene,
             &mut self.text.atlas,
-            super::surface_ground(palette, "panel"),
+            super::surface_ground(palette, "canvas"),
         )?;
         w.satisfy_pending_redraw(redraw_generation);
         if self.nav_mgr.navigation_order.is_some() && self.nav_mgr.navigation_ack.is_none() {

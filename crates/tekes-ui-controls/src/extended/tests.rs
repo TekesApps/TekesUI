@@ -486,11 +486,23 @@ fn stateful_control_painters_use_brand_tokens_for_all_themes() {
                 "border-focused",
             ];
             assert!(roles.iter().all(|role| palette.color(role).is_some()));
-            let focus_rings = scene.primitives().iter().filter(|p| matches!(p,
-                tekes_ui_scene::Primitive::Quad(q) if q.fill.a == 0.0
-                    && q.border_color == palette.color("border-focused").unwrap()
-                    && q.border_width == proposal::metric("stroke", "c-focus-width").unwrap()
-            )).count();
+            let switch_focus_ink = crate::paint::focus_ring_ink(palette);
+            let switch_focus_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                proposal::metric("stroke", "c-focus-width").unwrap()
+            } else {
+                crate::paint::FOCUS_CRISP_WIDTH
+            };
+            let focus_rings = scene
+                .primitives()
+                .iter()
+                .filter(|p| {
+                    matches!(p,
+                        tekes_ui_scene::Primitive::Quad(q) if q.fill.a == 0.0
+                            && q.border_color == switch_focus_ink
+                            && q.border_width == switch_focus_width
+                    )
+                })
+                .count();
             assert_eq!(
                 focus_rings, 1,
                 "Switch keeps its independent ring; Radio uses its indicator border"
