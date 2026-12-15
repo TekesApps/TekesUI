@@ -29,6 +29,15 @@ pub struct ParagraphLayoutDiagnostic {
     pub bounded_ns: u128,
 }
 
+/// Per-cache CPU hit/miss/entry counters, reset by [`CoreTextHost::begin_frame`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShapeCacheDiagnostic {
+    pub requests: u64,
+    pub hits: u64,
+    pub misses: u64,
+    pub unique_entries: usize,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct ParagraphLayoutKey {
     text: String,
@@ -36,6 +45,62 @@ struct ParagraphLayoutKey {
     type_scale: u32,
     width: u32,
     tabular: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct TextStyleKey {
+    family: tekes_ui_text::FontFamily,
+    size: u32,
+    weight: u16,
+}
+
+impl TextStyleKey {
+    fn from_style(style: &TextStyle) -> Self {
+        Self {
+            family: style.family.clone(),
+            size: style.size.to_bits(),
+            weight: style.weight,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct StyledRunsKey {
+    text: String,
+    style: TextStyleKey,
+    alternate: TextStyleKey,
+    spans: Vec<(usize, usize)>,
+    minimum_line_height: u32,
+    width: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct SystemTextKey {
+    text: String,
+    size: u32,
+    weight: u16,
+    width: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct LabelLayoutKey {
+    text: String,
+    role: proposal::TextRole,
+    type_scale: u32,
+    width: u32,
+    options: LabelOptions,
+    typography: TypographyOptions,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct SemanticLabelLayoutKey {
+    version: tekes_ui_text::LabelSourceVersion,
+    text: String,
+    runs: Vec<(usize, usize, tekes_ui_text::LabelForeground)>,
+    role: proposal::TextRole,
+    type_scale: u32,
+    width: u32,
+    options: LabelOptions,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -379,6 +444,13 @@ pub struct CoreTextHost {
     pub paragraph_diagnostic: Option<ParagraphLayoutDiagnostic>,
     frame_paragraphs: Option<BoundedLruCache<ParagraphLayoutKey, (Rc<Paragraph>, f32)>>,
     frame_surfaces: Option<BoundedLruCache<SurfaceLayoutKey, Rc<Paragraph>>>,
+    frame_labels: BoundedLruCache<LabelLayoutKey, Rc<LabelLayout>>,
+    frame_semantic_labels: BoundedLruCache<SemanticLabelLayoutKey, Rc<LabelLayout>>,
+    frame_styled_runs: BoundedLruCache<StyledRunsKey, Rc<Paragraph>>,
+    frame_system_texts: BoundedLruCache<SystemTextKey, Rc<Paragraph>>,
+    label_diagnostic: ShapeCacheDiagnostic,
+    styled_runs_diagnostic: ShapeCacheDiagnostic,
+    system_text_diagnostic: ShapeCacheDiagnostic,
 }
 
 impl std::fmt::Debug for CoreTextHost {
@@ -415,7 +487,33 @@ impl CoreTextHost {
             paragraph_diagnostic: None,
             frame_paragraphs: None,
             frame_surfaces: None,
+            frame_labels: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
+            frame_semantic_labels: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
+            frame_styled_runs: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
+            frame_system_texts: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
+            label_diagnostic: ShapeCacheDiagnostic::default(),
+            styled_runs_diagnostic: ShapeCacheDiagnostic::default(),
+            system_text_diagnostic: ShapeCacheDiagnostic::default(),
         }
+    }
+
+    fn clear_all_caches(&mut self) {
+        if let Some(cache) = &mut self.frame_paragraphs {
+            cache.clear();
+        }
+        if let Some(cache) = &mut self.frame_surfaces {
+            cache.clear();
+        }
+        self.frame_labels.clear();
+        self.frame_semantic_labels.clear();
+        self.frame_styled_runs.clear();
+        self.frame_system_texts.clear();
+        if let Some(stats) = &mut self.paragraph_diagnostic {
+            stats.unique_entries = 0;
+        }
+        self.label_diagnostic.unique_entries = 0;
+        self.styled_runs_diagnostic.unique_entries = 0;
+        self.system_text_diagnostic.unique_entries = 0;
     }
 
     pub fn with_diagnostic(mut self, enabled: bool) -> Self {
@@ -426,18 +524,16 @@ impl CoreTextHost {
     pub fn with_type_scale(mut self, type_scale: f32) -> Self {
         if self.type_scale != type_scale {
             self.type_scale = type_scale;
-            if let Some(cache) = &mut self.frame_paragraphs {
-                cache.clear();
-            }
-            if let Some(cache) = &mut self.frame_surfaces {
-                cache.clear();
-            }
+            self.clear_all_caches();
         }
         self
     }
 
     pub fn with_backing_scale(mut self, scale: f32) -> Self {
-        self.scale = scale;
+        if self.scale != scale {
+            self.scale = scale;
+            self.clear_all_caches();
+        }
         self
     }
 
@@ -465,15 +561,143 @@ impl CoreTextHost {
         options: LabelOptions,
         typography: TypographyOptions,
     ) -> Option<Rc<LabelLayout>> {
-        shape_label_with_typography(
+        self.cached_label_with_typography(value, role, width, options, typography)
+    }
+
+    fn cached_label_with_typography(
+        &mut self,
+        value: &str,
+        role: proposal::TextRole,
+        width: f32,
+        options: LabelOptions,
+        typography: TypographyOptions,
+    ) -> Option<Rc<LabelLayout>> {
+        let key = LabelLayoutKey {
+            text: value.to_owned(),
+            role,
+            type_scale: self.type_scale.to_bits(),
+            width: width.to_bits(),
+            options,
+            typography,
+        };
+        self.label_diagnostic.requests += 1;
+        if let Some(layout) = self.frame_labels.get(&key).cloned() {
+            self.label_diagnostic.hits += 1;
+            self.label_diagnostic.unique_entries =
+                self.frame_labels.len() + self.frame_semantic_labels.len();
+            return Some(layout);
+        }
+        self.label_diagnostic.misses += 1;
+        let layout = if typography == TypographyOptions::default() {
+            shape_label(
+                &mut self.shaper,
+                value,
+                role,
+                self.type_scale,
+                width,
+                options,
+            )?
+        } else {
+            shape_label_with_typography(
+                &mut self.shaper,
+                value,
+                role,
+                self.type_scale,
+                width,
+                options,
+                typography,
+            )?
+        };
+        self.frame_labels.insert(key, layout.clone());
+        self.label_diagnostic.unique_entries =
+            self.frame_labels.len() + self.frame_semantic_labels.len();
+        Some(layout)
+    }
+
+    fn cached_semantic_label(
+        &mut self,
+        value: &SemanticLabel,
+        role: proposal::TextRole,
+        width: f32,
+        options: LabelOptions,
+    ) -> Option<Rc<LabelLayout>> {
+        let key = SemanticLabelLayoutKey {
+            version: value.version(),
+            text: value.text().to_owned(),
+            runs: value
+                .runs()
+                .iter()
+                .map(|r| (r.utf16.start, r.utf16.end, r.foreground))
+                .collect(),
+            role,
+            type_scale: self.type_scale.to_bits(),
+            width: width.to_bits(),
+            options,
+        };
+        self.label_diagnostic.requests += 1;
+        if let Some(layout) = self.frame_semantic_labels.get(&key).cloned() {
+            self.label_diagnostic.hits += 1;
+            self.label_diagnostic.unique_entries =
+                self.frame_labels.len() + self.frame_semantic_labels.len();
+            return Some(layout);
+        }
+        self.label_diagnostic.misses += 1;
+        let layout = shape_semantic_label(
             &mut self.shaper,
             value,
             role,
             self.type_scale,
             width,
             options,
-            typography,
-        )
+        )?;
+        self.frame_semantic_labels.insert(key, layout.clone());
+        self.label_diagnostic.unique_entries =
+            self.frame_labels.len() + self.frame_semantic_labels.len();
+        Some(layout)
+    }
+
+    fn cached_system_text(
+        &mut self,
+        value: &str,
+        final_logical_point_size: f32,
+        weight: u16,
+        width: Option<f32>,
+    ) -> Option<Rc<Paragraph>> {
+        let key = SystemTextKey {
+            text: value.to_owned(),
+            size: final_logical_point_size.to_bits(),
+            weight,
+            width: width.map(f32::to_bits),
+        };
+        self.system_text_diagnostic.requests += 1;
+        if let Some(paragraph) = self.frame_system_texts.get(&key).cloned() {
+            self.system_text_diagnostic.hits += 1;
+            self.system_text_diagnostic.unique_entries = self.frame_system_texts.len();
+            return Some(paragraph);
+        }
+        self.system_text_diagnostic.misses += 1;
+        let paragraph = shape_system_text_with_weight(
+            &mut self.shaper,
+            value,
+            final_logical_point_size,
+            weight,
+            width,
+        )?;
+        self.frame_system_texts.insert(key, paragraph.clone());
+        self.system_text_diagnostic.unique_entries = self.frame_system_texts.len();
+        Some(paragraph)
+    }
+
+    pub fn label_cache_diagnostic(&self) -> ShapeCacheDiagnostic {
+        self.label_diagnostic
+    }
+
+    pub fn styled_runs_cache_diagnostic(&self) -> ShapeCacheDiagnostic {
+        self.styled_runs_diagnostic
+    }
+
+    pub fn system_text_cache_diagnostic(&self) -> ShapeCacheDiagnostic {
+        self.system_text_diagnostic
     }
 
     /// Shape or retrieve from the active frame cache the CoreText paragraph and trimmed/bounded slot.
@@ -588,6 +812,18 @@ impl CoreTextHost {
         if let Some(stats) = &mut self.paragraph_diagnostic {
             *stats = ParagraphLayoutDiagnostic::default();
         }
+        self.label_diagnostic = ShapeCacheDiagnostic {
+            unique_entries: self.frame_labels.len() + self.frame_semantic_labels.len(),
+            ..Default::default()
+        };
+        self.styled_runs_diagnostic = ShapeCacheDiagnostic {
+            unique_entries: self.frame_styled_runs.len(),
+            ..Default::default()
+        };
+        self.system_text_diagnostic = ShapeCacheDiagnostic {
+            unique_entries: self.frame_system_texts.len(),
+            ..Default::default()
+        };
     }
 
     pub fn set_body_size(&mut self, size: f32) -> bool {
@@ -596,15 +832,7 @@ impl CoreTextHost {
             return false;
         }
         self.type_scale = scale;
-        if let Some(cache) = &mut self.frame_paragraphs {
-            cache.clear();
-        }
-        if let Some(cache) = &mut self.frame_surfaces {
-            cache.clear();
-        }
-        if let Some(stats) = &mut self.paragraph_diagnostic {
-            stats.unique_entries = 0;
-        }
+        self.clear_all_caches();
         true
     }
 }
@@ -788,6 +1016,21 @@ impl TextSurfaceHost for CoreTextHost {
         minimum_line_height: f32,
         width: Option<f32>,
     ) -> Option<Rc<tekes_ui_text::Paragraph>> {
+        let key = StyledRunsKey {
+            text: text.to_owned(),
+            style: TextStyleKey::from_style(style),
+            alternate: TextStyleKey::from_style(alternate),
+            spans: spans.iter().map(|r| (r.start, r.end)).collect(),
+            minimum_line_height: minimum_line_height.to_bits(),
+            width: width.map(f32::to_bits),
+        };
+        self.styled_runs_diagnostic.requests += 1;
+        if let Some(paragraph) = self.frame_styled_runs.get(&key).cloned() {
+            self.styled_runs_diagnostic.hits += 1;
+            self.styled_runs_diagnostic.unique_entries = self.frame_styled_runs.len();
+            return Some(paragraph);
+        }
+        self.styled_runs_diagnostic.misses += 1;
         let paragraph = self.shaper.shape_with_inline_font(
             text,
             style,
@@ -798,10 +1041,13 @@ impl TextSurfaceHost for CoreTextHost {
                 line_spacing: 0.,
             },
         )?;
-        Some(Rc::new(normalize_line_height(
+        let paragraph = Rc::new(normalize_line_height(
             paragraph,
             f64::from(minimum_line_height),
-        )))
+        ));
+        self.frame_styled_runs.insert(key, paragraph.clone());
+        self.styled_runs_diagnostic.unique_entries = self.frame_styled_runs.len();
+        Some(paragraph)
     }
 
     fn shape_styled_surface(
@@ -843,13 +1089,7 @@ impl TextSurfaceHost for CoreTextHost {
         weight: u16,
         width: Option<f32>,
     ) -> Option<Rc<Paragraph>> {
-        shape_system_text_with_weight(
-            &mut self.shaper,
-            value,
-            final_logical_point_size,
-            weight,
-            width,
-        )
+        self.cached_system_text(value, final_logical_point_size, weight, width)
     }
     fn shape_system_text(
         &mut self,
@@ -857,7 +1097,7 @@ impl TextSurfaceHost for CoreTextHost {
         final_logical_point_size: f32,
         width: Option<f32>,
     ) -> Option<Rc<Paragraph>> {
-        shape_system_text(&mut self.shaper, value, final_logical_point_size, width)
+        self.cached_system_text(value, final_logical_point_size, 400, width)
     }
     fn shape_label(
         &mut self,
@@ -866,14 +1106,7 @@ impl TextSurfaceHost for CoreTextHost {
         width: f32,
         options: LabelOptions,
     ) -> Option<Rc<LabelLayout>> {
-        shape_label(
-            &mut self.shaper,
-            value,
-            role,
-            self.type_scale,
-            width,
-            options,
-        )
+        self.cached_label_with_typography(value, role, width, options, TypographyOptions::default())
     }
     fn shape_label_with_typography(
         &mut self,
@@ -883,15 +1116,7 @@ impl TextSurfaceHost for CoreTextHost {
         options: LabelOptions,
         typography: TypographyOptions,
     ) -> Option<Rc<LabelLayout>> {
-        shape_label_with_typography(
-            &mut self.shaper,
-            value,
-            role,
-            self.type_scale,
-            width,
-            options,
-            typography,
-        )
+        self.cached_label_with_typography(value, role, width, options, typography)
     }
     fn shape_semantic_label(
         &mut self,
@@ -900,14 +1125,7 @@ impl TextSurfaceHost for CoreTextHost {
         width: f32,
         options: LabelOptions,
     ) -> Option<Rc<LabelLayout>> {
-        shape_semantic_label(
-            &mut self.shaper,
-            value,
-            role,
-            self.type_scale,
-            width,
-            options,
-        )
+        self.cached_semantic_label(value, role, width, options)
     }
     fn type_scale(&self) -> f32 {
         self.type_scale
@@ -928,5 +1146,224 @@ impl TextSurfaceHost for CoreTextHost {
             || SurfaceFont::Role(role, scale.to_bits()),
             |shaper| shape_surface(shaper, value, role, scale, width),
         )
+    }
+}
+
+#[cfg(test)]
+mod perf_cache_tests {
+    use super::*;
+    use tekes_ui_text::{LabelForeground, LabelForegroundRun, LabelOverflow, LabelSourceVersion};
+
+    #[test]
+    fn label_system_and_styled_runs_caches_hit_across_frames_and_invalidate_on_scale() {
+        let mut host = CoreTextHost::new();
+        host.begin_frame(std::time::Duration::ZERO, true);
+
+        let opts = LabelOptions::single_line(LabelOverflow::TailEllipsis);
+        let typo = TypographyOptions::default().with_widow_suppression(true);
+        let semantic = SemanticLabel::new(
+            LabelSourceVersion {
+                source: 7,
+                revision: 1,
+            },
+            "Status ready",
+            vec![LabelForegroundRun {
+                utf16: 0..6,
+                foreground: LabelForeground::Positive,
+            }],
+        )
+        .unwrap();
+        let base_style = TextStyle::system(13.0);
+        let mono_style = TextStyle::named("Menlo", 12.0);
+        let span = 5..9;
+        let spans = std::slice::from_ref(&span);
+
+        // First frame: all 6 entry points miss once and populate bounded cross-frame caches.
+        let l1 = TextSurfaceHost::shape_label(
+            &mut host,
+            "Hello",
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+        )
+        .unwrap();
+        let l2 = TextSurfaceHost::shape_label_with_typography(
+            &mut host,
+            "Hello world",
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+            typo,
+        )
+        .unwrap();
+        let l3 = TextSurfaceHost::shape_semantic_label(
+            &mut host,
+            &semantic,
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+        )
+        .unwrap();
+        let s1 = TextSurfaceHost::shape_system_text(&mut host, "Badge", 12.0, Some(80.)).unwrap();
+        let s2 = TextSurfaceHost::shape_system_text_with_weight(
+            &mut host,
+            "Badge",
+            12.0,
+            600,
+            Some(80.),
+        )
+        .unwrap();
+        let r1 = TextSurfaceHost::shape_styled_runs(
+            &mut host,
+            "Call foo() now",
+            &base_style,
+            &mono_style,
+            spans,
+            18.0,
+            Some(200.),
+        )
+        .unwrap();
+
+        assert_eq!(host.label_cache_diagnostic().misses, 3);
+        assert_eq!(host.system_text_cache_diagnostic().misses, 2);
+        assert_eq!(host.styled_runs_cache_diagnostic().misses, 1);
+
+        // Next frame: begin_frame resets per-frame stats while preserving cross-frame caches.
+        host.begin_frame(std::time::Duration::from_millis(16), true);
+        let l1_again = TextSurfaceHost::shape_label(
+            &mut host,
+            "Hello",
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+        )
+        .unwrap();
+        let l2_again = TextSurfaceHost::shape_label_with_typography(
+            &mut host,
+            "Hello world",
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+            typo,
+        )
+        .unwrap();
+        let l3_again = TextSurfaceHost::shape_semantic_label(
+            &mut host,
+            &semantic,
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+        )
+        .unwrap();
+        let s1_again =
+            TextSurfaceHost::shape_system_text(&mut host, "Badge", 12.0, Some(80.)).unwrap();
+        let s2_again = TextSurfaceHost::shape_system_text_with_weight(
+            &mut host,
+            "Badge",
+            12.0,
+            600,
+            Some(80.),
+        )
+        .unwrap();
+        let r1_again = TextSurfaceHost::shape_styled_runs(
+            &mut host,
+            "Call foo() now",
+            &base_style,
+            &mono_style,
+            spans,
+            18.0,
+            Some(200.),
+        )
+        .unwrap();
+
+        assert!(Rc::ptr_eq(&l1, &l1_again));
+        assert!(Rc::ptr_eq(&l2, &l2_again));
+        assert!(Rc::ptr_eq(&l3, &l3_again));
+        assert!(Rc::ptr_eq(&s1, &s1_again));
+        assert!(Rc::ptr_eq(&s2, &s2_again));
+        assert!(Rc::ptr_eq(&r1, &r1_again));
+        assert_eq!(host.label_cache_diagnostic().misses, 0);
+        assert_eq!(host.label_cache_diagnostic().hits, 3);
+        assert_eq!(host.system_text_cache_diagnostic().misses, 0);
+        assert_eq!(host.system_text_cache_diagnostic().hits, 2);
+        assert_eq!(host.styled_runs_cache_diagnostic().misses, 0);
+        assert_eq!(host.styled_runs_cache_diagnostic().hits, 1);
+
+        // Font size / type scale change invalidates all cross-frame caches.
+        let base_size = proposal::TextRole::UiBody.style().size;
+        assert!(host.set_body_size(base_size + 4.0));
+        assert_eq!(host.label_cache_diagnostic().unique_entries, 0);
+        assert_eq!(host.system_text_cache_diagnostic().unique_entries, 0);
+        assert_eq!(host.styled_runs_cache_diagnostic().unique_entries, 0);
+
+        host.begin_frame(std::time::Duration::from_millis(32), true);
+        let l1_scaled = TextSurfaceHost::shape_label(
+            &mut host,
+            "Hello",
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+        )
+        .unwrap();
+        assert!(!Rc::ptr_eq(&l1, &l1_scaled));
+        assert!(l1_scaled.width() > l1.width());
+        assert_eq!(host.label_cache_diagnostic().misses, 1);
+
+        // Backing scale change also invalidates caches cleanly.
+        let mut host_2x = host.with_backing_scale(2.0);
+        assert_eq!(host_2x.label_cache_diagnostic().unique_entries, 0);
+        host_2x.begin_frame(std::time::Duration::from_millis(48), true);
+        let _ = TextSurfaceHost::shape_label(
+            &mut host_2x,
+            "Hello",
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+        )
+        .unwrap();
+        assert_eq!(host_2x.label_cache_diagnostic().misses, 1);
+    }
+
+    #[test]
+    fn label_lru_cache_is_bounded_and_evicts_least_recently_used() {
+        let mut host = CoreTextHost::new();
+        let opts = LabelOptions::single_line(LabelOverflow::Clip);
+        for i in 0..(FRAME_CACHE_CAPACITY + 32) {
+            let text = format!("item-{i}");
+            let _ = TextSurfaceHost::shape_label(
+                &mut host,
+                &text,
+                proposal::TextRole::UiBody,
+                120.,
+                opts,
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            host.label_cache_diagnostic().unique_entries,
+            FRAME_CACHE_CAPACITY
+        );
+
+        // Entry 0 was evicted; the newest entry is still cached.
+        host.begin_frame(std::time::Duration::ZERO, true);
+        let _ = TextSurfaceHost::shape_label(
+            &mut host,
+            "item-0",
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+        )
+        .unwrap();
+        assert_eq!(host.label_cache_diagnostic().misses, 1);
+        let newest = format!("item-{}", FRAME_CACHE_CAPACITY + 31);
+        let _ = TextSurfaceHost::shape_label(
+            &mut host,
+            &newest,
+            proposal::TextRole::UiBody,
+            120.,
+            opts,
+        )
+        .unwrap();
+        assert_eq!(host.label_cache_diagnostic().hits, 1);
     }
 }

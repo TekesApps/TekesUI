@@ -549,6 +549,9 @@ pub struct ScrollContent {
     pub(super) reading_mounted: bool,
     scroll_gesture_owned: bool,
     momentum_contained: bool,
+    last_vertical_overflow: bool,
+    last_overflow_height: f32,
+    last_viewport_size: Size,
 }
 impl ScrollContent {
     pub(super) fn scroll_effects_work(&self, n: usize) -> Result<usize, PreparedEffectsError> {
@@ -609,6 +612,9 @@ impl ScrollContent {
             reading_mounted: false,
             scroll_gesture_owned: false,
             momentum_contained: false,
+            last_vertical_overflow: false,
+            last_overflow_height: 0.,
+            last_viewport_size: Size::default(),
         }
     }
     /// Standard scrollable single-line strip (finite intrinsic cross-axis height
@@ -1053,24 +1059,75 @@ impl Component for ScrollContent {
                 })
                 .fold(width, f32::max);
         }
-        let available = Size::new(width, 1e8);
-        let mut child_heights: Vec<f32> = self
-            .children
-            .iter_mut()
-            .map(|c| c.measure(text, available).size.height)
-            .collect();
-        let mut height = insets.top + insets.bottom + child_heights.iter().sum::<f32>();
-        let overflow_width = (width - self.overflow_gutter(bleed, insets.right)).max(0.);
-        if height > frame.size.height && overflow_width < width {
+        let base_width = width;
+        let overflow_width = (base_width - self.overflow_gutter(bleed, insets.right)).max(0.);
+        let viewport_grew = frame.size.width > self.last_viewport_size.width
+            || frame.size.height > self.last_viewport_size.height;
+        let try_overflow_first =
+            self.last_vertical_overflow && overflow_width < base_width && !viewport_grew;
+        let (mut child_heights, mut height): (Vec<f32>, f32);
+        if try_overflow_first {
             width = overflow_width;
             let available = Size::new(width, 1e8);
             child_heights = self
                 .children
                 .iter_mut()
-                .map(|child| child.measure(text, available).size.height)
+                .map(|c| c.measure(text, available).size.height)
                 .collect();
             height = insets.top + insets.bottom + child_heights.iter().sum::<f32>();
+            let shrunk_near_viewport =
+                height < self.last_overflow_height && height <= frame.size.height * 1.15;
+            if height <= frame.size.height || shrunk_near_viewport {
+                let wide_available = Size::new(base_width, 1e8);
+                let wide_heights: Vec<f32> = self
+                    .children
+                    .iter_mut()
+                    .map(|c| c.measure(text, wide_available).size.height)
+                    .collect();
+                let wide_height = insets.top + insets.bottom + wide_heights.iter().sum::<f32>();
+                if wide_height <= frame.size.height {
+                    width = base_width;
+                    child_heights = wide_heights;
+                    height = wide_height;
+                    self.last_vertical_overflow = false;
+                    self.last_overflow_height = 0.;
+                } else {
+                    self.last_vertical_overflow = true;
+                    self.last_overflow_height = height;
+                }
+            } else {
+                self.last_vertical_overflow = true;
+                self.last_overflow_height = height;
+            }
+        } else {
+            let available = Size::new(base_width, 1e8);
+            child_heights = self
+                .children
+                .iter_mut()
+                .map(|c| c.measure(text, available).size.height)
+                .collect();
+            height = insets.top + insets.bottom + child_heights.iter().sum::<f32>();
+            if height > frame.size.height && overflow_width < base_width {
+                width = overflow_width;
+                let available = Size::new(width, 1e8);
+                child_heights = self
+                    .children
+                    .iter_mut()
+                    .map(|child| child.measure(text, available).size.height)
+                    .collect();
+                height = insets.top + insets.bottom + child_heights.iter().sum::<f32>();
+                self.last_vertical_overflow = height > frame.size.height;
+                self.last_overflow_height = if self.last_vertical_overflow {
+                    height
+                } else {
+                    0.
+                };
+            } else {
+                self.last_vertical_overflow = false;
+                self.last_overflow_height = 0.;
+            }
         }
+        self.last_viewport_size = frame.size;
         let document = Size::new(
             if self.horizontal {
                 width + insets.left + insets.right
@@ -1688,6 +1745,7 @@ mod section_and_insets_tests {
             let frame = Rect::new(0., 0., 210., 100.);
             let mut text = LabelMetrics::default();
             scroll.arrange(&mut text, frame, frame);
+            assert_eq!(text.0.len(), if padding == 16. { 200 } else { 300 });
             assert!(scroll.scroll_by(0., 60.));
             text.0.clear();
             scroll.arrange(&mut text, frame, frame);
@@ -1700,7 +1758,9 @@ mod section_and_insets_tests {
             );
             assert_eq!(scroll.offset().y, 60.);
             assert!(scroll.max_offset().y >= 4700.);
-            assert_eq!(text.0.len(), if padding == 16. { 200 } else { 300 });
+            // Steady-state overflowing scroll measures directly at overflow_width (1 pass + 1 arrange = 200)
+            // even when padding == 0., eliminating the redundant 2nd full-tree measurement.
+            assert_eq!(text.0.len(), 200);
         }
     }
 

@@ -40,11 +40,11 @@ impl ContentHost {
         if !matches!(event, ContentEvent::Cancel) && self.preflight_notice_structures().is_err() {
             return ContentResponse::default();
         }
-        if self.root.ids(&mut BTreeSet::new()).is_err() {
+        if self.validate_ids_if_needed().is_err() {
             self.cancel();
             return ContentResponse::default();
         }
-        self.reconcile_active_inputs();
+        self.reconcile_active_inputs_if_needed();
         // A stale spatial lease rejects positioned input, not keyboard or
         // lifecycle commands such as Escape closing the current modal scope.
         if matches!(
@@ -653,6 +653,9 @@ impl ContentHost {
         self.window_active = active;
         self.root.refresh_activity(active);
         self.dirty = true;
+        self.inputs_reconciled = false;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
     }
     /// Cancel only this original subtree before its typed declaration changes.
     pub fn cancel_subtree(&mut self, id: ComponentId) -> bool {
@@ -672,6 +675,7 @@ impl ContentHost {
             }
         }
         fn cancel(node: &mut Content) {
+            node.pointer_hovered_subtree = false;
             node.component.event(&ContentEvent::Cancel);
             node.component
                 .event(&ContentEvent::PointerMove(Point::new(f32::MIN, f32::MIN)));
@@ -696,6 +700,8 @@ impl ContentHost {
         }
         self.help.clear();
         self.dirty = true;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
         self.reconcile_active_inputs();
         true
     }
@@ -982,6 +988,10 @@ impl ContentHost {
         }
         self.reconcile_active_inputs();
         self.dirty |= result.changed;
+        if result.changed || result.consumed {
+            self.focus_flags_dirty = true;
+            self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
+        }
         result
     }
     pub fn show_dialog(&mut self, id: ComponentId) -> Result<(), CompositionError> {
@@ -1010,6 +1020,9 @@ impl ContentHost {
         self.modal = Some((id, restore));
         self.reconcile_checkbox_scope_exposures();
         self.modal_focus_pending = true;
+        self.inputs_reconciled = false;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
         Ok(())
     }
     /// Discard paint retained across dismissal before replacing atlas/backend resources.
@@ -1024,6 +1037,9 @@ impl ContentHost {
             dialog.clear_presentation();
         }
         self.dirty = true;
+        self.inputs_reconciled = false;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
     }
     pub fn close_dialog(&mut self) -> bool {
         let Some((id, restore)) = self.modal else {
@@ -1044,6 +1060,9 @@ impl ContentHost {
         }
         self.modal = None;
         self.restore_focus(restore);
+        self.inputs_reconciled = false;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
         true
     }
     pub fn cancel_pointer_capture(&mut self) -> bool {
@@ -1058,6 +1077,9 @@ impl ContentHost {
         }
         self.help.clear();
         self.dirty = true;
+        self.inputs_reconciled = false;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
         true
     }
     pub fn cancel(&mut self) {
@@ -1075,6 +1097,7 @@ impl ContentHost {
         self.dirty = true;
         self.modal_focus_pending = false;
         fn cancel(c: &mut Content) {
+            c.pointer_hovered_subtree = false;
             if let Some(popover) = c.component_mut::<PopoverContent>() {
                 popover.close(PopoverCloseReason::Cancelled);
             }
@@ -1090,6 +1113,9 @@ impl ContentHost {
         self.captured_mount = None;
         self.captured_overlay = false;
         self.captured_overlay_handler = false;
+        self.inputs_reconciled = false;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
         self.focus(None, false);
     }
     /// Move the original mounted subtree, preserving its Content identities and
@@ -1162,6 +1188,7 @@ impl ContentHost {
         self.reveal_clock.invalidate_input();
         self.reveal_clock.pending = true;
         self.dirty = true;
+        self.bump_tree_generation();
         Ok(())
     }
     pub fn insert(
@@ -1198,6 +1225,7 @@ impl ContentHost {
         self.reveal_clock.invalidate_input();
         self.reveal_clock.pending = true;
         self.dirty = true;
+        self.bump_tree_generation();
         Ok(())
     }
     pub fn remove(&mut self, id: ComponentId) -> Result<Content, CompositionError> {
@@ -1254,6 +1282,7 @@ impl ContentHost {
         self.reveal_clock.invalidate_input();
         self.reveal_clock.pending = true;
         self.dirty = true;
+        self.bump_tree_generation();
         Ok(child)
     }
     /// Validate the whole order before moving any child; keys retain owned state.
@@ -1286,6 +1315,7 @@ impl ContentHost {
         self.reveal_clock.invalidate_input();
         self.reveal_clock.pending = true;
         self.dirty = true;
+        self.bump_tree_generation();
         Ok(())
     }
     /// Current range metadata for an active semantic owner. Hidden/removed

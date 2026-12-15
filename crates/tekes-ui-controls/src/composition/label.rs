@@ -6,11 +6,25 @@ use tekes_ui_text::{
     SemanticLabelError, TypographyOptions,
 };
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LabelMetricsKey {
+    font_size: u32,
+    type_scale: u32,
+    backing_scale: u32,
+    layout_direction: crate::layout::LayoutDirection,
+}
+
 #[derive(Debug)]
 pub(super) struct LabelState {
     options: LabelOptions,
     typography: TypographyOptions,
-    cached: Option<(String, proposal::TextRole, f32, Rc<LabelLayout>)>,
+    cached: Option<(
+        String,
+        proposal::TextRole,
+        u32,
+        LabelMetricsKey,
+        Rc<LabelLayout>,
+    )>,
     pub failed: bool,
     pub toolbar: bool,
     semantic: Option<SemanticLabel>,
@@ -38,12 +52,20 @@ impl LabelState {
         self.typography
     }
     pub fn toolbar(&mut self) {
-        self.options.max_lines = std::num::NonZeroUsize::new(1);
-        self.toolbar = true;
+        let single = std::num::NonZeroUsize::new(1);
+        if self.options.max_lines != single || !self.toolbar {
+            self.options.max_lines = single;
+            self.toolbar = true;
+            self.cached = None;
+            self.failed = false;
+        }
     }
     pub fn reset(&mut self) {
         // A new measure pass may use a new host, font registry or type scale.
         self.cached = None;
+        self.failed = false;
+    }
+    pub fn clear_failure(&mut self) {
         self.failed = false;
     }
 }
@@ -76,6 +98,15 @@ impl<'a> LabelRenderer<'a> {
     pub(super) fn failed(&self) -> bool {
         self.state.failed
     }
+    fn metrics(&mut self, role: proposal::TextRole) -> Option<LabelMetricsKey> {
+        let type_scale = self.host.text_surface_host()?.type_scale().to_bits();
+        Some(LabelMetricsKey {
+            font_size: self.host.resolved_font_size(role).to_bits(),
+            type_scale,
+            backing_scale: self.host.backing_scale().to_bits(),
+            layout_direction: self.host.layout_direction(),
+        })
+    }
     fn layout(
         &mut self,
         text: &str,
@@ -89,13 +120,23 @@ impl<'a> LabelRenderer<'a> {
             .is_some_and(|label| label.text() != text)
         {
             self.state.failed = true;
+            self.state.cached = None;
             return None;
         }
-        if let Some((source, cached_role, cached_width, layout)) = &self.state.cached
+        let Some(metrics) = self.metrics(role) else {
+            self.state.failed = true;
+            self.state.cached = None;
+            return None;
+        };
+        let width_bits = width.to_bits();
+        if let Some((source, cached_role, cached_width, cached_metrics, layout)) =
+            &self.state.cached
             && source == text
             && *cached_role == role
-            && *cached_width == width
+            && *cached_width == width_bits
+            && *cached_metrics == metrics
         {
+            self.state.failed = false;
             return Some(layout.clone());
         }
         let result =
@@ -117,7 +158,8 @@ impl<'a> LabelRenderer<'a> {
                     ),
                 });
         if let Some(layout) = &result {
-            self.state.cached = Some((text.to_owned(), role, width, layout.clone()));
+            self.state.failed = false;
+            self.state.cached = Some((text.to_owned(), role, width_bits, metrics, layout.clone()));
         } else {
             self.state.failed = true;
             self.state.cached = None;
@@ -200,12 +242,14 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
         }
         // Use the final measurement object, rather than reshaping at the glyph
         // width (which may be smaller than its original constraint).
-        let measured = self
-            .state
-            .cached
-            .as_ref()
-            .filter(|(s, r, _, _)| s == text && *r == role)
-            .map(|(_, _, _, p)| p.clone());
+        let metrics = self.metrics(role);
+        let measured = metrics.and_then(|metrics| {
+            self.state
+                .cached
+                .as_ref()
+                .filter(|(s, r, _, m, _)| s == text && *r == role && *m == metrics)
+                .map(|(_, _, _, _, p)| p.clone())
+        });
         let Some(layout) = measured.or_else(|| self.layout(text, role, rect.size.width)) else {
             return;
         };

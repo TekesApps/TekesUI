@@ -5,12 +5,38 @@ use std::{any::Any, collections::BTreeSet};
 use tekes_ui_scene::{Point, Rect, Scene, Size};
 use tekes_ui_tokens::proposal;
 
+const PAINT_FLAG_SUBTREE_VISIBLE: u8 = 1 << 0;
+const PAINT_FLAG_RAISED_FOCUS: u8 = 1 << 1;
+const PAINT_FLAG_FOCUS_BOUNDARY: u8 = 1 << 2;
+const PAINT_FLAG_VALID: u8 = 1 << 3;
+
+fn rect_union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
+    match (a, b) {
+        (None, other) | (other, None) => other,
+        (Some(a), Some(b)) => {
+            let min_x = a.min_x().min(b.min_x());
+            let min_y = a.min_y().min(b.min_y());
+            let max_x = a.max_x().max(b.max_x());
+            let max_y = a.max_y().max(b.max_y());
+            Some(Rect::new(
+                min_x,
+                min_y,
+                (max_x - min_x).max(0.),
+                (max_y - min_y).max(0.),
+            ))
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Content {
     pub(super) id: ComponentId,
     pub(super) component: Box<dyn Component>,
     pub(super) frame: Rect,
     pub(super) clip: Rect,
+    pub(super) paint_flags: u8,
+    pub(super) subtree_hit_bounds: Option<Rect>,
+    pub(super) pointer_hovered_subtree: bool,
     pub(super) curve_geometry: Option<panel::NodeGeometry>,
     pub(super) mount: u64,
     pub(super) preserve_activation_focus: bool,
@@ -52,6 +78,9 @@ impl Content {
             component: Box::new(component),
             frame: Rect::default(),
             clip: Rect::default(),
+            paint_flags: PAINT_FLAG_SUBTREE_VISIBLE,
+            subtree_hit_bounds: None,
+            pointer_hovered_subtree: false,
             curve_geometry: None,
             mount,
             preserve_activation_focus: false,
@@ -406,7 +435,7 @@ impl Content {
         });
         let available = padding_layout.map_or(outer_available, |layout| layout.content().size);
         let mut measured = if let Some(label) = &mut self.label {
-            label.reset();
+            label.clear_failure();
             let mut text = label::LabelRenderer::new(text, label, self.clip);
             if intrinsic {
                 self.component
@@ -468,9 +497,90 @@ impl Content {
         } else {
             self.component.arrange(text, self.frame, self.clip);
         }
+        self.update_arrange_flags();
     }
-    /// Paint this existing mounted subtree with its arranged frames and clips.
-    /// This does not create another input/focus owner or perform layout.
+    pub(super) fn update_arrange_flags(&mut self) {
+        let active = self.active();
+        let self_vis = self.visible();
+        let self_paint_vis = self_vis.is_some()
+            || (!self.frame.is_empty()
+                && !self.clip.is_empty()
+                && self.frame.inset(-12.0).intersection(&self.clip).is_some());
+        let mut subtree_visible = self_paint_vis;
+        let mut raised_focus = active && self.component.focus_decoration_above_siblings();
+        let mut focus_boundary = active && self.component.focus_boundary_visible();
+        let mut hit_bounds = active.then_some(self_vis).flatten();
+        for child in self.component.children() {
+            if (child.paint_flags & PAINT_FLAG_SUBTREE_VISIBLE) != 0 {
+                subtree_visible = true;
+            }
+            if active {
+                if child.has_raised_focus_decoration() {
+                    raised_focus = true;
+                }
+                if child.has_focus_boundary() {
+                    focus_boundary = true;
+                }
+                let child_hit = if (child.paint_flags & PAINT_FLAG_VALID) != 0 {
+                    child.subtree_hit_bounds
+                } else {
+                    child.active().then(|| child.visible()).flatten()
+                };
+                hit_bounds = rect_union(hit_bounds, child_hit);
+            }
+        }
+        let mut flags = PAINT_FLAG_VALID;
+        if subtree_visible {
+            flags |= PAINT_FLAG_SUBTREE_VISIBLE;
+        }
+        if raised_focus {
+            flags |= PAINT_FLAG_RAISED_FOCUS;
+        }
+        if focus_boundary {
+            flags |= PAINT_FLAG_FOCUS_BOUNDARY;
+        }
+        self.paint_flags = flags;
+        self.subtree_hit_bounds = hit_bounds;
+    }
+    pub(super) fn refresh_focus_flags(&mut self) {
+        let active = self.active();
+        let mut raised_focus = active && self.component.focus_decoration_above_siblings();
+        let mut focus_boundary = active && self.component.focus_boundary_visible();
+        if let Some(children) = self.component.children_mut() {
+            for child in children {
+                child.refresh_focus_flags();
+                if active {
+                    if (child.paint_flags & PAINT_FLAG_RAISED_FOCUS) != 0 {
+                        raised_focus = true;
+                    }
+                    if (child.paint_flags & PAINT_FLAG_FOCUS_BOUNDARY) != 0 {
+                        focus_boundary = true;
+                    }
+                }
+            }
+        } else if active {
+            for child in self.component.children() {
+                if child.has_raised_focus_decoration() {
+                    raised_focus = true;
+                }
+                if child.has_focus_boundary() {
+                    focus_boundary = true;
+                }
+            }
+        }
+        self.paint_flags = (self.paint_flags & (PAINT_FLAG_SUBTREE_VISIBLE | PAINT_FLAG_VALID))
+            | PAINT_FLAG_VALID
+            | if raised_focus {
+                PAINT_FLAG_RAISED_FOCUS
+            } else {
+                0
+            }
+            | if focus_boundary {
+                PAINT_FLAG_FOCUS_BOUNDARY
+            } else {
+                0
+            };
+    }
     pub(super) fn paint_component(
         &mut self,
         scene: &mut Scene,
@@ -509,6 +619,11 @@ impl Content {
             return;
         }
         if !self.paint_available() {
+            return;
+        }
+        if (self.paint_flags & PAINT_FLAG_VALID) != 0
+            && (self.paint_flags & PAINT_FLAG_SUBTREE_VISIBLE) == 0
+        {
             return;
         }
         let curve_scope = self.push_curve_scope(scene);
@@ -551,30 +666,39 @@ impl Content {
             return;
         }
         let child_theme = self.child_theme(theme);
+        let has_raised_focus = self.has_raised_focus_decoration();
         if let Some(children) = self.component.children_mut() {
             // Exact compact actions can be adjacent with no gap. Keep their
             // existing outsetting keyboard ring above sibling chrome by drawing
             // the focused branch last in this same ordinary paint traversal.
             // Layout, hit order, semantics and overlay ordering stay unchanged.
-            for focused_layer in [false, true] {
-                for child in children
-                    .iter_mut()
-                    .filter(|child| child.has_raised_focus_decoration() == focused_layer)
-                {
+            if has_raised_focus {
+                for focused_layer in [false, true] {
+                    for child in children
+                        .iter_mut()
+                        .filter(|child| child.has_raised_focus_decoration() == focused_layer)
+                    {
+                        child.paint_except(scene, text, child_theme, skip);
+                    }
+                }
+            } else {
+                for child in children.iter_mut() {
                     child.paint_except(scene, text, child_theme, skip);
                 }
             }
         }
-        let descendant_focus = self
-            .component
-            .children()
-            .iter()
-            .any(Content::has_focus_boundary);
         let panel_clip = self.clip;
-        if let Some(panel) = self.component_mut::<PanelContent>() {
-            scene.push_clip(panel_clip);
-            panel.paint_boundary(scene, theme, descendant_focus);
-            scene.pop_clip();
+        if self.component::<PanelContent>().is_some() {
+            let descendant_focus = self
+                .component
+                .children()
+                .iter()
+                .any(Content::has_focus_boundary);
+            if let Some(panel) = self.component_mut::<PanelContent>() {
+                scene.push_clip(panel_clip);
+                panel.paint_boundary(scene, theme, descendant_focus);
+                scene.pop_clip();
+            }
         }
         if self.visible().is_some()
             && let Some(group) = self.component::<ToolbarGroup>()
@@ -586,6 +710,9 @@ impl Content {
         }
     }
     pub(super) fn has_focus_boundary(&self) -> bool {
+        if (self.paint_flags & PAINT_FLAG_VALID) != 0 {
+            return self.active() && (self.paint_flags & PAINT_FLAG_FOCUS_BOUNDARY) != 0;
+        }
         self.active()
             && (self.component.focus_boundary_visible()
                 || self
@@ -595,6 +722,9 @@ impl Content {
                     .any(Content::has_focus_boundary))
     }
     pub(super) fn has_raised_focus_decoration(&self) -> bool {
+        if (self.paint_flags & PAINT_FLAG_VALID) != 0 {
+            return self.active() && (self.paint_flags & PAINT_FLAG_RAISED_FOCUS) != 0;
+        }
         if !self.active() {
             return false;
         }
@@ -972,12 +1102,14 @@ impl Content {
             None
         };
         if let Some((id, mut response, false)) = child {
+            self.pointer_hovered_subtree = true;
             response.changed |= self.observe_nested_reading(event, id, &response);
             return Some((id, response, false));
         }
         if child.is_some()
             || self.component.interactive() && self.visible().is_some_and(|r| r.contains(position))
         {
+            self.pointer_hovered_subtree = true;
             let response = self.deliver_actions(event, false, actions);
             return Some(self.finish_bubble(event, child, response));
         }
@@ -1022,6 +1154,14 @@ impl Content {
             return None;
         }
         if self.id == id {
+            if matches!(
+                event.routing_event().as_ref(),
+                ContentEvent::PointerDown(_)
+                    | ContentEvent::PointerMove(_)
+                    | ContentEvent::PointerUp(_)
+            ) {
+                self.pointer_hovered_subtree = true;
+            }
             let response = self.deliver_actions(event, false, actions);
             return Some((id, response, self.bubbles(event, &response)));
         }
@@ -1030,6 +1170,14 @@ impl Content {
             .children_mut()?
             .iter_mut()
             .find_map(|c| c.route_from(id, event, actions))?;
+        if matches!(
+            event.routing_event().as_ref(),
+            ContentEvent::PointerDown(_)
+                | ContentEvent::PointerMove(_)
+                | ContentEvent::PointerUp(_)
+        ) {
+            self.pointer_hovered_subtree = true;
+        }
         if !child.2 {
             return Some(child);
         }
@@ -1139,14 +1287,25 @@ impl Content {
         actions: &mut Option<Vec<actions::PendingAction>>,
     ) -> (Option<(ComponentId, ContentResponse, bool)>, bool) {
         if !self.active() {
+            self.pointer_hovered_subtree = false;
+            return (None, false);
+        }
+        let bounds_valid = (self.paint_flags & PAINT_FLAG_VALID) != 0;
+        let within_subtree = !bounds_valid
+            || self
+                .subtree_hit_bounds
+                .is_some_and(|bounds| bounds.contains(position));
+        if !within_subtree && !self.pointer_hovered_subtree {
             return (None, false);
         }
         let mut hit = None;
         let mut changed = false;
+        let mut any_child_hovered = false;
         if let Some(children) = self.component.children_mut() {
             for child in children.iter_mut() {
                 let (result, redraw) = child.move_pointer(event, position, actions);
                 changed |= redraw;
+                any_child_hovered |= child.pointer_hovered_subtree;
                 if result.is_some() {
                     hit = result;
                 }
@@ -1154,6 +1313,7 @@ impl Content {
         }
         let inside =
             self.visible().is_some_and(|r| r.contains(position)) && self.curve_contains(position);
+        let mut self_delivered = false;
         if self.component.interactive() || hit.is_some_and(|(_, _, bubbles)| bubbles) {
             // Outside delivery clears old hover but cannot consume another
             // branch's event. Stopped ancestors still receive an exit update.
@@ -1163,12 +1323,15 @@ impl Content {
                 // receive the Host-derived inside bit through deliver_actions;
                 // ordinary owners keep their existing Move semantics.
                 let response = self.deliver_actions(event, false, actions);
+                self_delivered = true;
                 changed |= response.changed;
                 if !stopped && (hit.is_some() || inside) {
                     hit = Some(self.finish_bubble(event, hit, response));
                 }
             }
         }
+        self.pointer_hovered_subtree =
+            any_child_hovered || (inside && self_delivered) || hit.is_some();
         (hit, changed)
     }
     pub(super) fn reveal(&mut self, id: ComponentId, frame: Rect) -> Option<Rect> {
