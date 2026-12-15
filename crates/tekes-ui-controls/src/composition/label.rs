@@ -68,6 +68,49 @@ impl LabelState {
     pub fn clear_failure(&mut self) {
         self.failed = false;
     }
+    pub fn has_cached(&self) -> bool {
+        self.cached.is_some()
+    }
+    pub fn capability_kind(&self) -> u8 {
+        if self.semantic.is_some() {
+            1 << 2
+        } else if self.typography != TypographyOptions::default() {
+            1 << 1
+        } else {
+            1 << 0
+        }
+    }
+    pub fn verify_cached_capability(&mut self, host: &mut dyn ButtonTextRenderer) -> bool {
+        let Some((source, role, width_bits, _, layout)) = self.cached.as_mut() else {
+            return true;
+        };
+        let Some(surface_host) = host.text_surface_host() else {
+            return self.toolbar && self.semantic.is_none();
+        };
+        let width = f32::from_bits(*width_bits);
+        let probed = match self.semantic.as_ref() {
+            Some(label) => surface_host.shape_semantic_label(label, *role, width, self.options),
+            None if self.typography == TypographyOptions::default() => {
+                surface_host.shape_label(source, *role, width, self.options)
+            }
+            None => surface_host.shape_label_with_typography(
+                source,
+                *role,
+                width,
+                self.options,
+                self.typography,
+            ),
+        };
+        if let Some(fresh) = probed {
+            *layout = fresh;
+            self.failed = false;
+            true
+        } else {
+            self.cached = None;
+            self.failed = true;
+            false
+        }
+    }
 }
 pub(super) struct LabelRenderer<'a> {
     host: &'a mut dyn ButtonTextRenderer,
