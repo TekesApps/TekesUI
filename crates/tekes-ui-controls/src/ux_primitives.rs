@@ -782,6 +782,32 @@ pub struct ChoiceDescriptor {
     pub visible: bool,
 }
 
+impl ChoiceDescriptor {
+    /// Builds a [`ChoiceDescriptor`] from a [`crate::ButtonVariant`], enforcing that
+    /// `DestructiveSolid` carries primary-level prominence while `Destructive` remains
+    /// a non-primary inline destructive action.
+    pub fn from_button_variant(
+        label: impl Into<String>,
+        variant: crate::ButtonVariant,
+        is_cancel: bool,
+        visible: bool,
+    ) -> Self {
+        Self {
+            label: label.into(),
+            is_primary: matches!(
+                variant,
+                crate::ButtonVariant::Primary | crate::ButtonVariant::DestructiveSolid
+            ),
+            is_destructive: matches!(
+                variant,
+                crate::ButtonVariant::Destructive | crate::ButtonVariant::DestructiveSolid
+            ),
+            is_cancel,
+            visible,
+        }
+    }
+}
+
 /// Symmetry or anti-dark-pattern issues detected by [`audit_choice_symmetry`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChoiceSymmetryIssue {

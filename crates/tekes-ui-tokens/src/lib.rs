@@ -192,7 +192,7 @@ mod effect_binding_tests {
         for theme in Theme::ALL {
             for role in ["menu", "popover", "dialog", "panel"] {
                 let layers = proposal::elevation(role, theme);
-                if theme.is_increased() || role == "panel" {
+                if theme.is_increased() {
                     assert!(layers.is_empty());
                     continue;
                 }

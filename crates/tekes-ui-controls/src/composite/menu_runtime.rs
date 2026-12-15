@@ -584,17 +584,17 @@ impl MenuRuntime {
             items.push(layout);
             y += height + row_gap;
         }
-        if let Some((focus_rect, focus_clip, focus_color)) = deferred_focus {
+        if let Some((focus_rect, focus_clip, _focus_color)) = deferred_focus {
             let pushed = if let Some(clip) = focus_clip {
                 scene.push_clip(clip);
                 true
             } else {
                 false
             };
-            paint::focus_ring_with_radii(
+            paint::focus_ring_for_palette(
                 scene,
                 focus_rect,
-                focus_color,
+                palette,
                 CornerRadii::uniform(row_radius),
             );
             if pushed {

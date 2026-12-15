@@ -229,6 +229,14 @@ impl Component for TextFieldContent {
         self.editor_focusable()
     }
 
+    fn focus_boundary_visible(&self) -> bool {
+        self.focused
+            && !self.surface.input.disabled
+            && self.surface.presentation == TextSurfacePresentation::Content
+            && self.surface.delegates_focus_ring()
+            && (!self.surface.input.read_only || self.surface.focus_visible)
+    }
+
     fn set_focus(&mut self, focused: bool, visible: bool) {
         self.editor_set_focus(focused, visible);
         self.focused = focused;

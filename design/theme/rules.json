@@ -232,7 +232,7 @@
       },
       "hover": {
         "background": "input-surface",
-        "boundary": "border",
+        "boundary": "input-border",
         "focus": "border-focused",
         "helper": "secondary-text",
         "icon": "primary-text",
@@ -241,7 +241,7 @@
       },
       "pressed": {
         "background": "input-surface",
-        "boundary": "border",
+        "boundary": "input-border",
         "focus": "border-focused",
         "helper": "secondary-text",
         "icon": "primary-text",
@@ -250,7 +250,7 @@
       },
       "rest": {
         "background": "input-surface",
-        "boundary": "border",
+        "boundary": "input-border",
         "focus": "border-focused",
         "helper": "secondary-text",
         "icon": "primary-text",
@@ -259,7 +259,7 @@
       },
       "selected": {
         "background": "input-surface",
-        "boundary": "border",
+        "boundary": "input-border",
         "focus": "border-focused",
         "helper": "secondary-text",
         "icon": "primary-text",
@@ -277,7 +277,7 @@
       },
       "selected-hover": {
         "background": "input-surface",
-        "boundary": "border",
+        "boundary": "input-border",
         "focus": "border-focused",
         "helper": "secondary-text",
         "icon": "primary-text",
@@ -286,7 +286,7 @@
       },
       "selected-pressed": {
         "background": "input-surface",
-        "boundary": "border",
+        "boundary": "input-border",
         "focus": "border-focused",
         "helper": "secondary-text",
         "icon": "primary-text",
@@ -341,8 +341,8 @@
     },
     "primary": {
       "disabled": {
-        "background": "$surface",
-        "boundary": null,
+        "background": "button-disabled-ground",
+        "boundary": "separator",
         "focus": null,
         "helper": null,
         "icon": "disabled-text",
@@ -386,8 +386,8 @@
         "text": "action-primary-foreground"
       },
       "selected-disabled": {
-        "background": "$surface",
-        "boundary": null,
+        "background": "button-disabled-ground",
+        "boundary": "separator",
         "focus": null,
         "helper": null,
         "icon": "disabled-text",
@@ -420,10 +420,10 @@
       },
       "state_overrides": {
         "disabled": {
-          "boundary": null
+          "boundary": "separator"
         },
         "selected-disabled": {
-          "boundary": null
+          "boundary": "separator"
         }
       }
     },
@@ -460,9 +460,9 @@
         "boundary": null,
         "focus": "border-focused",
         "helper": null,
-        "icon": "secondary-text",
+        "icon": "primary-text",
         "marker": null,
-        "text": "secondary-text"
+        "text": "primary-text"
       },
       "selected": {
         "background": "row-selection",
@@ -944,6 +944,270 @@
         "marker": null,
         "helper": null
       }
+    },
+    "secondary": {
+      "rest": {
+        "background": "button-secondary-ground",
+        "boundary": "button-secondary-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "primary-text",
+        "marker": null,
+        "text": "primary-text"
+      },
+      "hover": {
+        "background": "button-secondary-hover",
+        "boundary": "button-secondary-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "primary-text",
+        "marker": null,
+        "text": "primary-text"
+      },
+      "pressed": {
+        "background": "button-secondary-pressed",
+        "boundary": "button-secondary-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "primary-text",
+        "marker": null,
+        "text": "primary-text"
+      },
+      "disabled": {
+        "background": "button-disabled-ground",
+        "boundary": "separator",
+        "focus": null,
+        "helper": null,
+        "icon": "disabled-text",
+        "marker": null,
+        "text": "disabled-text"
+      },
+      "selected": {
+        "background": "row-selection",
+        "boundary": "button-secondary-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "primary-text",
+        "marker": null,
+        "text": "primary-text"
+      },
+      "selected-hover": {
+        "background": "row-selection-hover",
+        "boundary": "button-secondary-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "primary-text",
+        "marker": null,
+        "text": "primary-text"
+      },
+      "selected-pressed": {
+        "background": "button-secondary-pressed",
+        "boundary": "button-secondary-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "primary-text",
+        "marker": null,
+        "text": "primary-text"
+      },
+      "selected-disabled": {
+        "background": "button-disabled-ground",
+        "boundary": "separator",
+        "focus": null,
+        "helper": null,
+        "icon": "disabled-text",
+        "marker": null,
+        "text": "disabled-text"
+      }
+    },
+    "secondary-error": {
+      "extends": "secondary",
+      "overrides": {
+        "boundary": "status-failed"
+      },
+      "state_overrides": {
+        "disabled": {
+          "boundary": "separator"
+        },
+        "selected-disabled": {
+          "boundary": "separator"
+        }
+      }
+    },
+    "destructive": {
+      "rest": {
+        "background": "destructive-subtle-ground",
+        "boundary": "destructive-subtle-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "status-failed",
+        "marker": null,
+        "text": "status-failed"
+      },
+      "hover": {
+        "background": "destructive-subtle-hover",
+        "boundary": "destructive-subtle-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "status-failed",
+        "marker": null,
+        "text": "status-failed"
+      },
+      "pressed": {
+        "background": "destructive-subtle-pressed",
+        "boundary": "destructive-subtle-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "status-failed",
+        "marker": null,
+        "text": "status-failed"
+      },
+      "disabled": {
+        "background": "button-disabled-ground",
+        "boundary": "separator",
+        "focus": null,
+        "helper": null,
+        "icon": "disabled-text",
+        "marker": null,
+        "text": "disabled-text"
+      },
+      "selected": {
+        "background": "destructive-subtle-hover",
+        "boundary": "destructive-subtle-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "status-failed",
+        "marker": null,
+        "text": "status-failed"
+      },
+      "selected-hover": {
+        "background": "destructive-subtle-pressed",
+        "boundary": "destructive-subtle-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "status-failed",
+        "marker": null,
+        "text": "status-failed"
+      },
+      "selected-pressed": {
+        "background": "destructive-subtle-pressed",
+        "boundary": "destructive-subtle-border",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "status-failed",
+        "marker": null,
+        "text": "status-failed"
+      },
+      "selected-disabled": {
+        "background": "button-disabled-ground",
+        "boundary": "separator",
+        "focus": null,
+        "helper": null,
+        "icon": "disabled-text",
+        "marker": null,
+        "text": "disabled-text"
+      }
+    },
+    "destructive-error": {
+      "extends": "destructive",
+      "overrides": {
+        "boundary": "status-failed"
+      },
+      "state_overrides": {
+        "disabled": {
+          "boundary": "separator"
+        },
+        "selected-disabled": {
+          "boundary": "separator"
+        }
+      }
+    },
+    "destructive-solid": {
+      "rest": {
+        "background": "destructive-solid-ground",
+        "boundary": "destructive-solid-ground",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "destructive-solid-foreground",
+        "marker": null,
+        "text": "destructive-solid-foreground"
+      },
+      "hover": {
+        "background": "destructive-solid-hover",
+        "boundary": "destructive-solid-hover",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "destructive-solid-foreground",
+        "marker": null,
+        "text": "destructive-solid-foreground"
+      },
+      "pressed": {
+        "background": "destructive-solid-pressed",
+        "boundary": "destructive-solid-pressed",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "destructive-solid-foreground",
+        "marker": null,
+        "text": "destructive-solid-foreground"
+      },
+      "disabled": {
+        "background": "button-disabled-ground",
+        "boundary": "separator",
+        "focus": null,
+        "helper": null,
+        "icon": "disabled-text",
+        "marker": null,
+        "text": "disabled-text"
+      },
+      "selected": {
+        "background": "destructive-solid-ground",
+        "boundary": "destructive-solid-ground",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "destructive-solid-foreground",
+        "marker": null,
+        "text": "destructive-solid-foreground"
+      },
+      "selected-hover": {
+        "background": "destructive-solid-hover",
+        "boundary": "destructive-solid-hover",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "destructive-solid-foreground",
+        "marker": null,
+        "text": "destructive-solid-foreground"
+      },
+      "selected-pressed": {
+        "background": "destructive-solid-pressed",
+        "boundary": "destructive-solid-pressed",
+        "focus": "border-focused",
+        "helper": null,
+        "icon": "destructive-solid-foreground",
+        "marker": null,
+        "text": "destructive-solid-foreground"
+      },
+      "selected-disabled": {
+        "background": "button-disabled-ground",
+        "boundary": "separator",
+        "focus": null,
+        "helper": null,
+        "icon": "disabled-text",
+        "marker": null,
+        "text": "disabled-text"
+      }
+    },
+    "destructive-solid-error": {
+      "extends": "destructive-solid",
+      "overrides": {
+        "boundary": "status-failed"
+      },
+      "state_overrides": {
+        "disabled": {
+          "boundary": "separator"
+        },
+        "selected-disabled": {
+          "boundary": "separator"
+        }
+      }
     }
   },
   "rules_version": "1.10.0",
@@ -995,7 +1259,13 @@
         "notice-marker-toast-warning": "notice-marker-toast-warning",
         "notice-marker-banner-warning": "notice-marker-banner-warning",
         "data-plot": "data-plot",
-        "data-category-label": "data-category-label"
+        "data-category-label": "data-category-label",
+        "action-secondary": "secondary",
+        "action-secondary-error": "secondary-error",
+        "action-destructive": "destructive",
+        "action-destructive-error": "destructive-error",
+        "action-destructive-solid": "destructive-solid",
+        "action-destructive-solid-error": "destructive-solid-error"
       }
     },
     "code": {
@@ -1044,7 +1314,13 @@
         "notice-marker-toast-warning": "notice-marker-toast-warning",
         "notice-marker-banner-warning": "notice-marker-banner-warning",
         "data-plot": "data-plot",
-        "data-category-label": "data-category-label"
+        "data-category-label": "data-category-label",
+        "action-secondary": "secondary",
+        "action-secondary-error": "secondary-error",
+        "action-destructive": "destructive",
+        "action-destructive-error": "destructive-error",
+        "action-destructive-solid": "destructive-solid",
+        "action-destructive-solid-error": "destructive-solid-error"
       }
     },
     "hint": {
@@ -1093,7 +1369,13 @@
         "notice-marker-toast-warning": "notice-marker-toast-warning",
         "notice-marker-banner-warning": "notice-marker-banner-warning",
         "data-plot": "data-plot",
-        "data-category-label": "data-category-label"
+        "data-category-label": "data-category-label",
+        "action-secondary": "secondary",
+        "action-secondary-error": "secondary-error",
+        "action-destructive": "destructive",
+        "action-destructive-error": "destructive-error",
+        "action-destructive-solid": "destructive-solid",
+        "action-destructive-solid-error": "destructive-solid-error"
       }
     },
     "panel": {
@@ -1142,7 +1424,13 @@
         "notice-marker-toast-warning": "notice-marker-toast-warning",
         "notice-marker-banner-warning": "notice-marker-banner-warning",
         "data-plot": "data-plot",
-        "data-category-label": "data-category-label"
+        "data-category-label": "data-category-label",
+        "action-secondary": "secondary",
+        "action-secondary-error": "secondary-error",
+        "action-destructive": "destructive",
+        "action-destructive-error": "destructive-error",
+        "action-destructive-solid": "destructive-solid",
+        "action-destructive-solid-error": "destructive-solid-error"
       }
     },
     "popover": {
@@ -1191,7 +1479,13 @@
         "notice-marker-toast-warning": "notice-marker-toast-warning",
         "notice-marker-banner-warning": "notice-marker-banner-warning",
         "data-plot": "data-plot",
-        "data-category-label": "data-category-label"
+        "data-category-label": "data-category-label",
+        "action-secondary": "secondary",
+        "action-secondary-error": "secondary-error",
+        "action-destructive": "destructive",
+        "action-destructive-error": "destructive-error",
+        "action-destructive-solid": "destructive-solid",
+        "action-destructive-solid-error": "destructive-solid-error"
       }
     },
     "sidebar": {
@@ -1240,7 +1534,13 @@
         "notice-marker-toast-warning": "notice-marker-toast-warning",
         "notice-marker-banner-warning": "notice-marker-banner-warning",
         "data-plot": "data-plot",
-        "data-category-label": "data-category-label"
+        "data-category-label": "data-category-label",
+        "action-secondary": "secondary",
+        "action-secondary-error": "secondary-error",
+        "action-destructive": "destructive",
+        "action-destructive-error": "destructive-error",
+        "action-destructive-solid": "destructive-solid",
+        "action-destructive-solid-error": "destructive-solid-error"
       }
     },
     "toolbar": {
@@ -1289,7 +1589,13 @@
         "notice-marker-toast-warning": "notice-marker-toast-warning",
         "notice-marker-banner-warning": "notice-marker-banner-warning",
         "data-plot": "data-plot",
-        "data-category-label": "data-category-label"
+        "data-category-label": "data-category-label",
+        "action-secondary": "secondary",
+        "action-secondary-error": "secondary-error",
+        "action-destructive": "destructive",
+        "action-destructive-error": "destructive-error",
+        "action-destructive-solid": "destructive-solid",
+        "action-destructive-solid-error": "destructive-solid-error"
       }
     }
   }

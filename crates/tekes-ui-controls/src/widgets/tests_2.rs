@@ -867,11 +867,15 @@ mod empty_state_surface_tests {
                             assert_eq!(quads[0].border_width, 0.);
                         }
                         if state == "focus" {
-                            assert_eq!(quads.len(), 2);
-                            assert_eq!(
-                                quads[1].border_color,
-                                expected.focus.expect("action focus packet")
-                            );
+                            let expected_focus =
+                                if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                                    assert_eq!(quads.len(), 2);
+                                    expected.focus.expect("action focus packet")
+                                } else {
+                                    assert_eq!(quads.len(), 3);
+                                    palette.color("accent-outline").unwrap()
+                                };
+                            assert_eq!(quads.last().unwrap().border_color, expected_focus);
                         } else {
                             assert_eq!(quads.len(), 1);
                         }
@@ -956,8 +960,15 @@ mod empty_state_surface_tests {
                             assert_eq!(quads[0].border_width, 0.);
                         }
                         if state == "focus" {
-                            assert_eq!(quads.len(), 2);
-                            assert_eq!(quads[1].border_color, expected.focus.unwrap());
+                            let expected_focus =
+                                if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                                    assert_eq!(quads.len(), 2);
+                                    expected.focus.unwrap()
+                                } else {
+                                    assert_eq!(quads.len(), 3);
+                                    palette.color("accent-outline").unwrap()
+                                };
+                            assert_eq!(quads.last().unwrap().border_color, expected_focus);
                         } else {
                             assert_eq!(quads.len(), 1);
                         }

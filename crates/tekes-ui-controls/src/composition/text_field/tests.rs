@@ -39,15 +39,22 @@ mod prepared_field_tests {
                 field
                     .surface
                     .draw(&mut Text, &mut scene, theme, field.focused, false);
+                let palette = tekes_ui_tokens::Palette::from(theme);
+                let expected_ink = crate::paint::focus_ring_ink(palette);
+                let expected_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                    proposal::metric("stroke", "c-focus-width").unwrap()
+                } else {
+                    crate::paint::FOCUS_CRISP_WIDTH
+                };
                 let outlines = scene
                     .primitives()
                     .iter()
                     .filter(|p| {
                         matches!(p,
-                    tekes_ui_scene::Primitive::Quad(q)
-                        if q.border_color == tekes_ui_tokens::Palette::from(theme).color("border-focused").unwrap()
-                            && q.border_width == proposal::metric("stroke", "c-focus-width").unwrap()
-                )
+                            tekes_ui_scene::Primitive::Quad(q)
+                                if q.border_color == expected_ink
+                                    && q.border_width == expected_width
+                        )
                     })
                     .count();
                 assert_eq!(outlines, usize::from(focused && visible));

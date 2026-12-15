@@ -194,11 +194,20 @@ fn command_results_use_the_production_query_and_menu_without_button_selected_pai
                         })
                         .unwrap();
                     assert_eq!(query_quad.fill, palette.color("transcript-input").unwrap());
-                    let boundary = "border-focused";
+                    let is_increased = theme.contrast == tekes_ui_tokens::Contrast::Increased;
+                    let boundary = if is_increased {
+                        "border-focused"
+                    } else {
+                        "accent-outline"
+                    };
                     assert_eq!(query_quad.border_color, palette.color(boundary).unwrap());
                     assert_eq!(
                         query_quad.border_width,
-                        proposal::metric("stroke", "c-focus-width").unwrap()
+                        if is_increased {
+                            proposal::metric("stroke", "c-focus-width").unwrap()
+                        } else {
+                            proposal::metric("stroke", "stroke-rule").unwrap()
+                        }
                     );
                 }
                 cases.push(serde_json::json!({"component":"tui.command-palette","choice_state":state,"state_asserted":true,"theme":format!("{theme:?}"),"brand":brand,"lookups":reads}));

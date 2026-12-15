@@ -68,7 +68,10 @@ pub(crate) fn validate(p: &Value) -> Vec<String> {
     ] {
         for contrast in ["normal", "increased"] {
             let value = p["layout"]["control_emphasis"]["boundary_roles"][role][contrast].as_str();
-            if !matches!(value, Some("none" | "fill" | "border" | "status-failed")) {
+            if !matches!(
+                value,
+                Some("none" | "fill" | "border" | "input-border" | "status-failed")
+            ) {
                 errors.push(format!(
                     "control emphasis {role}/{contrast}: supported boundary required"
                 ));
@@ -91,18 +94,23 @@ pub(crate) fn validate(p: &Value) -> Vec<String> {
     for role in ["menu", "popover", "dialog", "panel"] {
         if !matches!(
             elevation["roles"][role].as_str(),
-            Some("floating" | "modal" | "none")
+            Some("card" | "floating" | "modal" | "none")
         ) {
             errors.push(format!("elevation role {role}: known level required"));
         }
     }
-    for level in ["floating", "modal"] {
+    for level in ["card", "floating", "modal"] {
         for mode in ["light", "dark"] {
             let Some(layers) = elevation["levels"][level][mode].as_array() else {
                 errors.push(format!("elevation {level}/{mode}: layers required"));
                 continue;
             };
-            if layers.len() != 2 {
+            let valid_count = if level == "card" {
+                layers.len() <= 2
+            } else {
+                layers.len() == 2
+            };
+            if !valid_count {
                 errors.push(format!("elevation {level}/{mode}: two layers required"));
             }
             for layer in layers {
@@ -206,7 +214,7 @@ pub(crate) fn generate(p: &Value, out: &mut String) {
         writeln!(out, "{role:?}=>Some([{values}]),").unwrap();
     }
     out.push_str("_=>None,}}\n#[derive(Clone,Copy,Debug,PartialEq)] pub struct ShadowLayer { pub offset_x:f32,pub offset_y:f32,pub blur_radius:f32,pub spread:f32,pub alpha:f32,pub color:&'static str }\n");
-    for level in ["floating", "modal"] {
+    for level in ["card", "floating", "modal"] {
         for mode in ["light", "dark"] {
             writeln!(
                 out,

@@ -288,15 +288,20 @@ fn existing_choice_states_preserve_values_and_use_actual_production_tokens() {
                     }
                     if component == "tui.combo-box" {
                         let focused = matches!(state, "focus" | "pressed" | "open" | "empty");
+                        let is_increased = theme.contrast == tekes_ui_tokens::Contrast::Increased;
                         let boundary = if focused {
-                            "border-focused"
+                            if is_increased {
+                                "border-focused"
+                            } else {
+                                "accent-outline"
+                            }
                         } else {
                             proposal::control_boundary("required-input", theme).unwrap()
                         };
                         assert_eq!(base.border_color, palette.color(boundary).unwrap());
                         assert_eq!(
                             base.border_width,
-                            if focused {
+                            if focused && is_increased {
                                 proposal::metric("stroke", "c-focus-width").unwrap()
                             } else {
                                 proposal::metric("stroke", "stroke-rule").unwrap()

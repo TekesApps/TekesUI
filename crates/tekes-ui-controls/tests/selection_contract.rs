@@ -313,13 +313,15 @@ fn selection_validation_preserves_geometry_value_focus_and_existing_disabled_rol
                                             .unwrap(),
                                         "{component} / {theme:?}"
                                     );
+                                    let focus_ink =
+                                        if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                                            palette.color("border-focused").unwrap()
+                                        } else {
+                                            palette.color("accent-outline").unwrap()
+                                        };
                                     let rings = quads
                                         .iter()
-                                        .filter(|q| {
-                                            q.fill.a == 0.
-                                                && q.border_color
-                                                    == palette.color("border-focused").unwrap()
-                                        })
+                                        .filter(|q| q.fill.a == 0. && q.border_color == focus_ink)
                                         .count();
                                     assert_eq!(
                                         rings,

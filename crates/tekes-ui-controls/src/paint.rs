@@ -127,7 +127,8 @@ pub(crate) fn surface_kind_with_curve(
     let elevation_role = match kind {
         SurfaceKind::Floating => "popover",
         SurfaceKind::Dialog => "dialog",
-        _ => "panel",
+        SurfaceKind::Panel => "panel",
+        SurfaceKind::Canvas | SurfaceKind::Code => "none",
     };
     surface_kind_with_elevation_and_curve_at_scale(
         scene,
@@ -272,7 +273,7 @@ fn panel_surface_parts(
     for layer in proposal::elevation("panel", palette.theme)
         .iter()
         .rev()
-        .filter(|_| shadows)
+        .filter(|_| shadows && framed)
     {
         let mut ink = color(palette, layer.color);
         ink.a *= layer.alpha;
@@ -394,11 +395,77 @@ pub(crate) fn decorative_border(theme: impl Into<Palette>, backing_scale: f32) -
     };
     (width, color(theme, "separator"))
 }
-/// Independent keyboard/editing focus ring. The quad shader draws borders
-/// inward, so expand by offset + width to retain the full visible gap. Hosts
-/// keep their ancestor viewport clip; this never changes layout or hit targets.
+pub(crate) const FOCUS_CRISP_WIDTH: f32 = 1.0;
+pub(crate) const FOCUS_HALO_WIDTH: f32 = 3.0;
+pub(crate) const FOCUS_HALO_ALPHA: f32 = 0.38;
+
+/// Primary focus stroke color for the current theme: brand-derived `accent-outline`
+/// in ordinary light/dark themes, and high-contrast `border-focused` in `*-ic` themes.
+pub(crate) fn focus_ring_ink(palette: Palette) -> Rgba {
+    if palette.theme.contrast == tekes_ui_tokens::Contrast::Increased {
+        color(palette, "border-focused")
+    } else {
+        color(palette, "accent-outline")
+    }
+}
+
+/// Independent keyboard/editing focus ring.
+/// - In normal light/dark themes: paints a crisp 1pt accent stroke (`accent-outline`)
+///   surrounded by a soft 3pt translucent accent halo (~38% alpha), staying within the
+///   4pt `FocusRingMetrics::outset()` budget.
+/// - In increased-contrast themes (`*-ic`): paints the strict 2pt opaque `border-focused`
+///   ring at `rect.inset(-4.0)`.
+///
+/// Hosts keep their ancestor viewport clip; this never changes layout or hit targets.
 pub(crate) fn focus_ring(scene: &mut Scene, rect: Rect, theme: impl Into<Palette>, radius: f32) {
-    focus_ring_with_color(scene, rect, color(theme, "border-focused"), radius);
+    focus_ring_for_palette(scene, rect, theme.into(), CornerRadii::uniform(radius));
+}
+
+pub(crate) fn focus_ring_for_palette(
+    scene: &mut Scene,
+    rect: Rect,
+    palette: Palette,
+    radii: CornerRadii,
+) {
+    let ink = focus_ring_ink(palette);
+    if palette.theme.contrast == tekes_ui_tokens::Contrast::Increased {
+        focus_ring_with_radii(scene, rect, ink, radii);
+    } else {
+        focus_halo_with_radii(scene, rect, ink, radii);
+    }
+}
+
+pub(crate) fn focus_halo_with_radii(
+    scene: &mut Scene,
+    rect: Rect,
+    accent: Rgba,
+    radii: CornerRadii,
+) {
+    let expand = |r: f32, outset: f32| if r > 0.0 { r + outset } else { 0.0 };
+    let halo_outset = FOCUS_CRISP_WIDTH + FOCUS_HALO_WIDTH;
+    let halo_radii = CornerRadii {
+        top_left: expand(radii.top_left, halo_outset),
+        top_right: expand(radii.top_right, halo_outset),
+        bottom_right: expand(radii.bottom_right, halo_outset),
+        bottom_left: expand(radii.bottom_left, halo_outset),
+    };
+    let halo_ink = Rgba::new(accent.r, accent.g, accent.b, accent.a * FOCUS_HALO_ALPHA);
+    scene.push_quad(
+        Quad::new(rect.inset(-halo_outset), Rgba::new(0., 0., 0., 0.))
+            .with_corner_radii(halo_radii)
+            .with_border(FOCUS_HALO_WIDTH, halo_ink),
+    );
+    let crisp_radii = CornerRadii {
+        top_left: expand(radii.top_left, FOCUS_CRISP_WIDTH),
+        top_right: expand(radii.top_right, FOCUS_CRISP_WIDTH),
+        bottom_right: expand(radii.bottom_right, FOCUS_CRISP_WIDTH),
+        bottom_left: expand(radii.bottom_left, FOCUS_CRISP_WIDTH),
+    };
+    scene.push_quad(
+        Quad::new(rect.inset(-FOCUS_CRISP_WIDTH), Rgba::new(0., 0., 0., 0.))
+            .with_corner_radii(crisp_radii)
+            .with_border(FOCUS_CRISP_WIDTH, accent),
+    );
 }
 
 pub(crate) fn focus_ring_with_color(scene: &mut Scene, rect: Rect, ink: Rgba, radius: f32) {
@@ -443,6 +510,17 @@ pub(crate) fn toolbar_capsule_background(
     .background;
     if let Some(clip) = clip {
         scene.push_clip(clip);
+    }
+    for layer in proposal::elevation("panel", palette.theme).iter().rev() {
+        let mut ink = color(palette, layer.color);
+        ink.a *= layer.alpha;
+        scene.push_shadow(
+            ShadowQuad::new(rect, ink)
+                .with_corner_radius(radius)
+                .with_offset(Point::new(layer.offset_x, layer.offset_y))
+                .with_blur_radius(layer.blur_radius)
+                .with_outset(layer.spread),
+        );
     }
     scene.push_quad(Quad::new(rect, fill).with_corner_radius(radius));
     if clip.is_some() {
@@ -762,12 +840,8 @@ pub(crate) fn checkbox_on_surface_with_progress(
         }
     }
 
-    if state.focused
-        && state.focus_visible
-        && !state.disabled
-        && let Some(focus) = colors.focus
-    {
-        focus_ring_with_color(scene, rect, focus, radius);
+    if state.focused && state.focus_visible && !state.disabled && colors.focus.is_some() {
+        focus_ring(scene, rect, palette, radius);
     }
     ink
 }
@@ -801,6 +875,12 @@ pub enum ButtonVariant {
     #[default]
     Quiet,
     Primary,
+    /// Secondary action with a visible resting surface and subtle hairline border.
+    Secondary,
+    /// Inline destructive action with a tinted subtle surface and destructive foreground.
+    Destructive,
+    /// High-emphasis solid destructive confirm action for irreversible confirmation dialogs.
+    DestructiveSolid,
     /// Quiet action whose resting surface inherits its parent panel.
     Panel,
     /// Quiet action on the existing window toolbar Surface.
@@ -884,15 +964,70 @@ pub(crate) fn button_variant_with_selection_fill(
     pressed_progress: f32,
     selection_fill_only: bool,
 ) -> Rgba {
+    let solid_variant = matches!(
+        variant,
+        ButtonVariant::Primary | ButtonVariant::DestructiveSolid
+    );
+    let container_variant = matches!(
+        variant,
+        ButtonVariant::Primary
+            | ButtonVariant::Secondary
+            | ButtonVariant::Destructive
+            | ButtonVariant::DestructiveSolid
+    );
     let primary = variant == ButtonVariant::Primary && !state.disabled;
     let (rest, hover, pressed) = if state.disabled {
-        ("surface-2", "surface-2", "surface-2")
+        if container_variant {
+            (
+                "button-disabled-ground",
+                "button-disabled-ground",
+                "button-disabled-ground",
+            )
+        } else if variant == ButtonVariant::Panel {
+            ("surface-panel", "surface-panel", "surface-panel")
+        } else {
+            ("surface-2", "surface-2", "surface-2")
+        }
     } else if primary {
         (
             "action-primary-ground",
             "action-primary-hover",
             "action-primary-pressed",
         )
+    } else if variant == ButtonVariant::DestructiveSolid {
+        (
+            "destructive-solid-ground",
+            "destructive-solid-hover",
+            "destructive-solid-pressed",
+        )
+    } else if variant == ButtonVariant::Destructive {
+        if state.selected {
+            (
+                "destructive-subtle-hover",
+                "destructive-subtle-pressed",
+                "destructive-subtle-pressed",
+            )
+        } else {
+            (
+                "destructive-subtle-ground",
+                "destructive-subtle-hover",
+                "destructive-subtle-pressed",
+            )
+        }
+    } else if variant == ButtonVariant::Secondary {
+        if state.selected {
+            (
+                "row-selection",
+                "row-selection-hover",
+                "button-secondary-pressed",
+            )
+        } else {
+            (
+                "button-secondary-ground",
+                "button-secondary-hover",
+                "button-secondary-pressed",
+            )
+        }
     } else if state.selected {
         (
             "row-selection",
@@ -936,18 +1071,29 @@ pub(crate) fn button_variant_with_selection_fill(
         color(theme, pressed),
         progress(pressed_progress),
     );
-    let role = if state.error && !state.disabled {
-        "error"
-    } else if state.selected && !state.disabled && !primary && !selection_fill_only {
-        "selected"
+    let boundary = if state.disabled {
+        if container_variant {
+            "separator"
+        } else {
+            "none"
+        }
+    } else if state.error {
+        proposal::control_boundary("error", theme.theme).unwrap_or("status-failed")
+    } else if variant == ButtonVariant::Secondary {
+        "button-secondary-border"
+    } else if variant == ButtonVariant::Destructive {
+        "destructive-subtle-border"
+    } else if solid_variant {
+        "fill"
+    } else if state.selected && !selection_fill_only {
+        proposal::control_boundary("selected", theme.theme).unwrap_or("none")
     } else {
-        match variant {
-            ButtonVariant::Primary if primary => "action-primary",
+        let role = match variant {
             ButtonVariant::Panel => "action-panel",
             _ => "action-quiet",
-        }
+        };
+        proposal::control_boundary(role, theme.theme).unwrap_or("none")
     };
-    let boundary = proposal::control_boundary(role, theme.theme).unwrap_or("none");
     let stroke = metric("stroke", "stroke-rule", 1.0);
     let quad = Quad::new(rect, fill).with_corner_radius(radius);
     let quad = match boundary {
@@ -962,11 +1108,21 @@ pub(crate) fn button_variant_with_selection_fill(
     color(
         theme,
         if state.disabled {
-            "tertiary-text"
-        } else if primary {
-            "action-primary-foreground"
+            if container_variant {
+                "disabled-text"
+            } else {
+                "tertiary-text"
+            }
         } else {
-            "primary-text"
+            match variant {
+                ButtonVariant::Primary => "action-primary-foreground",
+                ButtonVariant::Destructive => "status-failed",
+                ButtonVariant::DestructiveSolid => "destructive-solid-foreground",
+                ButtonVariant::Secondary
+                | ButtonVariant::Quiet
+                | ButtonVariant::Panel
+                | ButtonVariant::Toolbar => "primary-text",
+            }
         },
     )
 }
@@ -1025,11 +1181,18 @@ pub(crate) fn button_surface_colors_with_tone(
     transparent_rest: bool,
 ) -> tekes_ui_tokens::surface_palette::SurfaceColors {
     use tekes_ui_tokens::surface_palette::{SurfaceOptions, resolve_surface_with_options};
-    let usage = if variant == ButtonVariant::Primary {
-        "action-primary"
-    } else {
-        "action-quiet"
+    let usage = match variant {
+        ButtonVariant::Primary => "action-primary",
+        ButtonVariant::Secondary => "action-secondary",
+        ButtonVariant::Destructive => "action-destructive",
+        ButtonVariant::DestructiveSolid => "action-destructive-solid",
+        ButtonVariant::Quiet | ButtonVariant::Panel | ButtonVariant::Toolbar => "action-quiet",
     };
+    let allow_transparent_rest = transparent_rest
+        && matches!(
+            variant,
+            ButtonVariant::Quiet | ButtonVariant::Panel | ButtonVariant::Toolbar
+        );
     let options = SurfaceOptions {
         error: state.error,
         read_only: false,
@@ -1044,7 +1207,7 @@ pub(crate) fn button_surface_colors_with_tone(
         };
         let mut colors = resolve_surface_with_options(palette, surface, usage, name, options)
             .unwrap_or_else(|_| fallback_surface_colors(palette));
-        if transparent_rest && suffix == "rest" && !state.selected {
+        if allow_transparent_rest && suffix == "rest" && !state.selected {
             colors.background.a = 0.0;
         }
         colors
@@ -1058,8 +1221,10 @@ pub(crate) fn button_surface_colors_with_tone(
             pressed,
         )
     };
-    if variant != ButtonVariant::Primary
-        && let Some(ink) = resolve_tone_foreground(palette, surface, tone, state.disabled)
+    if !matches!(
+        variant,
+        ButtonVariant::Primary | ButtonVariant::Destructive | ButtonVariant::DestructiveSolid
+    ) && let Some(ink) = resolve_tone_foreground(palette, surface, tone, state.disabled)
     {
         colors.text = ink;
         colors.icon = ink;
@@ -1245,6 +1410,43 @@ pub(crate) fn button_variant_on_surface(
     )
 }
 
+/// Chromeless inline symbol actions (`transparent_background`) have no hover fill,
+/// so quiet default-tone actions transition ink from subdued resting ink to primary
+/// ink on hover/press so pointer feedback remains legible without a rectangular fill.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_transparent_chrome_quiet_ink(
+    colors: &mut tekes_ui_tokens::surface_palette::SurfaceColors,
+    palette: Palette,
+    surface: &str,
+    state: ControlState,
+    variant: ButtonVariant,
+    tone: ButtonTone,
+    hover: f32,
+    pressed: f32,
+) {
+    if variant == ButtonVariant::Quiet
+        && tone == ButtonTone::Default
+        && !state.disabled
+        && !state.selected
+        && !state.error
+        && let Some(rest_ink) =
+            resolve_tone_foreground(palette, surface, ButtonTone::Secondary, false)
+    {
+        let active = if hover.is_finite() {
+            hover.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+        .max(if pressed.is_finite() {
+            pressed.clamp(0.0, 1.0)
+        } else {
+            0.0
+        });
+        colors.text = mix_rgba_linear(rest_ink, colors.text, active);
+        colors.icon = mix_rgba_linear(rest_ink, colors.icon, active);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn button_variant_on_surface_styled(
     scene: &mut Scene,
@@ -1273,6 +1475,18 @@ pub(crate) fn button_variant_on_surface_styled(
         transparent_rest,
         selection_progress,
     );
+    if transparent_background {
+        apply_transparent_chrome_quiet_ink(
+            &mut colors,
+            palette,
+            surface,
+            state,
+            variant,
+            tone,
+            hover,
+            pressed,
+        );
+    }
     if selection_fill_only && state.selected && !state.error {
         colors.boundary = None;
     }
@@ -1285,12 +1499,8 @@ pub(crate) fn button_variant_on_surface_styled(
     {
         scene.push_quad(quad);
     }
-    if state.focused
-        && state.focus_visible
-        && !state.disabled
-        && let Some(focus) = colors.focus
-    {
-        focus_ring_with_radii(scene, rect, focus, radii);
+    if state.focused && state.focus_visible && !state.disabled && colors.focus.is_some() {
+        focus_ring_for_palette(scene, rect, palette, radii);
     }
     colors
 }
@@ -1429,9 +1639,21 @@ mod boundary_tests {
                 let panel_rect = Rect::new(2.0, 3.0, 120.0, 64.0);
                 let mut panel_scene = Scene::new();
                 surface_at_scale(&mut panel_scene, panel_rect, theme, true, scale);
-                let tekes_ui_scene::Primitive::Quad(panel) = &panel_scene.primitives()[0] else {
+                let tekes_ui_scene::Primitive::Quad(panel) =
+                    panel_scene.primitives().last().unwrap()
+                else {
                     panic!("panel surface quad")
                 };
+                let shadow_count = panel_scene
+                    .primitives()
+                    .iter()
+                    .filter(|p| matches!(p, tekes_ui_scene::Primitive::Shadow(_)))
+                    .count();
+                assert_eq!(
+                    shadow_count,
+                    proposal::elevation("panel", theme).len(),
+                    "panel surface uses theme card elevation ({theme:?})"
+                );
                 let (width, ink) = decorative_border(theme, scale);
                 assert_eq!(panel.rect, panel_rect);
                 assert_eq!(panel.fill, color(theme, "surface-panel"));
@@ -1554,15 +1776,30 @@ mod focus_tests {
                             _ => None,
                         })
                         .collect::<Vec<_>>();
-                    assert_eq!(quads.len(), 2);
                     assert_eq!(quads[0].rect, frame);
                     assert_eq!(quads[0].border_color, color(palette, "status-failed"));
-                    let ring = quads[1];
-                    assert_eq!(ring.fill.a, 0.);
-                    assert_eq!(ring.rect, frame.inset(-4.));
-                    assert_eq!(ring.border_width * scale, 2. * scale);
-                    assert_eq!(frame.min_x() - (ring.rect.min_x() + ring.border_width), 2.);
-                    assert_eq!(ring.border_color, color(palette, "border-focused"));
+                    if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                        assert_eq!(quads.len(), 2);
+                        let ring = quads[1];
+                        assert_eq!(ring.fill.a, 0.);
+                        assert_eq!(ring.rect, frame.inset(-4.));
+                        assert_eq!(ring.border_width * scale, 2. * scale);
+                        assert_eq!(frame.min_x() - (ring.rect.min_x() + ring.border_width), 2.);
+                        assert_eq!(ring.border_color, color(palette, "border-focused"));
+                    } else {
+                        assert_eq!(quads.len(), 3);
+                        let halo = quads[1];
+                        let crisp = quads[2];
+                        let accent = color(palette, "accent-outline");
+                        assert_eq!(halo.fill.a, 0.);
+                        assert_eq!(halo.rect, frame.inset(-4.));
+                        assert_eq!(halo.border_width, FOCUS_HALO_WIDTH);
+                        assert!((halo.border_color.a - accent.a * FOCUS_HALO_ALPHA).abs() < 1e-5);
+                        assert_eq!(crisp.fill.a, 0.);
+                        assert_eq!(crisp.rect, frame.inset(-1.));
+                        assert_eq!(crisp.border_width, FOCUS_CRISP_WIDTH);
+                        assert_eq!(crisp.border_color, accent);
+                    }
                 }
             }
         }
@@ -1618,12 +1855,23 @@ mod focus_tests {
                     } else {
                         assert_eq!(q.border_width, 0.);
                     }
-                    assert_eq!(scene.primitives().len(), if focused { 2 } else { 1 });
+                    let expected_len = if focused {
+                        if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                            2
+                        } else {
+                            3
+                        }
+                    } else {
+                        1
+                    };
+                    assert_eq!(scene.primitives().len(), expected_len);
                     if focused {
-                        let tekes_ui_scene::Primitive::Quad(ring) = &scene.primitives()[1] else {
+                        let tekes_ui_scene::Primitive::Quad(ring) =
+                            scene.primitives().last().unwrap()
+                        else {
                             panic!("focus")
                         };
-                        assert_eq!(ring.border_color, color(theme, "border-focused"));
+                        assert_eq!(ring.border_color, focus_ring_ink(theme.into()));
                     }
                 }
             }

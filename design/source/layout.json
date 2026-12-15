@@ -195,7 +195,7 @@
       "menu": "floating",
       "popover": "floating",
       "dialog": "modal",
-      "panel": "none"
+      "panel": "card"
     },
     "levels": {
       "floating": {
@@ -289,6 +289,31 @@
             "alpha": 0.4
           }
         ]
+      },
+      "card": {
+        "light": [
+          {
+            "offset": [
+              0,
+              1
+            ],
+            "blur_radius": 2,
+            "spread": 0,
+            "color": "shadow-ink",
+            "alpha": 0.03
+          },
+          {
+            "offset": [
+              0,
+              2
+            ],
+            "blur_radius": 6,
+            "spread": 0,
+            "color": "shadow-ink",
+            "alpha": 0.04
+          }
+        ],
+        "dark": []
       }
     },
     "increased_contrast": {
@@ -313,7 +338,7 @@
         "increased": "none"
       },
       "required-input": {
-        "normal": "border",
+        "normal": "input-border",
         "increased": "border"
       },
       "selected": {

@@ -158,11 +158,14 @@ const STATES: [&str; 8] = [
     "selected-pressed",
     "selected-disabled",
 ];
-const USES: [&str; 44] = [
+const USES: [&str; 50] = [
     "content",
     "content-selectable",
     "action-quiet",
     "action-primary",
+    "action-secondary",
+    "action-destructive",
+    "action-destructive-solid",
     "input",
     "selection",
     "link",
@@ -172,6 +175,9 @@ const USES: [&str; 44] = [
     "input-readonly-error",
     "action-quiet-error",
     "action-primary-error",
+    "action-secondary-error",
+    "action-destructive-error",
+    "action-destructive-solid-error",
     "selection-error",
     "check-unchecked",
     "check-checked",

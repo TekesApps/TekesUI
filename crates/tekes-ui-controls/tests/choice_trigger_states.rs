@@ -101,7 +101,7 @@ fn command_trigger_states_use_production_roles_without_changing_query_or_geometr
                 let expected = match scenario {
                     "hover" => "action-primary-hover",
                     "pressed" => "action-primary-pressed",
-                    "disabled-hover" => "surface-2",
+                    "disabled-hover" => "button-disabled-ground",
                     _ => "action-primary-ground",
                 };
                 let quads: Vec<_> = scene
@@ -120,7 +120,15 @@ fn command_trigger_states_use_production_roles_without_changing_query_or_geometr
                     palette.color(expected).unwrap(),
                     "{theme:?}/{brand}/{scenario}"
                 );
-                assert_eq!(quads.len(), if scenario == "focus" { 2 } else { 1 });
+                let focus_quads = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                    2
+                } else {
+                    3
+                };
+                assert_eq!(
+                    quads.len(),
+                    if scenario == "focus" { focus_quads } else { 1 }
+                );
                 assert_eq!(layout.frame, frame);
                 assert!(!model.combo.open);
                 assert_eq!(model.combo.query, "preserved");
