@@ -47,6 +47,14 @@ pub enum PaletteSource {
     ThemeDefinition { index: usize },
     /// Application or Gallery custom palette source.
     Custom(CustomPaletteSource),
+    /// Follow the host OS system accent color (e.g. macOS `NSColor::controlAccentColor`).
+    ///
+    /// When resolved directly without a concrete seed (such as on non-macOS platforms or
+    /// before the host receives `SystemAccentColorChanged`), falls back cleanly to
+    /// [`PaletteSource::Default`].
+    SystemAccent,
+    /// Dynamic contrast-safe accent palette derived from an opaque sRGB8 seed.
+    AccentSeed([u8; 3]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +114,57 @@ impl Palette {
         }
     }
 
+    /// Construct a palette backed by an explicit [`PaletteSource`].
+    pub const fn from_source(theme: Theme, source: PaletteSource) -> Self {
+        Self { theme, source }
+    }
+
+    /// Construct a palette that follows the OS system accent color when hosted
+    /// (falling back cleanly to [`PaletteSource::Default`] when unset or off-macOS).
+    pub const fn system_accent(theme: Theme) -> Self {
+        Self {
+            theme,
+            source: PaletteSource::SystemAccent,
+        }
+    }
+
+    /// Construct a contrast-safe palette dynamically derived from an opaque sRGB8 accent seed.
+    pub const fn from_accent_seed(theme: Theme, rgb: [u8; 3]) -> Self {
+        Self {
+            theme,
+            source: PaletteSource::AccentSeed(rgb),
+        }
+    }
+
+    /// Construct a contrast-safe palette from an encoded sRGB [`Rgba`] accent color.
+    /// Returns `None` if any RGB channel is non-finite.
+    pub fn from_accent_rgba(theme: Theme, accent: Rgba) -> Option<Self> {
+        if !(accent.r.is_finite() && accent.g.is_finite() && accent.b.is_finite()) {
+            return None;
+        }
+        let rgb = [accent.r, accent.g, accent.b]
+            .map(|c| (f64::from(c.clamp(0.0, 1.0)) * 255.0 + 0.5).floor() as u8);
+        Some(Self::from_accent_seed(theme, rgb))
+    }
+
+    /// Resolve [`PaletteSource::SystemAccent`] against a platform-reported sRGB8 accent seed.
+    ///
+    /// Explicit non-system palettes (`Default`, `ThemeDefinition`, `Custom`, `AccentSeed`)
+    /// are returned strictly unchanged. When `seed` is `None`, `SystemAccent` falls back
+    /// cleanly to [`PaletteSource::Default`].
+    pub const fn resolve_system_accent(self, seed: Option<[u8; 3]>) -> Self {
+        match self.source {
+            PaletteSource::SystemAccent => match seed {
+                Some(rgb) => Self::from_accent_seed(self.theme, rgb),
+                None => Self {
+                    theme: self.theme,
+                    source: PaletteSource::Default,
+                },
+            },
+            _ => self,
+        }
+    }
+
     /// Rebind this palette to `theme` while preserving its [`PaletteSource`].
     pub const fn with_theme(self, theme: Theme) -> Self {
         Self {
@@ -123,14 +182,19 @@ impl Palette {
     pub const fn brand_index(self) -> Option<usize> {
         match self.source {
             PaletteSource::Custom(custom) => Some(custom.id),
-            PaletteSource::Default | PaletteSource::ThemeDefinition { .. } => None,
+            PaletteSource::Default
+            | PaletteSource::ThemeDefinition { .. }
+            | PaletteSource::SystemAccent
+            | PaletteSource::AccentSeed(_) => None,
         }
     }
 
     pub fn color(self, role: &str) -> Option<Rgba> {
         let index = Theme::ALL.iter().position(|t| *t == self.theme)?;
         let color = match self.source {
-            PaletteSource::Default => proposal::render_color(role, self.theme),
+            PaletteSource::Default | PaletteSource::SystemAccent => {
+                proposal::render_color(role, self.theme)
+            }
             PaletteSource::ThemeDefinition { index: definition } => {
                 // Theme instances store opaque compiled RGB. Render alpha remains owned by the
                 // original token role and mode, preserving scrim/selection/wash behavior.
@@ -145,6 +209,13 @@ impl Palette {
                         .and_then(|alias| (custom.resolve)(custom.id, alias, self.theme))
                 });
                 let mut color = resolved.unwrap_or(base);
+                color.a = base.a;
+                Some(color)
+            }
+            PaletteSource::AccentSeed(seed) => {
+                let base = proposal::render_color(role, self.theme)?;
+                let mut color =
+                    crate::system_accent::resolve_role(seed, self.theme, role).unwrap_or(base);
                 color.a = base.a;
                 Some(color)
             }
@@ -342,5 +413,65 @@ mod tests {
                 Some(Rgba::rgb8(40, 50, 60))
             );
         }
+    }
+
+    #[test]
+    fn system_accent_source_resolves_dynamically_and_leaves_explicit_palettes_untouched() {
+        for theme in Theme::ALL {
+            let sys = Palette::system_accent(theme);
+            assert_eq!(sys.source(), PaletteSource::SystemAccent);
+            assert_eq!(sys.brand_index(), None);
+            // Unresolved SystemAccent falls back cleanly to Default.
+            assert_eq!(sys.color("accent"), Palette::from(theme).color("accent"));
+            assert_eq!(sys.resolve_system_accent(None), Palette::from(theme));
+
+            // Resolved SystemAccent derives dynamic AccentSeed palette.
+            let resolved_blue = sys.resolve_system_accent(Some([0, 122, 255]));
+            assert_eq!(
+                resolved_blue.source(),
+                PaletteSource::AccentSeed([0, 122, 255])
+            );
+            let resolved_purple = sys.resolve_system_accent(Some([149, 61, 150]));
+            assert_ne!(resolved_blue, resolved_purple);
+            assert_ne!(
+                resolved_blue.color("accent"),
+                resolved_purple.color("accent")
+            );
+            assert_eq!(resolved_blue.color("unknown-role"), None);
+
+            // Preserves render alpha on scrim/hover-wash/text-selection.
+            assert_eq!(
+                resolved_blue.color("scrim").unwrap().a,
+                proposal::render_color("scrim", theme).unwrap().a
+            );
+
+            // Explicit non-system palettes are never mutated by resolve_system_accent.
+            let explicit_default = Palette::from(theme);
+            assert_eq!(
+                explicit_default.resolve_system_accent(Some([0, 122, 255])),
+                explicit_default
+            );
+            let explicit_theme = Palette::for_theme_definition(theme, "clay").unwrap();
+            assert_eq!(
+                explicit_theme.resolve_system_accent(Some([0, 122, 255])),
+                explicit_theme
+            );
+            let explicit_custom = Palette::from_custom(
+                theme,
+                CustomPaletteSource::new(9, "explicit", test_custom_color),
+            );
+            assert_eq!(
+                explicit_custom.resolve_system_accent(Some([0, 122, 255])),
+                explicit_custom
+            );
+        }
+
+        assert!(
+            Palette::from_accent_rgba(Theme::LIGHT, Rgba::new(f32::NAN, 0.5, 0.5, 1.0)).is_none()
+        );
+        assert_eq!(
+            Palette::from_accent_rgba(Theme::DARK, Rgba::rgb8(0, 122, 255)),
+            Some(Palette::from_accent_seed(Theme::DARK, [0, 122, 255]))
+        );
     }
 }

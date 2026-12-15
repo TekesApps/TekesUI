@@ -832,6 +832,22 @@ impl Content {
             .find_map(Content::overlay_id)
             .or_else(|| self.component.overlay_open().then_some(self.id))
     }
+    /// Open interactive overlays that take priority over non-modal floating
+    /// popovers (modal popovers, menus, selects, combo boxes).
+    pub(super) fn blocking_overlay_id(&self) -> Option<ComponentId> {
+        if !self.active() {
+            return None;
+        }
+        let non_modal_popover = self
+            .component::<PopoverContent>()
+            .is_some_and(PopoverContent::is_non_modal);
+        self.component
+            .children()
+            .iter()
+            .rev()
+            .find_map(Content::blocking_overlay_id)
+            .or_else(|| (!non_modal_popover && self.component.overlay_open()).then_some(self.id))
+    }
     pub(super) fn needs_icons(&self) -> Option<ComponentId> {
         if !self.paint_services_available() {
             return None;

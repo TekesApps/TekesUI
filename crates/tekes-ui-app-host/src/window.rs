@@ -17,13 +17,12 @@ use tekes_ui_controls::{
 use tekes_ui_macos_bridge::WindowContentAccessibilityExt;
 use tekes_ui_platform_macos::{
     App, AppConfig, Event, KeyEvent, KeyEventKind, MenuBar, MouseButton, MouseEvent,
-    MouseEventKind, Size as WindowSize, Window, WindowConfig, WindowHandler, WindowWake,
+    MouseEventKind, ResolvedVibrancy, Size as WindowSize, VibrancyMaterial, Window, WindowConfig,
+    WindowHandler, WindowVibrancy, WindowWake,
 };
 use tekes_ui_render::Renderer;
 use tekes_ui_scene::{ImageId, ImageQuad, Point, Quad, Rect, Scene};
-#[cfg(test)]
-use tekes_ui_tokens::Rgba;
-use tekes_ui_tokens::{Palette, Theme};
+use tekes_ui_tokens::{Palette, PaletteSource, Rgba, Theme};
 
 pub(super) trait HostEventWindow: tekes_ui_module_runtime::ContentClipboard {
     fn is_active(&self) -> bool;
@@ -44,6 +43,8 @@ pub(super) trait HostEventWindow: tekes_ui_module_runtime::ContentClipboard {
         app: crate::AppWindow,
         config: tekes_ui_platform_macos::WindowConfig,
     ) -> Result<()>;
+    fn set_vibrancy(&self, _vibrancy: Option<WindowVibrancy>) {}
+    fn sync_vibrancy_layer(&self) {}
 }
 
 impl HostEventWindow for Window {
@@ -89,6 +90,12 @@ impl HostEventWindow for Window {
     ) -> Result<()> {
         app.open(self, config)?;
         Ok(())
+    }
+    fn set_vibrancy(&self, vibrancy: Option<WindowVibrancy>) {
+        Window::set_vibrancy(self, vibrancy);
+    }
+    fn sync_vibrancy_layer(&self) {
+        Window::sync_vibrancy_layer(self);
     }
 }
 const MIN_COLUMN: f32 = 120.;
@@ -442,7 +449,10 @@ impl HostDiagnostics {
 
 pub struct Host {
     pub(crate) theme: Theme,
+    default_palette_source: PaletteSource,
     palette_source: Option<std::rc::Rc<std::cell::Cell<Palette>>>,
+    system_accent_seed: Option<[u8; 3]>,
+    vibrancy: Option<WindowVibrancy>,
     window_title: Option<String>,
     pub(super) extension_icons: Vec<tekes_ui_icons::Glyph>,
     pub(crate) renderer: Option<Renderer>,
@@ -610,12 +620,76 @@ impl Host {
         self.theme = theme;
         self
     }
+    pub(crate) fn with_default_palette_source(mut self, source: PaletteSource) -> Self {
+        self.default_palette_source = source;
+        self
+    }
     pub(crate) fn with_palette_source(
         mut self,
         source: Option<std::rc::Rc<std::cell::Cell<Palette>>>,
     ) -> Self {
         self.palette_source = source;
         self
+    }
+    pub(crate) fn with_vibrancy(mut self, vibrancy: Option<WindowVibrancy>) -> Self {
+        self.vibrancy = vibrancy;
+        self
+    }
+    pub(crate) fn set_system_accent_seed(&mut self, seed: Option<[u8; 3]>) -> bool {
+        let changed = self.system_accent_seed != seed;
+        self.system_accent_seed = seed;
+        changed
+    }
+    pub(crate) fn system_accent_seed(&self) -> Option<[u8; 3]> {
+        self.system_accent_seed
+    }
+    pub(crate) fn set_vibrancy(&mut self, vibrancy: Option<WindowVibrancy>) {
+        self.vibrancy = vibrancy;
+    }
+    pub(crate) fn vibrancy(&self) -> Option<WindowVibrancy> {
+        self.vibrancy
+    }
+    pub(crate) fn effective_vibrancy(&self) -> ResolvedVibrancy {
+        WindowVibrancy::resolve(self.vibrancy, self.reduce_transparency())
+    }
+    fn window_clear_color(&self, palette: Palette) -> Rgba {
+        if self.effective_vibrancy().active {
+            Rgba::new(0.0, 0.0, 0.0, 0.0)
+        } else {
+            surface_ground(palette, "canvas")
+        }
+    }
+    fn panel_ground(&self, palette: Palette, surface: &str) -> Rgba {
+        let base = surface_ground(palette, surface);
+        match self.effective_vibrancy().config {
+            Some(cfg) if cfg.material == VibrancyMaterial::Sidebar && surface == "sidebar" => {
+                base.with_alpha(0.18)
+            }
+            Some(cfg)
+                if matches!(
+                    cfg.material,
+                    VibrancyMaterial::UnderWindowBackground | VibrancyMaterial::Popover
+                ) =>
+            {
+                base.with_alpha(0.78)
+            }
+            _ => base,
+        }
+    }
+    fn toolbar_ground(&self, palette: Palette) -> Rgba {
+        let base = surface_ground(palette, "toolbar");
+        match self.effective_vibrancy().config {
+            Some(cfg) if cfg.material == VibrancyMaterial::HeaderView => base.with_alpha(0.72),
+            Some(cfg)
+                if matches!(
+                    cfg.material,
+                    VibrancyMaterial::UnderWindowBackground | VibrancyMaterial::Popover
+                ) =>
+            {
+                base.with_alpha(0.78)
+            }
+            _ => base,
+        }
     }
     pub(crate) fn with_window_title(mut self, title: Option<String>) -> Self {
         self.window_title = title;
@@ -636,11 +710,12 @@ impl Host {
     pub(crate) fn window_title(&self) -> Option<&str> {
         self.window_title.as_deref()
     }
-    fn palette(&self) -> Palette {
-        self.palette_source.as_ref().map_or_else(
-            || self.theme.into(),
+    pub(crate) fn palette(&self) -> Palette {
+        let base = self.palette_source.as_ref().map_or_else(
+            || Palette::from_source(self.theme, self.default_palette_source),
             |source| source.get().with_theme(self.theme),
-        )
+        );
+        base.resolve_system_accent(self.system_accent_seed)
     }
     pub(crate) fn new(
         module_ids: Vec<String>,
@@ -650,7 +725,10 @@ impl Host {
         let n = module_ids.len();
         Self {
             theme: Theme::LIGHT,
+            default_palette_source: PaletteSource::Default,
             palette_source: None,
+            system_accent_seed: None,
+            vibrancy: None,
             window_title: None,
             extension_icons: Vec::new(),
             renderer: None,
@@ -1200,7 +1278,10 @@ impl Host {
         // Workspace panes are flat layout regions, not decorated Panel cards.
         // Keep component defaults intact; the consumer chooses no frame/shadow.
         let palette = self.palette();
-        scene.push_quad(Quad::new(whole, surface_ground(palette, "canvas")));
+        let clear = self.window_clear_color(palette);
+        if !self.effective_vibrancy().active {
+            scene.push_quad(Quad::new(whole, clear));
+        }
         let frames = if self.layout.presentation.is_some() {
             self.presentation_frames(
                 whole,
@@ -1314,7 +1395,7 @@ impl Host {
                     whole.size.width,
                     toolbar_paint_height,
                 ),
-                surface_ground(palette, "toolbar"),
+                self.toolbar_ground(palette),
             ));
         }
         self.sync_toolbar(
@@ -1505,11 +1586,8 @@ impl Host {
         let drawable_before = diagnostic.map(|_| w.drawable_serial());
         let renderer = self.renderer.as_mut().unwrap();
         renderer.resize(w.drawable_size(), w.scale() as f32);
-        renderer.render(
-            &scene,
-            &mut self.text.atlas,
-            surface_ground(palette, "canvas"),
-        )?;
+        renderer.render(&scene, &mut self.text.atlas, clear)?;
+        w.sync_vibrancy_layer();
         self.layout.presentation_scroll_pending = false;
         w.satisfy_pending_redraw(redraw_generation);
         let renderer_return = diagnostic.map(|_| std::time::Instant::now());
@@ -2367,8 +2445,13 @@ impl Host {
             nav.trace(serde_json::json!({"event":"window-toolbar-key","code":key.key_code,"kind":format!("{:?}",key.kind),"active":w.is_active(),"owner":format!("{:?}",self.panel_mgr.panels[self.toolbar_mgr.toolbar_index].mounted_toolbar.host.content_host().focused())}));
         }
         match event {
-            Event::Created | Event::Redraw | Event::Wake | Event::AnimationFrame(_) => {
-                w.draw_host(self)?
+            Event::Created => {
+                w.set_vibrancy(self.vibrancy);
+                w.draw_host(self)?;
+                w.sync_vibrancy_layer();
+            }
+            Event::Redraw | Event::Wake | Event::AnimationFrame(_) => {
+                w.draw_host(self)?;
             }
             Event::Resized {
                 drawable_size,
@@ -2388,6 +2471,7 @@ impl Host {
                 if let Some(renderer) = self.renderer.as_mut() {
                     renderer.resize(drawable_size, scale as f32);
                 }
+                w.sync_vibrancy_layer();
             }
             Event::Mouse(m) if w.is_active() => {
                 let content_event = toolbar_pointer(m);
@@ -2662,6 +2746,7 @@ impl Host {
             Event::SystemMotionChanged(_)
             | Event::SystemReduceTransparencyChanged(_)
             | Event::SystemFontScaleChanged(_)
+            | Event::SystemAccentColorChanged(_)
             | Event::Focus(_)
             | Event::CloseRequested => {
                 return Ok(false);
@@ -2687,6 +2772,10 @@ impl Host {
                 self.apply_system_font_scale(scale);
                 true
             }
+            Event::SystemAccentColorChanged(accent) => {
+                self.set_system_accent_seed(Some(accent.to_rgb8()));
+                true
+            }
             _ => false,
         }
     }
@@ -2695,8 +2784,15 @@ impl Host {
         match event {
             Event::SystemMotionChanged(_)
             | Event::SystemReduceTransparencyChanged(_)
-            | Event::SystemFontScaleChanged(_) => {
+            | Event::SystemFontScaleChanged(_)
+            | Event::SystemAccentColorChanged(_) => {
+                let transparency_changed =
+                    matches!(event, Event::SystemReduceTransparencyChanged(_));
                 self.apply_system_preference_event(&event);
+                if transparency_changed {
+                    w.set_vibrancy(self.vibrancy);
+                    w.sync_vibrancy_layer();
+                }
                 w.request_redraw();
             }
             Event::Focus(true) => {
@@ -3161,15 +3257,13 @@ impl Host {
         renderer: &mut Renderer,
     ) -> Result<()> {
         let body_surface = self.panel_body_surface(index);
+        let body_ground = self.panel_ground(palette, body_surface);
         let p = &mut self.panel_mgr.panels[index];
         let content = p.local_frame();
         if self.layout.presentation.is_some() {
             scene.push_clip(p.clip);
         }
-        scene.push_quad(Quad::new(
-            p.geometry.content,
-            surface_ground(palette, body_surface),
-        ));
+        scene.push_quad(Quad::new(p.geometry.content, body_ground));
         if self.layout.presentation.is_some() {
             scene.pop_clip();
         }
@@ -3422,9 +3516,11 @@ impl Host {
         self.layout.container_window_boundary = Some(content_boundary);
 
         let palette = self.palette();
-        let clear = surface_ground(palette, "canvas");
+        let clear = self.window_clear_color(palette);
         let mut scene = Scene::new();
-        scene.push_quad(Quad::new(whole, clear));
+        if !self.effective_vibrancy().active {
+            scene.push_quad(Quad::new(whole, clear));
+        }
         let frames = if self.layout.presentation.is_some() {
             self.presentation_frames_with_safe_area(
                 whole,
@@ -3468,7 +3564,7 @@ impl Host {
                     whole.size.width,
                     toolbar_paint_height,
                 ),
-                surface_ground(palette, "toolbar"),
+                self.toolbar_ground(palette),
             ));
             self.sync_container_toolbars_with_renderer(
                 active,
@@ -6058,6 +6154,145 @@ mod shared_settings_owner_tests {
         assert!((host.text.type_scale() - 2.0).abs() < 1e-6);
         assert!(host.apply_system_preference_event(&Event::SystemFontScaleChanged(1.1)));
         assert!((host.text.type_scale() - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn system_accent_events_drive_system_accent_palette_without_mutating_explicit_palettes() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+        use tekes_ui_controls::composition::{Content, TextContent};
+        use tekes_ui_platform_macos::Rgba as PlatformRgba;
+
+        let local = || {
+            crate::LocalContainer::new("main", Content::new(ComponentId(1), TextContent::new("hi")))
+                .unwrap()
+        };
+
+        // 1. Direct AppWindow::with_palette_source(PaletteSource::SystemAccent)
+        let mut system_host = crate::AppWindow::from_columns(vec![local().into()])
+            .unwrap()
+            .with_palette_source(PaletteSource::SystemAccent)
+            .into_host(false);
+        // Unset system accent falls back cleanly to Default.
+        assert_eq!(system_host.palette(), Palette::from(Theme::LIGHT));
+
+        let blue = PlatformRgba::rgb8(0, 122, 255);
+        assert!(system_host.apply_system_preference_event(&Event::SystemAccentColorChanged(blue)));
+        let p_blue = system_host.palette();
+        assert_eq!(p_blue.source(), PaletteSource::AccentSeed([0, 122, 255]));
+
+        let purple = PlatformRgba::rgb8(149, 61, 150);
+        assert!(
+            system_host.apply_system_preference_event(&Event::SystemAccentColorChanged(purple))
+        );
+        let p_purple = system_host.palette();
+        assert_eq!(p_purple.source(), PaletteSource::AccentSeed([149, 61, 150]));
+        assert_ne!(
+            p_blue.color("c-switch-on-ground"),
+            p_purple.color("c-switch-on-ground")
+        );
+        assert_ne!(p_blue.color("accent"), p_purple.color("accent"));
+
+        // Mode switches preserve live accent seed across Light/Dark/IC.
+        system_host.theme = Theme::DARK_INCREASED;
+        assert_eq!(
+            system_host.palette().source(),
+            PaletteSource::AccentSeed([149, 61, 150])
+        );
+        assert_eq!(system_host.palette().theme, Theme::DARK_INCREASED);
+
+        // 2. Reactive Rc<Cell<Palette>> switching between explicit ThemeDefinition and SystemAccent.
+        let explicit_clay = Palette::for_theme_definition(Theme::LIGHT, "clay").unwrap();
+        let cell = Rc::new(Cell::new(explicit_clay));
+        let mut reactive_host = crate::AppWindow::from_columns(vec![local().into()])
+            .unwrap()
+            .palette_source(cell.clone())
+            .into_host(false);
+        assert!(
+            reactive_host.apply_system_preference_event(&Event::SystemAccentColorChanged(blue))
+        );
+        // Explicit clay palette is NOT mutated by OS accent events.
+        assert_eq!(reactive_host.palette(), explicit_clay);
+        // Switching cell to Palette::system_accent immediately picks up the live OS seed.
+        cell.set(Palette::system_accent(Theme::LIGHT));
+        assert_eq!(
+            reactive_host.palette().source(),
+            PaletteSource::AccentSeed([0, 122, 255])
+        );
+
+        // 3. Default AppWindow (non-system) is NOT mutated by SystemAccentColorChanged.
+        let mut default_host = crate::AppWindow::from_columns(vec![local().into()])
+            .unwrap()
+            .into_host(false);
+        assert!(
+            default_host.apply_system_preference_event(&Event::SystemAccentColorChanged(purple))
+        );
+        assert_eq!(default_host.palette(), Palette::from(Theme::LIGHT));
+    }
+
+    #[test]
+    fn opt_in_vibrancy_degrades_strictly_to_opaque_under_reduce_transparency() {
+        use tekes_ui_controls::composition::{Content, TextContent};
+        use tekes_ui_scene::Primitive;
+
+        let sidebar = crate::LocalContainer::new(
+            "nav",
+            Content::new(ComponentId(1), TextContent::new("Sidebar")),
+        )
+        .unwrap();
+        let main = crate::LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(2), TextContent::new("Document")),
+        )
+        .unwrap();
+
+        let mut host = crate::AppWindow::from_containers(
+            vec![sidebar.into(), main.into()],
+            crate::PresentationOptions::new("focus").nav_bar("nav"),
+        )
+        .unwrap()
+        .vibrancy(WindowVibrancy::sidebar())
+        .into_host(false);
+        host.mount_initial_containers();
+        let mut renderer = Renderer::new_headless().unwrap();
+        let whole = Rect::new(0.0, 0.0, 960.0, 640.0);
+
+        // With vibrancy opted in and Reduce Transparency OFF:
+        assert!(host.effective_vibrancy().active);
+        assert!(!host.effective_vibrancy().opaque_surface);
+        let (vibrant_scene, vibrant_clear) = host
+            .build_headless_scene(&mut renderer, whole, 2.0, true)
+            .unwrap();
+        assert_eq!(vibrant_clear.a, 0.0, "vibrant window clears transparent");
+        let has_translucent_sidebar = vibrant_scene.primitives().iter().any(|p| match p {
+            Primitive::Quad(q) => q.fill.a > 0.0 && q.fill.a < 1.0,
+            _ => false,
+        });
+        assert!(
+            has_translucent_sidebar,
+            "sidebar vibrancy emits translucent sidebar backing over NSVisualEffectView"
+        );
+
+        // Enabling Reduce Transparency strictly degrades vibrancy to opaque surfaces.
+        assert!(host.apply_system_preference_event(&Event::SystemReduceTransparencyChanged(true)));
+        assert!(!host.effective_vibrancy().active);
+        assert!(host.effective_vibrancy().opaque_surface);
+        assert_eq!(host.effective_vibrancy().config, None);
+        let (degraded_scene, degraded_clear) = host
+            .build_headless_scene(&mut renderer, whole, 2.0, true)
+            .unwrap();
+        assert_eq!(
+            degraded_clear.a, 1.0,
+            "Reduce Transparency restores opaque clear"
+        );
+        let any_translucent_quad = degraded_scene.primitives().iter().any(|p| match p {
+            Primitive::Quad(q) => q.fill.a > 0.0 && q.fill.a < 1.0,
+            _ => false,
+        });
+        assert!(
+            !any_translucent_quad,
+            "Reduce Transparency degrades all vibrancy quads to strictly opaque"
+        );
     }
 
     #[test]

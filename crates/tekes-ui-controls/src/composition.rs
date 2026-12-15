@@ -157,8 +157,8 @@ pub use number::{
 mod overlay_scope;
 mod popover;
 pub use popover::{
-    HoverPreviewContent, HoverPreviewError, HoverPreviewVersion, PopoverCloseReason, PopoverClosed,
-    PopoverContent, PopoverSession,
+    FloatingSurface, HoverPreviewContent, HoverPreviewError, HoverPreviewVersion,
+    PopoverCloseReason, PopoverClosed, PopoverContent, PopoverSession,
 };
 mod pointer;
 mod text_query;

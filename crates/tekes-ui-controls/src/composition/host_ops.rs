@@ -173,7 +173,7 @@ impl ContentHost {
                 })
                 .unwrap_or_default();
         }
-        if let Some(id) = self.scope().overlay_id() {
+        if let Some(id) = self.scope().blocking_overlay_id() {
             let response =
                 self.root
                     .find_mut(id)
@@ -209,6 +209,9 @@ impl ContentHost {
                     return response;
                 }
             }
+        }
+        if let Some(response) = self.dispatch_non_modal_popover_event(event) {
+            return response;
         }
         let pointer_down = match event {
             ContentEvent::PointerDown(point) => Some(*point),
@@ -433,6 +436,7 @@ impl ContentHost {
                 }
                 if event.is_primary_pointer()
                     && r.consumed
+                    && !self.root.inside_non_focus_stealing_surface(id)
                     && self.root.find(id).is_some_and(|c| {
                         c.component.focusable()
                             && !c.preserve_activation_focus
@@ -717,14 +721,15 @@ impl ContentHost {
         id: ComponentId,
         part: Option<usize>,
     ) -> bool {
-        self.scope().find_active(id).is_some_and(|node| {
-            node.preserve_activation_focus
-                || node.component.preserves_activation_focus()
-                || part.is_some_and(|part| {
-                    node.component
-                        .semantic_part_preserves_activation_focus(part)
-                })
-        })
+        self.root.inside_non_focus_stealing_surface(id)
+            || self.scope().find_active(id).is_some_and(|node| {
+                node.preserve_activation_focus
+                    || node.component.preserves_activation_focus()
+                    || part.is_some_and(|part| {
+                        node.component
+                            .semantic_part_preserves_activation_focus(part)
+                    })
+            })
     }
     /// Actions use the same semantic owner and production state machine as input.
     /// Closed/dismissed/inactive subtrees and stale menu parts reject requests.
@@ -940,10 +945,11 @@ impl ContentHost {
                 AccessibilityAction::Focus | AccessibilityAction::Press
             )
             && (matches!(action, AccessibilityAction::Focus)
-                || self
-                    .scope()
-                    .find_active(id)
-                    .is_some_and(|n| !n.preserve_activation_focus))
+                || (!self.root.inside_non_focus_stealing_surface(id)
+                    && self
+                        .scope()
+                        .find_active(id)
+                        .is_some_and(|n| !n.preserve_activation_focus)))
             && self
                 .scope()
                 .find_active(id)
@@ -968,7 +974,8 @@ impl ContentHost {
             true,
             &mut self.actions,
         );
-        let delegated_focus = owner.component.accessibility_focus_requested();
+        let delegated_focus = owner.component.accessibility_focus_requested()
+            && !self.root.inside_non_focus_stealing_surface(id);
         if result.consumed && matches!(action, AccessibilityAction::Press) {
             // Press may focus through the ordinary AX path above. It is still
             // an activation, not a fresh request for delayed keyboard help.

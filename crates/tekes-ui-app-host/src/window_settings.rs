@@ -703,7 +703,9 @@ impl Host {
             .navigation(surface.borrow().navigation_options());
         let mut host = app
             .into_host(false)
+            .with_default_palette_source(self.default_palette_source)
             .with_palette_source(self.palette_source.clone());
+        host.set_system_accent_seed(self.system_accent_seed());
         host.mount_initial_containers();
         host.settings_mgr.is_settings_window = true;
         host.settings_mgr.settings_display =
@@ -2172,7 +2174,8 @@ impl Host {
             | Event::Focus(true)
             | Event::SystemMotionChanged(_)
             | Event::SystemReduceTransparencyChanged(_)
-            | Event::SystemFontScaleChanged(_) => return Ok(false),
+            | Event::SystemFontScaleChanged(_)
+            | Event::SystemAccentColorChanged(_) => return Ok(false),
             // No input or toolbar AX action may leak behind the Settings surface.
             _ => return Ok(true),
         }
