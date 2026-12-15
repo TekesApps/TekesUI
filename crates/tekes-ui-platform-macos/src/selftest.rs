@@ -3880,7 +3880,8 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
                     .options()
                     .contains(objc2_app_kit::NSTrackingAreaOptions::CursorUpdate))
                 .count(),
-            4
+            1,
+            "single view-wide NSTrackingArea replaces per-region tracking area churn"
         );
         for (x, y, expected) in [
             (184., 150., Some(crate::CursorIcon::ResizeHorizontal)),
@@ -3891,6 +3892,11 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
             let (icon, cursor) = view.cursor_for_point(crate::Point { x, y });
             assert_eq!(icon, expected);
             let event = mouse_event(&window, NSEventType::MouseMoved, x, y, 0).unwrap();
+            view.mouseMoved(&event);
+            assert!(
+                std::ptr::eq(&*objc2_app_kit::NSCursor::currentCursor(), &*cursor),
+                "mouseMoved updates native cursor directly"
+            );
             view.cursorUpdate(&event);
             assert!(
                 std::ptr::eq(&*objc2_app_kit::NSCursor::currentCursor(), &*cursor),
@@ -3912,8 +3918,8 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
                 .count(),
             1
         );
-        // Active scroll / animation defers NSTrackingArea rebuilds while keeping
-        // cursor_for_point accurate, then flushes on scroll/animation settle.
+        // Active scroll / animation defers cursor refresh while keeping
+        // a single view-wide NSTrackingArea and accurate cursor_for_point.
         view.ivars().scrolling_active.set(true);
         view.set_cursor_regions(vec![crate::CursorRegion {
             origin: crate::Point { x: 180., y: 100. },
@@ -3931,7 +3937,7 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
                     .contains(objc2_app_kit::NSTrackingAreaOptions::CursorUpdate))
                 .count(),
             1,
-            "active scroll must defer tracking-area rebuild"
+            "single view-wide tracking area stays constant during scroll"
         );
         assert_eq!(
             view.cursor_for_point(crate::Point { x: 205., y: 150. }).0,
@@ -3945,8 +3951,8 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
                     .options()
                     .contains(objc2_app_kit::NSTrackingAreaOptions::CursorUpdate))
                 .count(),
-            2,
-            "settling scroll must flush deferred tracking-area rebuild"
+            1,
+            "settling scroll keeps single view-wide tracking area"
         );
         shared.animating.set(true);
         view.set_cursor_regions(vec![crate::CursorRegion {
@@ -3964,8 +3970,8 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
                     .options()
                     .contains(objc2_app_kit::NSTrackingAreaOptions::CursorUpdate))
                 .count(),
-            2,
-            "active animation must defer tracking-area rebuild"
+            1,
+            "active animation keeps single view-wide tracking area"
         );
         shared.animating.set(false);
         view.flush_cursor_tracking_if_needed();
@@ -3986,7 +3992,7 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
             &*objc2_app_kit::NSCursor::arrowCursor()
         ));
         println!(
-            "NATIVE_CURSOR_CONTRACT extended={extended} interior_boundary_areas=3 rebuilds=3 native_ibeam_horizontal_vertical_and_arrow=true removed_region_restores_arrow=true mouse_moved_enabled=true"
+            "NATIVE_CURSOR_CONTRACT extended={extended} single_tracking_area=1 rebuilds=0 native_ibeam_horizontal_vertical_and_arrow=true removed_region_restores_arrow=true mouse_moved_enabled=true"
         );
         let down = mouse_event(&window, NSEventType::LeftMouseDown, 100., 20., 1).unwrap();
         view.mouseDown(&down);
