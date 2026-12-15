@@ -333,7 +333,7 @@ fn mixed_latin_cjk_wrapped_and_inline_font_paragraphs_keep_uniform_line_height()
             inline_text,
             &TextStyle::system(14.0),
             &TextStyle::named("Menlo", 14.0),
-            &[code_start..code_end],
+            std::slice::from_ref(&(code_start..code_end)),
             &ShapeOptions::default(),
         )
         .unwrap();
