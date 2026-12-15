@@ -30,7 +30,13 @@ fn assert_input(scene: &Scene, frame: Rect, palette: Palette, backing: f32) -> u
     );
     assert_eq!(
         ground.border_color,
-        palette.color("border-focused").unwrap()
+        palette
+            .color(if palette.theme.is_increased() {
+                "border-focused"
+            } else {
+                "accent-outline"
+            })
+            .unwrap()
     );
     let inks: Vec<_> = scene.primitives()[index + 1..]
         .iter()
@@ -118,8 +124,40 @@ fn assert_input(scene: &Scene, frame: Rect, palette: Palette, backing: f32) -> u
 }
 fn has_attached_focus(scene: &Scene, frame: Rect, palette: Palette) -> bool {
     // Both fixtures use decorated Field presentation, including the TextFieldContent adapter.
-    assert!(!scene.primitives().iter().any(|p| matches!(p, Primitive::Quad(q) if q.fill.a == 0. && q.border_width > 0. && q.rect.center() == frame.center())));
-    scene.primitives().iter().any(|p| matches!(p, Primitive::Quad(q) if q.rect == frame && q.border_width == proposal::metric("stroke", "c-focus-width").unwrap() && q.border_color == palette.color("border-focused").unwrap()))
+    let has_halo = scene.primitives().iter().any(|p| {
+        matches!(
+            p,
+            Primitive::Quad(q)
+                if q.fill.a == 0. && q.border_width > 0. && q.rect.center() == frame.center()
+        )
+    });
+    if palette.theme.is_increased() {
+        assert!(!has_halo, "IC Field focus stays single-quad without halo");
+        scene.primitives().iter().any(|p| {
+            matches!(
+                p,
+                Primitive::Quad(q)
+                    if q.rect == frame
+                        && q.border_width == proposal::metric("stroke", "c-focus-width").unwrap()
+                        && q.border_color == palette.color("border-focused").unwrap()
+            )
+        })
+    } else {
+        let has_crisp = scene.primitives().iter().any(|p| {
+            matches!(
+                p,
+                Primitive::Quad(q)
+                    if q.rect == frame
+                        && q.border_width == proposal::metric("stroke", "stroke-rule").unwrap()
+                        && q.border_color == palette.color("accent-outline").unwrap()
+            )
+        });
+        assert_eq!(
+            has_halo, has_crisp,
+            "standard-theme Field focus paints a 3pt soft outer halo iff crisp focus border is active"
+        );
+        has_crisp
+    }
 }
 
 fn assert_thumb(scene: &Scene, frame: Rect, palette: Palette) -> Rect {

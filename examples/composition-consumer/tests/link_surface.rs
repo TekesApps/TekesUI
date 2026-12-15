@@ -87,7 +87,12 @@ fn original_view_and_painter_resolve_one_complete_packet_on_every_parent() {
                     ));
                     assert!(s.primitives().iter().any(|q|matches!(q,Primitive::Quad(q)if q.fill==packet.text&&q.rect.max_y()<f.max_y()&&q.rect.min_x()>f.min_x())));
                     if phase == "focus" {
-                        assert!(s.primitives().iter().any(|q|matches!(q,Primitive::Quad(q)if Some(q.border_color)==packet.focus&&q.border_width>0.)));
+                        let expected_focus = if theme.is_increased() {
+                            packet.focus
+                        } else {
+                            p.color("accent-outline")
+                        };
+                        assert!(s.primitives().iter().any(|q|matches!(q,Primitive::Quad(q)if Some(q.border_color)==expected_focus&&q.border_width>0.)));
                     }
                     let mut direct = Scene::new();
                     let ink =

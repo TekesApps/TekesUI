@@ -156,8 +156,24 @@ fn text_surface_retained_themes_preserve_readonly_source_selection_copy_and_real
             initial = Some((surface.outer(), surface.inner()));
         }
         assert_readonly_scene(&scene, &surface, palette, text.backing);
-        assert!(scene.primitives().iter().any(|p|matches!(p,Primitive::Quad(q)if q.rect == surface.outer() && q.border_width == proposal::metric("stroke", "c-focus-width").unwrap()
-            && q.border_color==palette.color("border-focused").unwrap())));
+        let focus_ink = palette
+            .color(if theme.is_increased() {
+                "border-focused"
+            } else {
+                "accent-outline"
+            })
+            .unwrap();
+        let focus_width = proposal::metric(
+            "stroke",
+            if theme.is_increased() {
+                "c-focus-width"
+            } else {
+                "stroke-rule"
+            },
+        )
+        .unwrap();
+        assert!(scene.primitives().iter().any(|p|matches!(p,Primitive::Quad(q)if q.rect == surface.outer() && q.border_width == focus_width
+            && q.border_color==focus_ink)));
     }
     let before = surface.paragraph().unwrap().height;
     text.scale = 1.5;

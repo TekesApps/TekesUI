@@ -1181,9 +1181,25 @@ mod tests {
             witness,
             "required witness is the full AA coverage domain"
         );
-        assert!(scene.primitives().iter().any(|p| matches!(p, tekes_ui_scene::Primitive::Quad(q)
-            if q.rect == witness.inset(metrics.antialias_guard) && q.border_width == metrics.width)),
-            "the original ring's actual quad must use this same coverage witness");
+        assert!(
+            scene.primitives().iter().any(|p| matches!(
+                p,
+                tekes_ui_scene::Primitive::Quad(q)
+                    if q.rect == witness.inset(metrics.antialias_guard)
+                        && (q.border_width == crate::paint::FOCUS_HALO_WIDTH
+                            || q.border_width == metrics.width)
+            )),
+            "the original ring's actual outer quad must use this same coverage witness"
+        );
+        assert!(
+            scene.primitives().iter().any(|p| matches!(
+                p,
+                tekes_ui_scene::Primitive::Quad(q)
+                    if q.rect == target.inset(-crate::paint::FOCUS_CRISP_WIDTH)
+                        && q.border_width == crate::paint::FOCUS_CRISP_WIDTH
+            )),
+            "standard-theme focus paints its crisp inner stroke inside the coverage witness"
+        );
     }
     #[test]
     fn cpu_focus_disable_scale_and_resize_retire_evidence_without_transform_changes() {

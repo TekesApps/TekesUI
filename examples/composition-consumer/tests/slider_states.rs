@@ -82,7 +82,15 @@ fn production_slider_states_use_live_geometry_events_and_actual_tokens() {
                             }
                         })
                         .collect::<Vec<_>>();
-                    assert_eq!(quads.len(), if state == "focus" { 4 } else { 3 });
+                    let expected_focus_quads = if theme.is_increased() { 4 } else { 5 };
+                    assert_eq!(
+                        quads.len(),
+                        if state == "focus" {
+                            expected_focus_quads
+                        } else {
+                            3
+                        }
+                    );
                     assert_eq!(
                         quads[0].fill,
                         p.color(if state == "disabled" {

@@ -1883,7 +1883,7 @@ mod tests {
                 Some(&Primitive::PushClip(viewport)),
                 "the parent viewport bounds paint while the layout frame remains within content"
             );
-            let focused_border = proposal::render_color("border-focused", Theme::LIGHT).unwrap();
+            let focused_border = proposal::render_color("accent-outline", Theme::LIGHT).unwrap();
             assert_eq!(
                 demo.surfaces[surface_index].view.presentation(),
                 tekes_ui_controls::TextSurfacePresentation::Field
@@ -1902,14 +1902,23 @@ mod tests {
                 .expect("real attached Field focus edge");
             assert_eq!(
                 edge.border_width,
-                proposal::metric("stroke", "c-focus-width").unwrap()
+                proposal::metric("stroke", "stroke-rule").unwrap()
             );
             let ring = edge.rect;
             assert_eq!(
                 ring, outer,
-                "Field focus uses its original contour without an outer gap"
+                "Field focus uses its original contour for the crisp accent edge"
             );
-            assert!(!scene.primitives().iter().any(|primitive| matches!(primitive, Primitive::Quad(quad) if quad.fill.a == 0. && quad.border_width > 0. && quad.rect.center() == outer.center())), "no independent Field ring; document Content keeps its own scope");
+            assert!(
+                scene.primitives().iter().any(|primitive| matches!(
+                    primitive,
+                    Primitive::Quad(quad)
+                        if quad.fill.a == 0.
+                            && quad.border_width == 3.0
+                            && quad.rect == outer.inset(-3.0)
+                )),
+                "standard-theme Field focus paints a 3pt soft translucent outer halo"
+            );
             assert!(viewport.contains(Point::new(ring.min_x(), ring.min_y())));
             assert!(viewport.contains(Point::new(ring.max_x(), ring.max_y())));
             assert_eq!(

@@ -274,13 +274,23 @@ fn combo_async_and_validation_states_use_original_field_and_actual_tokens() {
                 assert_eq!(q.fill, p.color("transcript-input").unwrap());
                 let boundary = if case == "validation" {
                     proposal::control_boundary("error", theme).unwrap()
-                } else {
+                } else if theme.is_increased() {
                     "border-focused"
+                } else {
+                    "accent-outline"
                 };
                 assert_eq!(q.border_color, p.color(boundary).unwrap());
                 assert_eq!(
                     q.border_width,
-                    proposal::metric("stroke", "c-focus-width").unwrap()
+                    proposal::metric(
+                        "stroke",
+                        if theme.is_increased() {
+                            "c-focus-width"
+                        } else {
+                            "stroke-rule"
+                        }
+                    )
+                    .unwrap()
                 );
                 if case != "validation" {
                     assert!(t.labels.iter().any(|s| s == s_from_status(case)));

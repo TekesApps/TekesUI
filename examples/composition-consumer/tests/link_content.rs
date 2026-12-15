@@ -247,15 +247,9 @@ fn window_margin_preserves_complete_link_focus_only_with_the_actual_window_clip(
     use tekes_ui_composition_consumer::link_content::*;
     let viewport = Rect::new(0., 0., 720., 640.);
     let allocation = Rect::new(16., 16., 688., 608.);
-    let focus = tekes_ui_tokens::surface_palette::resolve_surface(
-        Theme::LIGHT.into(),
-        "canvas",
-        "link",
-        "rest",
-    )
-    .unwrap()
-    .focus
-    .unwrap();
+    let focus = tekes_ui_tokens::Palette::from(Theme::LIGHT)
+        .color("accent-outline")
+        .unwrap();
     for (clip, expected_clipped) in [(allocation, true), (viewport, false)] {
         let mut h = build().unwrap();
         let mut text = coretext::Text::new(1.);

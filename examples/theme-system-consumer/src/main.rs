@@ -89,8 +89,11 @@ fn main() {
                 }
                 let rest = resolve_surface(palette, surface, "action-quiet", "rest").unwrap();
                 let hover = resolve_surface(palette, surface, "action-quiet", "hover").unwrap();
-                assert_ne!(rest.text, hover.text);
-                assert_ne!(rest.icon, hover.icon);
+                let disabled =
+                    resolve_surface(palette, surface, "action-quiet", "disabled").unwrap();
+                assert_ne!(rest.background, hover.background);
+                assert_ne!(rest.text, disabled.text);
+                assert_ne!(rest.icon, disabled.icon);
                 let options = SurfaceOptions {
                     error: true,
                     read_only: true,

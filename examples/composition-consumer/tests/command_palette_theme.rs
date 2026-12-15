@@ -159,14 +159,30 @@ fn command_palette_same_instance_preserves_query_and_active_candidate_across_the
                 proposal::metric("radius", "radius-input").unwrap()
             )
         );
-        assert_eq!(field.border_color, palette.color("border-focused").unwrap());
+        let expected_focus_color = palette
+            .color(if theme.is_increased() {
+                "border-focused"
+            } else {
+                "accent-outline"
+            })
+            .unwrap();
+        let expected_focus_width = proposal::metric(
+            "stroke",
+            if theme.is_increased() {
+                "c-focus-width"
+            } else {
+                "stroke-rule"
+            },
+        )
+        .unwrap();
+        assert_eq!(field.border_color, expected_focus_color);
         assert!(
             scene
                 .primitives()
                 .iter()
                 .any(|p| matches!(p, Primitive::Quad(q)
-            if q.rect == initial_query && q.border_width == proposal::metric("stroke", "c-focus-width").unwrap()
-            && q.border_color == palette.color("border-focused").unwrap()))
+            if q.rect == initial_query && q.border_width == expected_focus_width
+            && q.border_color == expected_focus_color))
         );
         let node = scenario
             .host
@@ -279,8 +295,20 @@ fn command_palette_disabled_closes_its_popup_and_suppresses_trigger_focus_in_all
             ),
             true,
         );
-        assert!(scene.primitives().iter().any(|p| matches!(p, Primitive::Quad(q)
-            if q.fill.a == 0. && q.border_width > 0. && q.border_color == palette.color("border-focused").unwrap())));
+        let trigger_focus = palette
+            .color(if theme.is_increased() {
+                "border-focused"
+            } else {
+                "accent-outline"
+            })
+            .unwrap();
+        assert!(
+            scene
+                .primitives()
+                .iter()
+                .any(|p| matches!(p, Primitive::Quad(q)
+            if q.fill.a == 0. && q.border_width > 0. && q.border_color == trigger_focus))
+        );
         assert!(view.open_from(&mut model, 7));
         assert!(
             view.render(
@@ -315,8 +343,8 @@ fn command_palette_disabled_closes_its_popup_and_suppresses_trigger_focus_in_all
             layout.frame,
             palette,
             (
-                palette.color("surface-2").unwrap(),
-                palette.color("tertiary-text").unwrap(),
+                palette.color("button-disabled-ground").unwrap(),
+                palette.color("disabled-text").unwrap(),
             ),
             false,
         );

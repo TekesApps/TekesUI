@@ -99,10 +99,19 @@ fn retained_public_dialog_repaints_theme_surface_copy_focus_and_disabled_actions
                 (a.max(b) + 0.05) / (a.min(b) + 0.05)
                     >= if theme.is_increased() { 7. } else { 4.5 }
             );
-            let ring = scene.primitives().iter().any(|p| matches!(p,
-                Primitive::Quad(q) if q.fill.a == 0. && q.border_color == palette.color("border-focused").unwrap()
-                    && q.rect.intersection(&layout.buttons[1].frame).is_some()
-            ));
+            let focus_ink = palette
+                .color(if theme.is_increased() {
+                    "border-focused"
+                } else {
+                    "accent-outline"
+                })
+                .unwrap();
+            let ring = scene.primitives().iter().any(|p| {
+                matches!(p,
+                    Primitive::Quad(q) if q.fill.a == 0. && q.border_color == focus_ink
+                        && q.rect.intersection(&layout.buttons[1].frame).is_some()
+                )
+            });
             assert_eq!(
                 ring, !disabled,
                 "original retained Confirm focus decoration"
