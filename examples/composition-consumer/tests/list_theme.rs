@@ -142,10 +142,19 @@ fn retained_list_theme_preserves_selection_and_real_text_through_hover_focus_and
                             >= if theme.is_increased() { 7. } else { 4.5 }
                     );
                 }
-                let focus = scene.primitives().iter().any(|p| matches!(p,
-                Primitive::Quad(q) if q.fill.a == 0. && q.border_color == palette.color("border-focused").unwrap()
-                    && q.rect.intersection(&selected).is_some()
-            ));
+                let focus_ink = palette
+                    .color(if theme.is_increased() {
+                        "border-focused"
+                    } else {
+                        "accent-outline"
+                    })
+                    .unwrap();
+                let focus = scene.primitives().iter().any(|p| {
+                    matches!(p,
+                        Primitive::Quad(q) if q.fill.a == 0. && q.border_color == focus_ink
+                            && q.rect.intersection(&selected).is_some()
+                    )
+                });
                 assert_eq!(focus, !disabled);
                 if disabled {
                     assert_eq!(

@@ -223,11 +223,23 @@ fn close_cross_has_no_background_in_pointer_states_and_keeps_keyboard_focus() {
         );
         let scene = render_icons_on_theme(&mut h, &mut Icons::default(), theme);
         let point = close_point(&h, 1);
+        let focus_ink = palette
+            .color(if theme.is_increased() {
+                "border-focused"
+            } else {
+                "accent-outline"
+            })
+            .unwrap();
+        let focus_width = if theme.is_increased() {
+            proposal::metric("stroke", "c-focus-width").unwrap()
+        } else {
+            1.0
+        };
         assert!(
             scene.primitives().iter().any(|p| matches!(p,
                 Primitive::Quad(q) if q.rect.contains(point) && q.fill.a == 0.
-                    && q.border_color == palette.color("border-focused").unwrap()
-                    && q.border_width == proposal::metric("stroke", "c-focus-width").unwrap()
+                    && q.border_color == focus_ink
+                    && q.border_width == focus_width
             )),
             "the transparent close keeps a visible keyboard focus: {theme:?}"
         );

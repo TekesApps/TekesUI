@@ -128,7 +128,16 @@ fn retained_select_themes_preserve_trigger_popup_value_and_real_input() {
             assert!(!model.menu.open);
             assert_eq!(model.selected, 1);
             if state == "rest" {
-                assert!(scene.primitives().iter().any(|p|matches!(p,Primitive::Quad(q) if q.fill.a==0.&&q.border_color==palette.color("border-focused").unwrap())));
+                let focus_ink = palette
+                    .color(if theme.is_increased() {
+                        "border-focused"
+                    } else {
+                        "accent-outline"
+                    })
+                    .unwrap();
+                assert!(scene.primitives().iter().any(
+                    |p| matches!(p,Primitive::Quad(q) if q.fill.a==0.&&q.border_color==focus_ink)
+                ));
             }
             if state == "disabled" {
                 assert!(!view.pointer_down(point, &mut model));
@@ -205,11 +214,18 @@ fn retained_select_themes_preserve_trigger_popup_value_and_real_input() {
                 theme,
                 true,
             );
+            let popup_focus_ink = palette
+                .color(if theme.is_increased() {
+                    "border-focused"
+                } else {
+                    "accent-outline"
+                })
+                .unwrap();
             let ring = scene.primitives().iter().find_map(|p| match p {
                 Primitive::Quad(q)
                     if q.fill.a == 0.
                         && q.rect.center() == popup.items[active].frame.center()
-                        && q.border_color == palette.color("border-focused").unwrap() =>
+                        && q.border_color == popup_focus_ink =>
                 {
                     Some(q)
                 }

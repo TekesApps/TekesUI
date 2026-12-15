@@ -110,8 +110,8 @@ fn actual_unshaped_pixels_are_byte_identical_to_frozen_baseline() {
             scene.pop_clip();
             let size = ((64. * scale) as u32, (64. * scale) as u32);
             let (expected_live_canvas, frozen_baseline_canvas) = match theme {
-                Theme::LIGHT => (Rgba::rgb8(250, 249, 246), Rgba::rgb8(252, 252, 251)),
-                Theme::DARK => (Rgba::rgb8(25, 25, 23), Rgba::rgb8(21, 21, 21)),
+                Theme::LIGHT => (Rgba::rgb8(247, 246, 242), Rgba::rgb8(252, 252, 251)),
+                Theme::DARK => (Rgba::rgb8(27, 27, 24), Rgba::rgb8(21, 21, 21)),
                 other => unreachable!("unexpected clip-legacy theme: {other:?}"),
             };
             assert_eq!(

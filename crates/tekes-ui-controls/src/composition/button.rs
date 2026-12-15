@@ -1308,7 +1308,7 @@ pub(super) fn action_child_theme(action: &Button, theme: ContentTheme) -> Conten
             } else {
                 theme.surface()
             },
-            action.transparent_chrome,
+            action.transparent_chrome && action.content.is_empty(),
         );
         (colors.text, colors.icon)
     } else {
