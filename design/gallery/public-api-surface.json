@@ -1123,6 +1123,14 @@
       "reason": "Public Content adapter mounts the original EmptyState View and sole action owner; retains the existing registered identity."
     },
     {
+      "api": "tekes_ui_controls::composition::FloatingSurface",
+      "category": "component-adapter",
+      "components": [
+        "tui.popover"
+      ],
+      "reason": "Non-focus-stealing SurfaceKind::Floating container with popover elevation shadows, floating radius, hairline border, and viewport-safe clamping; preserves host editor focus and IME composition."
+    },
+    {
       "api": "tekes_ui_controls::composition::GridContent",
       "category": "component-adapter",
       "components": [
