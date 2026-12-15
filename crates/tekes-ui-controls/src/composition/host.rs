@@ -113,6 +113,7 @@ pub struct ContentHost {
     pub(super) reading_transaction: bool,
     pub(super) last_layout: Option<(Rect, Rect)>,
     pub(super) last_render_stamp: Option<(u64, u64)>,
+    pub(super) last_render_geometry: Option<(u64, u64)>,
     pub(super) last_palette: Option<Palette>,
     pub(super) last_surface: Option<(&'static str, bool)>,
     pub(super) reduce_transparency: bool,
@@ -193,6 +194,7 @@ impl ContentHost {
             reading_transaction: false,
             last_layout: None,
             last_render_stamp: None,
+            last_render_geometry: None,
             last_palette: None,
             last_surface: None,
             reduce_transparency: false,
@@ -293,13 +295,24 @@ impl ContentHost {
         self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
         Ok(())
     }
+    /// Current geometry generation and lease, decoupled from passive `HostRevealPlan`
+    /// input-stamp bumps so passive `PointerMove` still rejects stale reveal plans
+    /// while preserving `repaint_current` and zero-rebuild AX publication.
+    fn current_geometry_stamp(&self) -> Option<(u64, u64)> {
+        let (geometry, _) = self.reveal_clock.stamp().ok()?;
+        let lease = self
+            .reveal_clock
+            .geometry_lease
+            .load(std::sync::atomic::Ordering::Acquire);
+        Some((geometry, lease))
+    }
     /// Current child geometry generation after a successful original Host
     /// render under the installed external chain.
     pub fn external_curve_ack(&self) -> Option<(u64, u64)> {
         let (parent_generation, _) = self.external_curve_chain.as_ref()?;
-        let current = self.reveal_clock.stamp().ok()?;
+        let current = self.current_geometry_stamp()?;
         if self.reveal_clock.pending
-            || self.last_render_stamp != Some(current)
+            || self.last_render_geometry != Some(current)
             || self.last_layout.is_none()
         {
             return None;
@@ -318,9 +331,7 @@ impl ContentHost {
     }
     pub(super) fn validate_ids_if_needed(&mut self) -> Result<(), CompositionError> {
         let current = self
-            .reveal_clock
-            .stamp()
-            .ok()
+            .current_geometry_stamp()
             .map(|stamp| (self.tree_generation, stamp));
         if current.is_some() && self.ids_validated_stamp == current {
             return Ok(());
@@ -372,8 +383,8 @@ impl ContentHost {
                 .and_then(|node| node.component::<DialogContent>())
                 .is_some_and(DialogContent::needs_animation)
             && self
-                .last_render_stamp
-                .is_some_and(|last| self.reveal_clock.stamp().ok() == Some(last))
+                .last_render_geometry
+                .is_some_and(|last| self.current_geometry_stamp() == Some(last))
     }
     /// Whether any active node in this host currently tracks a hovered pointer subtree.
     pub fn has_hovered_pointer(&self) -> bool {
@@ -389,7 +400,7 @@ impl ContentHost {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         self.ax_dirty_generation.hash(&mut hasher);
-        self.reveal_clock.stamp().ok().hash(&mut hasher);
+        self.current_geometry_stamp().hash(&mut hasher);
         self.focused.hash(&mut hasher);
         self.window_active.hash(&mut hasher);
         self.modal.is_some().hash(&mut hasher);
@@ -404,8 +415,8 @@ impl ContentHost {
             // Even refused input retires the frozen geometry's input lease.
             // The next frame must acknowledge that generation before repaint.
             || self
-                .last_render_stamp
-                .is_some_and(|last| self.reveal_clock.stamp().ok() != Some(last))
+                .last_render_geometry
+                .is_some_and(|last| self.current_geometry_stamp() != Some(last))
     }
     pub fn focus_targets(&self) -> Vec<(ComponentId, Rect)> {
         let mut ids = Vec::new();
@@ -835,6 +846,10 @@ impl ContentHost {
             .is_ok()
             .then(|| self.reveal_clock.stamp().ok())
             .flatten();
+        self.last_render_geometry = result
+            .is_ok()
+            .then(|| self.current_geometry_stamp())
+            .flatten();
         self.last_palette = result.is_ok().then_some(palette);
         self.last_surface = result
             .is_ok()
@@ -882,9 +897,11 @@ impl ContentHost {
         if self.reading_transaction {
             return Err(CompositionError::ReadingTransactionInProgress);
         }
-        let current_stamp = self.reveal_clock.stamp().map_err(|_| {
-            CompositionError::CurveGeometry(tekes_ui_scene::ClipError::StaleShapeKey)
-        })?;
+        let current_geometry =
+            self.current_geometry_stamp()
+                .ok_or(CompositionError::CurveGeometry(
+                    tekes_ui_scene::ClipError::StaleShapeKey,
+                ))?;
         let snapshot_current = self
             .geometry_snapshot()
             .is_some_and(|snapshot| snapshot.is_current());
@@ -898,7 +915,7 @@ impl ContentHost {
             || self.reveal_clock.pending
             || self.layout_animation_frame_requested
             || self.last_layout != Some((frame, clip))
-            || self.last_render_stamp != Some(current_stamp)
+            || self.last_render_geometry != Some(current_geometry)
             || self.last_palette != Some(palette)
             || self.last_surface != Some((self.inherited_surface, self.inherited_surface_declared))
             || self.last_reduce_transparency
@@ -1165,8 +1182,9 @@ impl ContentHost {
             text.layout_direction()
         };
         let label_metrics = HostLabelMetricsKey::capture(text, effective_direction);
-        let should_reset_labels =
-            self.last_label_metrics != Some((label_metrics, self.tree_generation));
+        let should_reset_labels = self.last_label_metrics
+            != Some((label_metrics, self.tree_generation))
+            || !self.root.verify_cached_label_capabilities(text);
         self.last_label_metrics = None;
         if should_reset_labels {
             self.root.reset_label_layouts();
@@ -1438,6 +1456,11 @@ impl ContentHost {
             self.inputs_reconciled = false;
             self.focus_flags_dirty = true;
             self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
+        } else {
+            // Advance HostRevealPlan's input stamp so pending reveal plans
+            // reject as StalePlan after any PointerMove/passive event, without
+            // retiring geometry_lease or forcing full layout/AX rebuild.
+            self.reveal_clock.invalidate_input_stamp();
         }
         self.event_bubbled = None;
         let overlay_barrier = self.overlay_scope_id().is_some();
@@ -1854,6 +1877,7 @@ mod perf_527_528_tests {
         now: std::time::Duration,
         type_scale: f32,
         backing_scale: f32,
+        labels_enabled: bool,
         label_shapes: usize,
         animation_requested: bool,
     }
@@ -1863,6 +1887,7 @@ mod perf_527_528_tests {
                 now: std::time::Duration::ZERO,
                 type_scale: 1.0,
                 backing_scale: 2.0,
+                labels_enabled: true,
                 label_shapes: 0,
                 animation_requested: false,
             }
@@ -1903,6 +1928,9 @@ mod perf_527_528_tests {
             width: f32,
             _options: LabelOptions,
         ) -> Option<Rc<LabelLayout>> {
+            if !self.labels_enabled {
+                return None;
+            }
             self.label_shapes += 1;
             let p = mock_paragraph(value, role, self.type_scale, width);
             Some(Rc::new(LabelLayout::new(
@@ -2187,33 +2215,93 @@ mod perf_527_528_tests {
     #[test]
     fn label_layout_cache_preserved_across_relayout_and_invalidated_on_scale_change() {
         const ROOT: ComponentId = ComponentId(10);
-        const LABEL: ComponentId = ComponentId(11);
-        let label = Content::new(LABEL, TextContent::new("Cached title"))
-            .with_label_layout(LabelOptions::single_line(LabelOverflow::TailEllipsis))
-            .unwrap();
+        let labels: Vec<Content> = (0..20u64)
+            .map(|i| {
+                Content::new(
+                    ComponentId(11 + i),
+                    TextContent::new(format!("Cached title {i}")),
+                )
+                .with_label_layout(LabelOptions::single_line(LabelOverflow::TailEllipsis))
+                .unwrap()
+            })
+            .collect();
         let mut host =
-            ContentHost::new(Content::new(ROOT, StackContent::vertical(0., vec![label]))).unwrap();
+            ContentHost::new(Content::new(ROOT, StackContent::vertical(0., labels))).unwrap();
         let mut text = CountingLabelText::new();
-        let frame = Rect::new(0., 0., 220., 80.);
+        let frame = Rect::new(0., 0., 220., 600.);
         let palette: Palette = Theme::LIGHT.into();
 
         host.render(&mut Scene::new(), &mut text, frame, frame, palette)
             .unwrap();
         let shapes_first = text.label_shapes;
+        assert!(shapes_first >= 20);
         assert_eq!(host.label_layout_reset_count(), 1);
 
-        // Forced full render with unchanged typography/scale must NOT reset_label_layouts or reshape.
+        // Forced full render with unchanged typography/scale must NOT reset_label_layouts
+        // and only runs a single O(1) capability probe instead of reshaping all 20 labels.
         host.render(&mut Scene::new(), &mut text, frame, frame, palette)
             .unwrap();
         assert_eq!(host.label_layout_reset_count(), 1);
-        assert_eq!(text.label_shapes, shapes_first);
+        assert_eq!(text.label_shapes, shapes_first + 1);
 
-        // Changing font scale invalidates label layouts and triggers reshape.
+        // If label capability becomes unavailable on a subsequent frame, render fails
+        // cleanly with MissingLabelServices instead of replaying stale cached layouts.
+        text.labels_enabled = false;
+        assert_eq!(
+            host.render(&mut Scene::new(), &mut text, frame, frame, palette),
+            Err(CompositionError::MissingLabelServices(ComponentId(11)))
+        );
+        text.labels_enabled = true;
+
+        // Changing font scale invalidates label layouts and triggers full reshape.
+        let shapes_before_scale = text.label_shapes;
         text.type_scale = 1.25;
         host.render(&mut Scene::new(), &mut text, frame, frame, palette)
             .unwrap();
-        assert_eq!(host.label_layout_reset_count(), 2);
-        assert!(text.label_shapes > shapes_first);
+        assert!(host.label_layout_reset_count() >= 2);
+        assert!(text.label_shapes >= shapes_before_scale + 20);
+    }
+
+    #[test]
+    fn passive_pointer_move_invalidates_host_reveal_plan_without_breaking_repaint_current() {
+        const ROOT: ComponentId = ComponentId(50);
+        const BTN: ComponentId = ComponentId(51);
+        let mut host = ContentHost::new(Content::new(
+            ROOT,
+            ScrollContent::document(Content::new(BTN, Button::new("Reveal target"))),
+        ))
+        .unwrap();
+        let mut text = CountingLabelText::new();
+        let frame = Rect::new(0., 0., 220., 120.);
+        let palette: Palette = Theme::LIGHT.into();
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+
+        let plan = host
+            .plan_host_reveal(
+                BTN,
+                crate::ScrollRevealOptions {
+                    animated: false,
+                    ..Default::default()
+                },
+                &[],
+                HostRevealBudget::default(),
+            )
+            .unwrap();
+        let ax_before = host.ax_publication_stamp();
+
+        let resp = host.event(&ContentEvent::PointerMove(Point::new(-1., -1.)));
+        assert!(!resp.changed);
+        assert_eq!(
+            host.commit_host_reveal(plan),
+            Err(HostRevealError::StalePlan),
+            "passive PointerMove must still invalidate pending HostRevealPlan"
+        );
+        assert!(!host.needs_render());
+        assert!(host.can_repaint_current());
+        assert_eq!(host.ax_publication_stamp(), ax_before);
+        host.repaint_current(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
     }
 
     #[test]

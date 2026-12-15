@@ -9,6 +9,7 @@ const PAINT_FLAG_SUBTREE_VISIBLE: u8 = 1 << 0;
 const PAINT_FLAG_RAISED_FOCUS: u8 = 1 << 1;
 const PAINT_FLAG_FOCUS_BOUNDARY: u8 = 1 << 2;
 const PAINT_FLAG_VALID: u8 = 1 << 3;
+const PAINT_FLAG_HAS_LABEL: u8 = 1 << 4;
 
 fn rect_union(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
     match (a, b) {
@@ -310,6 +311,49 @@ impl Content {
             }
         }
     }
+    pub(super) fn verify_cached_label_capabilities(
+        &mut self,
+        text: &mut dyn ButtonTextRenderer,
+    ) -> bool {
+        let mut checked = 0u8;
+        self.verify_cached_label_capabilities_inner(text, &mut checked)
+    }
+    fn verify_cached_label_capabilities_inner(
+        &mut self,
+        text: &mut dyn ButtonTextRenderer,
+        checked: &mut u8,
+    ) -> bool {
+        if !self.active() || *checked == 0b111 {
+            return true;
+        }
+        if (self.paint_flags & PAINT_FLAG_VALID) != 0
+            && (self.paint_flags & PAINT_FLAG_HAS_LABEL) == 0
+        {
+            return true;
+        }
+        if let Some(label) = &mut self.label
+            && label.has_cached()
+        {
+            let bit = label.capability_kind();
+            if (*checked & bit) == 0 {
+                *checked |= bit;
+                if !label.verify_cached_capability(text) {
+                    return false;
+                }
+            }
+        }
+        if let Some(children) = self.component.children_mut() {
+            for child in children {
+                if !child.verify_cached_label_capabilities_inner(text, checked) {
+                    return false;
+                }
+                if *checked == 0b111 {
+                    break;
+                }
+            }
+        }
+        true
+    }
     pub(super) fn reset_label_layouts(&mut self) {
         if let Some(strip) = self.component_mut::<TabStripContent>() {
             strip.set_toolbar_presentation(false);
@@ -509,10 +553,14 @@ impl Content {
         let mut subtree_visible = self_paint_vis;
         let mut raised_focus = active && self.component.focus_decoration_above_siblings();
         let mut focus_boundary = active && self.component.focus_boundary_visible();
+        let mut has_label = self.label.is_some();
         let mut hit_bounds = active.then_some(self_vis).flatten();
         for child in self.component.children() {
             if (child.paint_flags & PAINT_FLAG_SUBTREE_VISIBLE) != 0 {
                 subtree_visible = true;
+            }
+            if (child.paint_flags & PAINT_FLAG_HAS_LABEL) != 0 || child.label.is_some() {
+                has_label = true;
             }
             if active {
                 if child.has_raised_focus_decoration() {
@@ -538,6 +586,9 @@ impl Content {
         }
         if focus_boundary {
             flags |= PAINT_FLAG_FOCUS_BOUNDARY;
+        }
+        if has_label {
+            flags |= PAINT_FLAG_HAS_LABEL;
         }
         self.paint_flags = flags;
         self.subtree_hit_bounds = hit_bounds;
@@ -568,7 +619,8 @@ impl Content {
                 }
             }
         }
-        self.paint_flags = (self.paint_flags & (PAINT_FLAG_SUBTREE_VISIBLE | PAINT_FLAG_VALID))
+        self.paint_flags = (self.paint_flags
+            & (PAINT_FLAG_SUBTREE_VISIBLE | PAINT_FLAG_VALID | PAINT_FLAG_HAS_LABEL))
             | PAINT_FLAG_VALID
             | if raised_focus {
                 PAINT_FLAG_RAISED_FOCUS
