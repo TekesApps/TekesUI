@@ -714,22 +714,24 @@ impl Component for RichContent {
         self.prepare_text_input(t, f, c);
         let geometry = self.block_geometry();
         self.paint_markdown_decorations(s, t, theme, &geometry);
-        paint_code_surfaces(
-            s,
-            t,
-            theme,
-            &geometry,
-            self.preferences.as_ref().and_then(|p| {
-                p.profile.as_ref().map(|profile| {
-                    let fill = p.decorations.as_ref().map_or_else(
-                        || profile.code_fill.resolve(theme.palette),
-                        |d| d.fill(profile.code_fill, theme.palette),
-                    );
-                    (fill, profile.code_corner_radius)
-                })
-            }),
-            |index| self.document.blocks()[index].kind,
-        );
+        if !self.paint_decorated_code_containers(s, theme, &geometry) {
+            paint_code_surfaces(
+                s,
+                t,
+                theme,
+                &geometry,
+                self.preferences.as_ref().and_then(|p| {
+                    p.profile.as_ref().map(|profile| {
+                        let fill = p.decorations.as_ref().map_or_else(
+                            || profile.code_fill.resolve(theme.palette),
+                            |d| d.fill(profile.code_fill, theme.palette),
+                        );
+                        (fill, profile.code_corner_radius)
+                    })
+                }),
+                |index| self.document.blocks()[index].kind,
+            );
+        }
         let block_ranges: Vec<_> = self
             .document
             .blocks()
@@ -1118,6 +1120,7 @@ fn shape_block_sequence(
     };
     let mut byte_offset = 0;
     let mut y = 0.;
+    let mut table_run: Option<(usize, Vec<f64>)> = None;
     for (index, block) in specs.iter().enumerate() {
         let end = specs
             .get(index + 1)
@@ -1140,10 +1143,19 @@ fn shape_block_sequence(
             }
         };
         let mut leading = 0.;
+        let mut top_only_padding = 0.0_f64;
         if let Some(d) = decorations {
             match block.extras.decoration {
                 Decoration::Quote => leading = d.quote_leading_indent * scale,
-                Decoration::Header => leading = d.code_header_leading_inset * scale,
+                Decoration::Header => {
+                    leading = d.code_header_leading_inset * scale;
+                    if specs
+                        .get(index + 1)
+                        .is_some_and(|next| next.kind == RichBlockKind::Code)
+                    {
+                        top_only_padding = f64::from(decorated::code_header_top_padding(scale));
+                    }
+                }
                 Decoration::List { depth, .. } => {
                     leading = depth as f32 * d.list_indent_step * scale
                 }
@@ -1161,11 +1173,33 @@ fn shape_block_sequence(
                 _ => {}
             }
         }
-        y += vertical;
+        y += vertical + top_only_padding;
         let text_offset = gutter + inset + f64::from(leading);
         let available = width.map(|w| (w - text_offset as f32 - inset as f32).max(0.));
+        if matches!(block.extras.decoration, Decoration::Table { .. }) {
+            if table_run
+                .as_ref()
+                .is_none_or(|(end_idx, _)| index >= *end_idx)
+                && let (Some(profile), Some(d)) = (profile, decorations)
+            {
+                table_run = Some(decorated::table_column_widths(
+                    host, &units, specs, index, available, profile, d,
+                ));
+            }
+        } else {
+            table_run = None;
+        }
+        let table_columns = table_run.as_ref().map(|(_, cols)| cols.as_slice());
         let paragraph = if let Some(profile) = profile {
-            decorated::shape(host, &value, block, available, profile, decorations)
+            decorated::shape(
+                host,
+                &value,
+                block,
+                available,
+                profile,
+                decorations,
+                table_columns,
+            )
         } else {
             host.shape_surface(&value, block.role, available)
         };

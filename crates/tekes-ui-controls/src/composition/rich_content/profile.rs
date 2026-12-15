@@ -192,7 +192,7 @@ impl Default for MarkdownDecorations {
             code_header_below: 2.0,
             code_header_leading_inset: 14.0,
             inline_code_corner_radius: 4.0,
-            inline_code_horizontal_inflation: 4.0,
+            inline_code_horizontal_inflation: 3.0,
             inline_code_vertical_inflation: 1.0,
             quote_above: 14.0,
             quote_below: 14.0,
