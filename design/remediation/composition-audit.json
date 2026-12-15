@@ -2078,7 +2078,7 @@
     "tui.data-table"
   ],
   "source_sha256": {
-    "DESIGN.md": "53add01d5f2a31e75d0764b0b7797ff18583f9f6e4ce2966da020081b0907601",
+    "DESIGN.md": "ddc06f20ffdba497538b03735c659d5d9d5c0d0c63046caa9c7d5e2225dfffb0",
     "crates/tekes-ui-app-host/src/lib.rs": "740e06863c50ebc68bb3a6de3432145f95d6ee79c42cdd86ac7ec768a430d664",
     "crates/tekes-ui-app-host/src/window.rs": "9198dc134d074775fc272745b2fd89bfb468ce05297774c0453147ae30c965c5",
     "crates/tekes-ui-app-host/src/window_toolbar.rs": "62e3774d36528e3e3442185c7f359cc8b5edd914550906b86d482821bc1ded33",
