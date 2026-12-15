@@ -297,6 +297,7 @@ impl MenuRuntime {
             0.0
         };
         let measure_trailing = trailing + shortcut_gutter;
+        let safe_viewport = crate::feedback_view::safe_overlay_viewport(visible_bounds);
         let (mut natural_size, mut heights) = MenuView::measured_rows_bounded(
             &mut MenuRowText {
                 text,
@@ -306,7 +307,7 @@ impl MenuRuntime {
                 style: MenuRowStyle::default(),
             },
             &labels[..count],
-            visible_bounds.size.width,
+            safe_viewport.size.width,
             role,
             compact,
             self.popup_min_width,
@@ -314,7 +315,7 @@ impl MenuRuntime {
         );
         if let Some(header) = header_size {
             let max_limit = menu_max_width_limit(
-                visible_bounds.size.width,
+                safe_viewport.size.width,
                 self.popup_max_width.unwrap_or(MENU_MAX_WIDTH),
             );
             let header_width = natural_size

@@ -59,19 +59,20 @@ pub(super) fn render_test_tabs_layers<B: Clone + std::fmt::Debug>(
     text: &mut Text,
     palette: Palette,
 ) -> Result<()> {
-    with_test_icons(text, |text| {
-        host.render_layers(scene, overlays, text, palette)
-    })
+    render_test_tabs_layers_with_extensions(host, scene, overlays, text, palette, &[])
 }
 #[cfg(test)]
-fn with_test_icons(
+pub(super) fn render_test_tabs_layers_with_extensions<B: Clone + std::fmt::Debug>(
+    host: &mut ToolbarHost<B>,
+    scene: &mut Scene,
+    overlays: &mut Scene,
     text: &mut Text,
-    render: impl FnOnce(
-        &mut dyn tekes_ui_controls::ButtonTextRenderer,
-    )
-        -> std::result::Result<(), tekes_ui_controls::composition::CompositionError>,
+    palette: Palette,
+    extensions: &[tekes_ui_icons::Glyph],
 ) -> Result<()> {
-    with_test_icons_with_extensions(text, &[], render)
+    with_test_icons_with_extensions(text, extensions, |text| {
+        host.render_layers(scene, overlays, text, palette)
+    })
 }
 #[cfg(test)]
 fn with_test_icons_with_extensions(
@@ -1442,32 +1443,43 @@ impl Host {
         let switcher_frame = self.presentation_switcher_frame();
         let switcher_regions =
             switcher_frame.map(|frame| self.presentation_switcher_regions(frame, whole));
-        if let (Some(host), Some(_frame)) = (&mut self.layout.presentation_tabs, switcher_frame) {
+        if let (Some(host), Some(frame)) = (&mut self.layout.presentation_tabs, switcher_frame) {
             host.set_regions(TABS_OWNER, whole, switcher_regions.unwrap())
                 .map_err(|e| anyhow::anyhow!("container tabs region: {e:?}"))?;
+            let mut overlays = Scene::new();
             if let Some(renderer) = renderer.as_deref_mut() {
                 with_content_icons(
                     renderer,
                     &mut self.layout.presentation_icons,
                     &mut self.text,
                     |text| {
-                        host.render(scene, text, palette)
+                        host.render_layers(scene, &mut overlays, text, palette)
                             .map_err(|e| anyhow::anyhow!("container tabs paint: {e:?}"))
                     },
                 )?;
             } else {
                 #[cfg(test)]
-                render_test_tabs_with_extensions(
+                render_test_tabs_layers_with_extensions(
                     host,
                     scene,
+                    &mut overlays,
                     &mut self.text,
                     palette,
                     &self.extension_icons,
                 )?;
                 #[cfg(not(test))]
-                host.render(scene, &mut self.text, palette)
+                host.render_layers(scene, &mut overlays, &mut self.text, palette)
                     .map_err(|e| anyhow::anyhow!("container tabs paint: {e:?}"))?;
             }
+            Self::paint_switcher_chrome_decorators(
+                scene,
+                host,
+                frame,
+                whole,
+                palette,
+                self.text.scale,
+            );
+            Self::append_host_layer(scene, &overlays)?;
         }
         if let Some(grid) = &mut self.layout.presentation_creation_grid
             && !grid.frame.is_empty()
@@ -2469,6 +2481,42 @@ impl Host {
                     };
                     self.open_creation_choice(value)?;
                 }
+                SwitcherAction::Overflow => {
+                    let Some(ContentActionPayload::MenuSelection(selection)) = record.payload
+                    else {
+                        continue;
+                    };
+                    let Some(raw_key) = selection.value_path().and_then(|path| path.last()) else {
+                        continue;
+                    };
+                    let Ok(key_id) = raw_key.parse::<u64>() else {
+                        continue;
+                    };
+                    let key = ComponentId(key_id);
+                    let Some(tab) = self
+                        .layout
+                        .presentation_switcher
+                        .items
+                        .iter()
+                        .find(|item| item.key == key)
+                        .map(|item| item.tab.clone())
+                    else {
+                        continue;
+                    };
+                    if composing {
+                        let mut candidate = self.layout.presentation.as_ref().unwrap().clone();
+                        if candidate.select_tab(tab).is_ok()
+                            && self.can_carry_composition_to(&candidate)
+                        {
+                            *self.layout.presentation.as_mut().unwrap() = candidate;
+                        } else {
+                            host_diag!("PRESENTATION_REJECTED composition-in-progress");
+                            continue;
+                        }
+                    } else {
+                        self.layout.presentation.as_mut().unwrap().select_tab(tab)?;
+                    }
+                }
             }
             self.set_toolbar_focus(None, false);
         }
@@ -3184,17 +3232,24 @@ impl Host {
                     .options
                     .focus_switch_command
                     .is_some_and(|cmd| contents.contains_command(cmd));
+                let retained_from_nav = retained
+                    && state.nav_bar_id() == Some(panel.module_id.as_str())
+                    && region == WINDOW_BUSINESS.0;
                 declarations[target].push(Declaration {
                     id,
                     region: ComponentId(region),
                     placement: if secondary {
                         ToolbarPlacement::SecondaryAction
-                    } else if window_region {
+                    } else if window_region && !retained_from_nav {
                         ToolbarPlacement::PrimaryAction
                     } else {
                         ToolbarPlacement::Navigation
                     },
-                    order: index as i32,
+                    order: if retained_from_nav {
+                        -5_000 + index as i32
+                    } else {
+                        index as i32
+                    },
                     contents,
                     source: Source::Panel {
                         instance: panel.instance,
@@ -3448,10 +3503,18 @@ impl Host {
                 WINDOW_OTHERS_BUSINESS.0,
             ]
             .contains(&region);
-            let primary_placement = if window_region {
+            let retained_from_nav = retained_target
+                && state.nav_bar_id() == Some(panel.module_id.as_str())
+                && region == WINDOW_BUSINESS.0;
+            let primary_placement = if window_region && !retained_from_nav {
                 ToolbarPlacement::PrimaryAction
             } else {
                 ToolbarPlacement::Navigation
+            };
+            let button_only_order = if retained_from_nav {
+                -5_000 + index as i32
+            } else {
+                index as i32
             };
             let base_id = if retained_target && window_region {
                 let role = u64::MAX - 18 - region;
@@ -3498,7 +3561,7 @@ impl Host {
                 primary_placement,
                 secondary,
                 button_only_id,
-                index as i32,
+                button_only_order,
                 overflow_role,
                 include_icons,
                 extension_icons,

@@ -287,22 +287,25 @@ impl StackContent {
         }
         if let Some(i) = flexible {
             let horizontal = self.model.axis == Axis::Horizontal;
-            let fixed = measured
-                .iter()
-                .map(|m| {
-                    if horizontal {
-                        m.size.width
-                    } else {
-                        m.size.height
-                    }
-                })
-                .sum::<f32>();
+            let mut fixed = 0_f32;
+            let mut fixed_non_empty = 0usize;
+            for m in &measured {
+                let extent = finite(if horizontal {
+                    m.size.width
+                } else {
+                    m.size.height
+                });
+                fixed += extent;
+                if extent > 0. {
+                    fixed_non_empty += 1;
+                }
+            }
             let left = ((if horizontal {
                 available.width
             } else {
                 available.height
             }) - fixed
-                - finite(self.model.gap) * self.children.len().saturating_sub(1) as f32)
+                - finite(self.model.gap) * fixed_non_empty as f32)
                 .max(0.);
             let constrained = if horizontal {
                 Size::new(left, available.height)
@@ -331,13 +334,17 @@ impl StackContent {
         let mut cross = 0_f32;
         let mut max_ascent = 0_f32;
         let mut max_descent = 0_f32;
+        let mut non_empty = 0usize;
         for m in &measured {
-            main += (if horizontal {
+            let extent = finite(if horizontal {
                 m.size.width
             } else {
                 m.size.height
-            })
-            .min(1e8);
+            });
+            if extent > 0. {
+                non_empty += 1;
+            }
+            main += extent;
             cross = cross.max(if horizontal {
                 m.size.height
             } else {
@@ -353,7 +360,7 @@ impl StackContent {
         if baseline_aligned {
             cross = cross.max(max_ascent + max_descent);
         }
-        main += finite(self.model.gap) * self.children.len().saturating_sub(1) as f32;
+        main += finite(self.model.gap) * non_empty.saturating_sub(1) as f32;
         let mut out = MeasuredChild::new(if horizontal {
             Size::new(main, cross)
         } else {

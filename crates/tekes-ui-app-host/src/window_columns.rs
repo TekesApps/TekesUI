@@ -4466,6 +4466,10 @@ mod audit_apphost_regression_tests {
                     );
                     assert!(buttons.next().is_none(), "duplicated {name}");
                     assert!(!header.contains(point));
+                    assert!(
+                        point.x < header.min_x(),
+                        "retained nav_bar command {name} must stay to the LEFT of WindowHeaderContent ({point:?} vs {header:?})"
+                    );
                     assert!(host.toolbar_target_at(point).is_some());
                     click(&mut host, point);
                 }
@@ -4501,6 +4505,226 @@ mod audit_apphost_regression_tests {
         )
         .unwrap();
         assert_eq!(mock.text_input_state.borrow().as_ref().unwrap().text, "你");
+    }
+
+    #[test]
+    fn issue_529_collapsed_navbar_retained_capsule_and_buttons_stay_leading_left_of_window_header()
+    {
+        use crate::{LocalToolbarButton, LocalToolbarGroup};
+        const SEARCH: ComponentId = ComponentId(2);
+
+        for width in [660.0_f32, 460.0_f32] {
+            for use_capsule in [false, true] {
+                let commands = Rc::new(RefCell::new(Vec::new()));
+                let dispatched = commands.clone();
+                let mut nav = LocalContainer::new(
+                    "nav",
+                    Content::new(ComponentId(1), TextContent::new("Sidebar")),
+                )
+                .unwrap();
+                nav = if use_capsule {
+                    nav.toolbar_items(vec![LocalToolbarItem::Group(
+                        LocalToolbarGroup::new(
+                            100,
+                            vec![
+                                LocalToolbarItem::Button(
+                                    LocalToolbarButton::new(10, "<")
+                                        .icon("tekes-back")
+                                        .tooltip("Back"),
+                                ),
+                                LocalToolbarItem::Button(
+                                    LocalToolbarButton::new(11, ">")
+                                        .icon("tekes-forward")
+                                        .tooltip("Forward"),
+                                ),
+                            ],
+                        )
+                        .divided(true),
+                    )])
+                    .retain_button(100, "detail")
+                } else {
+                    nav.toolbar_items(vec![
+                        LocalToolbarItem::Button(
+                            LocalToolbarButton::new(10, "<")
+                                .icon("tekes-back")
+                                .tooltip("Back"),
+                        ),
+                        LocalToolbarItem::Button(
+                            LocalToolbarButton::new(11, ">")
+                                .icon("tekes-forward")
+                                .tooltip("Forward"),
+                        ),
+                    ])
+                    .retain_button(10, "detail")
+                    .retain_button(11, "detail")
+                }
+                .on_toolbar_action(move |_, action| {
+                    dispatched.borrow_mut().push(action.id);
+                    Ok(())
+                });
+                let detail = LocalContainer::new(
+                    "detail",
+                    Content::new(
+                        ComponentId(1),
+                        crate::WindowHeaderContent::new(
+                            Content::new(
+                                ComponentId(3),
+                                StackContent::horizontal(
+                                    12.,
+                                    vec![
+                                        Content::new(ComponentId(4), TextContent::label("General")),
+                                        Content::new(SEARCH, {
+                                            let mut field = TextFieldContent::inline(
+                                                "Search settings",
+                                                "",
+                                                12.,
+                                            );
+                                            field.set_placeholder(Some("Search settings".into()));
+                                            field
+                                        }),
+                                    ],
+                                )
+                                .with_flexible_child(SEARCH),
+                            ),
+                            Content::new(ComponentId(5), TextContent::new("Settings Body")),
+                        ),
+                    ),
+                )
+                .unwrap()
+                .window_header(ComponentId(1))
+                .search_entry(SEARCH)
+                .content_padding(16.);
+                let mut host = AppWindow::from_containers(
+                    vec![nav.into(), detail.into()],
+                    crate::PresentationOptions::new("detail").nav_bar("nav"),
+                )
+                .unwrap()
+                .into_host(false);
+                assert!(host.mount_columns());
+                let mock = MockEventWindow::new(Rect::new(0., 0., width, 540.));
+                host.layout.container_window_boundary = Some(48.);
+
+                // 1. Expanded: Back & Forward are to the LEFT of detail's WindowHeaderContent.
+                mock.draw_host(&mut host).unwrap();
+                let expanded_header = host.panel_mgr.panels[1]
+                    .local
+                    .as_ref()
+                    .unwrap()
+                    .header_frames
+                    .unwrap()[0];
+                let expanded_ax = mock.accessibility_publication().unwrap();
+                let expanded_back = expanded_ax
+                    .nodes()
+                    .iter()
+                    .find(|n| n.label == "<")
+                    .expect("expanded Back button")
+                    .frame;
+                let expanded_fwd = expanded_ax
+                    .nodes()
+                    .iter()
+                    .find(|n| n.label == ">")
+                    .expect("expanded Forward button")
+                    .frame;
+                assert!(
+                    expanded_back.origin.x + expanded_back.size.width
+                        <= expanded_header.min_x() as f64 + 1.0
+                        && expanded_fwd.origin.x + expanded_fwd.size.width
+                            <= expanded_header.min_x() as f64 + 1.0,
+                    "expanded nav buttons must sit left of WindowHeaderContent"
+                );
+
+                // 2. Collapse sidebar: Back & Forward stay anchored immediately right of Show NavBar,
+                // strictly to the LEFT of WindowHeaderContent and Search settings!
+                host.toggle_visibility(0).unwrap();
+                mock.draw_host(&mut host).unwrap();
+                let collapsed_header = host.panel_mgr.panels[1]
+                    .local
+                    .as_ref()
+                    .unwrap()
+                    .header_frames
+                    .unwrap()[0];
+                let collapsed_ax = mock.accessibility_publication().unwrap();
+                let toggle = collapsed_ax
+                    .nodes()
+                    .iter()
+                    .find(|n| n.label == "Show NavBar")
+                    .expect("Show NavBar toggle")
+                    .frame;
+                let back = collapsed_ax
+                    .nodes()
+                    .iter()
+                    .find(|n| n.label == "<")
+                    .expect("retained Back button")
+                    .frame;
+                let fwd = collapsed_ax
+                    .nodes()
+                    .iter()
+                    .find(|n| n.label == ">")
+                    .expect("retained Forward button")
+                    .frame;
+                let search = collapsed_ax
+                    .nodes()
+                    .iter()
+                    .find(|n| n.label == "Search settings")
+                    .expect("Search settings field")
+                    .frame;
+
+                assert!(
+                    back.origin.x >= toggle.origin.x + toggle.size.width - 0.5,
+                    "retained Back ({back:?}) must sit immediately right of sidebar toggle ({toggle:?})"
+                );
+                assert!(
+                    fwd.origin.x >= back.origin.x + back.size.width - 0.5,
+                    "retained Forward ({fwd:?}) must follow Back ({back:?})"
+                );
+                assert!(
+                    fwd.origin.x + fwd.size.width <= collapsed_header.min_x() as f64 + 0.5,
+                    "retained Back/Forward ({fwd:?}) must stay LEFT of WindowHeaderContent ({collapsed_header:?}), never at trailing edge (width={width}, capsule={use_capsule})"
+                );
+                assert!(
+                    fwd.origin.x + fwd.size.width <= search.origin.x + 0.5,
+                    "retained navigation controls must stay left of Search settings ({search:?})"
+                );
+
+                // Verify declarations carry Navigation placement in WINDOW_BUSINESS.
+                let decls = host.presentation_toolbar_declarations();
+                let nav_decls: Vec<_> = decls[1]
+                    .iter()
+                    .filter(|d| {
+                        matches!(
+                            d.source,
+                            crate::window_toolbar::Source::Panel { index: 0, .. }
+                        )
+                    })
+                    .collect();
+                assert!(!nav_decls.is_empty());
+                assert!(
+                    nav_decls.iter().all(|d| {
+                        d.placement == tekes_ui_controls::composition::ToolbarPlacement::Navigation
+                    }),
+                    "retained nav_bar declarations must keep ToolbarPlacement::Navigation"
+                );
+
+                // Click retained Back & Forward buttons and verify command dispatch.
+                for rect in [back, fwd] {
+                    let pt = ax_center(rect);
+                    for kind in [
+                        MouseEventKind::Down {
+                            button: MouseButton::Left,
+                            click_count: 1,
+                        },
+                        MouseEventKind::Up {
+                            button: MouseButton::Left,
+                            click_count: 1,
+                        },
+                    ] {
+                        host.handle_non_settings_event(mouse_event(kind, pt.x, pt.y), &mock)
+                            .unwrap();
+                    }
+                }
+                assert_eq!(commands.borrow().as_slice(), &[10, 11]);
+            }
+        }
     }
 
     #[test]

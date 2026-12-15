@@ -223,18 +223,15 @@ pub(crate) fn menu_popup_geometry(
         natural.width,
         (rows_height + header_height + header_gap).max(0.0),
     );
-    let viewport_height = if viewport.size.height.is_finite() {
-        viewport.size.height.max(0.0)
-    } else {
-        0.0
-    };
-    let below = (viewport.max_y() - anchor.max_y() - gap).clamp(0.0, viewport_height);
-    let above = (anchor.min_y() - gap - viewport.min_y()).clamp(0.0, viewport_height);
+    let safe = crate::feedback_view::safe_overlay_viewport(viewport);
+    let safe_height = safe.size.height;
+    let below = (safe.max_y() - anchor.max_y() - gap).clamp(0.0, safe_height);
+    let above = (anchor.min_y() - gap - safe.min_y()).clamp(0.0, safe_height);
     let available = below.max(above);
     let first = row_heights.first().copied().unwrap_or(0.0);
     let minimum = first + inset * 2.0 + header_height + header_gap;
     let limit = if beside || available < minimum {
-        viewport.size.height
+        safe_height
     } else {
         available
     };
@@ -456,14 +453,17 @@ impl MenuView {
         max_ceiling: Option<f32>,
     ) -> Rect {
         let inset = menu_popup_inset();
+        let safe_width = crate::feedback_view::safe_overlay_viewport(viewport)
+            .size
+            .width;
         let limit = match max_ceiling {
-            Some(ceiling) => menu_max_width_limit(viewport.size.width, ceiling),
-            None => menu_width_limit(viewport.size.width),
+            Some(ceiling) => menu_max_width_limit(safe_width, ceiling),
+            None => menu_width_limit(safe_width),
         };
         let width = Self::preferred_menu_width_bounded(
             text,
             labels,
-            viewport.size.width,
+            safe_width,
             role,
             compact,
             None,

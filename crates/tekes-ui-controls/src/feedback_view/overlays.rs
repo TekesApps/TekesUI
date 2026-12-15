@@ -832,6 +832,28 @@ impl PopoverView {
         (self.active && !self.disabled).then_some(self.logical_dismiss_frame?)
     }
 }
+pub(crate) fn overlay_viewport_margin() -> f32 {
+    proposal::metric("spacing", "space-regular")
+        .unwrap_or(tekes_ui_tokens::Spacing::Regular.value())
+}
+
+pub(crate) fn safe_overlay_viewport(viewport: Rect) -> Rect {
+    if !finite_rect(viewport) {
+        return Rect::default();
+    }
+    let width = viewport.size.width.max(0.);
+    let height = viewport.size.height.max(0.);
+    let margin = overlay_viewport_margin();
+    let inset_x = margin.min(width * 0.25);
+    let inset_y = margin.min(height * 0.25);
+    Rect::new(
+        viewport.min_x() + inset_x,
+        viewport.min_y() + inset_y,
+        (width - inset_x * 2.).max(0.),
+        (height - inset_y * 2.).max(0.),
+    )
+}
+
 pub(crate) fn place_overlay(anchor: Rect, size: Size, viewport: Rect, gap: f32) -> Rect {
     if !finite_rect(anchor)
         || !finite_rect(viewport)
@@ -840,33 +862,30 @@ pub(crate) fn place_overlay(anchor: Rect, size: Size, viewport: Rect, gap: f32) 
     {
         return Rect::default();
     }
+    let safe = safe_overlay_viewport(viewport);
     let w = if size.width.is_finite() {
-        size.width.max(0.).min(viewport.size.width.max(0.))
+        size.width.max(0.).min(safe.size.width.max(0.))
     } else {
         0.
     };
     let h = if size.height.is_finite() {
-        size.height.max(0.).min(viewport.size.height.max(0.))
+        size.height.max(0.).min(safe.size.height.max(0.))
     } else {
         0.
     };
     let below = anchor.max_y() + gap;
     let above = anchor.min_y() - gap - h;
-    let y = if below + h <= viewport.max_y() {
+    let y = if below + h <= safe.max_y() {
         below
-    } else if above >= viewport.min_y() {
+    } else if above >= safe.min_y() {
         above
     } else {
-        below.min((viewport.max_y() - h).max(viewport.min_y()))
+        below.min((safe.max_y() - h).max(safe.min_y()))
     };
-    let x = anchor.min_x().clamp(
-        viewport.min_x(),
-        (viewport.max_x() - w).max(viewport.min_x()),
-    );
-    let y = y.clamp(
-        viewport.min_y(),
-        (viewport.max_y() - h).max(viewport.min_y()),
-    );
+    let x = anchor
+        .min_x()
+        .clamp(safe.min_x(), (safe.max_x() - w).max(safe.min_x()));
+    let y = y.clamp(safe.min_y(), (safe.max_y() - h).max(safe.min_y()));
     Rect::new(x, y, w, h)
 }
 
@@ -881,11 +900,12 @@ fn place_popover(
     if placement == PopoverPlacement::Below || below.is_empty() {
         return below;
     }
+    let safe = safe_overlay_viewport(viewport);
     let right = anchor.max_x() + gap;
     let left = anchor.min_x() - gap - below.size.width;
-    let x = if right + below.size.width <= viewport.max_x() {
+    let x = if right + below.size.width <= safe.max_x() {
         right
-    } else if left >= viewport.min_x() {
+    } else if left >= safe.min_x() {
         left
     } else {
         right
@@ -900,12 +920,12 @@ fn place_popover(
     };
     Rect::new(
         x.clamp(
-            viewport.min_x(),
-            (viewport.max_x() - below.size.width).max(viewport.min_x()),
+            safe.min_x(),
+            (safe.max_x() - below.size.width).max(safe.min_x()),
         ),
         y.clamp(
-            viewport.min_y(),
-            (viewport.max_y() - below.size.height).max(viewport.min_y()),
+            safe.min_y(),
+            (safe.max_y() - below.size.height).max(safe.min_y()),
         ),
         below.size.width,
         below.size.height,

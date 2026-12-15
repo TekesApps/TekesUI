@@ -146,7 +146,8 @@ pub fn layout_measured_children_with_direction(
         .collect();
     let total_main: f32 = main_sizes.iter().sum();
     let requested_gap = finite_nonnegative(gap);
-    let gaps = children.len().saturating_sub(1);
+    let participating_count = main_sizes.iter().filter(|&&size| size > 0.0).count();
+    let gaps = participating_count.saturating_sub(1);
     let gap = if gaps == 0 {
         0.0
     } else {
@@ -175,11 +176,15 @@ pub fn layout_measured_children_with_direction(
     } else {
         None
     };
+    let mut placed_participating = false;
     let frames: Vec<Rect> = children
         .iter()
         .zip(sizes)
         .zip(main_sizes)
         .map(|((child, size), main_size)| {
+            if main_size > 0.0 && placed_participating {
+                cursor += distributed_gap;
+            }
             let cross_size = if horizontal { size.height } else { size.width };
             let cross_offset = match effective_cross_alignment {
                 CrossAxisAlignment::Leading => 0.0,
@@ -216,7 +221,10 @@ pub fn layout_measured_children_with_direction(
                     size.height,
                 )
             };
-            cursor += main_size + distributed_gap;
+            if main_size > 0.0 {
+                cursor += main_size;
+                placed_participating = true;
+            }
             frame
         })
         .collect();
@@ -756,13 +764,31 @@ mod tests {
             },
         );
         assert_eq!(result[0].frame, Rect::new(0.0, 10.0, 0.0, 0.0));
-        assert_eq!(result[1].frame, Rect::new(30.0, 6.0, 10.0, 8.0));
+        assert_eq!(result[1].frame, Rect::new(0.0, 6.0, 10.0, 8.0));
         assert!(result.iter().all(|item| {
             item.frame.origin.x.is_finite()
                 && item.frame.origin.y.is_finite()
                 && item.frame.size.width.is_finite()
                 && item.frame.size.height.is_finite()
         }));
+        let distributed = layout_measured_children(
+            Rect::new(0.0, 0.0, 40.0, 20.0),
+            crate::extended::Axis::Horizontal,
+            &[
+                MeasuredChild::new(Size::new(6.0, 8.0)),
+                MeasuredChild::new(Size::new(f32::NAN, -2.0)),
+                MeasuredChild::new(Size::new(10.0, 8.0)),
+            ],
+            f32::INFINITY,
+            tekes_ui_tokens::proposal::layout::ROW,
+            AlignmentOverride {
+                main_axis: Some(MainAxisDistribution::SpaceBetween),
+                cross_axis: None,
+            },
+        );
+        assert_eq!(distributed[0].frame, Rect::new(0.0, 6.0, 6.0, 8.0));
+        assert_eq!(distributed[1].frame, Rect::new(6.0, 10.0, 0.0, 0.0));
+        assert_eq!(distributed[2].frame, Rect::new(30.0, 6.0, 10.0, 8.0));
     }
 
     #[test]

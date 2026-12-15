@@ -730,7 +730,11 @@ fn menu_rows_use_selected_fill_without_strokes_and_keep_popup_and_keyboard_focus
 #[test]
 fn menu_row_measurement_uses_actual_focus_safe_inner_width() {
     let inset = menu_row_horizontal_inset(&mut FixedText, proposal::TextRole::UiBody);
-    let current_label_width = 120.0 - menu_popup_inset() * 2.0 - inset * 2.0;
+    let viewport = Rect::new(0.0, 0.0, 120.0, 260.0);
+    let popup_width = crate::feedback_view::safe_overlay_viewport(viewport)
+        .size
+        .width;
+    let current_label_width = popup_width - menu_popup_inset() * 2.0 - inset * 2.0;
     let mut view = MenuView::new(1);
     view.show(1);
     let mut scene = Scene::new();
@@ -742,7 +746,7 @@ fn menu_row_measurement_uses_actual_focus_safe_inner_width() {
             },
             &["abcdefghijklmnopq"],
             Rect::new(12.0, 12.0, 120.0, 34.0),
-            Rect::new(0.0, 0.0, 120.0, 260.0),
+            viewport,
             None,
             palette(),
             proposal::TextRole::UiBody,

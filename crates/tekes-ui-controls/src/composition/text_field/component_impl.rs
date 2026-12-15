@@ -465,7 +465,11 @@ impl Component for TextFieldContent {
                     .as_ref()
                     .expect("populated placeholder cache")
                     .paragraph;
-                let base = paragraph.origin_in(inner, !multiline);
+                let center_vertically = !multiline
+                    || ((self.surface.center_when_shorter
+                        || matches!(self.viewport, TextViewport::Grow { .. }))
+                        && (paragraph.height as f32) < inner.size.height);
+                let base = paragraph.origin_in(inner, center_vertically);
                 let align_dx = if !multiline && alignment != crate::TextSurfaceAlignment::Leading {
                     (inner.size.width
                         - paragraph.width as f32
@@ -537,9 +541,11 @@ impl Component for TextFieldContent {
                     self.surface.origin().y
                         + self.surface.caret_doc(self.surface.input.caret).min_y()
                 } else {
-                    paragraph
-                        .origin_in(self.surface.inner, !self.surface.input.multiline)
-                        .y
+                    let center_vertically = !self.surface.input.multiline
+                        || ((self.surface.center_when_shorter
+                            || matches!(self.viewport, TextViewport::Grow { .. }))
+                            && (paragraph.height as f32) < self.surface.inner.size.height);
+                    paragraph.origin_in(self.surface.inner, center_vertically).y
                 };
                 let origin = Point::new(caret.min_x().round(), caret_y.round());
                 scene.push_clip(visible);

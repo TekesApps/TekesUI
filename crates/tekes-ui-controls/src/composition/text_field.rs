@@ -1403,6 +1403,7 @@ impl TextFieldContent {
     }
 
     fn layout_surface(&mut self, t: &mut dyn ButtonTextRenderer, slot: Rect, c: Rect) {
+        self.surface.center_when_shorter = matches!(self.viewport, TextViewport::Grow { .. });
         let scale = t.backing_scale();
         if let Some(host) = t.text_surface_host() {
             let type_scale = host.type_scale();

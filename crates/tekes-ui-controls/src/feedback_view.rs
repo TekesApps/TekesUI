@@ -414,10 +414,10 @@ pub use fields::{
     FieldLayout, FieldPresentation, FieldView, NumberFieldEvent, NumberFieldLayout, NumberFieldView,
 };
 pub use notices::{BannerView, ToastView};
-pub(crate) use overlays::place_overlay;
 pub use overlays::{
     OverlayEvent, OverlayLayout, PopoverPlacement, PopoverView, TooltipEvent, TooltipView,
 };
+pub(crate) use overlays::{place_overlay, safe_overlay_viewport};
 pub use status_and_empty::{EmptyStateView, ProgressView, SkeletonView, StatusBadgeView};
 
 #[cfg(test)]

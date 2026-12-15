@@ -135,7 +135,10 @@ pub use tekes_ui_text::{
 mod link;
 pub use link::LinkContent;
 mod tab_strip;
-pub use tab_strip::{TAB_TITLE_MAX_WIDTH, TabStripContent, TabStripIntent, TabStripItem};
+pub use tab_strip::{
+    TAB_INACTIVE_MIN_TITLE_WIDTH, TAB_TITLE_MAX_WIDTH, TabStripContent, TabStripIntent,
+    TabStripItem,
+};
 mod navigation;
 pub use navigation::{BreadcrumbContent, CommandPaletteContent, TabItem, TabsContent};
 mod menu;
