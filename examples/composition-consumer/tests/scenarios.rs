@@ -2782,8 +2782,15 @@ fn public_menu_measurement_reserves_real_text_rows_without_a_paint_probe() {
         "Review changes in the workspace",
         "A final choice",
     ];
+    let margin = proposal::metric("spacing", "space-regular").unwrap();
     for width in [180., 320.] {
-        let size = MenuView::measure(&mut text, &labels, width, proposal::TextRole::UiBody, false);
+        let size = MenuView::measure(
+            &mut text,
+            &labels,
+            (width - margin * 2.).max(0.),
+            proposal::TextRole::UiBody,
+            false,
+        );
         let mut menu = Menu::new(labels.len());
         menu.open = true;
         let mut view = MenuView::new_external();
@@ -2803,6 +2810,7 @@ fn public_menu_measurement_reserves_real_text_rows_without_a_paint_probe() {
             .unwrap();
         assert_eq!(layout.popup.size, size);
         assert!(size.height > 0.);
+        assert!(layout.popup.min_x() >= margin && layout.popup.max_x() <= width - margin);
         assert!(layout.popup.min_y() >= 88.);
         assert!(layout.items.iter().all(|item| item.visible.is_some()));
     }

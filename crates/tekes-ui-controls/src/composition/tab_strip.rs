@@ -5,6 +5,8 @@ use crate::layout_view::TabsView;
 
 /// Maximum natural title width; close chrome and control insets are additional.
 pub const TAB_TITLE_MAX_WIDTH: f32 = 160.;
+/// Minimum compressed title width for inactive tabs before horizontal scroll overflow.
+pub const TAB_INACTIVE_MIN_TITLE_WIDTH: f32 = 48.;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TabStripIntent {
     pub key: ComponentId,
@@ -30,6 +32,7 @@ pub struct TabStripContent {
     gap: f32,
     intent: Option<TabStripIntent>,
     title_max_width: f32,
+    compression_budget: Option<f32>,
 }
 impl TabStripContent {
     pub fn with_compact(mut self, compact: bool) -> Self {
@@ -55,6 +58,18 @@ impl TabStripContent {
     }
     pub fn title_max_width(&self) -> f32 {
         self.title_max_width
+    }
+    /// Optional total strip width budget used to gracefully compress inactive
+    /// tab titles (with ellipsis) before resorting to horizontal scroll clipping.
+    pub fn with_compression_budget(mut self, budget: Option<f32>) -> Self {
+        self.set_compression_budget(budget);
+        self
+    }
+    pub fn set_compression_budget(&mut self, budget: Option<f32>) {
+        self.compression_budget = budget.filter(|width| width.is_finite() && *width >= 0.);
+    }
+    pub fn compression_budget(&self) -> Option<f32> {
+        self.compression_budget
     }
     pub fn new(items: Vec<TabStripItem>, selected: usize) -> Self {
         let mut view = TabsView::new(items.len());
@@ -83,6 +98,7 @@ impl TabStripContent {
             gap: 0.,
             intent: None,
             title_max_width: TAB_TITLE_MAX_WIDTH,
+            compression_budget: None,
         }
     }
     /// Use the shared Toolbar row and outer-spacing contract.
@@ -114,7 +130,7 @@ impl TabStripContent {
             TabsView::lane_gap()
         };
         self.gap = gap;
-        self.sizes = self
+        let mut sizes: Vec<Size> = self
             .children
             .iter_mut()
             .map(|child| {
@@ -125,23 +141,59 @@ impl TabStripContent {
             .collect();
         let close = TabsView::close_width_for(text, self.toolbar)
             + TabsView::close_gap_for(text, self.toolbar);
-        self.lanes = self
-            .sizes
+        let lane_for = |text: &mut dyn ButtonTextRenderer, size: Size, closable: bool| {
+            crate::ButtonModel::measure_content(
+                text,
+                size,
+                f32::MAX,
+                ButtonSize::Body,
+                proposal::TextRole::UiBody,
+            )
+            .width
+                + gap
+                + if closable { close } else { 0. }
+        };
+        let mut lanes: Vec<f32> = sizes
             .iter()
             .zip(&self.closable)
-            .map(|(size, closable)| {
-                crate::ButtonModel::measure_content(
-                    text,
-                    *size,
-                    f32::MAX,
-                    ButtonSize::Body,
-                    proposal::TextRole::UiBody,
-                )
-                .width
-                    + gap
-                    + if *closable { close } else { 0. }
-            })
+            .map(|(size, closable)| lane_for(text, *size, *closable))
             .collect();
+        if let Some(budget) = self.compression_budget
+            && !lanes.is_empty()
+        {
+            let total = lanes.iter().sum::<f32>() - gap;
+            let excess = total - budget;
+            if excess > 0. {
+                let selected = self.view.selected();
+                let body = proposal::TextRole::UiBody;
+                let scale = (text.resolved_font_size(body) / body.style().size).max(0.5);
+                let min_title = TAB_INACTIVE_MIN_TITLE_WIDTH * scale;
+                let slacks: Vec<f32> = sizes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, size)| {
+                        if index == selected {
+                            0.
+                        } else {
+                            let floor = size.width.min(min_title);
+                            (size.width - floor).max(0.)
+                        }
+                    })
+                    .collect();
+                let total_slack: f32 = slacks.iter().sum();
+                if total_slack > 0. {
+                    let ratio = (excess / total_slack).min(1.);
+                    for (index, slack) in slacks.into_iter().enumerate() {
+                        if slack > 0. {
+                            sizes[index].width = (sizes[index].width - slack * ratio).max(0.);
+                            lanes[index] = lane_for(text, sizes[index], self.closable[index]);
+                        }
+                    }
+                }
+            }
+        }
+        self.sizes = sizes;
+        self.lanes = lanes;
         self.height = if self.toolbar {
             crate::toolbar::tab_geometry(text).1
         } else {

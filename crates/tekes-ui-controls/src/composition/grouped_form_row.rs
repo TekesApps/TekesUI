@@ -799,6 +799,9 @@ mod tests {
             ComponentId(16),
             crate::composition::MenuContent::new("System", vec!["System".into(), "Light".into()]),
         );
+        let expected_height = proposal::metric("size", "c-row-min-height").unwrap()
+            + GroupedFormRowContent::padding().height * 2.;
+        assert_eq!(GroupedFormRowContent::padding().height, 12.0);
         for value in [checkbox, switch, select, radio, field_val, menu_val] {
             let mut form_row = GroupedFormRowContent::new(
                 "Setting",
@@ -808,7 +811,7 @@ mod tests {
             let measured = form_row
                 .measure(&mut CanonicalText, Size::new(560., 400.))
                 .size;
-            assert_eq!(measured.height, 40.0);
+            assert_eq!(measured.height, expected_height);
         }
     }
 }

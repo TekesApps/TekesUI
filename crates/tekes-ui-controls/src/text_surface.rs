@@ -423,6 +423,10 @@ pub struct TextSurface {
     /// focus ring so the focus stroke never collides with glyphs.
     pub(crate) content_focus_clearance: f32,
     pub(crate) alignment: TextSurfaceAlignment,
+    /// Vertically center multiline content while shaped paragraph height is
+    /// shorter than `inner.size.height` (used by `TextViewport::Grow` so 0–1
+    /// line editors align optically with adjacent controls).
+    pub(crate) center_when_shorter: bool,
     /// Soft wrapping for multiline text. Single-line editing remains unwrapped.
     /// Scroll axes remain configurable on the original `scroll` model.
     pub(crate) wrap: bool,
@@ -501,6 +505,7 @@ impl TextSurface {
             content_focus_radius: None,
             content_focus_clearance: proposal::metric("spacing", "space-micro").unwrap_or(2.0),
             alignment: TextSurfaceAlignment::Leading,
+            center_when_shorter: false,
             wrap: true,
             scroll,
             paragraph: None,
@@ -1511,9 +1516,16 @@ impl TextSurface {
         })
     }
 
+    pub(crate) fn should_center_vertically(&self, paragraph_height: f32) -> bool {
+        !self.input.multiline
+            || (self.center_when_shorter
+                && paragraph_height.is_finite()
+                && paragraph_height < self.inner.size.height)
+    }
+
     pub fn origin(&self) -> Point {
         let base = self.paragraph.as_ref().map_or(self.inner.origin, |p| {
-            p.origin_in(self.inner, !self.input.multiline)
+            p.origin_in(self.inner, self.should_center_vertically(p.height as f32))
         });
         let doc_origin = self.geometry().content_origin();
         let alignment = if !self.input.multiline && self.alignment != TextSurfaceAlignment::Leading

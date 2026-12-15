@@ -1906,7 +1906,7 @@
       {
         "name": "space-grouped-form-row-block",
         "usage": "Grouped form row vertical inset around its label/control; natural content height and the shared row minimum still apply",
-        "value": "{space-tight}"
+        "value": "{space-relaxed}"
       }
     ]
   },

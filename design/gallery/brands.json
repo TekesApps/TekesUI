@@ -55,7 +55,7 @@
     "design/brand/wheat.json": "a998867d0ea6926465d7f82a3e0e03239ac358b93a76e5edadc51a8ad672b11a",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-blue.json": "e89eb95c16e4e2c964588b2a7eab7e24364e183b493cf3859f7bc7da7ab230bd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-clay.json": "c5a2160d582d90e0488810e66a6b7185c6bb3ff84876eed468c84a1d7e85ca52",
-    "design/source/base.tokens.json": "560ba582f62df653f8808e0cb656bf8e8bd28fa21fa3bd38feabea9f9861884e",
+    "design/source/base.tokens.json": "092b2f377baf44737d576ea20fec7cec0e8745fc80c6bdf2566f154c7da312df",
     "design/source/contrast-pairs.json": "bc993aa85becd40078092dd688f1376cd68611009ba4a4d1a14ee86287e6aa44",
     "design/source/token-metadata.json": "a690cb064499bd080ad36f16c8cc5e2c60d81647a99720279bc3a300c0855057",
     "design/source/tokens.schema.json": "629e8e76a0a7c1cfddae735c6af6806e846eb32026009a9c20e902b207346429",
