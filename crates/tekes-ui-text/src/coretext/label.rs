@@ -1,7 +1,7 @@
 //! Reuse native CoreText shaping/truncation, font registration and glyph output.
 use super::shaper::{
-    CoreTextShaper, apply_label_foregrounds, grapheme_len_at, line_height, line_metrics, runs_of,
-    typeset,
+    CoreTextShaper, apply_label_foregrounds, base_line_height, grapheme_len_at, line_height,
+    line_metrics, normalize_paragraph_lines, runs_of, typeset,
 };
 use crate::{
     LabelLayout, LabelOptions, LabelOverflow, Line, ShapeOptions, TextStyle, TypographyOptions,
@@ -54,7 +54,7 @@ fn empty_line(template: &Line, base: &CTFont) -> Line {
         ascent: m.ascent,
         descent: m.descent,
         leading: m.leading,
-        height: line_height(&m),
+        height: line_height(&m).max(base_line_height(base)),
         top: 0.,
         baseline_y: m.ascent,
         width: 0.,
@@ -316,13 +316,10 @@ impl CoreTextShaper {
                 break;
             }
         }
-        let mut y = 0.;
-        for line in &mut paragraph.lines {
-            line.top = y;
-            line.baseline_y = y + line.ascent;
-            y += line.height + spacing;
-        }
-        paragraph.height = paragraph.default_line_height.max(y - spacing);
+        let (default_line_height, height) =
+            normalize_paragraph_lines(&mut paragraph.lines, &base, spacing);
+        paragraph.default_line_height = paragraph.default_line_height.max(default_line_height);
+        paragraph.height = paragraph.default_line_height.max(height);
         paragraph.width = paragraph.lines.iter().map(|l| l.width).fold(0., f64::max);
         let measured = available.map_or(paragraph.width, |w| paragraph.width.min(w));
         elided.retain(|r: &Range<usize>| r.start < r.end);

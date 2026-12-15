@@ -147,4 +147,42 @@ impl Paragraph {
             .map(|r| r.glyphs.len())
             .sum()
     }
+
+    /// Enforce a role/design-system minimum line-height floor across every line
+    /// in the paragraph while keeping baseline offsets uniform across mixed-script lines.
+    pub fn with_min_line_height(mut self, minimum: f64, line_spacing: f64) -> Self {
+        if !minimum.is_finite() || minimum <= 0.0 {
+            return self;
+        }
+        let spacing = if line_spacing.is_finite() {
+            line_spacing.max(0.0)
+        } else {
+            0.0
+        };
+        let uniform_height = self
+            .lines
+            .iter()
+            .map(|l| l.height)
+            .fold(self.default_line_height.max(minimum), f64::max);
+        let uniform_ascent = self.lines.iter().map(|l| l.ascent).fold(0.0_f64, f64::max);
+        let uniform_descent = self.lines.iter().map(|l| l.descent).fold(0.0_f64, f64::max);
+        let baseline_offset =
+            (uniform_height - uniform_ascent - uniform_descent).max(0.0) * 0.5 + uniform_ascent;
+        let mut top = 0.0;
+        let count = self.lines.len();
+        for (idx, line) in self.lines.iter_mut().enumerate() {
+            line.top = top;
+            line.height = uniform_height;
+            line.ascent = uniform_ascent;
+            line.descent = uniform_descent;
+            line.baseline_y = top + baseline_offset;
+            top += uniform_height;
+            if idx + 1 < count {
+                top += spacing;
+            }
+        }
+        self.default_line_height = uniform_height;
+        self.height = uniform_height.max(top);
+        self
+    }
 }

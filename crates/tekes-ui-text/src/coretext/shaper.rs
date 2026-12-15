@@ -24,10 +24,13 @@ use std::ops::Range;
 use std::ptr::NonNull;
 
 use objc2_core_foundation::{
-    CFArray, CFDictionary, CFMutableAttributedString, CFRange, CFRetained, CFString, CGPoint,
-    CGSize,
+    CFArray, CFDictionary, CFMutableAttributedString, CFNumber, CFRange, CFRetained, CFString,
+    CGPoint, CGSize,
 };
-use objc2_core_text::{CTFont, CTLine, CTRun, CTRunStatus, CTTypesetter, kCTFontAttributeName};
+use objc2_core_text::{
+    CTFont, CTFontSymbolicTraits, CTLine, CTRun, CTRunStatus, CTTypesetter, kCTFontAttributeName,
+    kCTKernAttributeName,
+};
 
 use super::fonts::CoreTextFonts;
 use crate::model::{
@@ -42,6 +45,68 @@ use tekes_ui_scene::FontKey;
 const MIN_WIDTH: f64 = 1.0;
 /// 不换行时传给断行函数的宽度。
 const UNBOUNDED_WIDTH: f64 = 1.0e7;
+/// Font-size minimum line-height floor ratio applied when a face's natural
+/// `ascent + descent + leading` is abnormally tight (keeps 13pt SF at 16pt).
+const MIN_LINE_HEIGHT_RATIO: f64 = 1.2;
+/// Negative kerning ratios (in em) applied to full-width CJK punctuation with
+/// excessive trailing whitespace in proportional prose.
+const CJK_STOP_KERN_EM: f64 = -0.35;
+const CJK_COLON_KERN_EM: f64 = -0.25;
+
+fn cjk_punctuation_kern_ratio(ch: char) -> Option<f64> {
+    match ch {
+        '、' | '，' | '。' => Some(CJK_STOP_KERN_EM),
+        '：' | '；' | '！' => Some(CJK_COLON_KERN_EM),
+        _ => None,
+    }
+}
+
+fn font_is_monospace(font: &CTFont) -> bool {
+    // SAFETY: read-only symbolic traits query on a valid CTFont.
+    unsafe {
+        font.symbolic_traits()
+            .contains(CTFontSymbolicTraits::TraitMonoSpace)
+    }
+}
+
+fn apply_cjk_punctuation_compression(
+    attributed: &CFMutableAttributedString,
+    text: &str,
+    font: &CTFont,
+) {
+    if font_is_monospace(font) {
+        return;
+    }
+    // SAFETY: read-only point size query on a valid CTFont.
+    let size = unsafe { font.size() };
+    if !size.is_finite() || size <= 0.0 {
+        return;
+    }
+    let stop_kern = CFNumber::new_f64(size * CJK_STOP_KERN_EM);
+    let colon_kern = CFNumber::new_f64(size * CJK_COLON_KERN_EM);
+    let mut utf16_offset = 0isize;
+    for ch in text.chars() {
+        let len = ch.len_utf16() as isize;
+        if let Some(ratio) = cjk_punctuation_kern_ratio(ch) {
+            let kern = if ratio == CJK_STOP_KERN_EM {
+                &stop_kern
+            } else {
+                &colon_kern
+            };
+            // SAFETY: `utf16_offset..utf16_offset + len` is inside `attributed`
+            // and `kCTKernAttributeName` takes a `CFNumber`.
+            unsafe {
+                CFMutableAttributedString::set_attribute(
+                    Some(attributed),
+                    CFRange::new(utf16_offset, len),
+                    Some(kCTKernAttributeName),
+                    Some(kern.as_ref()),
+                );
+            }
+        }
+        utf16_offset += len;
+    }
+}
 
 /// CoreText 排版器，同时实现 [`Shaper`] 与 [`FontFallback`]。
 #[derive(Clone, Debug, Default)]
@@ -107,13 +172,25 @@ impl CaretCache {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct RunSpan {
     start: usize,
     end: usize,
     is_rtl: bool,
     left: f64,
     right: f64,
+    /// Exact rendered glyph x-offsets by UTF-16 index for multi-glyph LTR
+    /// kerned runs, avoiding CoreText's half-kern split in `offset_for_string_index`.
+    kerned_glyph_x: Vec<(usize, f64)>,
+}
+
+fn run_has_kern(run: &CTRun) -> bool {
+    // SAFETY: read-only dictionary lookup on immutable CTRun attributes.
+    unsafe {
+        let attrs: CFRetained<CFDictionary> = run.attributes();
+        let key = kCTKernAttributeName as *const CFString as *const c_void;
+        !attrs.value(key).is_null()
+    }
 }
 
 fn line_run_spans(line: &CTLine, trailing_whitespace: f64) -> Vec<RunSpan> {
@@ -171,12 +248,37 @@ fn line_run_spans(line: &CTLine, trailing_whitespace: f64) -> Vec<RunSpan> {
         }
         let start = string_range.location as usize;
         let end = start + string_range.length as usize;
+        let is_rtl = status.contains(CTRunStatus::RightToLeft);
+        let mut kerned_glyph_x = Vec::new();
+        if !is_rtl && glyph_count > 1 && run_has_kern(&run) {
+            let count = glyph_count as usize;
+            let mut positions = vec![CGPoint { x: 0.0, y: 0.0 }; count];
+            let mut indices = vec![0isize; count];
+            // SAFETY: buffers match `glyph_count`; CFRange(0, 0) covers the whole run.
+            unsafe {
+                run.positions(
+                    CFRange::new(0, 0),
+                    NonNull::new(positions.as_mut_ptr()).unwrap(),
+                );
+                run.string_indices(
+                    CFRange::new(0, 0),
+                    NonNull::new(indices.as_mut_ptr()).unwrap(),
+                );
+            }
+            kerned_glyph_x.reserve(count);
+            for (pos, idx) in positions.into_iter().zip(indices) {
+                if idx >= 0 && pos.x.is_finite() {
+                    kerned_glyph_x.push((idx as usize, pos.x));
+                }
+            }
+        }
         spans.push(RunSpan {
             start,
             end,
-            is_rtl: status.contains(CTRunStatus::RightToLeft),
+            is_rtl,
             left,
             right,
+            kerned_glyph_x,
         });
     }
     spans
@@ -187,6 +289,8 @@ fn run_edge_for_index(line: &CTLine, run: &RunSpan, index: usize) -> f64 {
         if run.is_rtl { run.right } else { run.left }
     } else if index == run.end {
         if run.is_rtl { run.left } else { run.right }
+    } else if let Some(&(_, x)) = run.kerned_glyph_x.iter().find(|&&(i, _)| i == index) {
+        x.clamp(run.left, run.right)
     } else {
         // Strictly inside a single directional `CTRun`: primary offset is unambiguous.
         // SAFETY: `index` lies strictly within `run.start..run.end` of `line`.
@@ -350,6 +454,7 @@ pub(crate) fn typeset(text: &str, font: &CTFont) -> Typeset {
             Some(font.as_ref()),
         );
     }
+    apply_cjk_punctuation_compression(&attributed, text, font);
     // SAFETY: 属性字符串有效。
     let typesetter = unsafe { CTTypesetter::with_attributed_string(&attributed) };
     Typeset {
@@ -410,20 +515,36 @@ pub(crate) struct LineMetrics {
     pub trailing_whitespace: f64,
 }
 
+pub(crate) fn base_font_metrics(base: &CTFont) -> (f64, f64, f64, f64) {
+    // SAFETY: read-only font metric queries on a valid CTFont.
+    unsafe {
+        (
+            base.ascent(),
+            base.descent(),
+            base.leading().max(0.0),
+            base.size().max(0.0),
+        )
+    }
+}
+
 pub(crate) fn line_metrics(line: &CTLine, base: &CTFont) -> LineMetrics {
     let (mut ascent, mut descent, mut leading) = (0.0_f64, 0.0_f64, 0.0_f64);
     // SAFETY: 三个指针都指向本地变量。
     let width = unsafe { line.typographic_bounds(&mut ascent, &mut descent, &mut leading) };
     // SAFETY: 只读查询。
     let trailing_whitespace = unsafe { line.trailing_whitespace_width() };
+    let (base_ascent, base_descent, base_leading, _) = base_font_metrics(base);
     if ascent + descent <= 0.0 {
-        // 参照实现：只有 ascent + descent 不为正时才退回基础字体的度量。
-        // SAFETY: 只读查询。
-        unsafe {
-            ascent = base.ascent();
-            descent = base.descent();
-            leading = base.leading();
-        }
+        ascent = base_ascent;
+        descent = base_descent;
+        leading = base_leading;
+    } else {
+        // Keep every line at least as tall as the base font metrics and prevent
+        // fallback fonts (e.g. HiraginoSansGB's +0.5em lineGap) from injecting
+        // per-line leading spikes above the base font's own leading.
+        ascent = ascent.max(base_ascent);
+        descent = descent.max(base_descent);
+        leading = leading.max(0.0).min(base_leading);
     }
     LineMetrics {
         ascent,
@@ -438,10 +559,55 @@ pub(crate) fn line_height(m: &LineMetrics) -> f64 {
     (m.ascent + m.descent + m.leading.max(0.0)).ceil()
 }
 
-fn base_line_height(base: &CTFont) -> f64 {
-    // SAFETY: 只读查询。
-    let (a, d, l) = unsafe { (base.ascent(), base.descent(), base.leading()) };
-    (a + d + l.max(0.0)).ceil()
+pub(crate) fn base_line_height(base: &CTFont) -> f64 {
+    let (a, d, l, size) = base_font_metrics(base);
+    (a + d + l)
+        .ceil()
+        .max((size * MIN_LINE_HEIGHT_RATIO).ceil())
+}
+
+/// Normalize all lines of a shaped paragraph to a uniform line height (at least
+/// the base font's minimum floor) and a stable baseline offset so mixed
+/// Latin/CJK lines never jump vertically relative to pure-Latin lines.
+pub(crate) fn normalize_paragraph_lines(
+    lines: &mut [Line],
+    base: &CTFont,
+    line_spacing: f64,
+) -> (f64, f64) {
+    let (base_ascent, base_descent, base_leading, _) = base_font_metrics(base);
+    let min_height = base_line_height(base);
+    let mut uniform_ascent = base_ascent;
+    let mut uniform_descent = base_descent;
+    let mut uniform_leading = base_leading;
+    let mut uniform_height = min_height;
+    for line in lines.iter() {
+        uniform_ascent = uniform_ascent.max(line.ascent);
+        uniform_descent = uniform_descent.max(line.descent);
+        uniform_leading = uniform_leading.max(line.leading.max(0.0));
+        uniform_height = uniform_height.max(line.height);
+    }
+    let natural_height = (uniform_ascent + uniform_descent + uniform_leading).ceil();
+    uniform_height = uniform_height.max(natural_height);
+    let baseline_offset = if uniform_height > natural_height {
+        (uniform_height - uniform_ascent - uniform_descent).max(0.0) * 0.5 + uniform_ascent
+    } else {
+        uniform_ascent
+    };
+    let mut cursor_y = 0.0_f64;
+    let count = lines.len();
+    for (idx, line) in lines.iter_mut().enumerate() {
+        line.ascent = uniform_ascent;
+        line.descent = uniform_descent;
+        line.leading = uniform_leading;
+        line.height = uniform_height;
+        line.top = cursor_y;
+        line.baseline_y = cursor_y + baseline_offset;
+        cursor_y += uniform_height;
+        if idx + 1 < count {
+            cursor_y += line_spacing;
+        }
+    }
+    (uniform_height, uniform_height.max(cursor_y))
 }
 
 /// 取一行里的全部 CTRun。
@@ -686,6 +852,7 @@ impl CoreTextShaper {
         }
         let font = self.fonts.create_font(alternate);
         let alternate_font: &CTFont = &font;
+        let alternate_mono = font_is_monospace(alternate_font);
         for span in spans {
             // SAFETY: the checked ranges are inside this attributed string and
             // the alternate CTFont is retained while installing attributes.
@@ -696,6 +863,13 @@ impl CoreTextShaper {
                     Some(kCTFontAttributeName),
                     Some(alternate_font.as_ref()),
                 );
+                if alternate_mono {
+                    CFMutableAttributedString::remove_attribute(
+                        Some(&prepared.typeset.attributed),
+                        cf_range(span),
+                        Some(kCTKernAttributeName),
+                    );
+                }
             }
         }
         // SAFETY: the attributed string and its retained fonts are valid.
@@ -742,7 +916,6 @@ impl CoreTextShaper {
 
         let mut fonts_used = vec![self.fonts.info(base_key).expect("基础字体已登记")];
         let mut lines: Vec<Line> = Vec::new();
-        let mut cursor_y = 0.0_f64;
         let mut location = 0usize;
         let mut native_lines = Vec::new();
         while location < n {
@@ -801,22 +974,19 @@ impl CoreTextShaper {
                 descent: m.descent,
                 leading: m.leading,
                 height,
-                top: cursor_y,
-                baseline_y: cursor_y + m.ascent,
+                top: 0.0,
+                baseline_y: m.ascent,
                 width: m.width,
                 width_trimmed: m.width - m.trailing_whitespace,
                 runs,
             });
-            cursor_y += height + line_spacing;
             location += length;
             if display_viewport.is_some() {
                 native_lines.push(line);
             }
         }
         if n == 0 || text.ends_with(['\n', '\r', '\u{2028}', '\u{2029}']) {
-            // SAFETY: 只读查询。
-            let (ascent, descent, leading) =
-                unsafe { (base.ascent(), base.descent(), base.leading()) };
+            let (ascent, descent, leading, _) = base_font_metrics(base);
             lines.push(Line {
                 index: lines.len(),
                 utf16: n..n,
@@ -825,8 +995,8 @@ impl CoreTextShaper {
                 descent,
                 leading,
                 height: default_line_height,
-                top: cursor_y,
-                baseline_y: cursor_y + ascent,
+                top: 0.0,
+                baseline_y: ascent,
                 width: 0.0,
                 width_trimmed: 0.0,
                 runs: Vec::new(),
@@ -834,8 +1004,9 @@ impl CoreTextShaper {
                 graphemes: Vec::new(),
                 has_newline: false,
             });
-            cursor_y += default_line_height + line_spacing;
         }
+        let (default_line_height, height) =
+            normalize_paragraph_lines(&mut lines, base, line_spacing);
         if let Some(visible) = display_viewport {
             // Same interval and one-line overscan as push_paragraph_visible.
             let start = lines
@@ -847,7 +1018,6 @@ impl CoreTextShaper {
                 lines[i].runs = self.collect_runs(&native_lines[i], base_key, &mut fonts_used, n);
             }
         }
-        let height = default_line_height.max(cursor_y - line_spacing);
         let width = lines.iter().map(|l| l.width).fold(0.0, f64::max);
         Paragraph {
             lines,
