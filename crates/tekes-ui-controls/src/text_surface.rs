@@ -412,7 +412,21 @@ pub struct TextSurface {
     pub(crate) presentation: TextSurfacePresentation,
     /// Keyboard-origin focus decoration, independent of logical editing focus.
     pub(crate) focus_visible: bool,
+    /// Opt-in flag for embedded `Content` editors whose focus ring is delegated to
+    /// an enclosing host container (e.g. `PanelContent`) instead of painting a box
+    /// around the inner text surface.
+    pub(crate) delegate_focus_ring: bool,
+    /// Optional explicit corner radius for standalone `Content` focus rings
+    /// (e.g. concentric with an enclosing card via `CornerRadius::concentric`).
+    pub(crate) content_focus_radius: Option<f32>,
+    /// Clearance outset (logical pt) between `self.outer` and a standalone `Content`
+    /// focus ring so the focus stroke never collides with glyphs.
+    pub(crate) content_focus_clearance: f32,
     pub(crate) alignment: TextSurfaceAlignment,
+    /// Vertically center multiline content while shaped paragraph height is
+    /// shorter than `inner.size.height` (used by `TextViewport::Grow` so 0–1
+    /// line editors align optically with adjacent controls).
+    pub(crate) center_when_shorter: bool,
     /// Soft wrapping for multiline text. Single-line editing remains unwrapped.
     /// Scroll axes remain configurable on the original `scroll` model.
     pub(crate) wrap: bool,
@@ -487,7 +501,11 @@ impl TextSurface {
             input,
             presentation: TextSurfacePresentation::Field,
             focus_visible: false,
+            delegate_focus_ring: false,
+            content_focus_radius: None,
+            content_focus_clearance: proposal::metric("spacing", "space-micro").unwrap_or(2.0),
             alignment: TextSurfaceAlignment::Leading,
+            center_when_shorter: false,
             wrap: true,
             scroll,
             paragraph: None,
@@ -628,6 +646,34 @@ impl TextSurface {
     }
     pub fn set_focus_visible(&mut self, visible: bool) {
         self.focus_visible = visible;
+    }
+    pub fn delegates_focus_ring(&self) -> bool {
+        self.delegate_focus_ring
+    }
+    pub fn set_delegate_focus_ring(&mut self, delegate: bool) {
+        self.delegate_focus_ring = delegate;
+    }
+    pub fn content_focus_radius(&self) -> Option<f32> {
+        self.content_focus_radius
+    }
+    pub fn set_content_focus_radius(&mut self, radius: Option<f32>) {
+        self.content_focus_radius = radius.filter(|r| r.is_finite()).map(|r| r.max(0.0));
+    }
+    pub fn set_concentric_content_focus(&mut self, outer_radius: f32, inset: f32) {
+        self.content_focus_radius = Some(tekes_ui_tokens::CornerRadius::concentric(
+            outer_radius,
+            inset,
+        ));
+    }
+    pub fn content_focus_clearance(&self) -> f32 {
+        self.content_focus_clearance
+    }
+    pub fn set_content_focus_clearance(&mut self, clearance: f32) {
+        self.content_focus_clearance = if clearance.is_finite() {
+            clearance.max(0.0)
+        } else {
+            0.0
+        };
     }
     pub fn alignment(&self) -> TextSurfaceAlignment {
         self.alignment
@@ -1470,9 +1516,16 @@ impl TextSurface {
         })
     }
 
+    pub(crate) fn should_center_vertically(&self, paragraph_height: f32) -> bool {
+        !self.input.multiline
+            || (self.center_when_shorter
+                && paragraph_height.is_finite()
+                && paragraph_height < self.inner.size.height)
+    }
+
     pub fn origin(&self) -> Point {
         let base = self.paragraph.as_ref().map_or(self.inner.origin, |p| {
-            p.origin_in(self.inner, !self.input.multiline)
+            p.origin_in(self.inner, self.should_center_vertically(p.height as f32))
         });
         let doc_origin = self.geometry().content_origin();
         let alignment = if !self.input.multiline && self.alignment != TextSurfaceAlignment::Leading
@@ -2038,45 +2091,89 @@ impl TextSurface {
             scene.push_clip(background_clip);
         }
         if self.presentation == TextSurfacePresentation::Field {
-            // Fields express editing focus on their original edge. Keep one
-            // contour; editing focus uses the existing emphasis width in every
-            // theme. Explicit error ink retains priority over focus color.
+            // Normal themes render a refined resting border (`input-border`) and
+            // an accent-derived 1pt crisp stroke + 3pt translucent outer halo when
+            // focused. Increased-contrast themes retain >=3:1 resting borders and
+            // a single-edge 2pt opaque `border-focused` (or `status-failed`) contour.
             let editing_focus = focused && !self.input.disabled;
-            let boundary = if self.error {
-                proposal::control_boundary("error", theme.theme).expect("JSON text error boundary")
-            } else if editing_focus {
-                "border-focused"
-            } else {
-                proposal::control_boundary("required-input", theme.theme)
-                    .expect("JSON text boundary role")
-            };
-            scene.push_quad(
-                Quad::new(
-                    self.outer,
-                    color(
-                        if self.input.read_only {
-                            "surface-1"
-                        } else {
-                            "input-surface"
-                        },
-                        theme,
-                    ),
-                )
-                .with_corner_radius(
-                    proposal::metric("radius", "radius-input").expect("JSON radius"),
-                )
-                .with_border(
-                    if editing_focus {
-                        proposal::metric("stroke", "c-focus-width").expect("input focus width")
-                    } else {
-                        Stroke::Rule.value()
-                    },
-                    color(boundary, theme),
-                ),
+            let radius = proposal::metric("radius", "radius-input").expect("JSON radius");
+            let fill = color(
+                if self.input.read_only {
+                    "surface-1"
+                } else {
+                    "input-surface"
+                },
+                theme,
             );
-        } else if focused && self.focus_visible && !self.input.disabled {
-            // Pointer selection keeps logical focus without framing the document.
-            crate::paint::focus_ring(scene, self.outer, theme, 0.);
+            let is_increased = theme.theme.contrast == tekes_ui_tokens::Contrast::Increased;
+            if editing_focus && !is_increased {
+                let edge = if self.error {
+                    color(
+                        proposal::control_boundary("error", theme.theme)
+                            .expect("JSON text error boundary"),
+                        theme,
+                    )
+                } else {
+                    color("accent-outline", theme)
+                };
+                let halo_w = crate::paint::FOCUS_HALO_WIDTH;
+                let halo_ink = tekes_ui_tokens::Rgba::new(
+                    edge.r,
+                    edge.g,
+                    edge.b,
+                    edge.a * crate::paint::FOCUS_HALO_ALPHA,
+                );
+                scene.push_quad(
+                    Quad::new(
+                        self.outer.inset(-halo_w),
+                        tekes_ui_tokens::Rgba::new(0., 0., 0., 0.),
+                    )
+                    .with_corner_radius(if radius > 0.0 { radius + halo_w } else { 0.0 })
+                    .with_border(halo_w, halo_ink),
+                );
+                scene.push_quad(
+                    Quad::new(self.outer, fill)
+                        .with_corner_radius(radius)
+                        .with_border(Stroke::Rule.value(), edge),
+                );
+            } else {
+                let boundary = if self.error {
+                    proposal::control_boundary("error", theme.theme)
+                        .expect("JSON text error boundary")
+                } else if editing_focus {
+                    "border-focused"
+                } else {
+                    proposal::control_boundary("required-input", theme.theme)
+                        .expect("JSON text boundary role")
+                };
+                scene.push_quad(
+                    Quad::new(self.outer, fill)
+                        .with_corner_radius(radius)
+                        .with_border(
+                            if editing_focus {
+                                proposal::metric("stroke", "c-focus-width")
+                                    .expect("input focus width")
+                            } else {
+                                Stroke::Rule.value()
+                            },
+                            color(boundary, theme),
+                        ),
+                );
+            }
+        } else if focused && self.focus_visible && !self.input.disabled && !self.delegate_focus_ring
+        {
+            // Standalone Content focus uses concentric/rounded corners and glyph
+            // clearance rather than a sharp radius=0 box hugging text bounds.
+            let radius = self
+                .content_focus_radius
+                .unwrap_or_else(|| proposal::metric("radius", "radius-badge").unwrap_or(4.0));
+            let clearance = self.content_focus_clearance.max(0.0);
+            let focus_rect = if clearance > 0.0 {
+                self.outer.inset(-clearance)
+            } else {
+                self.outer
+            };
+            crate::paint::focus_ring(scene, focus_rect, theme, radius);
         }
         if background_clip.is_some() {
             scene.pop_clip();
@@ -2275,12 +2372,23 @@ mod tests {
                                     _ => None,
                                 })
                                 .collect();
+                            let editing_focus = focused && !disabled;
+                            let normal_halo = editing_focus
+                                && theme.contrast != tekes_ui_tokens::Contrast::Increased;
                             assert_eq!(
                                 quads.len(),
-                                1,
-                                "input has one ground/edge and no separate outer contour"
+                                if normal_halo { 2 } else { 1 },
+                                "normal editing focus adds a soft outer halo; IC and unfocused remain single-quad"
                             );
-                            let quad = quads[0];
+                            let quad = if normal_halo {
+                                let halo = quads[0];
+                                assert_eq!(halo.fill.a, 0.);
+                                assert_eq!(halo.rect, frame.inset(-crate::paint::FOCUS_HALO_WIDTH));
+                                assert_eq!(halo.border_width, crate::paint::FOCUS_HALO_WIDTH);
+                                quads[1]
+                            } else {
+                                quads[0]
+                            };
                             assert_eq!(quad.rect, frame);
                             assert_eq!(
                                 quad.corner_radii,
@@ -2288,10 +2396,9 @@ mod tests {
                                     proposal::metric("radius", "radius-input").unwrap()
                                 )
                             );
-                            let editing_focus = focused && !disabled;
                             assert_eq!(
                                 quad.border_width,
-                                if editing_focus {
+                                if editing_focus && !normal_halo {
                                     proposal::metric("stroke", "c-focus-width").unwrap()
                                 } else {
                                     Stroke::Rule.value()
@@ -2310,7 +2417,11 @@ mod tests {
                                 )
                                 .expect("Field input Surface packet");
                             let expected_border = if editing_focus && !error {
-                                input_packet.focus.expect("input focus ink")
+                                if normal_halo {
+                                    color("accent-outline", theme.into())
+                                } else {
+                                    input_packet.focus.expect("input focus ink")
+                                }
                             } else {
                                 input_packet.boundary.expect("input boundary ink")
                             };

@@ -179,17 +179,41 @@ impl ButtonModel {
         variant: crate::paint::ButtonVariant,
         surface: &str,
     ) -> tekes_ui_tokens::surface_palette::SurfaceColors {
-        crate::paint::button_surface_colors_with_tone_and_selection_progress(
+        self.surface_colors_for_chrome(palette, variant, surface, false)
+    }
+    pub(crate) fn surface_colors_for_chrome(
+        &self,
+        palette: Palette,
+        variant: crate::paint::ButtonVariant,
+        surface: &str,
+        transparent_chrome: bool,
+    ) -> tekes_ui_tokens::surface_palette::SurfaceColors {
+        let hover = self.hover_transition.value() as f32;
+        let pressed = self.press_transition.value() as f32;
+        let mut colors = crate::paint::button_surface_colors_with_tone_and_selection_progress(
             palette,
             surface,
             self.state,
             variant,
-            self.hover_transition.value() as f32,
-            self.press_transition.value() as f32,
+            hover,
+            pressed,
             self.tone,
             self.transparent_rest,
             self.selection_progress_override,
-        )
+        );
+        if transparent_chrome {
+            crate::paint::apply_transparent_chrome_quiet_ink(
+                &mut colors,
+                palette,
+                surface,
+                self.state,
+                variant,
+                self.tone,
+                hover,
+                pressed,
+            );
+        }
+        colors
     }
     pub(crate) fn synchronize_activation(&mut self) {
         if self.state.disabled

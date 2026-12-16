@@ -13,6 +13,67 @@ pub struct Point {
     pub y: f64,
 }
 
+/// Encoded, non-premultiplied sRGB color (`0..=1` per channel) exchanged across
+/// the platform boundary without leaking AppKit types.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rgba {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl Rgba {
+    pub const fn new(r: f32, g: f32, b: f32, a: f32) -> Self {
+        Self { r, g, b, a }
+    }
+
+    pub const fn rgb8(r: u8, g: u8, b: u8) -> Self {
+        Self {
+            r: r as f32 / 255.0,
+            g: g as f32 / 255.0,
+            b: b as f32 / 255.0,
+            a: 1.0,
+        }
+    }
+
+    /// Construct from finite sRGB components clamped to `0..=1`.
+    pub fn from_srgb_components(r: f64, g: f64, b: f64, a: f64) -> Option<Self> {
+        if !(r.is_finite() && g.is_finite() && b.is_finite() && a.is_finite()) {
+            return None;
+        }
+        Some(Self {
+            r: r.clamp(0.0, 1.0) as f32,
+            g: g.clamp(0.0, 1.0) as f32,
+            b: b.clamp(0.0, 1.0) as f32,
+            a: a.clamp(0.0, 1.0) as f32,
+        })
+    }
+
+    /// Quantize sRGB channels to opaque 8-bit `[r, g, b]`.
+    pub fn to_rgb8(self) -> [u8; 3] {
+        [self.r, self.g, self.b].map(|c| {
+            let clamped = if c.is_finite() {
+                c.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (clamped * 255.0).round() as u8
+        })
+    }
+
+    /// Bit-level channel representation for exact change deduplication.
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn to_bits(self) -> [u32; 4] {
+        [
+            self.r.to_bits(),
+            self.g.to_bits(),
+            self.b.to_bits(),
+            self.a.to_bits(),
+        ]
+    }
+}
+
 /// Native pointer shape, independent of AppKit types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorIcon {
@@ -822,6 +883,8 @@ pub enum Event {
     SystemReduceTransparencyChanged(bool),
     /// System preferred body font scale changed (including startup value).
     SystemFontScaleChanged(f32),
+    /// System accent color (`NSColor::controlAccentColor`) changed in sRGB (including startup value).
+    SystemAccentColorChanged(Rgba),
     SystemAppearanceChanged {
         dark: bool,
         increase_contrast: bool,
@@ -1252,5 +1315,20 @@ mod issue102_no_geometry_tests {
         );
         let set: std::collections::HashSet<_> = patterns.into_iter().collect();
         assert_eq!(set.len(), 3);
+    }
+
+    #[test]
+    fn rgba_srgb_conversion_validates_clamps_and_roundtrips_rgb8() {
+        assert_eq!(Rgba::from_srgb_components(f64::NAN, 0.5, 0.5, 1.0), None);
+        assert_eq!(
+            Rgba::from_srgb_components(0.5, f64::INFINITY, 0.5, 1.0),
+            None
+        );
+        let clamped = Rgba::from_srgb_components(-0.2, 0.5, 1.4, 2.0).unwrap();
+        assert_eq!(clamped, Rgba::new(0.0, 0.5, 1.0, 1.0));
+        assert_eq!(clamped.to_rgb8(), [0, 128, 255]);
+
+        let accent = Rgba::rgb8(0, 122, 255);
+        assert_eq!(accent.to_rgb8(), [0, 122, 255]);
     }
 }

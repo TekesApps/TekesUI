@@ -2701,6 +2701,230 @@
       "since": "0.3.27",
       "source": "this-proposal",
       "owner_role": "design-maintainer"
+    },
+    "color:p-input-border": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:input-border": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-button-secondary-ground": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:button-secondary-ground": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-button-secondary-hover": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:button-secondary-hover": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-button-secondary-pressed": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:button-secondary-pressed": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-button-secondary-border": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:button-secondary-border": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-button-disabled-ground": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:button-disabled-ground": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-destructive-subtle-ground": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:destructive-subtle-ground": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-destructive-subtle-hover": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:destructive-subtle-hover": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-destructive-subtle-pressed": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:destructive-subtle-pressed": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-destructive-subtle-border": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:destructive-subtle-border": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-destructive-solid-ground": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:destructive-solid-ground": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-destructive-solid-hover": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:destructive-solid-hover": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-destructive-solid-pressed": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:destructive-solid-pressed": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-destructive-solid-foreground": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:destructive-solid-foreground": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.6",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
     }
   }
 }

@@ -237,15 +237,12 @@ fn system_font_cjk_fallback_keeps_the_line_height() {
 }
 
 #[test]
-fn non_system_font_fallback_line_metrics_match_coretext() {
-    use objc2_core_foundation::{CFMutableAttributedString, CFRange, CFString};
-    use objc2_core_text::{CTLine, kCTFontAttributeName};
-
-    // The fallback family and leading depend on preferred languages. Verify
-    // against CoreText itself instead of assuming a Hiragino-specific metric.
+fn non_system_font_fallback_normalizes_line_height_and_baseline_across_mixed_lines() {
+    // Mixed Latin/CJK lines in non-system fonts (e.g. Menlo falling back to
+    // PingFangSC or HiraginoSansGB) must not spike per-line height or jump
+    // baselines vertically between pure-Latin and CJK lines.
     let fonts = CoreTextFonts::new();
     let style = TextStyle::named("Menlo", 14.0);
-    let font = fonts.create_font(&style);
     let latin = shape_with(&fonts, "Hello world", &style, None);
     let cjk = shape_with(&fonts, "你好世界你好", &style, None);
     let mixed = shape_with(&fonts, "Hello 你好 world", &style, None);
@@ -256,40 +253,234 @@ fn non_system_font_fallback_line_metrics_match_coretext() {
         ("你好世界你好", &cjk),
         ("Hello 你好 world", &mixed),
     ] {
-        let string = CFString::from_str(text);
-        let attributed = CFMutableAttributedString::new(None, 0).unwrap();
-        // SAFETY: ranges cover the valid string; CTFont is the attribute type.
-        let reference = unsafe {
-            CFMutableAttributedString::replace_string(
-                Some(&attributed),
-                CFRange::new(0, 0),
-                Some(&string),
-            );
-            CFMutableAttributedString::set_attribute(
-                Some(&attributed),
-                CFRange::new(0, string.length()),
-                Some(kCTFontAttributeName),
-                Some(font.as_ref()),
-            );
-            CTLine::with_attributed_string(&attributed)
-        };
-        let (mut ascent, mut descent, mut leading) = (0.0, 0.0, 0.0);
-        // SAFETY: reference and all output pointers are valid.
-        unsafe { reference.typographic_bounds(&mut ascent, &mut descent, &mut leading) };
+        check_invariants(text, paragraph);
         let line = &paragraph.lines[0];
-        assert_eq!(line.ascent, ascent, "{text}");
-        assert_eq!(line.descent, descent, "{text}");
-        assert_eq!(line.leading, leading, "{text}");
-        assert_eq!(
-            line.height,
-            (ascent + descent + leading.max(0.0)).ceil(),
-            "{text}"
+        assert!(
+            line.leading <= 1e-6,
+            "fallback leading must not spike Menlo line height for {text}: {}",
+            line.leading
+        );
+        assert!(
+            line.height >= (14.0_f64 * 1.2).ceil(),
+            "line height must respect font-size floor for {text}: {}",
+            line.height
         );
     }
-    let both = shape_with(&fonts, "Hello world\n你好世界你好", &style, None);
-    assert_eq!(both.lines[0].height, latin.lines[0].height);
-    assert_eq!(both.lines[1].height, cjk.lines[0].height);
-    assert!((both.height - (both.lines[0].height + both.lines[1].height)).abs() < 1e-9);
+    let both = shape_with(
+        &fonts,
+        "Hello world\n你好世界你好\nHello 你好 world\nBack to Latin",
+        &style,
+        None,
+    );
+    check_invariants(
+        "Hello world\n你好世界你好\nHello 你好 world\nBack to Latin",
+        &both,
+    );
+    assert_eq!(both.lines.len(), 4);
+    let expected_height = both.lines[0].height;
+    let expected_baseline_offset = both.lines[0].baseline_y - both.lines[0].top;
+    for line in &both.lines {
+        assert_eq!(
+            line.height, expected_height,
+            "every line in a mixed Latin/CJK paragraph must share uniform line height"
+        );
+        assert!(
+            ((line.baseline_y - line.top) - expected_baseline_offset).abs() < 1e-9,
+            "every line in a mixed Latin/CJK paragraph must share stable baseline offset"
+        );
+    }
+}
+
+#[test]
+fn mixed_latin_cjk_wrapped_and_inline_font_paragraphs_keep_uniform_line_height() {
+    let fonts = CoreTextFonts::new();
+    let mut shaper = CoreTextShaper::new(fonts);
+    let mixed_para = "Pure English lead line wraps cleanly here, 然后进入中英混排 PingFang 回退段落，最后再回到 pure Latin trailing line.";
+    for style in [
+        TextStyle::system(13.0),
+        TextStyle::system(14.0),
+        TextStyle::named("Menlo", 14.0),
+        TextStyle::named("HelveticaNeue", 14.0),
+    ] {
+        let p = shaper.shape(mixed_para, &style, &ShapeOptions::with_width(150.0));
+        assert!(p.lines.len() >= 3, "expected wrapped lines for {style:?}");
+        let h0 = p.lines[0].height;
+        let b0 = p.lines[0].baseline_y - p.lines[0].top;
+        for line in &p.lines {
+            assert_eq!(line.height, h0, "line height jump for {style:?}");
+            assert!(
+                ((line.baseline_y - line.top) - b0).abs() < 1e-9,
+                "baseline offset jump for {style:?}"
+            );
+        }
+        // Enforcing a role minimum floor preserves uniform line height and baseline offsets.
+        let floored = p.with_min_line_height(24.0, 0.0);
+        let fb0 = floored.lines[0].baseline_y - floored.lines[0].top;
+        for line in &floored.lines {
+            assert_eq!(line.height, 24.0);
+            assert!(((line.baseline_y - line.top) - fb0).abs() < 1e-9);
+        }
+    }
+
+    // Inline monospace CJK inside proportional SystemUi must not blow up that line's height.
+    let inline_text = "Pure Latin line\n查看 中文代码 配置\nBack to Latin";
+    let code_start = inline_text[..inline_text.find("中文代码").unwrap()]
+        .encode_utf16()
+        .count();
+    let code_end = code_start + "中文代码".encode_utf16().count();
+    let inline_p = shaper
+        .shape_with_inline_font(
+            inline_text,
+            &TextStyle::system(14.0),
+            &TextStyle::named("Menlo", 14.0),
+            std::slice::from_ref(&(code_start..code_end)),
+            &ShapeOptions::default(),
+        )
+        .unwrap();
+    assert_eq!(inline_p.lines.len(), 3);
+    assert_eq!(inline_p.lines[0].height, inline_p.lines[1].height);
+    assert_eq!(inline_p.lines[1].height, inline_p.lines[2].height);
+    let b0 = inline_p.lines[0].baseline_y - inline_p.lines[0].top;
+    for line in &inline_p.lines {
+        assert!(((line.baseline_y - line.top) - b0).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn cjk_punctuation_compression_reduces_voids_and_keeps_carets_and_selection_aligned() {
+    use objc2_core_foundation::{CFMutableAttributedString, CFRange, CFString};
+    use objc2_core_text::{CTLine, kCTFontAttributeName};
+    use tekes_ui_scene::{Point, Rect};
+
+    let fonts = CoreTextFonts::new();
+    let style = TextStyle::system(14.0);
+    let mut shaper = CoreTextShaper::new(fonts.clone());
+
+    let prose = "输入时显示标题、列表和代码的样式，发送时保留原文。说明：细节；提示！连续，，测试 😀、结束。";
+    let p = shaper.shape(prose, &style, &ShapeOptions::default());
+    check_invariants(prose, &p);
+    assert_eq!(p.lines.len(), 1);
+    let line = &p.lines[0];
+
+    // Compare total width against an unkerned raw CTLine of the same font & text.
+    let raw_font = fonts.create_font(&style);
+    let cf_str = CFString::from_str(prose);
+    let attr = CFMutableAttributedString::new(None, 0).unwrap();
+    let raw_width = unsafe {
+        CFMutableAttributedString::replace_string(Some(&attr), CFRange::new(0, 0), Some(&cf_str));
+        CFMutableAttributedString::set_attribute(
+            Some(&attr),
+            CFRange::new(0, cf_str.length()),
+            Some(kCTFontAttributeName),
+            Some(raw_font.as_ref()),
+        );
+        let raw_line = CTLine::with_attributed_string(&attr);
+        raw_line.typographic_bounds(
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    assert!(
+        line.width_trimmed < raw_width - 20.0,
+        "expected CJK punctuation compression to save >20pt of trailing voids, got {} vs raw {}",
+        line.width_trimmed,
+        raw_width
+    );
+
+    // Every single grapheme (including compressed punctuation, consecutive punctuation,
+    // astral emoji, and following Hanzi) must align glyphs, carets, selection, and hit-test.
+    let viewport = Rect::new(0.0, 0.0, 2000.0, 200.0);
+    let mut glyph_x_by_utf16 = std::collections::HashMap::new();
+    for run in &line.runs {
+        for g in &run.glyphs {
+            glyph_x_by_utf16.entry(g.utf16_index).or_insert(g.x);
+        }
+    }
+    let mut prev_end = 0.0_f64;
+    for g in &line.graphemes {
+        let span_width = g.x_end - g.x_start;
+        assert!(
+            span_width > 1.0,
+            "compressed grapheme {:?} collapsed to width {span_width}",
+            g
+        );
+        assert!(
+            (g.x_start - prev_end).abs() < 1e-2,
+            "grapheme gap/overlap at {:?}: x_start={} prev_end={}",
+            g,
+            g.x_start,
+            prev_end
+        );
+        prev_end = g.x_end;
+
+        if let Some(&gx) = glyph_x_by_utf16.get(&g.start) {
+            assert!(
+                (gx - g.x_start).abs() < 1e-2,
+                "glyph x ({gx}) drifted from grapheme x_start ({}) at {:?}",
+                g.x_start,
+                g
+            );
+        }
+
+        let caret = p.caret_rect(g.start, 1.0);
+        assert!(
+            (f64::from(caret.min_x()) - g.x_start).abs() < 1e-2,
+            "caret_rect({}) x={} != x_start={}",
+            g.start,
+            caret.min_x(),
+            g.x_start
+        );
+
+        let sel = p.selection_rects(g.start..g.end, viewport);
+        assert_eq!(sel.len(), 1, "expected 1 selection rect for {:?}", g);
+        assert!((f64::from(sel[0].min_x()) - g.x_start).abs() < 1e-2);
+        assert!((f64::from(sel[0].max_x()) - g.x_end).abs() < 1e-2);
+
+        let mid = Point::new(
+            ((g.x_start + g.x_end) * 0.5) as f32,
+            (line.top + line.height * 0.5) as f32,
+        );
+        let hit = p.hit_test(mid);
+        assert!(
+            hit == g.start || hit == g.end,
+            "hit_test({mid:?}) = {hit}, expected {} or {}",
+            g.start,
+            g.end
+        );
+    }
+
+    // Verify compressed punctuation width is strictly narrower than a full Hanzi.
+    let hanzi_span = &line.graphemes[0]; // '输'
+    let hanzi_w = hanzi_span.x_end - hanzi_span.x_start;
+    for punct in ['、', '，', '。', '：', '；', '！'] {
+        let byte_idx = prose.find(punct).unwrap();
+        let u16_idx = prose[..byte_idx].encode_utf16().count();
+        let span = line
+            .graphemes
+            .iter()
+            .find(|g| g.start == u16_idx)
+            .expect("punctuation grapheme");
+        let w = span.x_end - span.x_start;
+        assert!(
+            w < hanzi_w - 1.5,
+            "punctuation {punct:?} width ({w:.2}) should be compressed below Hanzi width ({hanzi_w:.2})"
+        );
+        assert!(
+            w >= 5.0,
+            "punctuation {punct:?} width ({w:.2}) should remain readable without colliding"
+        );
+    }
+
+    // Monospace fonts preserve uncompressed CJK code-grid advances.
+    let mono_style = TextStyle::named("Menlo", 14.0);
+    let mono_p = shaper.shape("标题、列表，样式。", &mono_style, &ShapeOptions::default());
+    let mono_hanzi = mono_p.lines[0].graphemes[0].x_end - mono_p.lines[0].graphemes[0].x_start;
+    let mono_comma = mono_p.lines[0].graphemes[2].x_end - mono_p.lines[0].graphemes[2].x_start;
+    assert!(
+        (mono_comma - mono_hanzi).abs() < 2.0,
+        "monospace CJK punctuation should stay uncompressed: comma={mono_comma}, hanzi={mono_hanzi}"
+    );
 }
 
 /// 一个很小的字素边界判断，覆盖这些测试用到的序列。

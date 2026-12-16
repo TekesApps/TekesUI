@@ -54,11 +54,11 @@
       },
       "secondary_text": {
         "min": 4.5,
-        "max": 6.6
+        "max": 7.15
       },
       "tertiary_text_surface": {
         "min": 3.5,
-        "max": 4.8
+        "max": 5.3
       },
       "tertiary_text_transient": {
         "min": 3.0
@@ -1920,6 +1920,83 @@
       "normal": 3,
       "ic": 3,
       "kind": "non-text"
+    },
+    {
+      "foreground": "input-border",
+      "background": "input-surface",
+      "normal": 1.5,
+      "ic": 3,
+      "kind": "non-text"
+    },
+    {
+      "foreground": "input-border",
+      "background": "document-canvas",
+      "normal": 1.5,
+      "ic": 3,
+      "kind": "non-text"
+    },
+    {
+      "foreground": "primary-text",
+      "background": "button-secondary-ground",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
+    },
+    {
+      "foreground": "primary-text",
+      "background": "button-secondary-hover",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
+    },
+    {
+      "foreground": "primary-text",
+      "background": "button-secondary-pressed",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
+    },
+    {
+      "foreground": "status-failed",
+      "background": "destructive-subtle-ground",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
+    },
+    {
+      "foreground": "status-failed",
+      "background": "destructive-subtle-hover",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
+    },
+    {
+      "foreground": "status-failed",
+      "background": "destructive-subtle-pressed",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
+    },
+    {
+      "foreground": "destructive-solid-foreground",
+      "background": "destructive-solid-ground",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
+    },
+    {
+      "foreground": "destructive-solid-foreground",
+      "background": "destructive-solid-hover",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
+    },
+    {
+      "foreground": "destructive-solid-foreground",
+      "background": "destructive-solid-pressed",
+      "normal": 4.5,
+      "ic": 7,
+      "kind": "text"
     }
   ]
 }

@@ -41,10 +41,10 @@
         "name": "p-primary-text",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#D4D1C9",
-          "dark-ic": "#FFFFFF",
-          "light": "#34322F",
-          "light-ic": "#141412"
+          "light": "#312F2C",
+          "dark": "#E0DDD5",
+          "light-ic": "#141412",
+          "dark-ic": "#FFFFFF"
         }
       },
       {
@@ -56,10 +56,10 @@
         "name": "p-secondary-text",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#97948C",
-          "dark-ic": "#FAF6EE",
-          "light": "#615E58",
-          "light-ic": "#2F2D29"
+          "light": "#5B5852",
+          "dark": "#A4A199",
+          "light-ic": "#2F2D29",
+          "dark-ic": "#FAF6EE"
         }
       },
       {
@@ -71,10 +71,10 @@
         "name": "p-tertiary-text",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#7E7B74",
-          "dark-ic": "#F4EEE2",
-          "light": "#7A7770",
-          "light-ic": "#37352F"
+          "light": "#6F6C66",
+          "dark": "#87847D",
+          "light-ic": "#37352F",
+          "dark-ic": "#F4EEE2"
         }
       },
       {
@@ -86,10 +86,10 @@
         "name": "p-disabled-text",
         "usage": "基础色值；仅语义层引用。",
         "value": {
-          "dark": "#605D57",
-          "dark-ic": "#A09A90",
-          "light": "#9E9A92",
-          "light-ic": "#767066"
+          "light": "#9D9991",
+          "dark": "#65625C",
+          "light-ic": "#767066",
+          "dark-ic": "#A09A90"
         }
       },
       {
@@ -116,10 +116,10 @@
         "name": "p-row-selection",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#282825",
-          "dark-ic": "#414C4C",
-          "light": "#ECEAE5",
-          "light-ic": "#D8DEDE"
+          "light": "#D6D4CC",
+          "dark": "#2F2F2A",
+          "light-ic": "#D0D6D6",
+          "dark-ic": "#414C4C"
         }
       },
       {
@@ -131,10 +131,10 @@
         "name": "p-row-selection-hover",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#2D2D29",
-          "dark-ic": "#465151",
-          "light": "#E7E5E0",
-          "light-ic": "#CCD5D5"
+          "light": "#D1CFC7",
+          "dark": "#353530",
+          "light-ic": "#C6CECE",
+          "dark-ic": "#465151"
         }
       },
       {
@@ -146,10 +146,10 @@
         "name": "p-button-hover",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#2A2A27",
-          "dark-ic": "#36332D",
-          "light": "#EDEBE6",
-          "light-ic": "#DEDDD7"
+          "light": "#E7E5DE",
+          "dark": "#30302B",
+          "light-ic": "#DEDDD7",
+          "dark-ic": "#36332D"
         }
       },
       {
@@ -161,10 +161,10 @@
         "name": "p-button-pressed",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#2D2D29",
-          "dark-ic": "#4C4740",
-          "light": "#E7E5E0",
-          "light-ic": "#D0CEC8"
+          "light": "#DDDAD2",
+          "dark": "#373731",
+          "light-ic": "#D0CEC8",
+          "dark-ic": "#4C4740"
         }
       },
       {
@@ -196,10 +196,10 @@
         "name": "p-border",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#78756E",
-          "dark-ic": "#C8C0B4",
-          "light": "#838079",
-          "light-ic": "#4E4A41"
+          "light": "#76736C",
+          "dark": "#838079",
+          "light-ic": "#4E4A41",
+          "dark-ic": "#C8C0B4"
         }
       },
       {
@@ -211,10 +211,10 @@
         "name": "p-border-focused",
         "usage": "普通主题焦点接近必要边界的中性明度并保留小幅色差，兼容仅以颜色表达焦点的控件；高对比主题保留",
         "value": {
-          "dark": "#7F7C75",
-          "dark-ic": "#FFFFFF",
-          "light": "#7C7972",
-          "light-ic": "#111111"
+          "light": "#6F6C65",
+          "dark": "#8C8982",
+          "light-ic": "#111111",
+          "dark-ic": "#FFFFFF"
         }
       },
       {
@@ -226,10 +226,10 @@
         "name": "p-separator",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "dark": "#2C2C28",
-          "dark-ic": "#9C9488",
-          "light": "#E4E2DC",
-          "light-ic": "#8C867D"
+          "light": "#DCD9D2",
+          "dark": "#32322D",
+          "light-ic": "#8C867D",
+          "dark-ic": "#9C9488"
         }
       },
       {
@@ -261,10 +261,10 @@
         "name": "p-warning-foreground",
         "usage": "基础色值；仅语义层引用。",
         "value": {
-          "dark": "#CE9155",
-          "dark-ic": "#FFD29B",
           "light": "#964612",
-          "light-ic": "#762B00"
+          "dark": "#D19458",
+          "light-ic": "#762B00",
+          "dark-ic": "#FFD29B"
         }
       },
       {
@@ -411,10 +411,10 @@
         "name": "p-code-surface",
         "usage": "代码块底面；独立于侧栏覆盖，与正文保持低对比背景区分",
         "value": {
+          "light": "#F2F1ED",
           "dark": "#141412",
-          "dark-ic": "#000000",
-          "light": "#F3F2EE",
-          "light-ic": "#F4F4F1"
+          "light-ic": "#F4F4F1",
+          "dark-ic": "#000000"
         }
       },
       {
@@ -551,10 +551,10 @@
         "name": "p-surface-0",
         "usage": "窗口基底/侧栏；普通主题取 OCUI CSS",
         "value": {
+          "light": "#F2F1ED",
           "dark": "#151513",
-          "dark-ic": "#000000",
-          "light": "#F3F2EE",
-          "light-ic": "#F4F4F1"
+          "light-ic": "#F4F4F1",
+          "dark-ic": "#000000"
         }
       },
       {
@@ -571,10 +571,10 @@
         "name": "p-surface-1",
         "usage": "主文档画布；角色映射按 OCUI 手册第1篇",
         "value": {
-          "dark": "#191917",
-          "dark-ic": "#111110",
-          "light": "#FAF9F6",
-          "light-ic": "#FFFFFF"
+          "light": "#F7F6F2",
+          "dark": "#1B1B18",
+          "light-ic": "#FFFFFF",
+          "dark-ic": "#111110"
         }
       },
       {
@@ -586,10 +586,10 @@
         "name": "p-surface-2",
         "usage": "独立卡片/代码容器",
         "value": {
-          "dark": "#1E1E1B",
-          "dark-ic": "#171715",
-          "light": "#FDFCFA",
-          "light-ic": "#FFFFFF"
+          "light": "#FCFBF9",
+          "dark": "#23231F",
+          "light-ic": "#FFFFFF",
+          "dark-ic": "#171715"
         }
       },
       {
@@ -601,10 +601,10 @@
         "name": "p-surface-3",
         "usage": "Composer 与高层表面",
         "value": {
-          "dark": "#22221F",
-          "dark-ic": "#20201E",
           "light": "#FFFFFF",
-          "light-ic": "#FFFFFF"
+          "dark": "#292924",
+          "light-ic": "#FFFFFF",
+          "dark-ic": "#20201E"
         }
       },
       {
@@ -616,10 +616,10 @@
         "name": "p-surface-popover",
         "usage": "浮层实际表面；不是静态占位白色",
         "value": {
-          "dark": "#242421",
-          "dark-ic": "#252523",
           "light": "#FFFFFF",
-          "light-ic": "#FFFFFF"
+          "dark": "#2E2E29",
+          "light-ic": "#FFFFFF",
+          "dark-ic": "#252523"
         }
       },
       {
@@ -676,10 +676,10 @@
         "name": "p-segmented-track",
         "usage": "分段控件轨道；为确定性渲染给出已合成不透明值",
         "value": {
-          "dark": "#20201D",
-          "dark-ic": "#252523",
-          "light": "#EAE8E3",
-          "light-ic": "#E3E3DE"
+          "light": "#E6E4DD",
+          "dark": "#171714",
+          "light-ic": "#E3E3DE",
+          "dark-ic": "#252523"
         }
       },
       {
@@ -691,10 +691,10 @@
         "name": "p-segmented-thumb",
         "usage": "分段控件滑块；选中项另有可访问selected/value和可见标记",
         "value": {
-          "dark": "#2D2D29",
-          "dark-ic": "#3C3C37",
           "light": "#FFFFFF",
-          "light-ic": "#FFFFFF"
+          "dark": "#353530",
+          "light-ic": "#FFFFFF",
+          "dark-ic": "#3C3C37"
         }
       },
       {
@@ -931,11 +931,221 @@
         "name": "p-settings-group-ground",
         "usage": "Quiet Settings group fill in each theme; decorative, not a control boundary",
         "value": {
-          "light": "#F4F3EF",
-          "dark": "#21211E",
+          "light": "#FCFBF9",
+          "dark": "#23231F",
           "light-ic": "#EEEEEB",
           "dark-ic": "#30302E"
         }
+      },
+      {
+        "name": "p-input-border",
+        "usage": "普通主题弱化未聚焦输入框边界（约 1.6-1.7:1）；增强对比度保持高对比必要边界。",
+        "value": {
+          "light": "#CAC7BF",
+          "dark": "#4A4A44",
+          "light-ic": "#4E4A41",
+          "dark-ic": "#C8C0B4"
+        }
+      },
+      {
+        "name": "input-border",
+        "usage": "未聚焦文本输入框边界；普通主题保持柔和发丝层次，增强对比度维持 >= 3:1。",
+        "value": "{p-input-border}"
+      },
+      {
+        "name": "p-button-secondary-ground",
+        "usage": "次级动作按钮静息填充；与画布和卡片保持温和区分。",
+        "value": {
+          "light": "#F2F0EB",
+          "dark": "#2A2A25",
+          "light-ic": "#EFECE7",
+          "dark-ic": "#242421"
+        }
+      },
+      {
+        "name": "button-secondary-ground",
+        "usage": "Secondary 按钮静息底色。",
+        "value": "{p-button-secondary-ground}"
+      },
+      {
+        "name": "p-button-secondary-hover",
+        "usage": "次级动作按钮 hover 填充。",
+        "value": {
+          "light": "#E7E5DE",
+          "dark": "#32322C",
+          "light-ic": "#DEDDD7",
+          "dark-ic": "#36332D"
+        }
+      },
+      {
+        "name": "button-secondary-hover",
+        "usage": "Secondary 按钮悬停底色。",
+        "value": "{p-button-secondary-hover}"
+      },
+      {
+        "name": "p-button-secondary-pressed",
+        "usage": "次级动作按钮按压填充。",
+        "value": {
+          "light": "#DDDAD2",
+          "dark": "#373731",
+          "light-ic": "#D0CEC8",
+          "dark-ic": "#4C4740"
+        }
+      },
+      {
+        "name": "button-secondary-pressed",
+        "usage": "Secondary 按钮按压底色。",
+        "value": "{p-button-secondary-pressed}"
+      },
+      {
+        "name": "p-button-secondary-border",
+        "usage": "次级动作按钮轻轮廓描边；增强对比度沿用必要边界对比。",
+        "value": {
+          "light": "#CFCBC3",
+          "dark": "#3F3F39",
+          "light-ic": "#4E4A41",
+          "dark-ic": "#C8C0B4"
+        }
+      },
+      {
+        "name": "button-secondary-border",
+        "usage": "Secondary 按钮静息/交互轮廓线。",
+        "value": "{p-button-secondary-border}"
+      },
+      {
+        "name": "p-button-disabled-ground",
+        "usage": "禁用态主/次/危险按钮的静息弱容器底色，避免禁用按钮完全消失。",
+        "value": {
+          "light": "#ECEAE4",
+          "dark": "#262622",
+          "light-ic": "#E8E7E2",
+          "dark-ic": "#22221F"
+        }
+      },
+      {
+        "name": "button-disabled-ground",
+        "usage": "禁用按钮可见弱容器底色。",
+        "value": "{p-button-disabled-ground}"
+      },
+      {
+        "name": "p-destructive-subtle-ground",
+        "usage": "内联危险操作静息浅红底色。",
+        "value": {
+          "light": "#F9ECEC",
+          "dark": "#2F2020",
+          "light-ic": "#FAEBEC",
+          "dark-ic": "#331D20"
+        }
+      },
+      {
+        "name": "destructive-subtle-ground",
+        "usage": "Destructive 内联危险按钮静息底色。",
+        "value": "{p-destructive-subtle-ground}"
+      },
+      {
+        "name": "p-destructive-subtle-hover",
+        "usage": "内联危险操作悬停浅红底色。",
+        "value": {
+          "light": "#F4DFDF",
+          "dark": "#3A2626",
+          "light-ic": "#F6D9DC",
+          "dark-ic": "#422428"
+        }
+      },
+      {
+        "name": "destructive-subtle-hover",
+        "usage": "Destructive 内联危险按钮悬停底色。",
+        "value": "{p-destructive-subtle-hover}"
+      },
+      {
+        "name": "p-destructive-subtle-pressed",
+        "usage": "内联危险操作按压浅红底色。",
+        "value": {
+          "light": "#EED2D2",
+          "dark": "#452C2C",
+          "light-ic": "#F3CBCF",
+          "dark-ic": "#502B30"
+        }
+      },
+      {
+        "name": "destructive-subtle-pressed",
+        "usage": "Destructive 内联危险按钮按压底色。",
+        "value": "{p-destructive-subtle-pressed}"
+      },
+      {
+        "name": "p-destructive-subtle-border",
+        "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
+        "value": {
+          "light": "#DFB8B8",
+          "dark": "#5A3636",
+          "light-ic": "#7D1421",
+          "dark-ic": "#FFD0D4"
+        }
+      },
+      {
+        "name": "destructive-subtle-border",
+        "usage": "Destructive 内联危险按钮轮廓线。",
+        "value": "{p-destructive-subtle-border}"
+      },
+      {
+        "name": "p-destructive-solid-ground",
+        "usage": "不可逆确认对话框实心危险按钮底色。",
+        "value": {
+          "light": "#B33438",
+          "dark": "#B63539",
+          "light-ic": "#8F1522",
+          "dark-ic": "#FF8086"
+        }
+      },
+      {
+        "name": "destructive-solid-ground",
+        "usage": "DestructiveSolid 确认按钮静息底色。",
+        "value": "{p-destructive-solid-ground}"
+      },
+      {
+        "name": "p-destructive-solid-hover",
+        "usage": "不可逆确认对话框实心危险按钮悬停底色。",
+        "value": {
+          "light": "#9E2A2E",
+          "dark": "#C54044",
+          "light-ic": "#7A101B",
+          "dark-ic": "#FF999E"
+        }
+      },
+      {
+        "name": "destructive-solid-hover",
+        "usage": "DestructiveSolid 确认按钮悬停底色。",
+        "value": "{p-destructive-solid-hover}"
+      },
+      {
+        "name": "p-destructive-solid-pressed",
+        "usage": "不可逆确认对话框实心危险按钮按压底色。",
+        "value": {
+          "light": "#8A2226",
+          "dark": "#A32C30",
+          "light-ic": "#660B15",
+          "dark-ic": "#F06E75"
+        }
+      },
+      {
+        "name": "destructive-solid-pressed",
+        "usage": "DestructiveSolid 确认按钮按压底色。",
+        "value": "{p-destructive-solid-pressed}"
+      },
+      {
+        "name": "p-destructive-solid-foreground",
+        "usage": "实心危险按钮文字/图标前景；满足普通 >= 4.5 与增强对比 >= 7.0。",
+        "value": {
+          "light": "#FFFFFF",
+          "dark": "#FFFFFF",
+          "light-ic": "#FFFFFF",
+          "dark-ic": "#000000"
+        }
+      },
+      {
+        "name": "destructive-solid-foreground",
+        "usage": "DestructiveSolid 确认按钮前景。",
+        "value": "{p-destructive-solid-foreground}"
       }
     ]
   },
@@ -1696,7 +1906,7 @@
       {
         "name": "space-grouped-form-row-block",
         "usage": "Grouped form row vertical inset around its label/control; natural content height and the shared row minimum still apply",
-        "value": "{space-tight}"
+        "value": "{space-relaxed}"
       }
     ]
   },

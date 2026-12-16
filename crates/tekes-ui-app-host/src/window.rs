@@ -17,13 +17,12 @@ use tekes_ui_controls::{
 use tekes_ui_macos_bridge::WindowContentAccessibilityExt;
 use tekes_ui_platform_macos::{
     App, AppConfig, Event, KeyEvent, KeyEventKind, MenuBar, MouseButton, MouseEvent,
-    MouseEventKind, Size as WindowSize, Window, WindowConfig, WindowHandler, WindowWake,
+    MouseEventKind, ResolvedVibrancy, Size as WindowSize, VibrancyMaterial, Window, WindowConfig,
+    WindowHandler, WindowVibrancy, WindowWake,
 };
 use tekes_ui_render::Renderer;
 use tekes_ui_scene::{ImageId, ImageQuad, Point, Quad, Rect, Scene};
-#[cfg(test)]
-use tekes_ui_tokens::Rgba;
-use tekes_ui_tokens::{Palette, Theme};
+use tekes_ui_tokens::{Palette, PaletteSource, Rgba, Theme};
 
 pub(super) trait HostEventWindow: tekes_ui_module_runtime::ContentClipboard {
     fn is_active(&self) -> bool;
@@ -44,6 +43,8 @@ pub(super) trait HostEventWindow: tekes_ui_module_runtime::ContentClipboard {
         app: crate::AppWindow,
         config: tekes_ui_platform_macos::WindowConfig,
     ) -> Result<()>;
+    fn set_vibrancy(&self, _vibrancy: Option<WindowVibrancy>) {}
+    fn sync_vibrancy_layer(&self) {}
 }
 
 impl HostEventWindow for Window {
@@ -89,6 +90,12 @@ impl HostEventWindow for Window {
     ) -> Result<()> {
         app.open(self, config)?;
         Ok(())
+    }
+    fn set_vibrancy(&self, vibrancy: Option<WindowVibrancy>) {
+        Window::set_vibrancy(self, vibrancy);
+    }
+    fn sync_vibrancy_layer(&self) {
+        Window::sync_vibrancy_layer(self);
     }
 }
 const MIN_COLUMN: f32 = 120.;
@@ -355,7 +362,7 @@ fn presented_frames(frames: &[Rect], whole: Rect, progress: [f32; 2], scale: f32
     }
     result
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum ToolbarTarget {
     Visibility(usize),
     Navigation,
@@ -442,7 +449,10 @@ impl HostDiagnostics {
 
 pub struct Host {
     pub(crate) theme: Theme,
+    default_palette_source: PaletteSource,
     palette_source: Option<std::rc::Rc<std::cell::Cell<Palette>>>,
+    system_accent_seed: Option<[u8; 3]>,
+    vibrancy: Option<WindowVibrancy>,
     window_title: Option<String>,
     pub(super) extension_icons: Vec<tekes_ui_icons::Glyph>,
     pub(crate) renderer: Option<Renderer>,
@@ -454,6 +464,9 @@ pub struct Host {
     settings_mgr: window_settings::SettingsHostState,
     nav_mgr: NavigationCoordinator,
     diagnostics: HostDiagnostics,
+    last_ax_publication_key: Option<u64>,
+    last_cursor_regions_key: Option<u64>,
+    ax_publication_rebuild_count: u64,
 }
 impl Host {
     fn cursor_region(
@@ -607,12 +620,76 @@ impl Host {
         self.theme = theme;
         self
     }
+    pub(crate) fn with_default_palette_source(mut self, source: PaletteSource) -> Self {
+        self.default_palette_source = source;
+        self
+    }
     pub(crate) fn with_palette_source(
         mut self,
         source: Option<std::rc::Rc<std::cell::Cell<Palette>>>,
     ) -> Self {
         self.palette_source = source;
         self
+    }
+    pub(crate) fn with_vibrancy(mut self, vibrancy: Option<WindowVibrancy>) -> Self {
+        self.vibrancy = vibrancy;
+        self
+    }
+    pub(crate) fn set_system_accent_seed(&mut self, seed: Option<[u8; 3]>) -> bool {
+        let changed = self.system_accent_seed != seed;
+        self.system_accent_seed = seed;
+        changed
+    }
+    pub(crate) fn system_accent_seed(&self) -> Option<[u8; 3]> {
+        self.system_accent_seed
+    }
+    pub(crate) fn set_vibrancy(&mut self, vibrancy: Option<WindowVibrancy>) {
+        self.vibrancy = vibrancy;
+    }
+    pub(crate) fn vibrancy(&self) -> Option<WindowVibrancy> {
+        self.vibrancy
+    }
+    pub(crate) fn effective_vibrancy(&self) -> ResolvedVibrancy {
+        WindowVibrancy::resolve(self.vibrancy, self.reduce_transparency())
+    }
+    fn window_clear_color(&self, palette: Palette) -> Rgba {
+        if self.effective_vibrancy().active {
+            Rgba::new(0.0, 0.0, 0.0, 0.0)
+        } else {
+            surface_ground(palette, "canvas")
+        }
+    }
+    fn panel_ground(&self, palette: Palette, surface: &str) -> Rgba {
+        let base = surface_ground(palette, surface);
+        match self.effective_vibrancy().config {
+            Some(cfg) if cfg.material == VibrancyMaterial::Sidebar && surface == "sidebar" => {
+                base.with_alpha(0.18)
+            }
+            Some(cfg)
+                if matches!(
+                    cfg.material,
+                    VibrancyMaterial::UnderWindowBackground | VibrancyMaterial::Popover
+                ) =>
+            {
+                base.with_alpha(0.78)
+            }
+            _ => base,
+        }
+    }
+    fn toolbar_ground(&self, palette: Palette) -> Rgba {
+        let base = surface_ground(palette, "toolbar");
+        match self.effective_vibrancy().config {
+            Some(cfg) if cfg.material == VibrancyMaterial::HeaderView => base.with_alpha(0.72),
+            Some(cfg)
+                if matches!(
+                    cfg.material,
+                    VibrancyMaterial::UnderWindowBackground | VibrancyMaterial::Popover
+                ) =>
+            {
+                base.with_alpha(0.78)
+            }
+            _ => base,
+        }
     }
     pub(crate) fn with_window_title(mut self, title: Option<String>) -> Self {
         self.window_title = title;
@@ -633,11 +710,12 @@ impl Host {
     pub(crate) fn window_title(&self) -> Option<&str> {
         self.window_title.as_deref()
     }
-    fn palette(&self) -> Palette {
-        self.palette_source.as_ref().map_or_else(
-            || self.theme.into(),
+    pub(crate) fn palette(&self) -> Palette {
+        let base = self.palette_source.as_ref().map_or_else(
+            || Palette::from_source(self.theme, self.default_palette_source),
             |source| source.get().with_theme(self.theme),
-        )
+        );
+        base.resolve_system_accent(self.system_accent_seed)
     }
     pub(crate) fn new(
         module_ids: Vec<String>,
@@ -647,7 +725,10 @@ impl Host {
         let n = module_ids.len();
         Self {
             theme: Theme::LIGHT,
+            default_palette_source: PaletteSource::Default,
             palette_source: None,
+            system_accent_seed: None,
+            vibrancy: None,
             window_title: None,
             extension_icons: Vec::new(),
             renderer: None,
@@ -659,6 +740,128 @@ impl Host {
             settings_mgr: window_settings::SettingsHostState::new(),
             nav_mgr: NavigationCoordinator::new(navigation_options),
             diagnostics: HostDiagnostics::new(acceptance),
+            last_ax_publication_key: None,
+            last_cursor_regions_key: None,
+            ax_publication_rebuild_count: 0,
+        }
+    }
+
+    pub(super) fn ax_publication_key(&mut self, active: bool) -> u64 {
+        use std::hash::{Hash as _, Hasher as _};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        active.hash(&mut hasher);
+        if !active {
+            return hasher.finish();
+        }
+        let open_toolbar = self.open_toolbar();
+        open_toolbar.hash(&mut hasher);
+        let switcher_active = self.switcher_overlay_active();
+        switcher_active.hash(&mut hasher);
+        let local_overlay = if !self.settings_mgr.is_settings_window
+            && open_toolbar.is_none()
+            && !switcher_active
+        {
+            self.local_overlay_panel()
+        } else {
+            None
+        };
+        local_overlay.hash(&mut hasher);
+        self.layout.leading_visible.hash(&mut hasher);
+        self.layout.sidebar_motion.needs_frame().hash(&mut hasher);
+        let open_panels: Vec<bool> = (0..self.panel_mgr.panels.len())
+            .map(|i| self.panel_input_open(i))
+            .collect();
+        self.panel_mgr.panels.len().hash(&mut hasher);
+        for (i, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+            panel.instance.hash(&mut hasher);
+            open_panels[i].hash(&mut hasher);
+            (panel.bounds.size.width > 0.).hash(&mut hasher);
+            panel.mounted_toolbar.modal().hash(&mut hasher);
+            panel
+                .mounted_toolbar
+                .host
+                .content_host()
+                .ax_publication_stamp()
+                .hash(&mut hasher);
+            if let Some(local) = &mut panel.local {
+                let mut stamp = None;
+                let mut host_ptr = 0usize;
+                local.with_host(&mut |h| {
+                    host_ptr = (h as *const ContentHost) as usize;
+                    stamp = Some(h.ax_publication_stamp());
+                });
+                host_ptr.hash(&mut hasher);
+                stamp.hash(&mut hasher);
+            }
+        }
+        if let Some(tabs) = &self.layout.presentation_tabs {
+            true.hash(&mut hasher);
+            tabs.content_host().ax_publication_stamp().hash(&mut hasher);
+        } else {
+            false.hash(&mut hasher);
+        }
+        if let Some(grid) = &self.layout.presentation_creation_grid {
+            true.hash(&mut hasher);
+            grid.host.ax_publication_stamp().hash(&mut hasher);
+        } else {
+            false.hash(&mut hasher);
+        }
+        if let Some(recovery) = &self.nav_mgr.recovery_surface {
+            true.hash(&mut hasher);
+            recovery.host.ax_publication_stamp().hash(&mut hasher);
+        } else {
+            false.hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
+    fn cursor_regions_key(
+        &self,
+        ax_key: u64,
+        transitioning: bool,
+        resize_regions: &[(Rect, Axis)],
+    ) -> u64 {
+        use std::hash::{Hash as _, Hasher as _};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        ax_key.hash(&mut hasher);
+        transitioning.hash(&mut hasher);
+        resize_regions.len().hash(&mut hasher);
+        for (r, axis) in resize_regions {
+            [
+                r.min_x().to_bits(),
+                r.min_y().to_bits(),
+                r.size.width.to_bits(),
+                r.size.height.to_bits(),
+            ]
+            .hash(&mut hasher);
+            matches!(axis, Axis::Horizontal).hash(&mut hasher);
+        }
+        for panel in &self.panel_mgr.panels {
+            [
+                panel.bounds.min_x().to_bits(),
+                panel.bounds.min_y().to_bits(),
+                panel.bounds.size.width.to_bits(),
+                panel.bounds.size.height.to_bits(),
+                panel.clip.min_x().to_bits(),
+                panel.clip.min_y().to_bits(),
+                panel.clip.size.width.to_bits(),
+                panel.clip.size.height.to_bits(),
+            ]
+            .hash(&mut hasher);
+        }
+        hasher.finish()
+    }
+
+    pub(super) fn should_rebuild_accessibility_publication(
+        &mut self,
+        active: bool,
+        existing_current: bool,
+    ) -> Option<u64> {
+        let ax_key = self.ax_publication_key(active);
+        if existing_current && self.last_ax_publication_key == Some(ax_key) {
+            None
+        } else {
+            Some(ax_key)
         }
     }
     pub(crate) fn from_columns(
@@ -1075,7 +1278,10 @@ impl Host {
         // Workspace panes are flat layout regions, not decorated Panel cards.
         // Keep component defaults intact; the consumer chooses no frame/shadow.
         let palette = self.palette();
-        scene.push_quad(Quad::new(whole, surface_ground(palette, "canvas")));
+        let clear = self.window_clear_color(palette);
+        if !self.effective_vibrancy().active {
+            scene.push_quad(Quad::new(whole, clear));
+        }
         let frames = if self.layout.presentation.is_some() {
             self.presentation_frames(
                 whole,
@@ -1189,7 +1395,7 @@ impl Host {
                     whole.size.width,
                     toolbar_paint_height,
                 ),
-                surface_ground(palette, "toolbar"),
+                self.toolbar_ground(palette),
             ));
         }
         self.sync_toolbar(
@@ -1344,15 +1550,20 @@ impl Host {
         if self.layout.presentation.is_some() {
             resize_regions.extend(self.presentation_resize_regions());
         }
-        let mut cursor_regions = self.visible_content_cursor_regions(!transitioning);
-        // Native lookup is back-to-front: top-level splitters retain priority over
-        // panel splitters, links, and text.
-        cursor_regions.extend(
-            resize_regions
-                .into_iter()
-                .map(|(r, axis)| Self::cursor_region(r, Self::axis_cursor_icon(axis))),
-        );
-        w.set_cursor_regions(cursor_regions);
+        let ax_key = self.ax_publication_key(w.is_active());
+        let cursor_key = self.cursor_regions_key(ax_key, transitioning, &resize_regions);
+        if self.last_cursor_regions_key != Some(cursor_key) {
+            let mut cursor_regions = self.visible_content_cursor_regions(!transitioning);
+            // Native lookup is back-to-front: top-level splitters retain priority over
+            // panel splitters, links, and text.
+            cursor_regions.extend(
+                resize_regions
+                    .into_iter()
+                    .map(|(r, axis)| Self::cursor_region(r, Self::axis_cursor_icon(axis))),
+            );
+            w.set_cursor_regions(cursor_regions);
+            self.last_cursor_regions_key = Some(cursor_key);
+        }
         w.set_external_input_enabled(self.panel_mgr.panels.iter().any(|panel| {
             !panel.retired
                 && panel.logically_visible
@@ -1375,11 +1586,8 @@ impl Host {
         let drawable_before = diagnostic.map(|_| w.drawable_serial());
         let renderer = self.renderer.as_mut().unwrap();
         renderer.resize(w.drawable_size(), w.scale() as f32);
-        renderer.render(
-            &scene,
-            &mut self.text.atlas,
-            surface_ground(palette, "canvas"),
-        )?;
+        renderer.render(&scene, &mut self.text.atlas, clear)?;
+        w.sync_vibrancy_layer();
         self.layout.presentation_scroll_pending = false;
         w.satisfy_pending_redraw(redraw_generation);
         let renderer_return = diagnostic.map(|_| std::time::Instant::now());
@@ -1388,9 +1596,18 @@ impl Host {
         if self.diagnostics.acceptance {
             self.diagnostics.acceptance_draws += 1;
         }
-        w.set_content_accessibility_publication(
-            self.content_accessibility_publication(w.is_active()),
-        );
+        let existing_ax_current = w
+            .content_accessibility_publication()
+            .is_some_and(|publication| publication.is_current());
+        if let Some(ax_key) =
+            self.should_rebuild_accessibility_publication(w.is_active(), existing_ax_current)
+        {
+            w.set_content_accessibility_publication(
+                self.content_accessibility_publication(w.is_active()),
+            );
+            self.last_ax_publication_key = Some(ax_key);
+            self.ax_publication_rebuild_count += 1;
+        }
         w.set_text_input_state(self.local_text_state(w.is_active()));
         if cfg!(debug_assertions)
             && (transitioning || w.is_animating())
@@ -2167,6 +2384,18 @@ impl Host {
                         );
                     }
                     w.request_redraw();
+                } else if matches!(
+                    &event,
+                    Event::Mouse(mouse)
+                        if matches!(
+                            mouse.kind,
+                            MouseEventKind::Moved
+                                | MouseEventKind::Entered
+                                | MouseEventKind::Exited
+                                | MouseEventKind::Dragged { .. }
+                        )
+                ) {
+                    w.request_redraw();
                 } else {
                     w.draw_host(self)?;
                 }
@@ -2174,8 +2403,22 @@ impl Host {
             }
         }
         if self.route_toolbar_event(&event, w)? {
-            // Publish current geometry before the next native input/AX callback.
-            w.draw_host(self)?;
+            if matches!(
+                &event,
+                Event::Mouse(mouse)
+                    if matches!(
+                        mouse.kind,
+                        MouseEventKind::Moved
+                            | MouseEventKind::Entered
+                            | MouseEventKind::Exited
+                            | MouseEventKind::Dragged { .. }
+                    )
+            ) {
+                w.request_redraw();
+            } else {
+                // Publish current geometry before the next native input/AX callback.
+                w.draw_host(self)?;
+            }
             return Ok(true);
         }
         if !self.settings_mgr.is_settings_window && self.local_content_event(&event, w)? {
@@ -2202,8 +2445,13 @@ impl Host {
             nav.trace(serde_json::json!({"event":"window-toolbar-key","code":key.key_code,"kind":format!("{:?}",key.kind),"active":w.is_active(),"owner":format!("{:?}",self.panel_mgr.panels[self.toolbar_mgr.toolbar_index].mounted_toolbar.host.content_host().focused())}));
         }
         match event {
-            Event::Created | Event::Redraw | Event::Wake | Event::AnimationFrame(_) => {
-                w.draw_host(self)?
+            Event::Created => {
+                w.set_vibrancy(self.vibrancy);
+                w.draw_host(self)?;
+                w.sync_vibrancy_layer();
+            }
+            Event::Redraw | Event::Wake | Event::AnimationFrame(_) => {
+                w.draw_host(self)?;
             }
             Event::Resized {
                 drawable_size,
@@ -2223,6 +2471,7 @@ impl Host {
                 if let Some(renderer) = self.renderer.as_mut() {
                     renderer.resize(drawable_size, scale as f32);
                 }
+                w.sync_vibrancy_layer();
             }
             Event::Mouse(m) if w.is_active() => {
                 let content_event = toolbar_pointer(m);
@@ -2497,6 +2746,7 @@ impl Host {
             Event::SystemMotionChanged(_)
             | Event::SystemReduceTransparencyChanged(_)
             | Event::SystemFontScaleChanged(_)
+            | Event::SystemAccentColorChanged(_)
             | Event::Focus(_)
             | Event::CloseRequested => {
                 return Ok(false);
@@ -2522,6 +2772,10 @@ impl Host {
                 self.apply_system_font_scale(scale);
                 true
             }
+            Event::SystemAccentColorChanged(accent) => {
+                self.set_system_accent_seed(Some(accent.to_rgb8()));
+                true
+            }
             _ => false,
         }
     }
@@ -2530,8 +2784,15 @@ impl Host {
         match event {
             Event::SystemMotionChanged(_)
             | Event::SystemReduceTransparencyChanged(_)
-            | Event::SystemFontScaleChanged(_) => {
+            | Event::SystemFontScaleChanged(_)
+            | Event::SystemAccentColorChanged(_) => {
+                let transparency_changed =
+                    matches!(event, Event::SystemReduceTransparencyChanged(_));
                 self.apply_system_preference_event(&event);
+                if transparency_changed {
+                    w.set_vibrancy(self.vibrancy);
+                    w.sync_vibrancy_layer();
+                }
                 w.request_redraw();
             }
             Event::Focus(true) => {
@@ -2607,10 +2868,12 @@ impl Host {
                     .inner_view
                     .set_window_active(false, &mut self.layout.inner);
                 w.set_cursor_regions(Vec::new());
+                self.last_cursor_regions_key = None;
                 self.layout.drag_split = None;
                 // Resign-active does not schedule a paint. Revoke the native
                 // snapshot now without restarting rendering or animations.
                 w.set_content_accessibility_publication(None);
+                self.last_ax_publication_key = None;
             }
             Event::CloseRequested => w.close(),
             _ => {}
@@ -2993,19 +3256,14 @@ impl Host {
         scene: &mut Scene,
         renderer: &mut Renderer,
     ) -> Result<()> {
-        let is_nav = self.layout.presentation.as_ref().is_some_and(|state| {
-            state.nav_bar_id() == Some(self.panel_mgr.panels[index].module_id.as_str())
-        });
-        let body_surface = if is_nav { "sidebar" } else { "panel" };
+        let body_surface = self.panel_body_surface(index);
+        let body_ground = self.panel_ground(palette, body_surface);
         let p = &mut self.panel_mgr.panels[index];
         let content = p.local_frame();
         if self.layout.presentation.is_some() {
             scene.push_clip(p.clip);
         }
-        scene.push_quad(Quad::new(
-            p.geometry.content,
-            surface_ground(palette, body_surface),
-        ));
+        scene.push_quad(Quad::new(p.geometry.content, body_ground));
         if self.layout.presentation.is_some() {
             scene.pop_clip();
         }
@@ -3258,9 +3516,11 @@ impl Host {
         self.layout.container_window_boundary = Some(content_boundary);
 
         let palette = self.palette();
-        let clear = surface_ground(palette, "canvas");
+        let clear = self.window_clear_color(palette);
         let mut scene = Scene::new();
-        scene.push_quad(Quad::new(whole, clear));
+        if !self.effective_vibrancy().active {
+            scene.push_quad(Quad::new(whole, clear));
+        }
         let frames = if self.layout.presentation.is_some() {
             self.presentation_frames_with_safe_area(
                 whole,
@@ -3304,7 +3564,7 @@ impl Host {
                     whole.size.width,
                     toolbar_paint_height,
                 ),
-                surface_ground(palette, "toolbar"),
+                self.toolbar_ground(palette),
             ));
             self.sync_container_toolbars_with_renderer(
                 active,
@@ -5894,5 +6154,572 @@ mod shared_settings_owner_tests {
         assert!((host.text.type_scale() - 2.0).abs() < 1e-6);
         assert!(host.apply_system_preference_event(&Event::SystemFontScaleChanged(1.1)));
         assert!((host.text.type_scale() - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn system_accent_events_drive_system_accent_palette_without_mutating_explicit_palettes() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+        use tekes_ui_controls::composition::{Content, TextContent};
+        use tekes_ui_platform_macos::Rgba as PlatformRgba;
+
+        let local = || {
+            crate::LocalContainer::new("main", Content::new(ComponentId(1), TextContent::new("hi")))
+                .unwrap()
+        };
+
+        // 1. Direct AppWindow::with_palette_source(PaletteSource::SystemAccent)
+        let mut system_host = crate::AppWindow::from_columns(vec![local().into()])
+            .unwrap()
+            .with_palette_source(PaletteSource::SystemAccent)
+            .into_host(false);
+        // Unset system accent falls back cleanly to Default.
+        assert_eq!(system_host.palette(), Palette::from(Theme::LIGHT));
+
+        let blue = PlatformRgba::rgb8(0, 122, 255);
+        assert!(system_host.apply_system_preference_event(&Event::SystemAccentColorChanged(blue)));
+        let p_blue = system_host.palette();
+        assert_eq!(p_blue.source(), PaletteSource::AccentSeed([0, 122, 255]));
+
+        let purple = PlatformRgba::rgb8(149, 61, 150);
+        assert!(
+            system_host.apply_system_preference_event(&Event::SystemAccentColorChanged(purple))
+        );
+        let p_purple = system_host.palette();
+        assert_eq!(p_purple.source(), PaletteSource::AccentSeed([149, 61, 150]));
+        assert_ne!(
+            p_blue.color("c-switch-on-ground"),
+            p_purple.color("c-switch-on-ground")
+        );
+        assert_ne!(p_blue.color("accent"), p_purple.color("accent"));
+
+        // Mode switches preserve live accent seed across Light/Dark/IC.
+        system_host.theme = Theme::DARK_INCREASED;
+        assert_eq!(
+            system_host.palette().source(),
+            PaletteSource::AccentSeed([149, 61, 150])
+        );
+        assert_eq!(system_host.palette().theme, Theme::DARK_INCREASED);
+
+        // 2. Reactive Rc<Cell<Palette>> switching between explicit ThemeDefinition and SystemAccent.
+        let explicit_clay = Palette::for_theme_definition(Theme::LIGHT, "clay").unwrap();
+        let cell = Rc::new(Cell::new(explicit_clay));
+        let mut reactive_host = crate::AppWindow::from_columns(vec![local().into()])
+            .unwrap()
+            .palette_source(cell.clone())
+            .into_host(false);
+        assert!(
+            reactive_host.apply_system_preference_event(&Event::SystemAccentColorChanged(blue))
+        );
+        // Explicit clay palette is NOT mutated by OS accent events.
+        assert_eq!(reactive_host.palette(), explicit_clay);
+        // Switching cell to Palette::system_accent immediately picks up the live OS seed.
+        cell.set(Palette::system_accent(Theme::LIGHT));
+        assert_eq!(
+            reactive_host.palette().source(),
+            PaletteSource::AccentSeed([0, 122, 255])
+        );
+
+        // 3. Default AppWindow (non-system) is NOT mutated by SystemAccentColorChanged.
+        let mut default_host = crate::AppWindow::from_columns(vec![local().into()])
+            .unwrap()
+            .into_host(false);
+        assert!(
+            default_host.apply_system_preference_event(&Event::SystemAccentColorChanged(purple))
+        );
+        assert_eq!(default_host.palette(), Palette::from(Theme::LIGHT));
+    }
+
+    #[test]
+    fn opt_in_vibrancy_degrades_strictly_to_opaque_under_reduce_transparency() {
+        use tekes_ui_controls::composition::{Content, TextContent};
+        use tekes_ui_scene::Primitive;
+
+        let sidebar = crate::LocalContainer::new(
+            "nav",
+            Content::new(ComponentId(1), TextContent::new("Sidebar")),
+        )
+        .unwrap();
+        let main = crate::LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(2), TextContent::new("Document")),
+        )
+        .unwrap();
+
+        let mut host = crate::AppWindow::from_containers(
+            vec![sidebar.into(), main.into()],
+            crate::PresentationOptions::new("focus").nav_bar("nav"),
+        )
+        .unwrap()
+        .vibrancy(WindowVibrancy::sidebar())
+        .into_host(false);
+        host.mount_initial_containers();
+        let mut renderer = Renderer::new_headless().unwrap();
+        let whole = Rect::new(0.0, 0.0, 960.0, 640.0);
+
+        // With vibrancy opted in and Reduce Transparency OFF:
+        assert!(host.effective_vibrancy().active);
+        assert!(!host.effective_vibrancy().opaque_surface);
+        let (vibrant_scene, vibrant_clear) = host
+            .build_headless_scene(&mut renderer, whole, 2.0, true)
+            .unwrap();
+        assert_eq!(vibrant_clear.a, 0.0, "vibrant window clears transparent");
+        let has_translucent_sidebar = vibrant_scene.primitives().iter().any(|p| match p {
+            Primitive::Quad(q) => q.fill.a > 0.0 && q.fill.a < 1.0,
+            _ => false,
+        });
+        assert!(
+            has_translucent_sidebar,
+            "sidebar vibrancy emits translucent sidebar backing over NSVisualEffectView"
+        );
+
+        // Enabling Reduce Transparency strictly degrades vibrancy to opaque surfaces.
+        assert!(host.apply_system_preference_event(&Event::SystemReduceTransparencyChanged(true)));
+        assert!(!host.effective_vibrancy().active);
+        assert!(host.effective_vibrancy().opaque_surface);
+        assert_eq!(host.effective_vibrancy().config, None);
+        let (degraded_scene, degraded_clear) = host
+            .build_headless_scene(&mut renderer, whole, 2.0, true)
+            .unwrap();
+        assert_eq!(
+            degraded_clear.a, 1.0,
+            "Reduce Transparency restores opaque clear"
+        );
+        let any_translucent_quad = degraded_scene.primitives().iter().any(|p| match p {
+            Primitive::Quad(q) => q.fill.a > 0.0 && q.fill.a < 1.0,
+            _ => false,
+        });
+        assert!(
+            !any_translucent_quad,
+            "Reduce Transparency degrades all vibrancy quads to strictly opaque"
+        );
+    }
+
+    #[test]
+    fn perf_527_528_passive_hover_skips_ax_rebuild_on_action_and_unhit_toolbar_dispatch() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use tekes_ui_controls::ButtonTextRenderer;
+        use tekes_ui_controls::composition::{
+            Button, Component, Content, ContentSemantics, ContentTheme, StackContent, TextContent,
+        };
+        use tekes_ui_controls::layout::MeasuredChild;
+        use tekes_ui_scene::Size;
+
+        #[derive(Debug)]
+        struct MeasureProbe {
+            measures: Rc<Cell<usize>>,
+            arranges: Rc<Cell<usize>>,
+            children: Vec<Content>,
+        }
+        impl Component for MeasureProbe {
+            fn children(&self) -> &[Content] {
+                &self.children
+            }
+            fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
+                Some(&mut self.children)
+            }
+            fn measure(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
+                self.measures.set(self.measures.get() + 1);
+                self.children[0].measure(t, a)
+            }
+            fn arrange(&mut self, t: &mut dyn ButtonTextRenderer, f: Rect, c: Rect) {
+                self.arranges.set(self.arranges.get() + 1);
+                self.children[0].arrange(t, f, c);
+            }
+            fn paint(
+                &mut self,
+                _: &mut Scene,
+                _: &mut dyn ButtonTextRenderer,
+                _: Rect,
+                _: Rect,
+                _: ContentTheme,
+            ) {
+            }
+            fn semantics(&self) -> ContentSemantics {
+                ContentSemantics::new(
+                    tekes_ui_controls::composition::ContentRole::Group,
+                    "MeasureProbe",
+                )
+            }
+        }
+
+        struct PerfMockWindow {
+            whole: Rect,
+            redraw_requests: Cell<usize>,
+            sync_draws: Cell<usize>,
+            ax_pub: RefCell<
+                Option<
+                    tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication,
+                >,
+            >,
+        }
+        impl tekes_ui_module_runtime::ContentClipboard for PerfMockWindow {
+            fn clipboard_text(&self) -> Option<String> {
+                None
+            }
+            fn set_clipboard_text(&self, _: &str) {}
+        }
+        impl HostEventWindow for PerfMockWindow {
+            fn is_active(&self) -> bool {
+                true
+            }
+            fn is_key_window(&self) -> bool {
+                true
+            }
+            fn request_redraw(&self) {
+                self.redraw_requests.set(self.redraw_requests.get() + 1);
+            }
+            fn set_text_input_state(&self, _: Option<tekes_ui_platform_macos::TextInputState>) {}
+            fn accessibility_publication(
+                &self,
+            ) -> Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication>
+            {
+                self.ax_pub.borrow().clone()
+            }
+            fn try_titlebar_double_click(&self) -> bool {
+                false
+            }
+            fn try_begin_titlebar_drag(&self) -> bool {
+                false
+            }
+            fn titlebar_safe_area(&self) -> (f64, f64) {
+                (0., 0.)
+            }
+            fn draw_host(&self, host: &mut Host) -> Result<()> {
+                self.sync_draws.set(self.sync_draws.get() + 1);
+                let palette = host.palette();
+                let frames = vec![
+                    Rect::new(0., 40., 320., self.whole.size.height - 40.),
+                    Rect::new(320., 40., 380., self.whole.size.height - 40.),
+                ];
+                let band = window_toolbar_mount::ToolbarBand {
+                    y: 0.,
+                    height: 40.,
+                    native_leading: 0.,
+                };
+                for (i, frame) in frames.iter().enumerate() {
+                    host.panel_mgr.panels[i].bounds = *frame;
+                    host.panel_mgr.panels[i].clip = *frame;
+                    host.panel_mgr.panels[i].geometry.content = *frame;
+                    host.panel_mgr.panels[i].content_padding = 0.;
+                    if let Some(local) = &mut host.panel_mgr.panels[i].local {
+                        local.set_active(true);
+                        local.prepare_render();
+                        local.render_prepared(
+                            &mut Scene::new(),
+                            &mut host.text,
+                            *frame,
+                            *frame,
+                            palette,
+                        )?;
+                    }
+                    host.panel_mgr.panels[i].frame_viewport = host.panel_mgr.panels[i].viewport;
+                    host.panel_mgr.panels[i].frame_size = host.panel_mgr.panels[i].content_size();
+                }
+                host.sync_toolbar(self, self.whole, &frames, band, "Test".into())?;
+                for panel in &mut host.panel_mgr.panels {
+                    window_presentation::render_test_tabs_layers(
+                        &mut panel.mounted_toolbar.host,
+                        &mut Scene::new(),
+                        &mut Scene::new(),
+                        &mut host.text,
+                        palette,
+                    )?;
+                }
+                let existing_current = self
+                    .ax_pub
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|publication| publication.is_current());
+                if let Some(next_key) =
+                    host.should_rebuild_accessibility_publication(true, existing_current)
+                {
+                    *self.ax_pub.borrow_mut() = host.content_accessibility_publication(true);
+                    host.last_ax_publication_key = Some(next_key);
+                    host.ax_publication_rebuild_count += 1;
+                }
+                Ok(())
+            }
+            fn open_settings_on_host(&self, _: &mut Host) -> Result<()> {
+                Ok(())
+            }
+            fn set_title(&self, _: &str) {}
+            fn open_app_window(
+                &self,
+                _: crate::AppWindow,
+                _: tekes_ui_platform_macos::WindowConfig,
+            ) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        const BTN: ComponentId = ComponentId(7001);
+        let measures = Rc::new(Cell::new(0));
+        let arranges = Rc::new(Cell::new(0));
+        let action_calls = Rc::new(Cell::new(0));
+        let action_calls_cb = action_calls.clone();
+
+        let panel_a = crate::LocalContainer::new(
+            "left",
+            Content::new(
+                ComponentId(7000),
+                MeasureProbe {
+                    measures: measures.clone(),
+                    arranges: arranges.clone(),
+                    children: vec![Content::new(
+                        ComponentId(7002),
+                        StackContent::vertical(
+                            8.,
+                            vec![
+                                Content::new(BTN, Button::new("Inspect")),
+                                Content::new(ComponentId(7003), TextContent::new("Body text")),
+                            ],
+                        ),
+                    )],
+                },
+            ),
+        )
+        .unwrap()
+        .toolbar_items(vec![crate::LocalToolbarItem::Menu(
+            crate::LocalToolbarMenu::new(
+                9001,
+                "Actions",
+                vec![
+                    tekes_ui_controls::composition::MenuEntry::Item {
+                        value: "one".into(),
+                        label: "First".into(),
+                        checked: None,
+                        disabled: false,
+                    },
+                    tekes_ui_controls::composition::MenuEntry::Item {
+                        value: "two".into(),
+                        label: "Second".into(),
+                        checked: None,
+                        disabled: false,
+                    },
+                ],
+            ),
+        )])
+        .on_action(move |_, _| {
+            action_calls_cb.set(action_calls_cb.get() + 1);
+        });
+        let panel_b = crate::LocalContainer::new(
+            "right",
+            Content::new(ComponentId(7010), TextContent::new("Sibling panel")),
+        )
+        .unwrap();
+
+        let mut host = crate::AppWindow::from_columns(vec![panel_a.into(), panel_b.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(host.mount_columns());
+        let mock = PerfMockWindow {
+            whole: Rect::new(0., 0., 700., 320.),
+            redraw_requests: Cell::new(0),
+            sync_draws: Cell::new(0),
+            ax_pub: RefCell::new(None),
+        };
+        mock.draw_host(&mut host).unwrap();
+        let m0 = measures.get();
+        let a0 = arranges.get();
+        let ax_rebuilds_0 = host.ax_publication_rebuild_count;
+        assert_eq!(ax_rebuilds_0, 1);
+
+        let move_ev = |x: f32, y: f32| {
+            Event::Mouse(MouseEvent {
+                kind: MouseEventKind::Moved,
+                position: tekes_ui_platform_macos::Point {
+                    x: f64::from(x),
+                    y: f64::from(y),
+                },
+                modifiers: tekes_ui_platform_macos::Modifiers::NONE,
+            })
+        };
+
+        // 1. Passive PointerMove across blank body: 0 on_action, 0 unhit toolbar dispatch, 0 measure/arrange, 0 AX rebuild.
+        for x in [250., 260., 270., 500.] {
+            assert!(host.toolbar_target_at(Point::new(x, 200.)).is_none());
+            host.handle_non_settings_event(move_ev(x, 200.), &mock)
+                .unwrap();
+        }
+        assert_eq!(action_calls.get(), 0);
+        assert_eq!(host.toolbar_mgr.toolbar_miss_event_count, 0);
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+        assert_eq!(host.ax_publication_rebuild_count, ax_rebuilds_0);
+
+        // 2. Passive PointerMove onto Button & across 120Hz hover animation frames:
+        //    0 on_action, 0 measure/arrange, 0 AX rebuild!
+        let mut btn_center = Point::new(40., 56.);
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                btn_center = h.get(BTN).unwrap().frame().center();
+            });
+        host.handle_non_settings_event(move_ev(btn_center.x, btn_center.y), &mock)
+            .unwrap();
+        assert_eq!(action_calls.get(), 0);
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+        assert_eq!(
+            host.ax_publication_rebuild_count, ax_rebuilds_0,
+            "paint-only hover frame must not rebuild AX snapshot"
+        );
+        // Hover exit also skips measure/arrange and AX rebuild.
+        host.handle_non_settings_event(move_ev(280., 220.), &mock)
+            .unwrap();
+        mock.draw_host(&mut host).unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+        assert_eq!(host.ax_publication_rebuild_count, ax_rebuilds_0);
+
+        // 3. Toolbar menu hover + click + move inside expanded dropdown menu:
+        //    mouseMoved inside open menu uses request_redraw() (0 sync draw_host)!
+        let menu_pt = mock
+            .accessibility_publication()
+            .unwrap()
+            .nodes()
+            .iter()
+            .find(|n| n.label == "Actions")
+            .map(|n| {
+                Point::new(
+                    (n.frame.origin.x + n.frame.size.width * 0.5) as f32,
+                    (n.frame.origin.y + n.frame.size.height * 0.5) as f32,
+                )
+            })
+            .expect("toolbar menu button present in AX");
+        assert!(host.toolbar_target_at(menu_pt).is_some());
+        let sync_before_hover = mock.sync_draws.get();
+        let redraw_before_hover = mock.redraw_requests.get();
+        host.handle_non_settings_event(move_ev(menu_pt.x, menu_pt.y), &mock)
+            .unwrap();
+        assert_eq!(
+            mock.sync_draws.get(),
+            sync_before_hover,
+            "toolbar hover move must not synchronously call draw_host"
+        );
+        assert!(mock.redraw_requests.get() > redraw_before_hover);
+
+        // Open menu with Down + Up, then sweep mouseMoved inside menu: must use request_redraw().
+        for kind in [
+            MouseEventKind::Down {
+                button: MouseButton::Left,
+                click_count: 1,
+            },
+            MouseEventKind::Up {
+                button: MouseButton::Left,
+                click_count: 1,
+            },
+        ] {
+            host.handle_non_settings_event(
+                Event::Mouse(MouseEvent {
+                    kind,
+                    position: tekes_ui_platform_macos::Point {
+                        x: f64::from(menu_pt.x),
+                        y: f64::from(menu_pt.y),
+                    },
+                    modifiers: tekes_ui_platform_macos::Modifiers::NONE,
+                }),
+                &mock,
+            )
+            .unwrap();
+        }
+        assert!(host.open_toolbar().is_some());
+        let sync_before_menu_sweep = mock.sync_draws.get();
+        let redraw_before_menu_sweep = mock.redraw_requests.get();
+        for dy in [30., 45., 60., 75.] {
+            host.handle_non_settings_event(move_ev(menu_pt.x, menu_pt.y + dy), &mock)
+                .unwrap();
+        }
+        assert_eq!(
+            mock.sync_draws.get(),
+            sync_before_menu_sweep,
+            "moving inside expanded dropdown menu must coalesce via request_redraw, not draw_host"
+        );
+        assert!(mock.redraw_requests.get() > redraw_before_menu_sweep);
+
+        // 4. Genuine focus change DOES trigger AX snapshot rebuild so VoiceOver stays current.
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                assert!(h.focus(Some(BTN), true));
+            });
+        mock.draw_host(&mut host).unwrap();
+        assert!(
+            host.ax_publication_rebuild_count > ax_rebuilds_0,
+            "focus change must publish fresh AX snapshot"
+        );
+    }
+
+    #[test]
+    fn perf_528_presentation_toolbar_sync_cache_skips_redundant_measure_renders() {
+        use tekes_ui_controls::composition::{Content, TextContent};
+        let focus = crate::LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(8100), TextContent::new("Focus")),
+        )
+        .unwrap()
+        .title("Focus")
+        .toolbar_items(vec![crate::LocalToolbarItem::Button(
+            crate::LocalToolbarButton::new(101, "Run"),
+        )]);
+        let other = crate::LocalContainer::new(
+            "other",
+            Content::new(ComponentId(8101), TextContent::new("Other")),
+        )
+        .unwrap()
+        .title("Other")
+        .toolbar_items(vec![crate::LocalToolbarItem::Button(
+            crate::LocalToolbarButton::new(102, "Inspect"),
+        )]);
+        let pres = crate::PresentationOptions::new("focus")
+            .others(crate::OthersOptions::new(vec!["other".into()]));
+        let mut host = crate::AppWindow::from_containers(vec![focus.into(), other.into()], pres)
+            .unwrap()
+            .into_host(false);
+        host.mount_initial_containers();
+        let whole = Rect::new(0., 0., 900., 600.);
+        let band = window_toolbar_mount::ToolbarBand {
+            y: 0.,
+            height: 40.,
+            native_leading: 70.,
+        };
+        host.panel_mgr.panels[0].bounds = Rect::new(0., 40., 500., 560.);
+        host.panel_mgr.panels[1].bounds = Rect::new(500., 40., 400., 560.);
+
+        host.sync_container_toolbars(true, whole, band, 40.)
+            .unwrap();
+        let first_measures = host.toolbar_mgr.presentation_measure_count;
+        assert!(first_measures >= 1);
+
+        // Repeated identical frames hit the presentation sync cache (0 new measure renders).
+        for _ in 0..5 {
+            host.sync_container_toolbars(true, whole, band, 40.)
+                .unwrap();
+        }
+        assert_eq!(
+            host.toolbar_mgr.presentation_measure_count, first_measures,
+            "unchanged presentation toolbar frames must not re-run measure_presentation_toolbar_host"
+        );
+
+        // Changing window width invalidates cache cleanly.
+        let wider = Rect::new(0., 0., 1040., 600.);
+        host.sync_container_toolbars(true, wider, band, 40.)
+            .unwrap();
+        assert!(host.toolbar_mgr.presentation_measure_count > first_measures);
+
+        // Changing font scale invalidates cache cleanly.
+        let after_width = host.toolbar_mgr.presentation_measure_count;
+        host.set_type_scale(1.25);
+        host.sync_container_toolbars(true, wider, band, 40.)
+            .unwrap();
+        assert!(host.toolbar_mgr.presentation_measure_count > after_width);
     }
 }

@@ -703,7 +703,9 @@ impl Host {
             .navigation(surface.borrow().navigation_options());
         let mut host = app
             .into_host(false)
+            .with_default_palette_source(self.default_palette_source)
             .with_palette_source(self.palette_source.clone());
+        host.set_system_accent_seed(self.system_accent_seed());
         host.mount_initial_containers();
         host.settings_mgr.is_settings_window = true;
         host.settings_mgr.settings_display =
@@ -1321,7 +1323,7 @@ impl Host {
         let whole = Rect::new(0., 0., size.width as f32, size.height as f32);
         let mut scene = Scene::new();
         let mut toolbar_scene = Scene::new();
-        scene.push_quad(Quad::new(whole, super::surface_ground(palette, "panel")));
+        scene.push_quad(Quad::new(whole, super::surface_ground(palette, "canvas")));
         self.layout.outer.min_pane = 160.;
         // Arrange now; paint only after current toolbar hit regions are known.
         let layout = self
@@ -1411,7 +1413,7 @@ impl Host {
         };
         scene.push_quad(Quad::new(
             frames[1],
-            super::surface_ground(palette, "panel"),
+            super::surface_ground(palette, "canvas"),
         ));
         render_local_content(
             local,
@@ -1496,7 +1498,7 @@ impl Host {
         renderer.render(
             &scene,
             &mut self.text.atlas,
-            super::surface_ground(palette, "panel"),
+            super::surface_ground(palette, "canvas"),
         )?;
         w.satisfy_pending_redraw(redraw_generation);
         if self.nav_mgr.navigation_order.is_some() && self.nav_mgr.navigation_ack.is_none() {
@@ -2172,7 +2174,8 @@ impl Host {
             | Event::Focus(true)
             | Event::SystemMotionChanged(_)
             | Event::SystemReduceTransparencyChanged(_)
-            | Event::SystemFontScaleChanged(_) => return Ok(false),
+            | Event::SystemFontScaleChanged(_)
+            | Event::SystemAccentColorChanged(_) => return Ok(false),
             // No input or toolbar AX action may leak behind the Settings surface.
             _ => return Ok(true),
         }

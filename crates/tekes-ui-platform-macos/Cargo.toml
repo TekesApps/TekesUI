@@ -22,9 +22,9 @@ selftest = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2.workspace = true
-objc2-foundation = { workspace = true, features = ["NSObject", "NSString", "NSGeometry", "NSNotification", "NSProcessInfo", "NSArray", "NSEnumerator", "NSThread", "NSRunLoop", "NSDictionary", "NSValue", "NSRange", "NSAttributedString", "NSURL", "NSData"] }
+objc2-foundation = { workspace = true, features = ["NSObject", "NSString", "NSGeometry", "NSNotification", "NSDistributedNotificationCenter", "NSProcessInfo", "NSArray", "NSEnumerator", "NSThread", "NSRunLoop", "NSDictionary", "NSValue", "NSRange", "NSAttributedString", "NSURL", "NSData"] }
 objc2-app-kit = { workspace = true, features = [
-    "NSCursor", "NSButton", "NSLayoutConstraint", "NSAttributedString", "NSTextInputClient", "NSTextInputContext", "NSPasteboard", "NSApplication", "NSResponder", "NSView", "NSWindow", "NSToolbar", "NSEvent", "NSMenu", "NSMenuItem",
+    "NSCursor", "NSButton", "NSLayoutConstraint", "NSAttributedString", "NSTextInputClient", "NSTextInputContext", "NSPasteboard", "NSApplication", "NSResponder", "NSView", "NSVisualEffectView", "NSWindow", "NSToolbar", "NSEvent", "NSMenu", "NSMenuItem",
     "NSDragging", "NSPasteboardItem", "NSBitmapImageRep", "NSImageRep",
     "NSColor", "NSColorSpace", "NSColorWell", "NSColorPanel",
     "NSOpenPanel", "NSSavePanel", "NSPanel", "NSAlert", "NSTextField", "NSSecureTextField",

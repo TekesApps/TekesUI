@@ -24,6 +24,10 @@ pub(super) struct ToolbarMountState {
     pub(super) toolbar_focus_control: Option<ComponentId>,
     pub(super) toolbar_focus_visible: bool,
     pub(super) toolbar_focus_lease: Option<(u64, crate::window_toolbar::Source)>,
+    pub(super) presentation_sync_cache: Option<u64>,
+    pub(super) presentation_measure_count: u64,
+    #[cfg(test)]
+    pub(super) toolbar_miss_event_count: u64,
 }
 impl ToolbarMountState {
     pub(super) fn new() -> Self {
@@ -36,6 +40,10 @@ impl ToolbarMountState {
             toolbar_focus_control: None,
             toolbar_focus_visible: false,
             toolbar_focus_lease: None,
+            presentation_sync_cache: None,
+            presentation_measure_count: 0,
+            #[cfg(test)]
+            toolbar_miss_event_count: 0,
         }
     }
 }
@@ -702,16 +710,41 @@ impl Host {
             !self.dispatch_toolbar(owner, &input)?
         } else {
             self.update_toolbar_hover(None, &input)?;
-            self.panel_mgr.panels[self.toolbar_mgr.toolbar_index]
+            let passive_hover = matches!(
+                event,
+                Event::Mouse(mouse)
+                    if matches!(
+                        mouse.kind,
+                        MouseEventKind::Moved | MouseEventKind::Entered | MouseEventKind::Exited
+                    )
+            );
+            let toolbar_host = self.panel_mgr.panels[self.toolbar_mgr.toolbar_index]
                 .mounted_toolbar
                 .host
-                .event_with_text(&input, &mut self.text)
-                .map_err(|e| anyhow::anyhow!("toolbar input: {e:?}"))?;
-            self.drain_toolbar_commands()?;
-            !self.panel_mgr.panels[self.toolbar_mgr.toolbar_index]
-                .mounted_toolbar
-                .host
-                .event_bubbled()
+                .content_host();
+            let skip_unhit_toolbar = passive_hover
+                && toolbar_host.pointer_capture().is_none()
+                && !toolbar_host.has_hovered_pointer()
+                && !toolbar_host.has_visual_changes()
+                && toolbar_host.input_overlay_owner().is_none();
+            if skip_unhit_toolbar {
+                false
+            } else {
+                #[cfg(test)]
+                if passive_hover {
+                    self.toolbar_mgr.toolbar_miss_event_count += 1;
+                }
+                self.panel_mgr.panels[self.toolbar_mgr.toolbar_index]
+                    .mounted_toolbar
+                    .host
+                    .event_with_text(&input, &mut self.text)
+                    .map_err(|e| anyhow::anyhow!("toolbar input: {e:?}"))?;
+                self.drain_toolbar_commands()?;
+                !self.panel_mgr.panels[self.toolbar_mgr.toolbar_index]
+                    .mounted_toolbar
+                    .host
+                    .event_bubbled()
+            }
         };
         if self.panel_mgr.panels[self.toolbar_mgr.toolbar_index]
             .mounted_toolbar
@@ -1667,36 +1700,35 @@ impl Host {
             })
             .or_else(|| {
                 // Service/configuration contributions belong to their actual mounted
-                // container too; the last keyboard route is not a pointer target.
+                // container too; hit-test cached laid-out group child frames directly
+                // instead of cloning host.semantics() on every miss.
                 self.panel_mgr
                     .panels
                     .iter()
                     .enumerate()
                     .find_map(|(presenter, panel)| {
+                        let content_host = panel.mounted_toolbar.host.content_host();
                         panel
                             .mounted_toolbar
-                            .host
-                            .semantics()
-                            .into_iter()
-                            .find_map(|node| {
-                                if !node.node.visible.is_some_and(|clip| clip.contains(point)) {
-                                    return None;
-                                }
-                                if !node.node.frame.contains(point)
-                                    && !node
-                                        .parts
-                                        .iter()
-                                        .any(|(_, part)| part.frame.contains(point))
-                                {
-                                    return None;
-                                }
-                                let group = panel
-                                    .mounted_toolbar
-                                    .group_for_descendant(node.node.id)
-                                    .or_else(|| node.node.id.0.checked_sub(1).map(ComponentId))?;
-                                panel.mounted_toolbar.source(group)?;
+                            .contributions()
+                            .find_map(|(group, _)| {
                                 let target = ToolbarTarget::Contribution { presenter, group };
-                                self.toolbar_available(target).then_some(target)
+                                if !self.toolbar_available(target) {
+                                    return None;
+                                }
+                                let hit = content_host
+                                    .get(group)
+                                    .and_then(|node| {
+                                        node.component::<tekes_ui_controls::composition::ToolbarGroup>()
+                                    })
+                                    .is_some_and(|group| {
+                                        group.children.iter().any(|n| {
+                                            n.frame().contains(point)
+                                                && n.visible()
+                                                    .is_some_and(|clip| clip.contains(point))
+                                        })
+                                    });
+                                hit.then_some(target)
                             })
                     })
             })

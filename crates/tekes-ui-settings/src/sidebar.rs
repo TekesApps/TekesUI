@@ -150,6 +150,7 @@ impl SettingsSidebar {
             back_button.set_content_alignment(
                 tekes_ui_tokens::proposal::layout::MainAxisDistribution::Start,
             );
+            back_button.set_leading_content_inset(Some(tekes_ui_tokens::Spacing::Relaxed.value()));
             let mut search_button = Button::new(Content::new(
                 ComponentId(11),
                 IconContent::new("tekes-search").map_err(|error| {

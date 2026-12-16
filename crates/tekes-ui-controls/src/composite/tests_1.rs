@@ -704,13 +704,19 @@ fn menu_rows_use_selected_fill_without_strokes_and_keep_popup_and_keyboard_focus
                 };
                 assert_eq!(row.fill, palette.color(fill).unwrap());
                 if phase == 0 {
-                    let outset = proposal::metric("stroke", "c-focus-width").unwrap()
-                        + proposal::metric("spacing", "c-focus-offset").unwrap();
+                    let expected_ink = crate::paint::focus_ring_ink(palette);
+                    let expected_rect = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                        let outset = proposal::metric("stroke", "c-focus-width").unwrap()
+                            + proposal::metric("spacing", "c-focus-offset").unwrap();
+                        selected.frame.inset(-outset)
+                    } else {
+                        selected.frame.inset(-crate::paint::FOCUS_CRISP_WIDTH)
+                    };
                     assert_eq!(
                         quads
                             .iter()
-                            .filter(|quad| quad.rect == selected.frame.inset(-outset)
-                                && quad.border_color == palette.color("border-focused").unwrap())
+                            .filter(|quad| quad.rect == expected_rect
+                                && quad.border_color == expected_ink)
                             .count(),
                         1,
                         "keyboard highlight keeps one independent focus ring"
@@ -724,7 +730,11 @@ fn menu_rows_use_selected_fill_without_strokes_and_keep_popup_and_keyboard_focus
 #[test]
 fn menu_row_measurement_uses_actual_focus_safe_inner_width() {
     let inset = menu_row_horizontal_inset(&mut FixedText, proposal::TextRole::UiBody);
-    let current_label_width = 120.0 - menu_popup_inset() * 2.0 - inset * 2.0;
+    let viewport = Rect::new(0.0, 0.0, 120.0, 260.0);
+    let popup_width = crate::feedback_view::safe_overlay_viewport(viewport)
+        .size
+        .width;
+    let current_label_width = popup_width - menu_popup_inset() * 2.0 - inset * 2.0;
     let mut view = MenuView::new(1);
     view.show(1);
     let mut scene = Scene::new();
@@ -736,7 +746,7 @@ fn menu_row_measurement_uses_actual_focus_safe_inner_width() {
             },
             &["abcdefghijklmnopq"],
             Rect::new(12.0, 12.0, 120.0, 34.0),
-            Rect::new(0.0, 0.0, 120.0, 260.0),
+            viewport,
             None,
             palette(),
             proposal::TextRole::UiBody,

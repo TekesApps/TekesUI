@@ -198,6 +198,52 @@ impl Component for GroupedFormRowContent {
             (false, true) => CornerRadii::bottom(radius),
             (false, false) => CornerRadii::ZERO,
         };
+        let (first, last) = self.group_edges;
+        let shadows = proposal::elevation("panel", theme.palette.theme);
+        if !shadows.is_empty() {
+            let max_bleed = shadows
+                .iter()
+                .map(|layer| {
+                    layer.blur_radius.max(0.)
+                        + layer.spread.max(0.)
+                        + layer.offset_x.abs().max(layer.offset_y.abs())
+                })
+                .fold(0.0_f32, f32::max);
+            let shadow_top = if first {
+                frame.min_y() - max_bleed
+            } else {
+                frame.min_y()
+            };
+            let shadow_bottom = if last {
+                frame.max_y() + max_bleed
+            } else {
+                frame.max_y()
+            };
+            let shadow_band = Rect::new(
+                frame.min_x() - max_bleed,
+                shadow_top,
+                frame.size.width + max_bleed * 2.,
+                (shadow_bottom - shadow_top).max(0.),
+            );
+            if let Some(shadow_clip) = clip.intersection(&shadow_band) {
+                scene.push_clip(shadow_clip);
+                for layer in shadows.iter().rev() {
+                    let mut ink = theme
+                        .palette
+                        .color(layer.color)
+                        .unwrap_or(Rgba::new(0., 0., 0., 1.));
+                    ink.a *= layer.alpha;
+                    scene.push_shadow(
+                        tekes_ui_scene::ShadowQuad::new(frame, ink)
+                            .with_corner_radii(corners)
+                            .with_offset(Point::new(layer.offset_x, layer.offset_y))
+                            .with_blur_radius(layer.blur_radius)
+                            .with_outset(layer.spread),
+                    );
+                }
+                scene.pop_clip();
+            }
+        }
         scene.push_clip(clip);
         scene.push_quad(
             Quad::new(
@@ -209,11 +255,71 @@ impl Component for GroupedFormRowContent {
             )
             .with_corner_radii(corners),
         );
-        if !self.group_edges.0 {
-            let (width, ink) = crate::feedback_view::SurfaceView::decorative_border(
-                theme.palette,
-                text.backing_scale(),
-            );
+        let (width, ink) = crate::feedback_view::SurfaceView::decorative_border(
+            theme.palette,
+            text.backing_scale(),
+        );
+        match (first, last) {
+            (true, true) => {
+                scene.push_quad(
+                    Quad::new(frame, Rgba::new(0., 0., 0., 0.))
+                        .with_corner_radii(corners)
+                        .with_border(width, ink),
+                );
+            }
+            (true, false) => {
+                if let Some(row_clip) = clip.intersection(&frame) {
+                    let extend = width + radius;
+                    let extended = Rect::new(
+                        frame.min_x(),
+                        frame.min_y(),
+                        frame.size.width,
+                        frame.size.height + extend,
+                    );
+                    scene.push_clip(row_clip);
+                    scene.push_quad(
+                        Quad::new(extended, Rgba::new(0., 0., 0., 0.))
+                            .with_corner_radii(corners)
+                            .with_border(width, ink),
+                    );
+                    scene.pop_clip();
+                }
+            }
+            (false, true) => {
+                if let Some(row_clip) = clip.intersection(&frame) {
+                    let extend = width + radius;
+                    let extended = Rect::new(
+                        frame.min_x(),
+                        frame.min_y() - extend,
+                        frame.size.width,
+                        frame.size.height + extend,
+                    );
+                    scene.push_clip(row_clip);
+                    scene.push_quad(
+                        Quad::new(extended, Rgba::new(0., 0., 0., 0.))
+                            .with_corner_radii(corners)
+                            .with_border(width, ink),
+                    );
+                    scene.pop_clip();
+                }
+            }
+            (false, false) => {
+                scene.push_quad(Quad::new(
+                    Rect::new(frame.min_x(), frame.min_y(), width, frame.size.height),
+                    ink,
+                ));
+                scene.push_quad(Quad::new(
+                    Rect::new(
+                        (frame.max_x() - width).max(frame.min_x()),
+                        frame.min_y(),
+                        width,
+                        frame.size.height,
+                    ),
+                    ink,
+                ));
+            }
+        }
+        if !first {
             let inset = Self::padding().width.min(frame.size.width * 0.5);
             scene.push_quad(Quad::new(
                 Rect::new(
@@ -693,6 +799,9 @@ mod tests {
             ComponentId(16),
             crate::composition::MenuContent::new("System", vec!["System".into(), "Light".into()]),
         );
+        let expected_height = proposal::metric("size", "c-row-min-height").unwrap()
+            + GroupedFormRowContent::padding().height * 2.;
+        assert_eq!(GroupedFormRowContent::padding().height, 12.0);
         for value in [checkbox, switch, select, radio, field_val, menu_val] {
             let mut form_row = GroupedFormRowContent::new(
                 "Setting",
@@ -702,7 +811,7 @@ mod tests {
             let measured = form_row
                 .measure(&mut CanonicalText, Size::new(560., 400.))
                 .size;
-            assert_eq!(measured.height, 40.0);
+            assert_eq!(measured.height, expected_height);
         }
     }
 }

@@ -101,8 +101,10 @@ fn number_field_retained_themes_keep_draft_committed_value_and_actual_numeric_in
                 palette
                     .color(if draft != "7" {
                         "status-failed"
-                    } else {
+                    } else if theme.is_increased() {
                         "border-focused"
+                    } else {
+                        "accent-outline"
                     })
                     .unwrap()
             );
@@ -112,10 +114,31 @@ fn number_field_retained_themes_keep_draft_committed_value_and_actual_numeric_in
             );
             assert_eq!(
                 background.border_width,
-                proposal::metric("stroke", "c-focus-width").unwrap(),
+                proposal::metric(
+                    "stroke",
+                    if theme.is_increased() {
+                        "c-focus-width"
+                    } else {
+                        "stroke-rule"
+                    }
+                )
+                .unwrap(),
                 "the original numeric editor has one attached focus/error edge"
             );
-            assert!(!scene.primitives().iter().any(|p| matches!(p, Primitive::Quad(q) if q.fill.a == 0. && q.border_width > 0. && q.rect.center() == surface.outer().center())), "no duplicate outer contour");
+            let has_halo = scene.primitives().iter().any(|p| {
+                matches!(
+                    p,
+                    Primitive::Quad(q)
+                        if q.fill.a == 0.
+                            && q.border_width > 0.
+                            && q.rect.center() == surface.outer().center()
+                )
+            });
+            assert_eq!(
+                has_halo,
+                !theme.is_increased(),
+                "standard-theme Field focus paints a soft translucent halo; IC remains single-quad"
+            );
             let regions = [
                 (surface.inner(), false, background.fill, "primary-text"),
                 (

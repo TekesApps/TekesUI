@@ -466,11 +466,12 @@ impl ContentHost {
         if self.original_reveal_admissible(id) {
             return true;
         }
-        let wants_focus = self.scope().find_active(id).is_some_and(|node| {
-            node.component.focusable()
-                && !node.preserve_activation_focus
-                && !node.component.preserves_activation_focus()
-        });
+        let wants_focus = !self.root.inside_non_focus_stealing_surface(id)
+            && self.scope().find_active(id).is_some_and(|node| {
+                node.component.focusable()
+                    && !node.preserve_activation_focus
+                    && !node.component.preserves_activation_focus()
+            });
         self.local_ordinary_action_admissible(id, FocusOrigin::Pointer, wants_focus)
     }
     fn ordinary_ax_focus_admissible(
@@ -599,6 +600,22 @@ impl ContentHost {
         event: &ContentEvent,
         point: Point,
     ) -> Option<ContentResponse> {
+        self.try_prepared_pointer_root(None, event, point)
+    }
+    pub(super) fn try_prepared_pointer_in(
+        &mut self,
+        root_id: ComponentId,
+        event: &ContentEvent,
+        point: Point,
+    ) -> Option<ContentResponse> {
+        self.try_prepared_pointer_root(Some(root_id), event, point)
+    }
+    fn try_prepared_pointer_root(
+        &mut self,
+        root_id: Option<ComponentId>,
+        event: &ContentEvent,
+        point: Point,
+    ) -> Option<ContentResponse> {
         fn hit<'a>(node: &'a Content, point: Point, path: &mut Vec<&'a Content>) -> bool {
             if !node.active() {
                 return false;
@@ -617,8 +634,12 @@ impl ContentHost {
             }
             false
         }
+        let search_root = match root_id {
+            Some(id) => self.root.find_active(id)?,
+            None => self.scope(),
+        };
         let mut path = Vec::new();
-        if !hit(self.scope(), point, &mut path) {
+        if !hit(search_root, point, &mut path) {
             return None;
         }
         let original_target = path.first()?.id;
@@ -695,6 +716,7 @@ impl ContentHost {
         let (id, response, bubbles) = result?;
         let wants_focus = response.consumed
             && focus_intent == PreparedActionFocus::Owner
+            && !self.root.inside_non_focus_stealing_surface(id)
             && self.root.find(id).is_some_and(|n| {
                 n.component.focusable()
                     && !n.preserve_activation_focus

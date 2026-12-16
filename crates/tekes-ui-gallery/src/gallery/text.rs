@@ -1133,11 +1133,19 @@ mod gold7_focus_raster {
                     pixel(&focused, 90, 17),
                     "ring is visible"
                 );
-                assert_eq!(
-                    pixel(&normal, 90, 19),
-                    pixel(&focused, 90, 19),
-                    "2pt gap stays clear"
-                );
+                if theme.is_increased() {
+                    assert_eq!(
+                        pixel(&normal, 90, 19),
+                        pixel(&focused, 90, 19),
+                        "2pt gap stays clear in increased-contrast themes"
+                    );
+                } else {
+                    assert_ne!(
+                        pixel(&normal, 90, 19),
+                        pixel(&focused, 90, 19),
+                        "flush 1pt crisp accent stroke is visible in standard themes"
+                    );
+                }
                 // The outer rounded ring may enter the bounding-box corners
                 // outside the Button's actual rounded shape. Compare only the
                 // base shape and its one-pixel antialias fringe, not that cutout.
@@ -1156,7 +1164,15 @@ mod gold7_focus_raster {
                         let qy =
                             (py - actual.center().y).abs() - (actual.size.height * 0.5 - radius);
                         let distance = qx.max(0.).hypot(qy.max(0.)) + qx.max(qy).min(0.) - radius;
-                        if distance <= 0.5 / scale as f32 {
+                        let boundary_margin = if theme.is_increased() {
+                            0.5 / scale as f32
+                        } else {
+                            // Standard themes paint a flush 1pt crisp accent stroke starting at
+                            // distance = 0.0, so interior button pixels (distance <= -0.5px) remain
+                            // untouched while the outer AA fringe blends with the focus stroke.
+                            -0.5 / scale as f32
+                        };
+                        if distance <= boundary_margin {
                             let start = ((y * 180 * scale + x) * 4) as usize;
                             assert_eq!(
                                 &normal[start..start + 4],

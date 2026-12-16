@@ -546,13 +546,8 @@ impl SegmentedControlView {
         {
             let colors =
                 self.buttons[i].surface_colors(palette, ButtonVariant::Quiet, self.surface);
-            if let Some(focus) = colors.focus {
-                crate::paint::focus_ring_with_color(
-                    scene,
-                    self.layout.items[i].frame,
-                    focus,
-                    thumb_radius,
-                );
+            if colors.focus.is_some() {
+                crate::paint::focus_ring(scene, self.layout.items[i].frame, palette, thumb_radius);
             }
         }
 

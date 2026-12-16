@@ -212,7 +212,11 @@ fn decorative_status_never_overrides_original_action_ink_in_any_original_phase()
                                 expected.icon
                             } else {
                                 p.color(if phase.contains("disabled") {
-                                    "tertiary-text"
+                                    if variant == ButtonVariant::Primary {
+                                        "disabled-text"
+                                    } else {
+                                        "tertiary-text"
+                                    }
                                 } else if variant == ButtonVariant::Primary {
                                     "action-primary-foreground"
                                 } else {

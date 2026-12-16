@@ -7,6 +7,42 @@ use std::collections::BTreeSet;
 use tekes_ui_scene::{Point, Rect, Scene};
 use tekes_ui_tokens::Palette;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HostLabelMetricsKey {
+    body_size: u32,
+    caption_size: u32,
+    headline_size: u32,
+    backing_scale: u32,
+    type_scale: u32,
+    has_text_services: bool,
+    layout_direction: crate::layout::LayoutDirection,
+}
+impl HostLabelMetricsKey {
+    fn capture(
+        text: &mut dyn ButtonTextRenderer,
+        layout_direction: crate::layout::LayoutDirection,
+    ) -> Self {
+        let (has_text_services, type_scale) = text
+            .text_surface_host()
+            .map_or((false, 0), |host| (true, host.type_scale().to_bits()));
+        Self {
+            body_size: text
+                .resolved_font_size(tekes_ui_tokens::proposal::TextRole::UiBody)
+                .to_bits(),
+            caption_size: text
+                .resolved_font_size(tekes_ui_tokens::proposal::TextRole::UiCaption)
+                .to_bits(),
+            headline_size: text
+                .resolved_font_size(tekes_ui_tokens::proposal::TextRole::UiHeading)
+                .to_bits(),
+            backing_scale: text.backing_scale().to_bits(),
+            type_scale,
+            has_text_services,
+            layout_direction,
+        }
+    }
+}
+
 #[derive(PartialEq)]
 struct PassiveEventSnapshot {
     dirty: bool,
@@ -50,6 +86,7 @@ pub struct ContentHost {
     pub(super) captured_mount: Option<u64>,
     pub(super) capture_epoch: u64,
     pub(super) dirty: bool,
+    pub(super) paint_dirty: bool,
     pub(super) inherited_surface: &'static str,
     pub(super) inherited_surface_declared: bool,
     pub(super) modal: Option<(ComponentId, Option<(ComponentId, u64)>)>,
@@ -64,10 +101,19 @@ pub struct ContentHost {
     pub(super) focus_epoch: u64,
     pub(super) window_active: bool,
     pub(super) animation_frame_requested: bool,
+    pub(super) layout_animation_frame_requested: bool,
+    pub(super) tree_generation: u64,
+    pub(super) ids_validated_stamp: Option<(u64, (u64, u64))>,
+    pub(super) inputs_reconciled: bool,
+    pub(super) focus_flags_dirty: bool,
+    pub(super) last_label_metrics: Option<(HostLabelMetricsKey, u64)>,
+    pub(super) label_layout_reset_count: u64,
+    pub(super) ax_dirty_generation: u64,
     pub(super) actions: Option<Vec<actions::PendingAction>>,
     pub(super) reading_transaction: bool,
     pub(super) last_layout: Option<(Rect, Rect)>,
     pub(super) last_render_stamp: Option<(u64, u64)>,
+    pub(super) last_render_geometry: Option<(u64, u64)>,
     pub(super) last_palette: Option<Palette>,
     pub(super) last_surface: Option<(&'static str, bool)>,
     pub(super) reduce_transparency: bool,
@@ -87,7 +133,13 @@ impl ContentHost {
         root.validate_curve_tree(false)?;
         root.ids(&mut BTreeSet::new())?;
         root.lifecycle(Lifecycle::Mounted);
-        Ok(Self::from_mounted(root))
+        let mut host = Self::from_mounted(root);
+        host.ids_validated_stamp = host
+            .reveal_clock
+            .stamp()
+            .ok()
+            .map(|stamp| (host.tree_generation, stamp));
+        Ok(host)
     }
     /// Construct a host with semantic action recording enabled by default.
     pub fn with_actions(root: Content) -> Result<Self, CompositionError> {
@@ -116,6 +168,7 @@ impl ContentHost {
             captured_mount: None,
             capture_epoch: 0,
             dirty: true,
+            paint_dirty: false,
             inherited_surface: "canvas",
             inherited_surface_declared: false,
             modal: None,
@@ -129,10 +182,19 @@ impl ContentHost {
             focus_epoch: 0,
             window_active: true,
             animation_frame_requested: false,
+            layout_animation_frame_requested: false,
+            tree_generation: 0,
+            ids_validated_stamp: None,
+            inputs_reconciled: false,
+            focus_flags_dirty: true,
+            last_label_metrics: None,
+            label_layout_reset_count: 0,
+            ax_dirty_generation: 1,
             actions: None,
             reading_transaction: false,
             last_layout: None,
             last_render_stamp: None,
+            last_render_geometry: None,
             last_palette: None,
             last_surface: None,
             reduce_transparency: false,
@@ -156,7 +218,10 @@ impl ContentHost {
         let changed = !self.inherited_surface_declared || self.inherited_surface != surface;
         self.inherited_surface = surface;
         self.inherited_surface_declared = true;
-        self.dirty |= changed;
+        if changed {
+            self.dirty = true;
+            self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
+        }
         Ok(changed)
     }
     pub fn inherited_surface(&self) -> &'static str {
@@ -177,6 +242,9 @@ impl ContentHost {
         if changed {
             self.reveal_clock.invalidate_geometry();
             self.dirty = true;
+            self.inputs_reconciled = false;
+            self.focus_flags_dirty = true;
+            self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
         }
         changed
     }
@@ -222,15 +290,29 @@ impl ContentHost {
         self.external_curve_chain = next;
         self.curve_shapes = None;
         self.dirty = true;
+        self.inputs_reconciled = false;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
         Ok(())
+    }
+    /// Current geometry generation and lease, decoupled from passive `HostRevealPlan`
+    /// input-stamp bumps so passive `PointerMove` still rejects stale reveal plans
+    /// while preserving `repaint_current` and zero-rebuild AX publication.
+    fn current_geometry_stamp(&self) -> Option<(u64, u64)> {
+        let (geometry, _) = self.reveal_clock.stamp().ok()?;
+        let lease = self
+            .reveal_clock
+            .geometry_lease
+            .load(std::sync::atomic::Ordering::Acquire);
+        Some((geometry, lease))
     }
     /// Current child geometry generation after a successful original Host
     /// render under the installed external chain.
     pub fn external_curve_ack(&self) -> Option<(u64, u64)> {
         let (parent_generation, _) = self.external_curve_chain.as_ref()?;
-        let current = self.reveal_clock.stamp().ok()?;
+        let current = self.current_geometry_stamp()?;
         if self.reveal_clock.pending
-            || self.last_render_stamp != Some(current)
+            || self.last_render_geometry != Some(current)
             || self.last_layout.is_none()
         {
             return None;
@@ -240,6 +322,29 @@ impl ContentHost {
             .is_current()
             .then_some((*parent_generation, snapshot.generation))
     }
+    pub(super) fn bump_tree_generation(&mut self) {
+        self.tree_generation = self.tree_generation.wrapping_add(1);
+        self.ids_validated_stamp = None;
+        self.inputs_reconciled = false;
+        self.focus_flags_dirty = true;
+        self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
+    }
+    pub(super) fn validate_ids_if_needed(&mut self) -> Result<(), CompositionError> {
+        let current = self
+            .current_geometry_stamp()
+            .map(|stamp| (self.tree_generation, stamp));
+        if current.is_some() && self.ids_validated_stamp == current {
+            return Ok(());
+        }
+        self.root.ids(&mut BTreeSet::new())?;
+        self.ids_validated_stamp = current;
+        Ok(())
+    }
+    pub(super) fn reconcile_active_inputs_if_needed(&mut self) {
+        if !self.inputs_reconciled {
+            self.reconcile_active_inputs();
+        }
+    }
     pub fn get(&self, id: ComponentId) -> Option<&Content> {
         self.root.find(id)
     }
@@ -247,12 +352,14 @@ impl ContentHost {
         self.reveal_clock.invalidate_input();
         self.reveal_clock.pending = true;
         self.dirty = true;
+        self.bump_tree_generation();
         self.root.find_mut(id)
     }
     /// Whether visual state, layout reveal, help tooltip, or dialog/popover
     /// animations need a render (excluding input-lease retirement on no-op events).
     pub fn has_visual_changes(&self) -> bool {
         self.dirty
+            || self.paint_dirty
             || self.reveal_clock.pending
             || self.help.needs_frame()
             || self.popover_animation_pending()
@@ -262,6 +369,45 @@ impl ContentHost {
                 .and_then(|node| node.component::<DialogContent>())
                 .is_some_and(DialogContent::needs_animation)
     }
+    /// Whether this host can paint its last arranged layout directly via
+    /// [`ContentHost::repaint_current`] without re-running measure/arrange.
+    pub fn can_repaint_current(&self) -> bool {
+        !self.dirty
+            && !self.reveal_clock.pending
+            && !self.layout_animation_frame_requested
+            && !self.help.needs_frame()
+            && !self.popover_animation_pending()
+            && !self
+                .presented_dialog
+                .and_then(|id| self.root.find(id))
+                .and_then(|node| node.component::<DialogContent>())
+                .is_some_and(DialogContent::needs_animation)
+            && self
+                .last_render_geometry
+                .is_some_and(|last| self.current_geometry_stamp() == Some(last))
+    }
+    /// Whether any active node in this host currently tracks a hovered pointer subtree.
+    pub fn has_hovered_pointer(&self) -> bool {
+        self.root.pointer_hovered_subtree
+    }
+    /// Number of full-tree `reset_label_layouts` passes performed by this host.
+    pub fn label_layout_reset_count(&self) -> u64 {
+        self.label_layout_reset_count
+    }
+    /// Lightweight semantic/layout generation stamp for gating redundant AX publication
+    /// on paint-only and hover-animation frames.
+    pub fn ax_publication_stamp(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.ax_dirty_generation.hash(&mut hasher);
+        self.current_geometry_stamp().hash(&mut hasher);
+        self.focused.hash(&mut hasher);
+        self.window_active.hash(&mut hasher);
+        self.modal.is_some().hash(&mut hasher);
+        self.overlay_scopes.len().hash(&mut hasher);
+        self.popover_order.len().hash(&mut hasher);
+        hasher.finish()
+    }
     /// Mutation and event invalidation; animation callbacks remain on the
     /// existing text adapter. A successful render acknowledges this flag.
     pub fn needs_render(&self) -> bool {
@@ -269,8 +415,8 @@ impl ContentHost {
             // Even refused input retires the frozen geometry's input lease.
             // The next frame must acknowledge that generation before repaint.
             || self
-                .last_render_stamp
-                .is_some_and(|last| self.reveal_clock.stamp().ok() != Some(last))
+                .last_render_geometry
+                .is_some_and(|last| self.current_geometry_stamp() != Some(last))
     }
     pub fn focus_targets(&self) -> Vec<(ComponentId, Rect)> {
         let mut ids = Vec::new();
@@ -653,6 +799,14 @@ impl ContentHost {
         clip: Rect,
         palette: Palette,
     ) -> Result<(), CompositionError> {
+        if self.can_repaint_current()
+            && self.last_layout == Some((frame, clip))
+            && self
+                .repaint_current_into(scene, Some(overlays), text, frame, clip, palette)
+                .is_ok()
+        {
+            return Ok(());
+        }
         self.render_into(scene, Some(overlays), text, frame, clip, palette)
     }
     pub(super) fn render_into(
@@ -664,7 +818,8 @@ impl ContentHost {
         clip: Rect,
         palette: Palette,
     ) -> Result<(), CompositionError> {
-        let mut requested = false;
+        let mut layout_requested = false;
+        let mut paint_requested = false;
         let active = self.window_active;
         let text_reduce_transparency = text.reduce_transparency();
         let effective_direction = if self.layout_direction.is_rtl() {
@@ -676,16 +831,24 @@ impl ContentHost {
         let result = self.render_frame(
             scene,
             overlays,
-            &mut FrameTextAdapter(&mut directed, Some(&mut requested), active),
+            &mut directed,
+            &mut layout_requested,
+            &mut paint_requested,
+            active,
             frame,
             clip,
             palette,
         );
-        self.animation_frame_requested = result.is_ok() && requested;
+        self.layout_animation_frame_requested = result.is_ok() && layout_requested;
+        self.animation_frame_requested = result.is_ok() && (layout_requested || paint_requested);
         self.last_layout = result.is_ok().then_some((frame, clip));
         self.last_render_stamp = result
             .is_ok()
             .then(|| self.reveal_clock.stamp().ok())
+            .flatten();
+        self.last_render_geometry = result
+            .is_ok()
+            .then(|| self.current_geometry_stamp())
             .flatten();
         self.last_palette = result.is_ok().then_some(palette);
         self.last_surface = result
@@ -695,7 +858,9 @@ impl ContentHost {
             .is_ok()
             .then_some(self.reduce_transparency || text_reduce_transparency);
         self.last_layout_direction = result.is_ok().then_some(effective_direction);
-        if let Err(error) = &result {
+        if result.is_ok() {
+            self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
+        } else if let Err(error) = &result {
             notice::clear_samples(&mut self.root);
             self.fail_item_reveal(ContentRevealError::Layout(*error));
         }
@@ -712,49 +877,9 @@ impl ContentHost {
         clip: Rect,
         palette: Palette,
     ) -> Result<(), CompositionError> {
-        if let Some(error) = scene.composition_error() {
-            return Err(CompositionError::SceneFragment(error));
-        }
-        if self.reading_transaction {
-            return Err(CompositionError::ReadingTransactionInProgress);
-        }
-        let current_stamp = self.reveal_clock.stamp().map_err(|_| {
-            CompositionError::CurveGeometry(tekes_ui_scene::ClipError::StaleShapeKey)
-        })?;
-        let snapshot_current = self
-            .geometry_snapshot()
-            .is_some_and(|snapshot| snapshot.is_current());
-        let text_reduce_transparency = text.reduce_transparency();
-        let effective_direction = if self.layout_direction.is_rtl() {
-            crate::layout::LayoutDirection::Rtl
-        } else {
-            text.layout_direction()
-        };
-        if self.dirty
-            || self.reveal_clock.pending
-            || self.last_layout != Some((frame, clip))
-            || self.last_render_stamp != Some(current_stamp)
-            || self.last_palette != Some(palette)
-            || self.last_surface != Some((self.inherited_surface, self.inherited_surface_declared))
-            || self.last_reduce_transparency
-                != Some(self.reduce_transparency || text_reduce_transparency)
-            || self.last_layout_direction != Some(effective_direction)
-            || !snapshot_current
-            || !self.active_curve_geometry_is_current()
-        {
-            return Err(CompositionError::CurveGeometry(
-                tekes_ui_scene::ClipError::StaleShapeKey,
-            ));
-        }
-        if let Some(table) = &self.curve_shapes {
-            scene
-                .try_import_clip_shapes(table, Default::default())
-                .map_err(CompositionError::SceneFragment)?;
-        }
-        let mut directed = containers::DirectionTextAdapter(text, self.layout_direction);
-        self.paint_current_frame(scene, None, &mut directed, frame, clip, palette)
+        self.repaint_current_into(scene, None, text, frame, clip, palette)
     }
-    pub(super) fn render_frame(
+    pub(super) fn repaint_current_into(
         &mut self,
         scene: &mut Scene,
         mut overlays: Option<&mut Scene>,
@@ -772,10 +897,89 @@ impl ContentHost {
         if self.reading_transaction {
             return Err(CompositionError::ReadingTransactionInProgress);
         }
+        let current_geometry =
+            self.current_geometry_stamp()
+                .ok_or(CompositionError::CurveGeometry(
+                    tekes_ui_scene::ClipError::StaleShapeKey,
+                ))?;
+        let snapshot_current = self
+            .geometry_snapshot()
+            .is_some_and(|snapshot| snapshot.is_current());
+        let text_reduce_transparency = text.reduce_transparency();
+        let effective_direction = if self.layout_direction.is_rtl() {
+            crate::layout::LayoutDirection::Rtl
+        } else {
+            text.layout_direction()
+        };
+        if self.dirty
+            || self.reveal_clock.pending
+            || self.layout_animation_frame_requested
+            || self.last_layout != Some((frame, clip))
+            || self.last_render_geometry != Some(current_geometry)
+            || self.last_palette != Some(palette)
+            || self.last_surface != Some((self.inherited_surface, self.inherited_surface_declared))
+            || self.last_reduce_transparency
+                != Some(self.reduce_transparency || text_reduce_transparency)
+            || self.last_layout_direction != Some(effective_direction)
+            || !snapshot_current
+            || !self.active_curve_geometry_is_current()
+        {
+            return Err(CompositionError::CurveGeometry(
+                tekes_ui_scene::ClipError::StaleShapeKey,
+            ));
+        }
+        if let Some(table) = &self.curve_shapes {
+            scene
+                .try_import_clip_shapes(table, Default::default())
+                .map_err(CompositionError::SceneFragment)?;
+            if let Some(overlays) = overlays.as_deref_mut() {
+                overlays
+                    .try_import_clip_shapes(table, Default::default())
+                    .map_err(CompositionError::SceneFragment)?;
+            }
+        }
+        let mut requested = false;
+        let active = self.window_active;
+        let mut directed = containers::DirectionTextAdapter(text, self.layout_direction);
+        let result = self.paint_current_frame(
+            scene,
+            overlays,
+            &mut FrameTextAdapter(&mut directed, Some(&mut requested), active),
+            frame,
+            clip,
+            palette,
+        );
+        if result.is_ok() {
+            self.animation_frame_requested = requested;
+        }
+        result
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn render_frame(
+        &mut self,
+        scene: &mut Scene,
+        mut overlays: Option<&mut Scene>,
+        text: &mut dyn ButtonTextRenderer,
+        layout_requested: &mut bool,
+        paint_requested: &mut bool,
+        active: bool,
+        frame: Rect,
+        clip: Rect,
+        palette: Palette,
+    ) -> Result<(), CompositionError> {
+        if let Some(error) = scene.composition_error() {
+            return Err(CompositionError::SceneFragment(error));
+        }
+        if let Some(error) = overlays.as_deref().and_then(Scene::composition_error) {
+            return Err(CompositionError::SceneFragment(error));
+        }
+        if self.reading_transaction {
+            return Err(CompositionError::ReadingTransactionInProgress);
+        }
         self.preflight_empty_state_structures()?;
         self.preflight_notice_structures()?;
         self.root.refresh_activity(self.window_active);
-        if let Err(e) = self.root.ids(&mut BTreeSet::new()) {
+        if let Err(e) = self.validate_ids_if_needed() {
             self.cancel();
             return Err(e);
         }
@@ -789,36 +993,39 @@ impl ContentHost {
         // replacement context after arrange instead of reporting an intermediate
         // removal, which would cancel a remote gesture even on an unchanged
         // parent mask. Lifecycle and actual removal still publish None.
-        self.layout_preflighted(text, frame, clip)?;
-        self.freeze_curve_geometry()?;
-        self.reveal_clock.pending = false;
-        if let Some(result) = self.apply_list_navigation_reveal() {
-            if result.is_ok_and(|outcome| outcome.changed) {
-                self.reveal_clock.invalidate_geometry();
-                self.layout_preflighted(text, frame, clip)?;
+        {
+            let mut layout_text = FrameTextAdapter(text, Some(layout_requested), active);
+            self.layout_preflighted(&mut layout_text, frame, clip)?;
+            self.freeze_curve_geometry()?;
+            self.reveal_clock.pending = false;
+            if let Some(result) = self.apply_list_navigation_reveal() {
+                if result.is_ok_and(|outcome| outcome.changed) {
+                    self.reveal_clock.invalidate_geometry();
+                    self.layout_preflighted(&mut layout_text, frame, clip)?;
+                }
+                if result.is_ok() {
+                    // Even a stationary accepted commit retires the old geometry
+                    // lease; publish the final geometry before importing/painting.
+                    self.freeze_curve_geometry()?;
+                    self.reveal_clock.pending = false;
+                }
+                // Planner refusals are recorded on the original List. They do not
+                // turn a valid clipped/unsupported presentation into a render error.
             }
-            if result.is_ok() {
-                // Even a stationary accepted commit retires the old geometry
-                // lease; publish the final geometry before importing/painting.
-                self.freeze_curve_geometry()?;
-                self.reveal_clock.pending = false;
-            }
-            // Planner refusals are recorded on the original List. They do not
-            // turn a valid clipped/unsupported presentation into a render error.
-        }
-        if let Some(table) = &self.curve_shapes {
-            scene
-                .try_import_clip_shapes(table, Default::default())
-                .map_err(CompositionError::SceneFragment)?;
-            if let Some(overlays) = overlays.as_deref_mut() {
-                overlays
+            if let Some(table) = &self.curve_shapes {
+                scene
                     .try_import_clip_shapes(table, Default::default())
                     .map_err(CompositionError::SceneFragment)?;
+                if let Some(overlays) = overlays.as_deref_mut() {
+                    overlays
+                        .try_import_clip_shapes(table, Default::default())
+                        .map_err(CompositionError::SceneFragment)?;
+                }
             }
+            self.reveal_clock.pending = false;
+            self.observe_item_reveal();
+            self.advance_notices(&mut layout_text)?;
         }
-        self.reveal_clock.pending = false;
-        self.observe_item_reveal();
-        self.advance_notices(text)?;
         self.reconcile_active_inputs();
         if self.modal_focus_pending && self.focused.is_none() {
             self.modal_focus_pending = false;
@@ -852,7 +1059,8 @@ impl ContentHost {
                 self.modal_destructive_guard = auto_destructive;
             }
         }
-        self.paint_current_frame(scene, overlays, text, frame, clip, palette)
+        let mut paint_text = FrameTextAdapter(text, Some(paint_requested), active);
+        self.paint_current_frame(scene, overlays, &mut paint_text, frame, clip, palette)
     }
     pub(super) fn paint_current_frame(
         &mut self,
@@ -876,6 +1084,10 @@ impl ContentHost {
             theme = theme
                 .with_surface(self.inherited_surface)
                 .expect("validated inherited Surface");
+        }
+        if self.focus_flags_dirty {
+            self.root.refresh_focus_flags();
+            self.focus_flags_dirty = false;
         }
         self.root.paint_except(scene, text, theme, paint_id);
         if overlays.is_some()
@@ -944,6 +1156,7 @@ impl ContentHost {
             return Err(CompositionError::SceneFragment(error));
         }
         self.dirty = false;
+        self.paint_dirty = false;
         Ok(())
     }
     // render_frame already checked the adapter boundary before legacy ID-error
@@ -963,7 +1176,20 @@ impl ContentHost {
         }
         self.last_layout = None;
         self.check_text_services(text)?;
-        self.root.reset_label_layouts();
+        let effective_direction = if self.layout_direction.is_rtl() {
+            crate::layout::LayoutDirection::Rtl
+        } else {
+            text.layout_direction()
+        };
+        let label_metrics = HostLabelMetricsKey::capture(text, effective_direction);
+        let should_reset_labels = self.last_label_metrics
+            != Some((label_metrics, self.tree_generation))
+            || !self.root.verify_cached_label_capabilities(text);
+        self.last_label_metrics = None;
+        if should_reset_labels {
+            self.root.reset_label_layouts();
+            self.label_layout_reset_count += 1;
+        }
         self.prepare_split_layout(frame, clip);
         let overlay_bounds = requested.0.intersection(&requested.1).unwrap_or_default();
         propagate_overlay_bounds(&mut self.root, Some(overlay_bounds));
@@ -994,6 +1220,8 @@ impl ContentHost {
         self.publish_checkbox_exposures()?;
         self.publish_empty_state_exposures()?;
         self.publish_notice_exposures()?;
+        self.last_label_metrics = Some((label_metrics, self.tree_generation));
+        self.focus_flags_dirty = false;
         self.last_layout = Some(requested);
         Ok(frame)
     }
@@ -1064,6 +1292,7 @@ impl ContentHost {
         self.reconcile_deferred_text_key();
         self.reconcile_text_wheel();
         self.reconcile_list_navigation_reveal();
+        self.inputs_reconciled = true;
     }
     pub fn focus(&mut self, id: Option<ComponentId>, visible: bool) -> bool {
         self.modal_destructive_guard = None;
@@ -1071,6 +1300,11 @@ impl ContentHost {
             self.admit_ordinary_focus(id, visible, None, action_preparation::FocusOrigin::Direct),
             action_preparation::FocusAdmission::Accepted { changed: true }
         );
+        if changed {
+            self.focus_flags_dirty = true;
+            self.inputs_reconciled = false;
+            self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
+        }
         if let Some(focused) = self.focused {
             self.root.sync_enclosing_toolbar_focus(focused);
         }
@@ -1093,7 +1327,7 @@ impl ContentHost {
         let mut ids = Vec::new();
         self.scope().focus_ids(&mut ids);
         let target = if reverse { ids.last() } else { ids.first() }.copied();
-        matches!(
+        let changed = matches!(
             self.admit_ordinary_focus(
                 target,
                 true,
@@ -1101,7 +1335,13 @@ impl ContentHost {
                 action_preparation::FocusOrigin::Traversal
             ),
             action_preparation::FocusAdmission::Accepted { changed: true }
-        )
+        );
+        if changed {
+            self.focus_flags_dirty = true;
+            self.inputs_reconciled = false;
+            self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
+        }
+        changed
     }
     /// Whether the last event may continue to the enclosing host. A handled
     /// event can bubble, so consumed alone is not a propagation decision.
@@ -1191,29 +1431,36 @@ impl ContentHost {
                 }
             }
         }
-        let passive_noop_candidate = matches!(
-            event,
-            ContentEvent::PointerMove(_)
-                | ContentEvent::Key { .. }
-                | ContentEvent::KeyInput(_)
-                | ContentEvent::TextKeyStart { .. }
-                | ContentEvent::TextKeyEnd { .. }
-                | ContentEvent::Scroll { .. }
-        ) || matches!(
-            event,
-            ContentEvent::Pointer(p)
-                if matches!(
-                    p.phase,
-                    PointerPhase::Move | PointerPhase::Enter | PointerPhase::Exit
-                )
-        );
+        let passive_pointer_move = matches!(event, ContentEvent::PointerMove(_))
+            || matches!(
+                event,
+                ContentEvent::Pointer(p)
+                    if p.button.is_none()
+                        && matches!(
+                            p.phase,
+                            PointerPhase::Move | PointerPhase::Enter | PointerPhase::Exit
+                        )
+            );
+        let passive_noop_candidate = passive_pointer_move
+            || matches!(
+                event,
+                ContentEvent::Key { .. }
+                    | ContentEvent::KeyInput(_)
+                    | ContentEvent::TextKeyStart { .. }
+                    | ContentEvent::TextKeyEnd { .. }
+                    | ContentEvent::Scroll { .. }
+            );
         let pre_event_state = passive_noop_candidate.then(|| self.passive_event_snapshot());
-        if passive_noop_candidate {
-            // Preserve ContentGeometrySnapshot::is_current() for AX on passive
-            // no-ops, while still bumping input stamp so Reveal/repaint fences retire.
-            self.reveal_clock.invalidate_input_stamp();
-        } else {
+        if !passive_noop_candidate {
             self.reveal_clock.invalidate_input();
+            self.inputs_reconciled = false;
+            self.focus_flags_dirty = true;
+            self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
+        } else {
+            // Advance HostRevealPlan's input stamp so pending reveal plans
+            // reject as StalePlan after any PointerMove/passive event, without
+            // retiring geometry_lease or forcing full layout/AX rebuild.
+            self.reveal_clock.invalidate_input_stamp();
         }
         self.event_bubbled = None;
         let overlay_barrier = self.overlay_scope_id().is_some();
@@ -1239,7 +1486,19 @@ impl ContentHost {
         let last_key_delegated = matches!(event, ContentEvent::TextKeyEnd { .. })
             && self.text_keys.last().is_some_and(|f| f.delegated);
         let mut result = self.key_routed_event(event);
-        self.reconcile_active_inputs();
+        let fast_passive_hover = passive_pointer_move
+            && self.captured.is_none()
+            && !result.consumed
+            && !result.capture_pointer
+            && !result.activated
+            && !self.pointer_focus_requested
+            && pre_event_state
+                .as_ref()
+                .is_some_and(|before| self.passive_event_snapshot() == *before);
+        if !fast_passive_hover {
+            self.inputs_reconciled = false;
+        }
+        self.reconcile_active_inputs_if_needed();
         let routed = event.routing_event();
         let navigation = matches!(
             &*routed,
@@ -1339,7 +1598,6 @@ impl ContentHost {
             result.consumed = true;
             self.event_bubbled = Some(false);
         }
-        self.dirty |= result.changed;
         if let Some(before) = pre_event_state {
             let delegated_text_key = (last_key_delegated && result.text_key.is_some())
                 || (matches!(event, ContentEvent::TextKeyStart { .. })
@@ -1348,7 +1606,8 @@ impl ContentHost {
                 event,
                 ContentEvent::TextKeyStart { .. } | ContentEvent::TextKeyEnd { .. }
             );
-            if (!provenance_only && result.consumed)
+            let snapshot_changed = self.passive_event_snapshot() != before;
+            let had_effect = (!provenance_only && result.consumed)
                 || delegated_text_key
                 || result.changed
                 || result.capture_pointer
@@ -1360,10 +1619,31 @@ impl ContentHost {
                     )
                 })
                 || self.pointer_focus_requested
-                || self.passive_event_snapshot() != before
-            {
-                self.reveal_clock.invalidate_geometry_lease();
+                || snapshot_changed;
+            let pure_hover_visual = passive_pointer_move
+                && result.changed
+                && !result.consumed
+                && !result.capture_pointer
+                && !result.activated
+                && !self.pointer_focus_requested
+                && !snapshot_changed
+                && !self.dirty
+                && !self.requires_curve_geometry()
+                && self.captured.is_none()
+                && self.overlay_scope_id().is_none()
+                && self.popover_order.is_empty()
+                && !self.help.needs_frame();
+            if pure_hover_visual {
+                self.paint_dirty = true;
+            } else if had_effect {
+                self.dirty |= result.changed;
+                self.reveal_clock.invalidate_input();
+                self.inputs_reconciled = false;
+                self.focus_flags_dirty = true;
+                self.ax_dirty_generation = self.ax_dirty_generation.wrapping_add(1);
             }
+        } else {
+            self.dirty |= result.changed;
         }
         self.event_bubbled =
             Some(self.modal.is_none() && self.event_bubbled.unwrap_or(!result.consumed));
@@ -1492,6 +1772,30 @@ impl ContentHost {
             // Preserve original cancellation before any delegated ack reconciliation.
             return Ok(self.event(event));
         }
+        let passive_pointer_move = matches!(event, ContentEvent::PointerMove(_))
+            || matches!(
+                event,
+                ContentEvent::Pointer(p)
+                    if p.button.is_none()
+                        && matches!(
+                            p.phase,
+                            PointerPhase::Move | PointerPhase::Enter | PointerPhase::Exit
+                        )
+            );
+        if passive_pointer_move && self.captured.is_none() {
+            if let Some(id) = self.root.needs_text()
+                && text.text_surface_host().is_none()
+            {
+                return Err(CompositionError::MissingTextServices(id));
+            }
+            let before_focused = self.focused;
+            let before_dirty = self.dirty;
+            let response = self.event(event);
+            if self.focused != before_focused || self.dirty != before_dirty {
+                self.prepare_focused_text(text);
+            }
+            return Ok(response);
+        }
         self.with_text_input(text, |host| host.event(event))
     }
     /// Run a native text-service operation against the current original owner.
@@ -1513,7 +1817,7 @@ impl ContentHost {
         Ok(result)
     }
     pub(super) fn prepare_focused_text(&mut self, text: &mut dyn ButtonTextRenderer) {
-        self.reconcile_active_inputs();
+        self.reconcile_active_inputs_if_needed();
         if let Some(id) = self.focused
             && self.scope().find_active(id).is_some()
             && let Some(owner) = self.root.find_mut(id)
@@ -1522,5 +1826,710 @@ impl ContentHost {
                 .component
                 .prepare_text_input(text, owner.frame, owner.clip);
         }
+    }
+}
+
+#[cfg(test)]
+mod perf_527_528_tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+    use tekes_ui_text::{LabelLayout, LabelOptions, LabelOverflow, Line, Paragraph};
+    use tekes_ui_tokens::Theme;
+
+    fn mock_paragraph(
+        value: &str,
+        role: tekes_ui_tokens::proposal::TextRole,
+        type_scale: f32,
+        width: f32,
+    ) -> Paragraph {
+        let line_h = f64::from(role.style().line_height * type_scale);
+        let utf16_len = value.encode_utf16().count();
+        let line_w = (value.chars().count() as f64 * 7.0 * f64::from(type_scale))
+            .min(f64::from(width.max(1.0)));
+        Paragraph {
+            lines: vec![Line {
+                index: 0,
+                utf16: 0..utf16_len,
+                bytes: 0..value.len(),
+                ascent: line_h * 0.8,
+                descent: line_h * 0.2,
+                leading: 0.0,
+                height: line_h,
+                top: 0.0,
+                baseline_y: line_h * 0.8,
+                width: line_w,
+                width_trimmed: line_w,
+                runs: Vec::new(),
+                carets: vec![(0, 0.0), (utf16_len, line_w)],
+                graphemes: Vec::new(),
+                has_newline: false,
+            }],
+            height: line_h,
+            width: line_w,
+            default_line_height: line_h,
+            fonts: Vec::new(),
+            utf16_len,
+        }
+    }
+
+    struct CountingLabelText {
+        now: std::time::Duration,
+        type_scale: f32,
+        backing_scale: f32,
+        labels_enabled: bool,
+        label_shapes: usize,
+        animation_requested: bool,
+    }
+    impl CountingLabelText {
+        fn new() -> Self {
+            Self {
+                now: std::time::Duration::ZERO,
+                type_scale: 1.0,
+                backing_scale: 2.0,
+                labels_enabled: true,
+                label_shapes: 0,
+                animation_requested: false,
+            }
+        }
+    }
+    impl crate::TextSurfaceTextRenderer for CountingLabelText {
+        fn push_visible(
+            &mut self,
+            _: &mut Scene,
+            _: &Paragraph,
+            _: Point,
+            _: tekes_ui_tokens::Rgba,
+            _: Rect,
+        ) {
+        }
+    }
+    impl crate::TextSurfaceHost for CountingLabelText {
+        fn type_scale(&self) -> f32 {
+            self.type_scale
+        }
+        fn shape_surface(
+            &mut self,
+            value: &str,
+            role: tekes_ui_tokens::proposal::TextRole,
+            width: Option<f32>,
+        ) -> Rc<Paragraph> {
+            Rc::new(mock_paragraph(
+                value,
+                role,
+                self.type_scale,
+                width.unwrap_or(10_000.),
+            ))
+        }
+        fn shape_label(
+            &mut self,
+            value: &str,
+            role: tekes_ui_tokens::proposal::TextRole,
+            width: f32,
+            _options: LabelOptions,
+        ) -> Option<Rc<LabelLayout>> {
+            if !self.labels_enabled {
+                return None;
+            }
+            self.label_shapes += 1;
+            let p = mock_paragraph(value, role, self.type_scale, width);
+            Some(Rc::new(LabelLayout::new(
+                value,
+                p,
+                f64::from(width),
+                0.0,
+                Vec::new(),
+            )))
+        }
+    }
+    impl ButtonTextRenderer for CountingLabelText {
+        fn text_surface_host(&mut self) -> Option<&mut dyn crate::TextSurfaceHost> {
+            Some(self)
+        }
+        fn resolved_font_size(&mut self, role: tekes_ui_tokens::proposal::TextRole) -> f32 {
+            role.style().size * self.type_scale
+        }
+        fn backing_scale(&self) -> f32 {
+            self.backing_scale
+        }
+        fn motion_context(&self) -> Option<crate::ControlMotionContext> {
+            Some(crate::ControlMotionContext {
+                now: self.now,
+                reduced_motion: false,
+            })
+        }
+        fn request_animation_frame(&mut self) {
+            self.animation_requested = true;
+        }
+        fn measure(
+            &mut self,
+            text: &str,
+            role: tekes_ui_tokens::proposal::TextRole,
+            width: f32,
+        ) -> tekes_ui_scene::Size {
+            let s = role.style().size * self.type_scale;
+            let w = (text.chars().count() as f32 * s * 0.6).min(width);
+            let lines = ((text.chars().count() as f32 * s * 0.6) / width.max(1.))
+                .ceil()
+                .max(1.);
+            tekes_ui_scene::Size::new(w, lines * s * 1.4)
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: tekes_ui_tokens::proposal::TextRole,
+            _: Rect,
+            _: crate::ButtonTextAlign,
+            _: tekes_ui_tokens::Rgba,
+        ) {
+        }
+    }
+
+    #[derive(Debug)]
+    struct LifecycleProbe {
+        measures: Rc<Cell<usize>>,
+        arranges: Rc<Cell<usize>>,
+        paints: Rc<Cell<usize>>,
+        moves: Rc<Cell<usize>>,
+        widths: Rc<RefCell<Vec<f32>>>,
+        frame: Rect,
+        height: f32,
+        hovered: bool,
+        child: Option<Vec<Content>>,
+    }
+    struct LeafProbeCounters {
+        measures: Rc<Cell<usize>>,
+        paints: Rc<Cell<usize>>,
+        moves: Rc<Cell<usize>>,
+        widths: Rc<RefCell<Vec<f32>>>,
+    }
+
+    impl LifecycleProbe {
+        fn leaf(height: f32) -> (Self, LeafProbeCounters) {
+            let measures = Rc::new(Cell::new(0));
+            let arranges = Rc::new(Cell::new(0));
+            let paints = Rc::new(Cell::new(0));
+            let moves = Rc::new(Cell::new(0));
+            let widths = Rc::new(RefCell::new(Vec::new()));
+            let probe = Self {
+                measures: measures.clone(),
+                arranges,
+                paints: paints.clone(),
+                moves: moves.clone(),
+                widths: widths.clone(),
+                frame: Rect::default(),
+                height,
+                hovered: false,
+                child: None,
+            };
+            (
+                probe,
+                LeafProbeCounters {
+                    measures,
+                    paints,
+                    moves,
+                    widths,
+                },
+            )
+        }
+        fn wrapping(child: Content) -> (Self, Rc<Cell<usize>>, Rc<Cell<usize>>) {
+            let measures = Rc::new(Cell::new(0));
+            let arranges = Rc::new(Cell::new(0));
+            let probe = Self {
+                measures: measures.clone(),
+                arranges: arranges.clone(),
+                paints: Rc::new(Cell::new(0)),
+                moves: Rc::new(Cell::new(0)),
+                widths: Rc::new(RefCell::new(Vec::new())),
+                frame: Rect::default(),
+                height: 0.,
+                hovered: false,
+                child: Some(vec![child]),
+            };
+            (probe, measures, arranges)
+        }
+    }
+    impl Component for LifecycleProbe {
+        fn interactive(&self) -> bool {
+            self.child.is_none()
+        }
+        fn children(&self) -> &[Content] {
+            self.child.as_deref().unwrap_or(&[])
+        }
+        fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
+            self.child.as_mut()
+        }
+        fn measure(
+            &mut self,
+            text: &mut dyn ButtonTextRenderer,
+            available: tekes_ui_scene::Size,
+        ) -> MeasuredChild {
+            self.measures.set(self.measures.get() + 1);
+            self.widths.borrow_mut().push(available.width);
+            if let Some(children) = &mut self.child {
+                children[0].measure(text, available)
+            } else {
+                MeasuredChild::new(tekes_ui_scene::Size::new(
+                    available.width.min(200.),
+                    self.height,
+                ))
+            }
+        }
+        fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
+            self.arranges.set(self.arranges.get() + 1);
+            self.frame = frame;
+            if let Some(children) = &mut self.child {
+                children[0].arrange(text, frame, clip);
+            }
+        }
+        fn paint(
+            &mut self,
+            _: &mut Scene,
+            _: &mut dyn ButtonTextRenderer,
+            _: Rect,
+            _: Rect,
+            _: ContentTheme,
+        ) {
+            self.paints.set(self.paints.get() + 1);
+        }
+        fn event(&mut self, event: &ContentEvent) -> ContentResponse {
+            if let ContentEvent::PointerMove(_) = event {
+                self.moves.set(self.moves.get() + 1);
+            }
+            ContentResponse::default()
+        }
+        fn pointer_event_in_region(
+            &mut self,
+            event: &ContentEvent,
+            inside: bool,
+        ) -> ContentResponse {
+            if let ContentEvent::PointerMove(point) = event {
+                self.moves.set(self.moves.get() + 1);
+                let hit = inside && self.frame.contains(*point);
+                let changed = self.hovered != hit;
+                self.hovered = hit;
+                return ContentResponse {
+                    changed,
+                    ..Default::default()
+                };
+            }
+            ContentResponse::default()
+        }
+        fn semantics(&self) -> ContentSemantics {
+            ContentSemantics::new(ContentRole::Group, "Probe")
+        }
+    }
+
+    #[test]
+    fn passive_pointer_move_hits_repaint_current_with_zero_measure_arrange_and_animates_hover() {
+        const ROOT: ComponentId = ComponentId(1);
+        const STACK: ComponentId = ComponentId(2);
+        const BTN: ComponentId = ComponentId(3);
+        const LABEL: ComponentId = ComponentId(4);
+
+        let label = Content::new(LABEL, TextContent::new("Static Label"))
+            .with_label_layout(LabelOptions::single_line(LabelOverflow::TailEllipsis))
+            .unwrap();
+        let stack = Content::new(
+            STACK,
+            StackContent::vertical(8., vec![Content::new(BTN, Button::new("Run")), label]),
+        );
+        let (probe, measures, arranges) = LifecycleProbe::wrapping(stack);
+        let mut host = ContentHost::new(Content::new(ROOT, probe)).unwrap();
+        let mut text = CountingLabelText::new();
+        let frame = Rect::new(0., 0., 260., 140.);
+        let palette: Palette = Theme::LIGHT.into();
+
+        let mut scene0 = Scene::new();
+        host.render(&mut scene0, &mut text, frame, frame, palette)
+            .unwrap();
+        let m0 = measures.get();
+        let a0 = arranges.get();
+        let resets0 = host.label_layout_reset_count();
+        let shapes0 = text.label_shapes;
+        assert_eq!(resets0, 1);
+
+        // Passive move over blank space: no-op, repaint_current works with 0 measure/arrange.
+        let blank = Point::new(240., 130.);
+        let resp = host.event(&ContentEvent::PointerMove(blank));
+        assert!(!resp.changed);
+        assert!(!host.needs_render());
+        assert!(host.can_repaint_current());
+        host.repaint_current(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+        assert_eq!(host.label_layout_reset_count(), resets0);
+        assert_eq!(text.label_shapes, shapes0);
+
+        // Passive move onto button: triggers visual hover repaint via repaint_current with 0 measure/arrange!
+        let btn_center = host.get(BTN).unwrap().frame().center();
+        let enter = host.event(&ContentEvent::PointerMove(btn_center));
+        assert!(enter.changed);
+        assert!(host.has_visual_changes());
+        assert!(host.can_repaint_current());
+
+        let mut hover_scene_1 = Scene::new();
+        text.now = std::time::Duration::from_millis(16);
+        text.animation_requested = false;
+        host.repaint_current(&mut hover_scene_1, &mut text, frame, frame, palette)
+            .unwrap();
+        assert_eq!(measures.get(), m0, "hover enter must not re-measure");
+        assert_eq!(arranges.get(), a0, "hover enter must not re-arrange");
+        assert!(
+            host.animation_frame_requested() && text.animation_requested,
+            "hover enter starts hover transition animation"
+        );
+
+        // Mid-animation & completion frames via repaint_current still do 0 measure/arrange
+        // and settle cleanly when hover transition finishes.
+        text.now = std::time::Duration::from_millis(60);
+        text.animation_requested = false;
+        let mut hover_scene_mid = Scene::new();
+        host.repaint_current(&mut hover_scene_mid, &mut text, frame, frame, palette)
+            .unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+
+        text.now = std::time::Duration::from_millis(500);
+        text.animation_requested = false;
+        let mut hover_scene_end = Scene::new();
+        host.repaint_current(&mut hover_scene_end, &mut text, frame, frame, palette)
+            .unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+        assert!(!host.animation_frame_requested());
+        assert_ne!(scene0, hover_scene_end, "hover visual must have animated");
+
+        // Moving off button clears hover cleanly via repaint_current with 0 measure/arrange.
+        let leave = host.event(&ContentEvent::PointerMove(blank));
+        assert!(leave.changed);
+        assert!(host.can_repaint_current());
+        host.repaint_current(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        assert_eq!(measures.get(), m0);
+        assert_eq!(arranges.get(), a0);
+    }
+
+    #[test]
+    fn label_layout_cache_preserved_across_relayout_and_invalidated_on_scale_change() {
+        const ROOT: ComponentId = ComponentId(10);
+        let labels: Vec<Content> = (0..20u64)
+            .map(|i| {
+                Content::new(
+                    ComponentId(11 + i),
+                    TextContent::new(format!("Cached title {i}")),
+                )
+                .with_label_layout(LabelOptions::single_line(LabelOverflow::TailEllipsis))
+                .unwrap()
+            })
+            .collect();
+        let mut host =
+            ContentHost::new(Content::new(ROOT, StackContent::vertical(0., labels))).unwrap();
+        let mut text = CountingLabelText::new();
+        let frame = Rect::new(0., 0., 220., 600.);
+        let palette: Palette = Theme::LIGHT.into();
+
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        let shapes_first = text.label_shapes;
+        assert!(shapes_first >= 20);
+        assert_eq!(host.label_layout_reset_count(), 1);
+
+        // Forced full render with unchanged typography/scale must NOT reset_label_layouts
+        // and only runs a single O(1) capability probe instead of reshaping all 20 labels.
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        assert_eq!(host.label_layout_reset_count(), 1);
+        assert_eq!(text.label_shapes, shapes_first + 1);
+
+        // If label capability becomes unavailable on a subsequent frame, render fails
+        // cleanly with MissingLabelServices instead of replaying stale cached layouts.
+        text.labels_enabled = false;
+        assert_eq!(
+            host.render(&mut Scene::new(), &mut text, frame, frame, palette),
+            Err(CompositionError::MissingLabelServices(ComponentId(11)))
+        );
+        text.labels_enabled = true;
+
+        // Changing font scale invalidates label layouts and triggers full reshape.
+        let shapes_before_scale = text.label_shapes;
+        text.type_scale = 1.25;
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        assert!(host.label_layout_reset_count() >= 2);
+        assert!(text.label_shapes >= shapes_before_scale + 20);
+    }
+
+    #[test]
+    fn passive_pointer_move_invalidates_host_reveal_plan_without_breaking_repaint_current() {
+        const ROOT: ComponentId = ComponentId(50);
+        const BTN: ComponentId = ComponentId(51);
+        let mut host = ContentHost::new(Content::new(
+            ROOT,
+            ScrollContent::document(Content::new(BTN, Button::new("Reveal target"))),
+        ))
+        .unwrap();
+        let mut text = CountingLabelText::new();
+        let frame = Rect::new(0., 0., 220., 120.);
+        let palette: Palette = Theme::LIGHT.into();
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+
+        let plan = host
+            .plan_host_reveal(
+                BTN,
+                crate::ScrollRevealOptions {
+                    animated: false,
+                    ..Default::default()
+                },
+                &[],
+                HostRevealBudget::default(),
+            )
+            .unwrap();
+        let ax_before = host.ax_publication_stamp();
+
+        let resp = host.event(&ContentEvent::PointerMove(Point::new(-1., -1.)));
+        assert!(!resp.changed);
+        assert_eq!(
+            host.commit_host_reveal(plan),
+            Err(HostRevealError::StalePlan),
+            "passive PointerMove must still invalidate pending HostRevealPlan"
+        );
+        assert!(!host.needs_render());
+        assert!(host.can_repaint_current());
+        assert_eq!(host.ax_publication_stamp(), ax_before);
+        host.repaint_current(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+    }
+
+    #[test]
+    fn scroll_content_avoids_double_measure_when_steady_state_overflowing_and_reverts_when_shrunk()
+    {
+        const ROOT: ComponentId = ComponentId(20);
+        const ITEM: ComponentId = ComponentId(21);
+        let (probe, counters) = LifecycleProbe::leaf(400.);
+        let measures = counters.measures;
+        let widths = counters.widths;
+        let scroll = ScrollContent::new(crate::ScrollArea::default(), Content::new(ITEM, probe))
+            .scrollbar(true)
+            .content_padding(0.);
+        let mut host = ContentHost::new(Content::new(ROOT, scroll)).unwrap();
+        let mut text = CountingLabelText::new();
+        let frame = Rect::new(0., 0., 240., 160.);
+        let palette: Palette = Theme::LIGHT.into();
+
+        // First layout discovers vertical overflow (base_width -> overflow_width).
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        assert_eq!(measures.get(), 2);
+        let overflow_w = *widths.borrow().last().unwrap();
+        assert!(overflow_w < widths.borrow()[0]);
+
+        // Steady-state overflowing relayouts measure ONCE directly at overflow_width!
+        measures.set(0);
+        widths.borrow_mut().clear();
+        for _ in 0..3 {
+            host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+                .unwrap();
+        }
+        assert_eq!(
+            measures.get(),
+            3,
+            "steady-state overflowing scroll must measure 1x per layout"
+        );
+        assert!(
+            widths
+                .borrow()
+                .iter()
+                .all(|&w| (w - overflow_w).abs() < 0.01)
+        );
+
+        // Shrinking content below viewport reverts cleanly to full base_width.
+        host.get_mut(ITEM)
+            .unwrap()
+            .component_mut::<LifecycleProbe>()
+            .unwrap()
+            .height = 40.;
+        widths.borrow_mut().clear();
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        let final_w = *widths.borrow().last().unwrap();
+        assert!(
+            final_w > overflow_w,
+            "shrunk non-overflowing scroll must reclaim scrollbar gutter width"
+        );
+    }
+
+    #[test]
+    fn paint_except_culls_offscreen_scroll_children_and_move_pointer_prunes_unhit_subtrees() {
+        const ROOT: ComponentId = ComponentId(30);
+        const STACK: ComponentId = ComponentId(31);
+        let mut children = Vec::new();
+        let mut paint_counts = Vec::new();
+        let mut move_counts = Vec::new();
+        for i in 0..100u64 {
+            let (probe, counters) = LifecycleProbe::leaf(30.);
+            children.push(Content::new(ComponentId(1000 + i), probe));
+            paint_counts.push(counters.paints);
+            move_counts.push(counters.moves);
+        }
+        let scroll =
+            ScrollContent::document(Content::new(STACK, StackContent::vertical(4., children)));
+        let mut host = ContentHost::new(Content::new(ROOT, scroll)).unwrap();
+        let mut text = CountingLabelText::new();
+        let frame = Rect::new(0., 0., 260., 160.);
+        let palette: Palette = Theme::LIGHT.into();
+
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        let painted_count = paint_counts.iter().filter(|c| c.get() > 0).count();
+        assert!(
+            painted_count <= 8,
+            "offscreen scroll children must be culled during paint_except, painted {painted_count}/100"
+        );
+        assert!(paint_counts[0].get() > 0);
+        assert_eq!(paint_counts[80].get(), 0);
+
+        // Move pointer onto item 1, then onto item 2, then outside.
+        let p1 = host.get(ComponentId(1001)).unwrap().frame().center();
+        let p2 = host.get(ComponentId(1002)).unwrap().frame().center();
+        host.event(&ContentEvent::PointerMove(p1));
+        assert_eq!(move_counts[1].get(), 1);
+        assert_eq!(
+            move_counts[80].get(),
+            0,
+            "offscreen child must be spatially pruned"
+        );
+        let visited_after_p1 = move_counts.iter().filter(|c| c.get() > 0).count();
+        assert_eq!(visited_after_p1, 1);
+
+        // Move to item 2: item 1 must receive hover leave, item 2 receives enter, others untouched.
+        host.event(&ContentEvent::PointerMove(p2));
+        assert_eq!(
+            move_counts[1].get(),
+            2,
+            "prior hovered child must receive leave"
+        );
+        assert_eq!(
+            move_counts[2].get(),
+            1,
+            "newly hovered child must receive enter"
+        );
+        assert!(
+            !host
+                .get(ComponentId(1001))
+                .unwrap()
+                .component::<LifecycleProbe>()
+                .unwrap()
+                .hovered
+        );
+        assert!(
+            host.get(ComponentId(1002))
+                .unwrap()
+                .component::<LifecycleProbe>()
+                .unwrap()
+                .hovered
+        );
+        let visited_after_p2 = move_counts.iter().filter(|c| c.get() > 0).count();
+        assert_eq!(visited_after_p2, 2);
+
+        // Move completely outside: item 2 receives leave; subsequent outside move visits 0 children.
+        let outside = Point::new(500., 500.);
+        host.event(&ContentEvent::PointerMove(outside));
+        assert_eq!(move_counts[2].get(), 2);
+        assert!(
+            !host
+                .get(ComponentId(1002))
+                .unwrap()
+                .component::<LifecycleProbe>()
+                .unwrap()
+                .hovered
+        );
+        let total_before_second_outside: usize = move_counts.iter().map(|c| c.get()).sum();
+        host.event(&ContentEvent::PointerMove(Point::new(520., 520.)));
+        let total_after_second_outside: usize = move_counts.iter().map(|c| c.get()).sum();
+        assert_eq!(total_before_second_outside, total_after_second_outside);
+    }
+
+    #[test]
+    fn paint_except_preserves_raised_focus_decoration_after_bitflag_culling() {
+        const ROOT: ComponentId = ComponentId(40);
+        const PANEL: ComponentId = ComponentId(41);
+        const BTN_A: ComponentId = ComponentId(42);
+        const BTN_B: ComponentId = ComponentId(43);
+
+        let panel = Content::new(
+            PANEL,
+            crate::composition::PanelContent::new(Content::new(
+                ComponentId(44),
+                StackContent::vertical(
+                    8.,
+                    vec![
+                        Content::new(
+                            BTN_A,
+                            Button::new("Alpha").with_frame_policy(crate::ButtonFramePolicy::Exact),
+                        ),
+                        Content::new(
+                            BTN_B,
+                            Button::new("Beta").with_frame_policy(crate::ButtonFramePolicy::Exact),
+                        ),
+                    ],
+                ),
+            ))
+            .unwrap(),
+        );
+        let mut host =
+            ContentHost::new(Content::new(ROOT, StackContent::vertical(0., vec![panel]))).unwrap();
+        let mut text = CountingLabelText::new();
+        let frame = Rect::new(0., 0., 280., 160.);
+        let palette: Palette = Theme::LIGHT.into();
+
+        let mut unfocused_scene = Scene::new();
+        host.render(&mut unfocused_scene, &mut text, frame, frame, palette)
+            .unwrap();
+        assert!(!host.root.has_raised_focus_decoration());
+
+        assert!(host.focus(Some(BTN_A), true));
+        let mut focused_scene = Scene::new();
+        host.render(&mut focused_scene, &mut text, frame, frame, palette)
+            .unwrap();
+        assert!(
+            host.root.has_raised_focus_decoration(),
+            "focused button inside panel must propagate raised-focus bit bottom-up"
+        );
+        assert_ne!(
+            unfocused_scene, focused_scene,
+            "focus ring decoration must render cleanly via raised-focus pass"
+        );
+
+        // Moving focus to BTN_B refreshes bitflags and updates rendered scene.
+        assert!(host.focus(Some(BTN_B), true));
+        let mut focused_b_scene = Scene::new();
+        host.render(&mut focused_b_scene, &mut text, frame, frame, palette)
+            .unwrap();
+        assert!(host.root.has_raised_focus_decoration());
+        assert_ne!(focused_scene, focused_b_scene);
+
+        // Clearing focus clears raised-focus bit and restores the exact unfocused quads.
+        assert!(host.focus(None, false));
+        let mut cleared_scene = Scene::new();
+        host.render(&mut cleared_scene, &mut text, frame, frame, palette)
+            .unwrap();
+        assert!(!host.root.has_raised_focus_decoration());
+        let quads_of = |s: &Scene| -> Vec<tekes_ui_scene::Quad> {
+            s.primitives()
+                .iter()
+                .filter_map(|p| match p {
+                    tekes_ui_scene::Primitive::Quad(q)
+                    | tekes_ui_scene::Primitive::KeyedQuad { quad: q, .. } => Some(*q),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(quads_of(&unfocused_scene), quads_of(&cleared_scene));
+        assert_ne!(quads_of(&unfocused_scene), quads_of(&focused_scene));
+        assert_ne!(quads_of(&focused_scene), quads_of(&focused_b_scene));
     }
 }

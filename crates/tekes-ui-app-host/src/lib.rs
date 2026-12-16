@@ -72,8 +72,9 @@ pub use tekes_ui_module_runtime::{ComponentDefinition, ModuleDefinition, Process
 #[cfg(target_os = "macos")]
 pub use tekes_ui_platform_macos::{
     DirectoryPickerOptions, ExternalInput, LocalApplicationInfo, PdfDocumentSummary,
-    PdfRenderedPage, inspect_pdf_bytes, open_file_with_application, pick_directory, pick_file,
-    pick_files, pick_rgb, prompt_secret, registered_applications_for_file, render_pdf_page_bytes,
+    PdfRenderedPage, ResolvedVibrancy, VibrancyBlendingMode, VibrancyMaterial, WindowVibrancy,
+    inspect_pdf_bytes, open_file_with_application, pick_directory, pick_file, pick_files, pick_rgb,
+    prompt_secret, registered_applications_for_file, render_pdf_page_bytes,
 };
 
 /// Standard `Cmd+S` File -> Save command routed to the active document container.
@@ -184,8 +185,32 @@ impl HostedWindow {
         self.0.theme
     }
 
+    pub fn palette(&self) -> tekes_ui_tokens::Palette {
+        self.0.palette()
+    }
+
     pub fn set_theme(&mut self, theme: tekes_ui_tokens::Theme) {
         self.0.theme = theme;
+    }
+
+    pub fn set_system_accent_color(&mut self, seed: Option<[u8; 3]>) {
+        self.0.set_system_accent_seed(seed);
+    }
+
+    pub fn system_accent_color(&self) -> Option<[u8; 3]> {
+        self.0.system_accent_seed()
+    }
+
+    pub fn set_vibrancy(&mut self, vibrancy: Option<WindowVibrancy>) {
+        self.0.set_vibrancy(vibrancy);
+    }
+
+    pub fn vibrancy(&self) -> Option<WindowVibrancy> {
+        self.0.vibrancy()
+    }
+
+    pub fn effective_vibrancy(&self) -> ResolvedVibrancy {
+        self.0.effective_vibrancy()
     }
 
     pub fn set_reduced_motion(&mut self, reduced: bool) {
@@ -266,7 +291,9 @@ impl HostedWindow {
 #[cfg(target_os = "macos")]
 pub struct AppWindow {
     theme: tekes_ui_tokens::Theme,
+    default_palette_source: tekes_ui_tokens::PaletteSource,
     palette_source: Option<std::rc::Rc<std::cell::Cell<tekes_ui_tokens::Palette>>>,
+    vibrancy: Option<WindowVibrancy>,
     profile: AppProfile,
     components: Vec<ComponentDefinition>,
     columns: Option<Vec<Column>>,
@@ -302,7 +329,9 @@ impl AppWindow {
     pub fn new(profile: AppProfile) -> Self {
         Self {
             theme: tekes_ui_tokens::Theme::LIGHT,
+            default_palette_source: tekes_ui_tokens::PaletteSource::Default,
             palette_source: None,
+            vibrancy: None,
             profile,
             components: Vec::new(),
             columns: None,
@@ -356,7 +385,9 @@ impl AppWindow {
         validate_components(&profile, &components)?;
         Ok(Self {
             theme: tekes_ui_tokens::Theme::LIGHT,
+            default_palette_source: tekes_ui_tokens::PaletteSource::Default,
             palette_source: None,
+            vibrancy: None,
             profile,
             components,
             columns: Some(columns),
@@ -417,7 +448,9 @@ impl AppWindow {
         validate_components(&profile, &components)?;
         Ok(Self {
             theme: tekes_ui_tokens::Theme::LIGHT,
+            default_palette_source: tekes_ui_tokens::PaletteSource::Default,
             palette_source: None,
+            vibrancy: None,
             profile,
             components,
             columns: Some(columns),
@@ -492,7 +525,9 @@ impl AppWindow {
             ),
         };
         host.with_theme(theme)
+            .with_default_palette_source(self.default_palette_source)
             .with_palette_source(self.palette_source)
+            .with_vibrancy(self.vibrancy)
             .with_window_title(window_title)
             .with_extension_icons(self.extension_icons)
             .with_container_factories(self.container_factories)
@@ -544,6 +579,15 @@ impl AppWindow {
         self.theme = theme;
         self
     }
+    /// Select a static or OS-linked [`tekes_ui_tokens::PaletteSource`] for this window.
+    ///
+    /// Pass [`tekes_ui_tokens::PaletteSource::SystemAccent`] to automatically follow
+    /// macOS `NSColor::controlAccentColor` live updates without importing AppKit types.
+    pub fn with_palette_source(mut self, source: tekes_ui_tokens::PaletteSource) -> Self {
+        self.default_palette_source = source;
+        self.palette_source = None;
+        self
+    }
     /// Read compiled color choices from this UI-thread source on each paint.
     /// Window appearance/contrast (including Settings) remains controlled by
     /// `theme`; it is projected onto the source palette. Changing this source
@@ -553,6 +597,19 @@ impl AppWindow {
         source: std::rc::Rc<std::cell::Cell<tekes_ui_tokens::Palette>>,
     ) -> Self {
         self.palette_source = Some(source);
+        self
+    }
+    /// Opt in to native macOS `NSVisualEffectView` vibrancy backing for this window.
+    ///
+    /// Automatically degrades to strictly opaque surfaces whenever OS Reduce Transparency
+    /// is enabled. Windows without opt-in vibrancy remain strictly opaque by default.
+    pub fn vibrancy(mut self, vibrancy: WindowVibrancy) -> Self {
+        self.vibrancy = Some(vibrancy);
+        self
+    }
+    /// Configure optional native macOS vibrancy backing (`None` disables vibrancy).
+    pub fn with_vibrancy(mut self, vibrancy: Option<WindowVibrancy>) -> Self {
+        self.vibrancy = vibrancy;
         self
     }
     pub fn navigation(mut self, navigation: NavigationOptions) -> Self {

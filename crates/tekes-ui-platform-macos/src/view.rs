@@ -6,6 +6,7 @@
 //! - 尺寸变化在 `setFrameSize:` 里同步投递 `Resized` 和 `Redraw`，不等下一个显示周期。
 
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
 use objc2::rc::Retained;
@@ -32,6 +33,93 @@ use crate::event::{
 };
 use crate::shared::{GeometryState, Shared};
 
+/// Coalesces bursts of `mouseMoved:` events within a single runloop cycle while
+/// preserving exact latest pointer coordinates and strict ordering before any
+/// click, drag, enter/exit, scroll, key, or draw event.
+#[derive(Debug, Default)]
+pub(crate) struct MouseMoveCoalescer {
+    pending: Option<MouseEvent>,
+    flush_scheduled: bool,
+}
+
+impl MouseMoveCoalescer {
+    pub(crate) fn push(&mut self, event: MouseEvent) -> bool {
+        self.pending = Some(event);
+        if !self.flush_scheduled {
+            self.flush_scheduled = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn take(&mut self) -> Option<MouseEvent> {
+        self.pending.take()
+    }
+
+    pub(crate) fn flush_scheduled_callback(&mut self) -> Option<MouseEvent> {
+        self.flush_scheduled = false;
+        self.pending.take()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.pending = None;
+        self.flush_scheduled = false;
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct AccessibilityDiff {
+    pub(crate) current_keys: HashSet<crate::accessibility::AccessibilityKey>,
+    pub(crate) structural: bool,
+    pub(crate) focus_changed: bool,
+    pub(crate) value_changed: Vec<crate::accessibility::AccessibilityKey>,
+    pub(crate) selection_changed: Vec<crate::accessibility::AccessibilityKey>,
+}
+
+/// Computes the O(N) accessibility diff between `previous` and `nodes` snapshots.
+pub(crate) fn compute_accessibility_diff(
+    nodes: &[crate::accessibility::AccessibilityNode],
+    previous: &[crate::accessibility::AccessibilityNode],
+) -> AccessibilityDiff {
+    let mut current_keys = HashSet::with_capacity(nodes.len());
+    for node in nodes {
+        current_keys.insert(node.key);
+    }
+    let structural = is_structural_accessibility_change(nodes, previous);
+    let focus_changed = nodes.iter().find(|n| n.focused).map(|n| n.key)
+        != previous.iter().find(|n| n.focused).map(|n| n.key);
+    let previous_by_key: HashMap<
+        crate::accessibility::AccessibilityKey,
+        &crate::accessibility::AccessibilityNode,
+    > = previous.iter().map(|node| (node.key, node)).collect();
+    let mut value_changed = Vec::new();
+    let mut selection_changed = Vec::new();
+    for node in nodes {
+        if let Some(&old) = previous_by_key.get(&node.key) {
+            if old.value != node.value
+                || old.selected != node.selected
+                || (matches!(
+                    node.role,
+                    crate::accessibility::AccessibilityRole::Slider(_)
+                ) && old.role != node.role)
+            {
+                value_changed.push(node.key);
+            }
+            if old.text_selection != node.text_selection {
+                selection_changed.push(node.key);
+            }
+        }
+    }
+    AccessibilityDiff {
+        current_keys,
+        structural,
+        focus_changed,
+        value_changed,
+        selection_changed,
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct ViewIvars {
     pub(crate) shared: Weak<Shared>,
@@ -41,13 +129,15 @@ pub(crate) struct ViewIvars {
     layer: RefCell<Option<Retained<CAMetalLayer>>>,
     tracking_area: RefCell<Option<Retained<NSTrackingArea>>>,
     cursor_regions: RefCell<Vec<crate::CursorRegion>>,
-    cursor_tracking_areas: RefCell<Vec<Retained<NSTrackingArea>>>,
+    last_cursor_icon: Cell<Option<Option<crate::CursorIcon>>>,
+    mouse_move_coalescer: RefCell<MouseMoveCoalescer>,
     /// 按需创建的显示链接。创建后一直存在，不跑的时候是暂停状态（`isPaused`），
     /// 窗口关闭或应用结束时 invalidate（它强引用 target，也就是这个视图）。
     link: RefCell<Option<Retained<CADisplayLink>>>,
     metal_link: RefCell<Option<Retained<CAMetalDisplayLink>>>,
     metal_start_pending: Cell<bool>,
     live_resizing: Cell<bool>,
+    vibrant: Cell<bool>,
     pub(crate) scrolling_active: Cell<bool>,
     cursor_tracking_dirty: Cell<bool>,
 }
@@ -217,6 +307,7 @@ define_class!(
                 let current = self.ivars().metal_link.borrow().clone();
                 if !current.as_ref().is_some_and(|link| std::ptr::eq(&**link, _link)) { return; }
                 if !shared.ready.get() || !shared.animating.get() || self.ivars().live_resizing.get() { return; }
+                self.flush_pending_mouse_move();
                 shared.animation_frames.set(shared.animation_frames.get() + 1);
                 // Keep a missed callback from enlarging the nominal refresh budget.
                 let hz = self.window().and_then(|w| w.screen()).map_or(60, |s| s.maximumFramesPerSecond()).clamp(1, 120);
@@ -334,10 +425,16 @@ define_class!(
             })
         }
 
-        /// 整个视图不透明，让窗口服务器不必混合下层。
+        /// 默认整个视图不透明，让窗口服务器不必混合下层；启用 opt-in vibrancy 且未开启
+        /// Reduce Transparency 时返回 false，允许下层 NSVisualEffectView 透过。
         #[unsafe(method(isOpaque))]
         fn is_opaque(&self) -> bool {
-            crate::ffi_boundary("TekesView::isOpaque", || true)
+            crate::ffi_boundary("TekesView::isOpaque", || !self.ivars().vibrant.get())
+        }
+
+        #[unsafe(method(allowsVibrancy))]
+        fn allows_vibrancy(&self) -> bool {
+            crate::ffi_boundary("TekesView::allowsVibrancy", || self.ivars().vibrant.get())
         }
 
         #[unsafe(method(acceptsFirstResponder))]
@@ -372,7 +469,7 @@ define_class!(
                 // 不让系统把显示器的色域再转换一次。
                 let srgb = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }));
                 layer.setColorspace(srgb.as_deref());
-                layer.setOpaque(true);
+                layer.setOpaque(!self.ivars().vibrant.get());
                 // drawableSize 归渲染器管（wgpu 配置 surface 时设置），平台层不碰；
                 // 在渲染器接管之前，CAMetalLayer 自己按 bounds * contentsScale 算。
                 layer.setContentsScale(self.scale_factor());
@@ -400,11 +497,26 @@ define_class!(
             });
         }
 
+        #[unsafe(method(tekesFlushMouseMove))]
+        fn flush_mouse_move_scheduled(&self) {
+            crate::ffi_boundary("TekesView::tekesFlushMouseMove", || {
+                let ev = self
+                    .ivars()
+                    .mouse_move_coalescer
+                    .borrow_mut()
+                    .flush_scheduled_callback();
+                if let Some(ev) = ev {
+                    self.dispatch_mouse_event(ev);
+                }
+            });
+        }
+
         /// `request_redraw` 排进主 runloop（common modes）的一次性回调，合并后只投递一次 `Redraw`。
         /// 没有定时器，也没有 display link：runloop 在没有排队回调时停在 `mach_msg`。
         #[unsafe(method(tekesPerformRedraw))]
         fn perform_redraw(&self) {
             crate::ffi_boundary("TekesView::tekesPerformRedraw", || {
+                self.flush_pending_mouse_move();
                 let Some(shared) = self.shared() else {
                     return;
                 };
@@ -432,6 +544,7 @@ define_class!(
                 if shared.is_inactive_surface() || !shared.ready.get() || !shared.animating.get() {
                     return;
                 }
+                self.flush_pending_mouse_move();
                 shared
                     .animation_frames
                     .set(shared.animation_frames.get() + 1);
@@ -553,26 +666,10 @@ define_class!(
                 };
                 self.addTrackingArea(&area);
                 *ivars.tracking_area.borrow_mut() = Some(area);
-                // Cursor boundaries use the same published hit regions. Register
-                // tracking areas so AppKit sends cursorUpdate at interior edges,
-                // not only when the pointer enters the whole GPU view.
-                let old_areas = std::mem::take(&mut *ivars.cursor_tracking_areas.borrow_mut());
-                for old in old_areas { self.removeTrackingArea(&old); }
-                let regions = ivars.cursor_regions.borrow().clone();
-                let mut areas = Vec::new();
-                for region in regions {
-                    let rect = NSRect::new(NSPoint::new(region.origin.x, region.origin.y),
-                        NSSize::new(region.size.width, region.size.height));
-                    let options = NSTrackingAreaOptions::CursorUpdate
-                        | NSTrackingAreaOptions::ActiveInActiveApp
-                        | NSTrackingAreaOptions::EnabledDuringMouseDrag;
-                    // SAFETY: original view owner and public, valid region geometry.
-                    let area = unsafe { NSTrackingArea::initWithRect_options_owner_userInfo(
-                        NSTrackingArea::alloc(), rect, options, Some(self), None) };
-                    self.addTrackingArea(&area);
-                    areas.push(area);
-                }
-                *ivars.cursor_tracking_areas.borrow_mut() = areas;
+                // Maintain a single view-wide NSTrackingArea (InVisibleRect) and
+                // drive interior Text/Pointer/Resize cursor switches directly from
+                // hit-test cursor regions on mouseMoved:/cursorUpdate: without
+                // per-draw AppKit tracking area churn.
             });
         }
 
@@ -580,8 +677,9 @@ define_class!(
         fn cursor_update(&self, event: &NSEvent) {
             crate::ffi_boundary("TekesView::cursorUpdate:", || {
                 let point = self.view_point(event);
-                let (_, cursor) = self.cursor_for_point(point);
+                let (icon, cursor) = self.cursor_for_point(point);
                 cursor.set();
+                self.ivars().last_cursor_icon.set(Some(icon));
                 if self.shared().is_some_and(|s| !s.is_inactive_surface()) && self.trace_cursor("cursor-update", point) {
                     // Diagnostic-only, read-only sample after AppKit finishes the event.
                     unsafe {
@@ -646,7 +744,7 @@ define_class!(
         }
         #[unsafe(method(mouseMoved:))]
         fn mouse_moved(&self, e: &NSEvent) {
-            crate::ffi_boundary("TekesView::mouseMoved:", || self.mouse(e, MouseEventKind::Moved));
+            crate::ffi_boundary("TekesView::mouseMoved:", || self.enqueue_mouse_move(e));
         }
         #[unsafe(method(mouseEntered:))]
         fn mouse_entered(&self, e: &NSEvent) {
@@ -660,6 +758,7 @@ define_class!(
         #[unsafe(method(scrollWheel:))]
         fn scroll_wheel(&self, e: &NSEvent) {
             crate::ffi_boundary("TekesView::scrollWheel:", || {
+                self.flush_pending_mouse_move();
                 let ev = ScrollEvent {
                     timestamp: e.timestamp(),
                     delta: Vec2 {
@@ -707,6 +806,7 @@ define_class!(
         #[unsafe(method(keyDown:))]
         fn key_down(&self, e: &NSEvent) {
             crate::ffi_boundary("TekesView::keyDown:", || {
+                self.flush_pending_mouse_move();
                 let Some(shared) = self.shared() else {
                     return;
                 };
@@ -746,6 +846,7 @@ define_class!(
         #[unsafe(method(flagsChanged:))]
         fn flags_changed(&self, e: &NSEvent) {
             crate::ffi_boundary("TekesView::flagsChanged:", || {
+                self.flush_pending_mouse_move();
                 if let Some(shared) = self.shared() {
                     shared.dispatch(Event::ModifiersChanged(modifiers_of(e)));
                 }
@@ -948,19 +1049,7 @@ impl TekesView {
         &self,
         point: Point,
     ) -> (Option<crate::CursorIcon>, Retained<objc2_app_kit::NSCursor>) {
-        let icon = self
-            .ivars()
-            .cursor_regions
-            .borrow()
-            .iter()
-            .rev()
-            .find(|r| {
-                point.x >= r.origin.x
-                    && point.x < r.origin.x + r.size.width
-                    && point.y >= r.origin.y
-                    && point.y < r.origin.y + r.size.height
-            })
-            .map(|r| r.icon);
+        let icon = hit_test_cursor_icon(&self.ivars().cursor_regions.borrow(), point);
         let cursor = match icon {
             Some(crate::CursorIcon::IBeam) => objc2_app_kit::NSCursor::IBeamCursor(),
             Some(crate::CursorIcon::PointingHand) => objc2_app_kit::NSCursor::pointingHandCursor(),
@@ -1031,20 +1120,51 @@ impl TekesView {
         None
     }
 
+    fn apply_cursor_for_point(&self, point: Point) {
+        if self.shared().is_none_or(|s| s.is_inactive_surface()) {
+            return;
+        }
+        let (icon, cursor) = self.cursor_for_point(point);
+        if self.ivars().last_cursor_icon.get() != Some(icon) {
+            cursor.set();
+            self.ivars().last_cursor_icon.set(Some(icon));
+        }
+    }
+
+    fn refresh_cursor_at_pointer_if_key(&self) {
+        if self.shared().is_none_or(|s| s.is_inactive_surface()) {
+            return;
+        }
+        if let Some(window) = self.window()
+            && window.isKeyWindow()
+        {
+            let p = self.convertPoint_fromView(window.mouseLocationOutsideOfEventStream(), None);
+            let bounds = self.bounds();
+            if p.x >= bounds.origin.x
+                && p.x < bounds.origin.x + bounds.size.width
+                && p.y >= bounds.origin.y
+                && p.y < bounds.origin.y + bounds.size.height
+            {
+                self.apply_cursor_for_point(Point { x: p.x, y: p.y });
+            }
+        }
+    }
+
     pub(crate) fn set_cursor_regions(&self, regions: Vec<crate::CursorRegion>) {
         if *self.ivars().cursor_regions.borrow() == regions {
             return;
         }
         *self.ivars().cursor_regions.borrow_mut() = regions;
-        // Updating NSTrackingAreas on every scroll/animation frame recreates AppKit
-        // tracking rects and flickers the hardware cursor as row gaps pass under
-        // a stationary pointer. Defer tracking rebuilds until scroll/animation ends.
+        self.ivars().last_cursor_icon.set(None);
+        // Never tear down / recreate AppKit NSTrackingAreas on region updates.
+        // Defer cursor refresh while scrolling or animating so row gaps passing
+        // under a stationary pointer do not flicker the hardware cursor.
         if self.ivars().scrolling_active.get() || self.shared().is_some_and(|s| s.animating.get()) {
             self.ivars().cursor_tracking_dirty.set(true);
             return;
         }
         self.ivars().cursor_tracking_dirty.set(false);
-        self.updateTrackingAreas();
+        self.refresh_cursor_at_pointer_if_key();
         if cfg!(debug_assertions)
             && let Some(window) = self.window()
         {
@@ -1062,25 +1182,9 @@ impl TekesView {
 
     pub(crate) fn flush_cursor_tracking_if_needed(&self) {
         self.ivars().scrolling_active.set(false);
-        if self.ivars().cursor_tracking_dirty.replace(false)
-            && self.shared().is_some_and(|s| !s.is_inactive_surface())
-        {
-            self.updateTrackingAreas();
-            if let Some(window) = self.window()
-                && window.isKeyWindow()
-            {
-                let p =
-                    self.convertPoint_fromView(window.mouseLocationOutsideOfEventStream(), None);
-                let bounds = self.bounds();
-                if p.x >= bounds.origin.x
-                    && p.x < bounds.origin.x + bounds.size.width
-                    && p.y >= bounds.origin.y
-                    && p.y < bounds.origin.y + bounds.size.height
-                {
-                    let (_, cursor) = self.cursor_for_point(Point { x: p.x, y: p.y });
-                    cursor.set();
-                }
-            }
+        if self.ivars().cursor_tracking_dirty.replace(false) {
+            self.ivars().last_cursor_icon.set(None);
+            self.refresh_cursor_at_pointer_if_key();
         }
     }
 
@@ -1098,21 +1202,19 @@ impl TekesView {
             return;
         };
         let nodes = shared.accessibility_nodes.borrow().clone();
+        let diff = compute_accessibility_diff(&nodes, previous);
         let mut elements = shared.accessibility_elements.borrow_mut();
-        elements.retain(|key, _| nodes.iter().any(|node| node.key == *key));
+        elements.retain(|key, _| diff.current_keys.contains(key));
         for node in nodes.iter() {
             elements.entry(node.key).or_insert_with(|| {
                 crate::accessibility::NativeAccessibilityElement::new(shared.mtm, &shared, node.key)
             });
         }
         drop(elements);
-        let structural = is_structural_accessibility_change(&nodes, previous);
-        let focus_changed = nodes.iter().find(|n| n.focused).map(|n| n.key)
-            != previous.iter().find(|n| n.focused).map(|n| n.key);
         // Editing changes are not structural layout changes. Announce the real
         // owner so assistive clients can query its updated value and selection.
         unsafe {
-            if structural {
+            if diff.structural {
                 // AppKit's layout contract carries the currently changed subtree.
                 // Snapshot the roots before posting; no cache borrow crosses callbacks.
                 let changed_elements = self.accessibility_children_snapshot();
@@ -1131,39 +1233,28 @@ impl TekesView {
                     );
                 }
             }
-            if focus_changed {
+            if diff.focus_changed {
                 objc2_app_kit::NSAccessibilityPostNotification(
                     self,
                     objc2_app_kit::NSAccessibilityFocusedUIElementChangedNotification,
                 );
             }
-            for node in nodes.iter() {
-                let element = shared
-                    .accessibility_elements
-                    .borrow()
-                    .get(&node.key)
-                    .cloned();
-                if let Some(old) = previous.iter().find(|n| n.key == node.key)
-                    && let Some(element) = element
-                {
-                    if old.value != node.value
-                        || old.selected != node.selected
-                        || (matches!(
-                            node.role,
-                            crate::accessibility::AccessibilityRole::Slider(_)
-                        ) && old.role != node.role)
-                    {
-                        objc2_app_kit::NSAccessibilityPostNotification(
-                            &element,
-                            objc2_app_kit::NSAccessibilityValueChangedNotification,
-                        );
-                    }
-                    if old.text_selection != node.text_selection {
-                        objc2_app_kit::NSAccessibilityPostNotification(
-                            &element,
-                            objc2_app_kit::NSAccessibilitySelectedTextChangedNotification,
-                        );
-                    }
+            for key in diff.value_changed {
+                let element = shared.accessibility_elements.borrow().get(&key).cloned();
+                if let Some(element) = element {
+                    objc2_app_kit::NSAccessibilityPostNotification(
+                        &element,
+                        objc2_app_kit::NSAccessibilityValueChangedNotification,
+                    );
+                }
+            }
+            for key in diff.selection_changed {
+                let element = shared.accessibility_elements.borrow().get(&key).cloned();
+                if let Some(element) = element {
+                    objc2_app_kit::NSAccessibilityPostNotification(
+                        &element,
+                        objc2_app_kit::NSAccessibilitySelectedTextChangedNotification,
+                    );
                 }
             }
         }
@@ -1275,10 +1366,6 @@ impl TekesView {
         if let Some(old) = ivars.tracking_area.borrow_mut().take() {
             self.removeTrackingArea(&old);
         }
-        let old_areas = std::mem::take(&mut *ivars.cursor_tracking_areas.borrow_mut());
-        for old in old_areas {
-            self.removeTrackingArea(&old);
-        }
     }
 
     pub(crate) fn new(
@@ -1294,11 +1381,13 @@ impl TekesView {
             layer: RefCell::new(None),
             tracking_area: RefCell::new(None),
             cursor_regions: RefCell::new(Vec::new()),
-            cursor_tracking_areas: RefCell::new(Vec::new()),
+            last_cursor_icon: Cell::new(None),
+            mouse_move_coalescer: RefCell::new(MouseMoveCoalescer::default()),
             link: RefCell::new(None),
             metal_link: RefCell::new(None),
             metal_start_pending: Cell::new(false),
             live_resizing: Cell::new(false),
+            vibrant: Cell::new(false),
             scrolling_active: Cell::new(false),
             cursor_tracking_dirty: Cell::new(false),
         });
@@ -1487,6 +1576,7 @@ impl TekesView {
             objc2_foundation::NSObject::cancelPreviousPerformRequestsWithTarget(target);
         }
         self.ivars().metal_start_pending.set(false);
+        self.ivars().mouse_move_coalescer.borrow_mut().clear();
         if let Some(shared) = self.shared() {
             shared.redraw_pending.set(false);
             shared.redraw_scheduled.set(false);
@@ -1539,6 +1629,22 @@ impl TekesView {
         self.ivars().live_resizing.get()
     }
 
+    pub(crate) fn set_vibrant(&self, vibrant: bool) {
+        let changed = self.ivars().vibrant.replace(vibrant) != vibrant;
+        if changed || self.ivars().layer.borrow().is_some() {
+            self.sync_layer_opacity();
+        }
+    }
+
+    pub(crate) fn sync_layer_opacity(&self) {
+        let opaque = !self.ivars().vibrant.get();
+        if let Some(layer) = self.ivars().layer.borrow().clone()
+            && layer.isOpaque() != opaque
+        {
+            layer.setOpaque(opaque);
+        }
+    }
+
     pub(crate) fn size_points(&self) -> Size {
         let s = self.bounds().size;
         Size {
@@ -1557,7 +1663,48 @@ impl TekesView {
         Point { x: p.x, y: p.y }
     }
 
+    fn dispatch_mouse_event(&self, ev: MouseEvent) {
+        let point = ev.position;
+        self.trace_cursor("mouse-before-dispatch", point);
+        if let Some(shared) = self.shared() {
+            shared.dispatch(Event::Mouse(ev));
+        }
+        self.trace_cursor("mouse-after-dispatch", point);
+    }
+
+    pub(crate) fn flush_pending_mouse_move(&self) {
+        let ev = self.ivars().mouse_move_coalescer.borrow_mut().take();
+        if let Some(ev) = ev {
+            self.dispatch_mouse_event(ev);
+        }
+    }
+
+    fn enqueue_mouse_move(&self, e: &NSEvent) {
+        self.flush_cursor_tracking_if_needed();
+        let ev = MouseEvent {
+            kind: MouseEventKind::Moved,
+            position: self.view_point(e),
+            modifiers: modifiers_of(e),
+        };
+        self.apply_cursor_for_point(ev.position);
+        let should_schedule = self.ivars().mouse_move_coalescer.borrow_mut().push(ev);
+        if should_schedule && self.shared().is_some_and(|s| !s.is_inactive_surface()) {
+            // SAFETY: zero-arg selector on this MainThreadOnly view; common modes
+            // ensures coalesced moves flush promptly even during menu tracking.
+            unsafe {
+                let modes = NSArray::from_slice(&[NSRunLoopCommonModes]);
+                self.performSelectorOnMainThread_withObject_waitUntilDone_modes(
+                    sel!(tekesFlushMouseMove),
+                    None,
+                    false,
+                    Some(&modes),
+                );
+            }
+        }
+    }
+
     fn mouse(&self, e: &NSEvent, kind: MouseEventKind) {
+        self.flush_pending_mouse_move();
         self.flush_cursor_tracking_if_needed();
         // Track the original native type, independently of a synthesized
         // object's buttonNumber (AppKit's object factory may leave it at zero).
@@ -1579,12 +1726,16 @@ impl TekesView {
             position: self.view_point(e),
             modifiers: modifiers_of(e),
         };
-        let point = ev.position;
-        self.trace_cursor("mouse-before-dispatch", point);
-        if let Some(shared) = self.shared() {
-            shared.dispatch(Event::Mouse(ev));
+        match ev.kind {
+            MouseEventKind::Entered | MouseEventKind::Dragged { .. } => {
+                self.apply_cursor_for_point(ev.position);
+            }
+            MouseEventKind::Exited => {
+                self.ivars().last_cursor_icon.set(None);
+            }
+            _ => {}
         }
-        self.trace_cursor("mouse-after-dispatch", point);
+        self.dispatch_mouse_event(ev);
     }
 
     fn button_event(&self, e: &NSEvent, down: bool) {
@@ -1623,6 +1774,7 @@ impl TekesView {
         }
     }
     fn key_event(&self, e: &NSEvent, kind: KeyEventKind) {
+        self.flush_pending_mouse_move();
         if let Some(shared) = self.shared() {
             shared.dispatch(Event::Key(self.key_data(e, kind)));
         }
@@ -1702,6 +1854,22 @@ fn resize_cursor(horizontal: bool) -> Retained<objc2_app_kit::NSCursor> {
     }
 }
 
+pub(crate) fn hit_test_cursor_icon(
+    regions: &[crate::CursorRegion],
+    point: Point,
+) -> Option<crate::CursorIcon> {
+    regions
+        .iter()
+        .rev()
+        .find(|r| {
+            point.x >= r.origin.x
+                && point.x < r.origin.x + r.size.width
+                && point.y >= r.origin.y
+                && point.y < r.origin.y + r.size.height
+        })
+        .map(|r| r.icon)
+}
+
 pub(crate) fn is_structural_accessibility_change(
     nodes: &[crate::accessibility::AccessibilityNode],
     previous: &[crate::accessibility::AccessibilityNode],
@@ -1768,5 +1936,207 @@ mod tests {
         let mut moved = after.clone();
         moved[0].frame.size.width = 160.0;
         assert!(is_structural_accessibility_change(&moved, &before));
+    }
+
+    #[test]
+    fn mouse_move_coalescer_keeps_latest_and_preserves_click_and_key_ordering() {
+        use super::MouseMoveCoalescer;
+        use crate::event::{Modifiers, MouseEvent, MouseEventKind};
+
+        let mut coalescer = MouseMoveCoalescer::default();
+        for i in 1..=50 {
+            let scheduled = coalescer.push(MouseEvent {
+                kind: MouseEventKind::Moved,
+                position: Point {
+                    x: i as f64,
+                    y: (i * 2) as f64,
+                },
+                modifiers: Modifiers::default(),
+            });
+            assert_eq!(
+                scheduled,
+                i == 1,
+                "only first move in a runloop burst schedules a flush"
+            );
+        }
+        let flushed = coalescer
+            .flush_scheduled_callback()
+            .expect("latest move flushed");
+        assert_eq!(flushed.position, Point { x: 50.0, y: 100.0 });
+        assert!(coalescer.flush_scheduled_callback().is_none());
+
+        // Burst of moves followed by click/key flushes the latest move synchronously
+        // before the click/key, and the deferred callback becomes a no-op.
+        assert!(coalescer.push(MouseEvent {
+            kind: MouseEventKind::Moved,
+            position: Point { x: 10.0, y: 20.0 },
+            modifiers: Modifiers::default(),
+        }));
+        assert!(!coalescer.push(MouseEvent {
+            kind: MouseEventKind::Moved,
+            position: Point { x: 42.0, y: 84.0 },
+            modifiers: Modifiers::default(),
+        }));
+        let pre_click = coalescer.take().expect("flushed before click");
+        assert_eq!(pre_click.position, Point { x: 42.0, y: 84.0 });
+        assert!(coalescer.flush_scheduled_callback().is_none());
+
+        // A subsequent move pushed after synchronous take while flush is still
+        // scheduled is still delivered when the scheduled callback runs.
+        assert!(coalescer.push(MouseEvent {
+            kind: MouseEventKind::Moved,
+            position: Point { x: 5.0, y: 5.0 },
+            modifiers: Modifiers::default(),
+        }));
+        assert_eq!(coalescer.take().unwrap().position, Point { x: 5.0, y: 5.0 });
+        assert!(!coalescer.push(MouseEvent {
+            kind: MouseEventKind::Moved,
+            position: Point { x: 99.0, y: 11.0 },
+            modifiers: Modifiers::default(),
+        }));
+        assert_eq!(
+            coalescer.flush_scheduled_callback().unwrap().position,
+            Point { x: 99.0, y: 11.0 }
+        );
+    }
+
+    #[test]
+    fn accessibility_diff_preserves_add_update_remove_parity_at_linear_scale() {
+        use super::compute_accessibility_diff;
+        use crate::accessibility::AccessibilityRange;
+
+        let make_node = |id: u64, value: &str, selected: bool, focused: bool, sel: usize| {
+            let mut node = text_node(value, sel..sel);
+            node.key = AccessibilityKey {
+                component: id,
+                part: None,
+            };
+            node.selected = selected;
+            node.focused = focused;
+            node
+        };
+
+        let previous: Vec<_> = (1..=2000)
+            .map(|id| make_node(id, "v0", false, id == 1, 0))
+            .collect();
+        let mut current: Vec<_> = (2..=2001)
+            .map(|id| make_node(id, "v0", false, id == 500, 0))
+            .collect();
+        // Update value on id=10, selected on id=20, text_selection on id=30, slider range on id=40.
+        current[10 - 2].value = Some("v1".into());
+        current[20 - 2].selected = true;
+        current[30 - 2].text_selection = Some(1..2);
+        let mut prev_slider = previous.clone();
+        prev_slider[40 - 1].role =
+            AccessibilityRole::Slider(AccessibilityRange::new(0.0, 100.0).unwrap());
+        current[40 - 2].role =
+            AccessibilityRole::Slider(AccessibilityRange::new(0.0, 200.0).unwrap());
+
+        let start = std::time::Instant::now();
+        let diff = compute_accessibility_diff(&current, &prev_slider);
+        let elapsed = start.elapsed();
+
+        assert_eq!(diff.current_keys.len(), 2000);
+        assert!(!diff.current_keys.contains(&AccessibilityKey {
+            component: 1,
+            part: None,
+        }));
+        assert!(diff.current_keys.contains(&AccessibilityKey {
+            component: 2001,
+            part: None,
+        }));
+        assert!(diff.structural);
+        assert!(diff.focus_changed);
+        assert_eq!(
+            diff.value_changed,
+            vec![
+                AccessibilityKey {
+                    component: 10,
+                    part: None
+                },
+                AccessibilityKey {
+                    component: 20,
+                    part: None
+                },
+                AccessibilityKey {
+                    component: 40,
+                    part: None
+                },
+            ]
+        );
+        assert_eq!(
+            diff.selection_changed,
+            vec![AccessibilityKey {
+                component: 30,
+                part: None
+            }]
+        );
+        assert!(
+            elapsed < std::time::Duration::from_millis(250),
+            "O(N) diff over 2000 nodes should be fast, took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn direct_cursor_hit_test_preserves_text_pointer_resize_and_precedence() {
+        use super::hit_test_cursor_icon;
+        use crate::{CursorIcon, CursorRegion};
+
+        let regions = vec![
+            CursorRegion {
+                origin: Point { x: 0.0, y: 0.0 },
+                size: Size {
+                    width: 200.0,
+                    height: 100.0,
+                },
+                icon: CursorIcon::IBeam,
+            },
+            CursorRegion {
+                origin: Point { x: 40.0, y: 20.0 },
+                size: Size {
+                    width: 80.0,
+                    height: 24.0,
+                },
+                icon: CursorIcon::PointingHand,
+            },
+            CursorRegion {
+                origin: Point { x: 100.0, y: 0.0 },
+                size: Size {
+                    width: 8.0,
+                    height: 100.0,
+                },
+                icon: CursorIcon::ResizeHorizontal,
+            },
+            CursorRegion {
+                origin: Point { x: 220.0, y: 50.0 },
+                size: Size {
+                    width: 100.0,
+                    height: 8.0,
+                },
+                icon: CursorIcon::ResizeVertical,
+            },
+        ];
+
+        assert_eq!(
+            hit_test_cursor_icon(&regions, Point { x: 10.0, y: 10.0 }),
+            Some(CursorIcon::IBeam)
+        );
+        assert_eq!(
+            hit_test_cursor_icon(&regions, Point { x: 60.0, y: 30.0 }),
+            Some(CursorIcon::PointingHand)
+        );
+        // Back-to-front precedence: top-level splitter overrides link & text underneath.
+        assert_eq!(
+            hit_test_cursor_icon(&regions, Point { x: 104.0, y: 30.0 }),
+            Some(CursorIcon::ResizeHorizontal)
+        );
+        assert_eq!(
+            hit_test_cursor_icon(&regions, Point { x: 250.0, y: 54.0 }),
+            Some(CursorIcon::ResizeVertical)
+        );
+        assert_eq!(
+            hit_test_cursor_icon(&regions, Point { x: 400.0, y: 400.0 }),
+            None
+        );
     }
 }

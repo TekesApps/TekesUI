@@ -218,6 +218,12 @@ Gallery 的作用域顺序为搜索框、过滤结果中的侧栏当前项、页
 7. **Issue #404 (Overlays & Feedback)**：`DialogView` 的 `8pt` 视口边距、`16pt` 内边距、`12pt/8pt` 间距、`28/32pt` 按钮与动态最大高度全面对齐 `DialogContent`；`TooltipView` 收敛为 `8/4/6pt` 与 `24pt` 单行下限，`PopoverView` 消除 `120pt` 写死关闭宽；`ToastView`/`BannerView` 统一为 `size-dot`（`6pt`）、`size-row-height`（`32pt`）与 `280pt` 共享换行阈值；`EmptyStateContent` 默认零外边距并暴露 `with_max_detail_width`；`ProgressContent`/`SkeletonContent`/`BadgeContent` 切换至 `size-icon-small`（`12pt`）/`size-inline-badge`（`16pt`）/`Spacing::Snug` + `UiCaption` 行高下限。
 8. **Issue #405 (Toolbar / Chrome / AppHost)**：`Button::measure_button` 计入 `leading_content_inset`；`ToolbarGroup` Plain 模式按钮对齐 `box_size`（`28pt`）并统一 `ToolbarContent` 外水平留白至 `m.inset`；收敛 `IconView`（`size-icon-standard = 16pt`）、`SplitView`（`stroke-rule` / `Spacing::Tight`）、`Chart::layout_with_text_scale`（`UiCaption` 全行高行距）及 `ChartView`/`MediaViewerContent`/`paint.rs` 过期 fallback；新增 `proposal::SIDEBAR_MIN_WIDTH`（`224pt`）并替换 `AppHost` `nav_width = 220.0`。
 
+## 2026-12-15 表面层级、按钮体系与焦点语言精修（Issues #524–#526）
+
+1. **表面阶梯与卡片轮廓（#524）**：将 Focus/Others/Settings 详情画布底面从 `surface-panel` 归位为 `document-canvas`（`surface-1`），拉大明暗双模式 `surface-0 -> surface-1 -> surface-2 -> surface-3 -> surface-popover` 及 `c-settings-group-ground`、`row-selection`（浅色侧栏 `>= 1.30:1`）、`button-hover`、`separator`、`c-segmented-track/thumb` 分层，提升暗色 `primary-text` 可读性（保持 `<= 13.5:1` 无眩光上限），并为 `PanelContent` 绑定浅色低噪 `elevation.levels.card` 环境投影与外框细边。
+2. **按钮层级与对齐（#525）**：新增 `ButtonVariant::Secondary`（独立静息面 + 细边轮廓）、`ButtonVariant::Destructive`（内联危险浅红面 + `status-failed` 前景）与 `ButtonVariant::DestructiveSolid`（不可逆确认实心危险按钮，受安全默认校验保护）；抬升 `action-quiet` 静息文字至 `primary-text` 以明确区分可用/禁用态；为禁用 `action-primary` 增加 `button-disabled-ground` + `separator` 弱容器；修复无边框左对齐 `Quiet` 按钮多余水平内缩及 `Button::paint` 全分支内容对齐。
+3. **柔和输入边界与品牌派生焦点光晕（#526）**：为普通 `light`/`dark` 引入独立 `input-border`（未聚焦约 `1.6–1.7:1`）同时在 `light-ic`/`dark-ic` 严格保持 `>= 3:1` 必要边界；普通主题焦点环升级为基于 `accent-outline` 的 1pt 清晰焦边 + 3pt 半透明柔和外光晕（约 38% alpha），增强对比度主题严格保留 2pt 不透明高对比 `border-focused` 焦点环；为 `TextSurfacePresentation::Content` 增加容器代管焦点（`delegate_focus_ring`）与独立同心圆角净空焦点。
+
 ### 未启用提案与边界说明
 
 - `design/behavior/reference-alignment.json` 中仍声明了尚为设计提案或未接入主线运行时的项目：planned consumer recipes（`chat-thread`/`diff` 等组合配方）、`density_profiles`（`conversation`/`workbench` composer 圆角提案）以及 `optional_capabilities`（`audio`、`scroll_fade`）。字体排版尺度与中性品牌在真实多页面下的阅读观感、以及未列入本轮 8 个 Issue 的控件细节，仍需真实物理屏幕评审。

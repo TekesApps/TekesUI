@@ -160,8 +160,15 @@ fn retained_data_table_theme_preserves_sorted_identity_header_and_readonly_cell_
                 }
             }
             let focus_bounds = if header_focus { header } else { selected };
+            let focus_ink = palette
+                .color(if theme.is_increased() {
+                    "border-focused"
+                } else {
+                    "accent-outline"
+                })
+                .unwrap();
             let focus=scene.primitives().iter().any(|p|matches!(p,
-                Primitive::Quad(q) if q.fill.a==0.&&q.border_color==palette.color("border-focused").unwrap()&&q.rect.intersection(&focus_bounds).is_some()
+                Primitive::Quad(q) if q.fill.a==0.&&q.border_color==focus_ink&&q.rect.intersection(&focus_bounds).is_some()
             ));
             assert_eq!(focus, !disabled);
             if disabled {

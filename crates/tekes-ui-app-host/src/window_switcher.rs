@@ -17,11 +17,13 @@ pub(super) const SCROLL: ComponentId = ComponentId(999_996);
 pub(super) const STRIP: ComponentId = ComponentId(999_995);
 const ROW: ComponentId = ComponentId(999_994);
 pub(super) const CREATE: ComponentId = ComponentId(999_992);
+pub(super) const OVERFLOW: ComponentId = ComponentId(999_986);
 const CREATION_GRID_ROOT: ComponentId = ComponentId(1_100_000);
 #[derive(Clone, Debug)]
 pub(super) enum SwitcherAction {
     Tabs,
     Menu,
+    Overflow,
 }
 pub(super) struct CreationGrid {
     pub(super) host: ContentHost,
@@ -43,6 +45,46 @@ pub(super) struct SwitcherState {
     creation: Vec<MenuEntry>,
     width: f32,
     viewport: Rect,
+    overflowing: bool,
+}
+fn switcher_horizontal_inset() -> f32 {
+    tekes_ui_tokens::Spacing::Regular.value()
+}
+fn switcher_tab_padding(text: &mut Text) -> f32 {
+    use tekes_ui_controls::ButtonTextRenderer;
+    let role = tekes_ui_tokens::proposal::TextRole::UiBody;
+    let scale = ButtonTextRenderer::resolved_font_size(text, role) / role.style().size;
+    (tekes_ui_tokens::Spacing::Regular.value() * scale).max(
+        tekes_ui_controls::extended::FocusRingMetrics::new(text.backing_scale()).reserved_band(),
+    )
+}
+fn switcher_icon_slot_width(text: &mut Text) -> f32 {
+    let mut button = Button::new("");
+    button.set_variant(tekes_ui_controls::ButtonVariant::Toolbar);
+    button.set_toolbar_icon_slot(true);
+    tekes_ui_controls::composition::Component::measure(
+        &mut button,
+        text,
+        tekes_ui_scene::Size::new(1000., 64.),
+    )
+    .size
+    .width
+}
+fn overflow_entries(items: &[Item]) -> Vec<MenuEntry> {
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| MenuEntry::Item {
+            value: item.key.0.to_string(),
+            label: if item.title.trim().is_empty() {
+                format!("Tab {}", index + 1)
+            } else {
+                item.title.clone()
+            },
+            checked: Some(item.selected),
+            disabled: false,
+        })
+        .collect()
 }
 fn icon(id: ComponentId, name: &str, extensions: &[tekes_ui_icons::Glyph]) -> Result<Content> {
     Ok(Content::new(
@@ -156,20 +198,12 @@ impl Host {
             strip.selected_rect().size.width
         };
         let create_w = if has_create {
-            let mut button = Button::new("");
-            button.set_variant(tekes_ui_controls::ButtonVariant::Toolbar);
-            button.set_toolbar_icon_slot(true);
-            tekes_ui_controls::composition::Component::measure(
-                &mut button,
-                &mut self.text,
-                tekes_ui_scene::Size::new(1000., 64.),
-            )
-            .size
-            .width
+            switcher_icon_slot_width(&mut self.text)
         } else {
             0.
         };
-        (full_tabs_w + create_w, selected_tab_w + create_w)
+        let inset_x = 2. * switcher_horizontal_inset();
+        (full_tabs_w + create_w + inset_x, selected_tab_w + create_w)
     }
     pub(super) fn presentation_creation_frame(&self) -> Option<Rect> {
         let state = self.layout.presentation.as_ref()?;
@@ -232,7 +266,54 @@ impl Host {
         };
         let creation = self.creation_entries();
         let regular = tekes_ui_tokens::Spacing::Regular.value();
+        let inset = switcher_horizontal_inset();
+        let selected = visible.iter().position(|item| item.selected).unwrap_or(0);
+        let (overflowing, compression_budget) = {
+            if visible.is_empty() {
+                (false, None)
+            } else {
+                let effective_inset = inset.min(frame.size.width * 0.5);
+                let inner_w = (frame.size.width - effective_inset * 2.).max(0.);
+                let create_w = if !creation.is_empty() {
+                    switcher_icon_slot_width(&mut self.text)
+                } else {
+                    0.
+                };
+                let scroll_gutter_x = 2. * switcher_tab_padding(&mut self.text);
+                let available_no_overflow = (inner_w - create_w).max(0.);
+                let budget_no_overflow = (available_no_overflow - scroll_gutter_x).max(0.);
+                let probe_items = visible
+                    .iter()
+                    .map(|item| TabStripItem {
+                        label: Content::new(item.key, TextContent::new(&item.title)),
+                        name: item.title.clone(),
+                        closable: item.closable,
+                    })
+                    .collect();
+                let mut probe = TabStripContent::new(probe_items, selected);
+                probe.set_toolbar_presentation(true);
+                probe.set_compression_budget(Some(budget_no_overflow));
+                let measured_w = tekes_ui_controls::composition::Component::measure(
+                    &mut probe,
+                    &mut self.text,
+                    frame.size,
+                )
+                .size
+                .width;
+                if measured_w + scroll_gutter_x > available_no_overflow + 0.5 {
+                    let overflow_w = switcher_icon_slot_width(&mut self.text);
+                    let available_with_overflow = (inner_w - create_w - overflow_w).max(0.);
+                    (
+                        true,
+                        Some((available_with_overflow - scroll_gutter_x).max(0.)),
+                    )
+                } else {
+                    (false, Some(budget_no_overflow))
+                }
+            }
+        };
         let structural = self.layout.presentation_tabs.is_none()
+            || self.layout.presentation_switcher.overflowing != overflowing
             || self
                 .layout
                 .presentation_switcher
@@ -243,7 +324,6 @@ impl Host {
                     .iter()
                     .map(|item| (&item.key, &item.title, item.closable)))
             || self.layout.presentation_switcher.creation != creation;
-        let selected = visible.iter().position(|item| item.selected).unwrap_or(0);
         let uncommitted_selection = self
             .layout
             .presentation_tabs
@@ -273,7 +353,7 @@ impl Host {
         host.set_focus_wrap(false);
         host.set_regions(OWNER, whole, regions)
             .map_err(|e| anyhow::anyhow!("switcher regions: {e:?}"))?;
-        host.set_region_horizontal_inset(ComponentId(OWNER), Some(0.))
+        host.set_region_horizontal_inset(ComponentId(OWNER), Some(inset))
             .map_err(|e| anyhow::anyhow!("switcher inset: {e:?}"))?;
         if structural {
             let items = visible
@@ -286,6 +366,7 @@ impl Host {
                 .collect();
             let mut strip = TabStripContent::new(items, selected);
             strip.set_toolbar_presentation(true);
+            strip.set_compression_budget(compression_budget);
             // Resolve the reveal range using the same shared natural-title layout.
             tekes_ui_controls::composition::Component::measure(
                 &mut strip,
@@ -303,6 +384,32 @@ impl Host {
                 command: 0,
                 source: SwitcherAction::Tabs,
             }];
+            if overflowing {
+                let mut overflow_menu = MenuContent::new("All tabs", Vec::new())
+                    .with_trigger_content(
+                        "All tabs",
+                        icon(
+                            ComponentId(OVERFLOW.0 + 1),
+                            "tekes-expand",
+                            &self.extension_icons,
+                        )?,
+                    )
+                    .map_err(|e| anyhow::anyhow!("overflow trigger: {e:?}"))?;
+                overflow_menu.set_popup_viewport(Some(whole));
+                overflow_menu.set_trigger_variant(tekes_ui_controls::ButtonVariant::Toolbar);
+                overflow_menu.set_trigger_selection_fill_only(true);
+                overflow_menu.set_trigger_toolbar_icon_slot(true);
+                overflow_menu
+                    .set_entries(overflow_entries(&visible))
+                    .map_err(|e| anyhow::anyhow!("overflow menu: {e:?}"))?;
+                children.push(Content::new(OVERFLOW, overflow_menu));
+                bindings.push(ToolbarCommandBinding {
+                    target: OVERFLOW,
+                    action: None,
+                    command: 0,
+                    source: SwitcherAction::Overflow,
+                });
+            }
             if !creation.is_empty() {
                 let mut menu = MenuContent::new("Create Container", Vec::new())
                     .with_trigger_content(
@@ -344,8 +451,11 @@ impl Host {
             .map_err(|e| anyhow::anyhow!("switcher strip: {e:?}"))?;
         } else if selection_changed {
             let mut rect = Rect::default();
+            let text = &mut self.text;
             host.update_component::<TabStripContent>(GROUP, STRIP, |strip| {
                 strip.select(selected);
+                strip.set_compression_budget(compression_budget);
+                tekes_ui_controls::composition::Component::measure(strip, text, frame.size);
                 rect = strip.selected_rect();
             })
             .map_err(|e| anyhow::anyhow!("switcher selection: {e:?}"))?;
@@ -353,15 +463,27 @@ impl Host {
                 scroll.reveal_horizontal(rect)
             })
             .map_err(|e| anyhow::anyhow!("switcher reveal: {e:?}"))?;
+            if overflowing {
+                let entries = overflow_entries(&visible);
+                host.update_component::<MenuContent>(GROUP, OVERFLOW, |menu| {
+                    let _ = menu.set_entries(entries);
+                })
+                .map_err(|e| anyhow::anyhow!("overflow entries: {e:?}"))?;
+            }
         }
-        if !structural
-            && self.layout.presentation_switcher.viewport != whole
-            && !creation.is_empty()
-        {
-            host.update_component::<MenuContent>(GROUP, CREATE, |menu| {
-                menu.set_popup_viewport(Some(whole))
-            })
-            .map_err(|e| anyhow::anyhow!("creation popup viewport: {e:?}"))?;
+        if !structural && self.layout.presentation_switcher.viewport != whole {
+            if !creation.is_empty() {
+                host.update_component::<MenuContent>(GROUP, CREATE, |menu| {
+                    menu.set_popup_viewport(Some(whole))
+                })
+                .map_err(|e| anyhow::anyhow!("creation popup viewport: {e:?}"))?;
+            }
+            if overflowing {
+                host.update_component::<MenuContent>(GROUP, OVERFLOW, |menu| {
+                    menu.set_popup_viewport(Some(whole))
+                })
+                .map_err(|e| anyhow::anyhow!("overflow popup viewport: {e:?}"))?;
+            }
         }
         if self.layout.presentation_switcher.grid != grid
             || (!grid.is_empty() && self.layout.presentation_creation_grid.is_none())
@@ -432,8 +554,115 @@ impl Host {
             creation,
             width: frame.size.width,
             viewport: whole,
+            overflowing,
         };
         Ok(())
+    }
+
+    /// Paint subtle chrome separators and overflow edge fades over the switcher
+    /// base layer before open popup menus are composited.
+    pub(super) fn paint_switcher_chrome_decorators(
+        scene: &mut Scene,
+        host: &ToolbarHost<SwitcherAction>,
+        frame: Rect,
+        whole: Rect,
+        palette: Palette,
+        backing_scale: f32,
+    ) {
+        if frame.size.width <= 0. || frame.size.height <= 0. {
+            return;
+        }
+        let regular = tekes_ui_tokens::Spacing::Regular.value();
+        let (sep_w, sep_ink) = tekes_ui_controls::feedback_view::SurfaceView::decorative_border(
+            palette,
+            backing_scale,
+        );
+        let sep_pad_y = regular.min(frame.size.height * 0.25);
+        let sep_h = (frame.size.height - sep_pad_y * 2.).max(0.);
+        if sep_w > 0. && sep_h > 0. {
+            scene.push_clip(frame);
+            if frame.min_x() > whole.min_x() + 0.5 {
+                scene.push_quad(tekes_ui_scene::Quad::new(
+                    Rect::new(frame.min_x(), frame.min_y() + sep_pad_y, sep_w, sep_h),
+                    sep_ink,
+                ));
+            }
+            if frame.max_x() + 0.5 < whole.max_x() {
+                scene.push_quad(tekes_ui_scene::Quad::new(
+                    Rect::new(
+                        (frame.max_x() - sep_w).max(frame.min_x()),
+                        frame.min_y() + sep_pad_y,
+                        sep_w,
+                        sep_h,
+                    ),
+                    sep_ink,
+                ));
+            }
+            scene.pop_clip();
+        }
+        let Some(scroll_node) = host.content_host().get(SCROLL) else {
+            return;
+        };
+        let Some(scroll_content) = scroll_node.component::<ScrollContent>() else {
+            return;
+        };
+        let viewport = scroll_node.frame();
+        if viewport.size.width <= 0. || viewport.size.height <= 0. {
+            return;
+        }
+        let scroll = scroll_content.scroll();
+        let doc_w = scroll.document_size().width;
+        let vp_w = scroll.viewport_size().width;
+        if doc_w <= vp_w + 0.5 {
+            return;
+        }
+        let ground = palette
+            .color("surface-0")
+            .unwrap_or(tekes_ui_tokens::Rgba::new(0., 0., 0., 0.));
+        let fade_w = tekes_ui_tokens::Spacing::Loose.value().min(vp_w * 0.25);
+        if fade_w <= 0.5 {
+            return;
+        }
+        let offset_x = scroll.visual_offset().x;
+        let has_leading_clip = offset_x > 0.5;
+        let has_trailing_clip = offset_x + vp_w < doc_w - 0.5;
+        if !has_leading_clip && !has_trailing_clip {
+            return;
+        }
+        const STEPS: [f32; 4] = [0.92, 0.64, 0.36, 0.14];
+        let step_w = fade_w / STEPS.len() as f32;
+        scene.push_clip(viewport);
+        if has_leading_clip {
+            for (index, alpha) in STEPS.iter().copied().enumerate() {
+                let mut color = ground;
+                color.a *= alpha;
+                scene.push_quad(tekes_ui_scene::Quad::new(
+                    Rect::new(
+                        viewport.min_x() + index as f32 * step_w,
+                        viewport.min_y(),
+                        step_w,
+                        viewport.size.height,
+                    ),
+                    color,
+                ));
+            }
+        }
+        if has_trailing_clip {
+            for (index, alpha) in STEPS.iter().rev().copied().enumerate() {
+                let mut color = ground;
+                color.a *= alpha;
+                scene.push_quad(tekes_ui_scene::Quad::new(
+                    Rect::new(
+                        viewport.max_x() - fade_w + index as f32 * step_w,
+                        viewport.min_y(),
+                        step_w,
+                        viewport.size.height,
+                    ),
+                    color,
+                ));
+            }
+        }
+        scene.pop_clip();
     }
 }
 
@@ -2403,5 +2632,265 @@ mod tests {
                 "inspector"
             );
         }
+    }
+
+    #[test]
+    fn issue_529_others_tabs_overflow_has_nonzero_inset_separators_edge_fades_compression_and_menu()
+    {
+        use tekes_ui_scene::Primitive;
+
+        let titles = [
+            ("summary", "Summary Report"),
+            ("browser", "Browser Preview"),
+            ("terminal", "终端控制台"),
+            ("files", "Files Explorer"),
+            ("diagnostics", "Diagnostics"),
+        ];
+        let mut members: Vec<Container> = vec![
+            LocalContainer::new(
+                "focus",
+                Content::new(ComponentId(1), TextContent::new("Focus")),
+            )
+            .unwrap()
+            .title("Focus")
+            .into(),
+        ];
+        for (id, title) in titles {
+            members.push(
+                LocalContainer::new(id, Content::new(ComponentId(1), TextContent::new(title)))
+                    .unwrap()
+                    .title(title)
+                    .switcher_icon("tekes-file-text")
+                    .into(),
+            );
+        }
+        let others_ids: Vec<String> = titles.iter().map(|(id, _)| (*id).into()).collect();
+        let opts = PresentationOptions::new("focus").others(OthersOptions::new(others_ids));
+        let mut host = Host::from_containers(members, false, None, Some(opts));
+        assert!(host.mount_columns());
+
+        let paint_capture = |host: &mut Host, width: f32| -> Scene {
+            let whole = Rect::new(0., 0., 1200., 700.);
+            let layout = host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .layout_with_toolbar(whole, 48.);
+            let frames = host.apply_presentation_layout(layout).unwrap();
+            for (panel, frame) in host.panel_mgr.panels.iter_mut().zip(frames) {
+                panel.bounds = frame;
+            }
+            if let Some(frame) = &mut host.layout.presentation_layout.tabs {
+                frame.size.width = width;
+            }
+            let mut scene = Scene::new();
+            host.paint_presentation(&mut scene, whole, Theme::LIGHT.into())
+                .unwrap();
+            scene
+        };
+
+        // 1. Wide width: all tabs fit naturally, non-zero inset, NO overflow trigger, NO fade quads.
+        let wide_scene = paint_capture(&mut host, 950.);
+        let wide_switcher = host.presentation_switcher_frame().unwrap();
+        let wide_scroll = host
+            .layout
+            .presentation_tabs
+            .as_ref()
+            .unwrap()
+            .content_host()
+            .get(SCROLL)
+            .unwrap()
+            .frame();
+        assert!(
+            wide_scroll.min_x() >= wide_switcher.min_x() + switcher_horizontal_inset() - 0.01,
+            "Others tab strip must apply non-zero horizontal inset"
+        );
+        assert!(
+            host.layout
+                .presentation_tabs
+                .as_ref()
+                .unwrap()
+                .semantics()
+                .iter()
+                .all(|node| node.node.semantics.name != "All tabs"),
+            "overflow menu must stay hidden when all tabs fit"
+        );
+        let wide_ground = Theme::LIGHT.into();
+        let wide_ground: Palette = wide_ground;
+        let surface0 = wide_ground.color("surface-0").unwrap();
+        let wide_fade_quads = wide_scene
+            .primitives()
+            .iter()
+            .filter(|p| matches!(p, Primitive::Quad(q) if wide_scroll.contains(q.rect.center()) && q.fill.r == surface0.r && q.fill.g == surface0.g && q.fill.b == surface0.b && q.fill.a > 0. && q.fill.a < 1.))
+            .count();
+        assert_eq!(
+            wide_fade_quads, 0,
+            "no edge fade quads when not overflowing"
+        );
+
+        // 2. Narrow width: graceful inactive compression, non-zero inset, separators, edge fades, overflow menu.
+        let narrow_scene = paint_capture(&mut host, 260.);
+        let narrow_switcher = host.presentation_switcher_frame().unwrap();
+        let scroll_node = host
+            .layout
+            .presentation_tabs
+            .as_ref()
+            .unwrap()
+            .content_host()
+            .get(SCROLL)
+            .unwrap();
+        let narrow_scroll = scroll_node.frame();
+        let scroll_comp = scroll_node.component::<ScrollContent>().unwrap();
+        assert!(
+            scroll_comp.scroll().document_size().width > scroll_comp.scroll().viewport_size().width,
+            "narrow width should overflow tab strip"
+        );
+        assert!(
+            narrow_scroll.min_x() >= narrow_switcher.min_x() + switcher_horizontal_inset() - 0.01,
+            "narrow overflowing strip must keep non-zero horizontal safe inset"
+        );
+        assert!(narrow_scroll.min_x() > 0.0, "no x = 0 hard clipping");
+
+        // Selected tab ("Summary Report") keeps full width while inactive equal-length tab compresses.
+        let active_tab_w = target(&host, "Summary Report").1.size.width;
+        let inactive_tab_w = host
+            .layout
+            .presentation_tabs
+            .as_ref()
+            .unwrap()
+            .content_host()
+            .get(host.layout.presentation_switcher.items[1].key)
+            .unwrap()
+            .frame()
+            .size
+            .width;
+        assert!(
+            active_tab_w > inactive_tab_w,
+            "selected tab ({active_tab_w}) should stay wider than compressed inactive tab ({inactive_tab_w})"
+        );
+        assert!(
+            inactive_tab_w >= tekes_ui_controls::composition::TAB_INACTIVE_MIN_TITLE_WIDTH,
+            "compressed inactive tab ({inactive_tab_w}) must remain readable before scrolling"
+        );
+
+        // Subtle separator quad exists at switcher chrome edge.
+        let sep_ink = wide_ground.color("separator").unwrap();
+        let has_separator = narrow_scene.primitives().iter().any(|p| {
+            matches!(
+                p,
+                Primitive::Quad(q)
+                    if q.fill == sep_ink
+                        && (q.rect.min_x() - narrow_switcher.min_x()).abs() <= 1.0
+                        && q.rect.size.height > 0.
+                        && q.rect.size.height < narrow_switcher.size.height
+            )
+        });
+        assert!(has_separator, "subtle leading chrome separator must render");
+
+        // At offset 0, trailing edge fade quads appear inside SCROLL viewport.
+        let trailing_fades = narrow_scene
+            .primitives()
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p,
+                    Primitive::Quad(q)
+                        if q.fill.r == surface0.r
+                            && q.fill.g == surface0.g
+                            && q.fill.b == surface0.b
+                            && q.fill.a > 0.
+                            && q.fill.a < 1.
+                            && q.rect.min_x() >= narrow_scroll.center().x
+                            && q.rect.max_x() <= narrow_scroll.max_x() + 0.01
+                )
+            })
+            .count();
+        assert!(
+            trailing_fades >= 4,
+            "trailing edge fade bands must render when clipped on right"
+        );
+
+        // Scroll mid-way so BOTH leading and trailing edges clip -> both edge fades appear!
+        assert!(
+            host.presentation_tab_input(&ContentEvent::Scroll {
+                position: narrow_scroll.center(),
+                delta: Point::new(60., 0.),
+                precise: true,
+                begin: true,
+                end: true,
+                momentum: false,
+                time: 1.,
+            })
+            .unwrap()
+        );
+        let mid_scene = paint_capture(&mut host, 260.);
+        let leading_fades = mid_scene
+            .primitives()
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p,
+                    Primitive::Quad(q)
+                        if q.fill.r == surface0.r
+                            && q.fill.g == surface0.g
+                            && q.fill.b == surface0.b
+                            && q.fill.a > 0.
+                            && q.fill.a < 1.
+                            && q.rect.min_x() >= narrow_scroll.min_x() - 0.01
+                            && q.rect.max_x() <= narrow_scroll.center().x
+                )
+            })
+            .count();
+        assert!(
+            leading_fades >= 4,
+            "leading edge fade bands must render when scrolled past start"
+        );
+
+        // 3. Overflow dropdown trigger ("All tabs") opens a menu listing all tabs and selects offscreen CJK/English tabs.
+        let (_, overflow_frame) = target(&host, "All tabs");
+        assert!(overflow_frame.min_x() >= narrow_scroll.max_x() - 0.01);
+        assert!(overflow_frame.max_x() <= narrow_switcher.max_x());
+
+        click_with_paint(&mut host, "All tabs", 260.);
+        assert!(
+            host.layout
+                .presentation_tabs
+                .as_ref()
+                .unwrap()
+                .content_host()
+                .input_overlay_owner()
+                .is_some(),
+            "clicking All tabs must open the overflow menu"
+        );
+
+        // Pick an offscreen tab ("Diagnostics") from the overflow menu.
+        let diag_point = target(&host, "Diagnostics").1.center();
+        native_pointer(&mut host, diag_point, true);
+        native_pointer(&mut host, diag_point, false);
+        paint_capture(&mut host, 260.);
+        assert_eq!(
+            host.layout.presentation.as_ref().unwrap().selected_tab(),
+            Some(&OthersTab::Container("diagnostics".into())),
+            "overflow dropdown must select clipped offscreen tabs"
+        );
+
+        // Also verify expanded Others starting at x = 0 keeps non-zero inset (never hard-clips at x = 0).
+        assert!(host.toggle_others_expansion("diagnostics", false).unwrap());
+        let _ = paint_capture(&mut host, 240.);
+        let expanded_scroll = host
+            .layout
+            .presentation_tabs
+            .as_ref()
+            .unwrap()
+            .content_host()
+            .get(SCROLL)
+            .unwrap()
+            .frame();
+        assert!(
+            expanded_scroll.min_x() >= switcher_horizontal_inset() - 0.01,
+            "expanded Others tab strip must not clip at x = 0 (got {})",
+            expanded_scroll.min_x()
+        );
     }
 }

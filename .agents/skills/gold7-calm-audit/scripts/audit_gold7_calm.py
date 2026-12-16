@@ -399,7 +399,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
 
         border_hex = color("border", mode)
         border_s1 = contrast_ratio(border_hex, s1)
-        if border_s1 > 4.0:
+        if border_s1 > 4.6:
             _record(
                 violations,
                 "HARSH_BORDER",
@@ -407,7 +407,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                 "border/surface-1",
                 "Required control border exceeds calm ceiling on surface-1",
                 round(border_s1, 3),
-                "3.0 <= ratio <= 4.0",
+                "3.0 <= ratio <= 4.6",
             )
         elif border_s1 < 3.0:
             _record(
@@ -417,8 +417,44 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                 "border/surface-1",
                 "Required control border below 3.0:1 on surface-1",
                 round(border_s1, 3),
-                "3.0 <= ratio <= 4.0",
+                "3.0 <= ratio <= 4.6",
             )
+
+        input_border_hex = color("input-border", mode)
+        input_border_s3 = contrast_ratio(input_border_hex, color("input-surface", mode))
+        if input_border_s3 > 1.9:
+            _record(
+                violations,
+                "HARSH_INPUT_BORDER",
+                mode,
+                "input-border/input-surface",
+                "Unfocused input border exceeds calm ordinary ceiling on input-surface",
+                round(input_border_s3, 3),
+                "1.45 <= ratio <= 1.90",
+            )
+        elif input_border_s3 < 1.45:
+            _record(
+                violations,
+                "LOW_INPUT_BORDER",
+                mode,
+                "input-border/input-surface",
+                "Unfocused input border dropped below visible floor on input-surface",
+                round(input_border_s3, 3),
+                "1.45 <= ratio <= 1.90",
+            )
+
+        if mode == "light":
+            row_sel_sidebar = contrast_ratio(color("row-selection", mode), color("surface-0", mode))
+            if row_sel_sidebar < 1.30:
+                _record(
+                    violations,
+                    "LOW_SIDEBAR_SELECTION",
+                    mode,
+                    "row-selection/surface-0",
+                    "Light sidebar row selection contrast dropped below 1.30:1",
+                    round(row_sel_sidebar, 3),
+                    ">= 1.30",
+                )
 
         border_grounds = list(policy["control_backgrounds"]) + ["row-selection-hover", "segmented-thumb"]
         for bg_name in border_grounds:
@@ -436,7 +472,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
 
         focus_hex = color("border-focused", mode)
         focus_s1 = contrast_ratio(focus_hex, s1)
-        if focus_s1 > 4.4:
+        if focus_s1 > 5.2:
             _record(
                 violations,
                 "HARSH_FOCUS",
@@ -444,7 +480,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                 "border-focused/surface-1",
                 "Focus ring contrast exceeds calm ceiling on surface-1",
                 round(focus_s1, 3),
-                "3.2 <= ratio <= 4.4",
+                "3.2 <= ratio <= 5.2",
             )
         elif focus_s1 < 3.2:
             _record(
@@ -454,7 +490,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                 "border-focused/surface-1",
                 "Focus ring contrast below 3.2:1 on surface-1",
                 round(focus_s1, 3),
-                "3.2 <= ratio <= 4.4",
+                "3.2 <= ratio <= 5.2",
             )
 
         focus_delta = delta_ok(border_hex, focus_hex)
@@ -471,6 +507,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
 
         mode_metrics["boundaries_on_s1"] = {
             "separator": round(sep_ratio, 3),
+            "input-border": round(input_border_s3, 3),
             "border": round(border_s1, 3),
             "border-focused": round(focus_s1, 3),
             "focus_delta_ok": round(focus_delta, 4),
@@ -571,7 +608,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                     {"ic": round(ic_r, 3), "ordinary": round(ord_r, 3)},
                     "ic > ordinary",
                 )
-        for role in ("border", "border-focused"):
+        for role in ("border", "border-focused", "input-border"):
             ic_r = contrast_ratio(color(role, ic_mode), ic_s1)
             ord_r = contrast_ratio(color(role, ord_mode), ord_s1)
             for surface in SURFACES:

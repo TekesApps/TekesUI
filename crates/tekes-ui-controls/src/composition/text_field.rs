@@ -308,6 +308,44 @@ impl TextFieldContent {
         self.sync_clear();
     }
 
+    /// Delegate focus ring rendering to an enclosing container (such as `PanelContent`)
+    /// when this field uses `TextSurfacePresentation::Content`.
+    pub fn with_delegate_focus_ring(mut self, delegate: bool) -> Self {
+        self.set_delegate_focus_ring(delegate);
+        self
+    }
+
+    pub fn set_delegate_focus_ring(&mut self, delegate: bool) {
+        self.surface.set_delegate_focus_ring(delegate);
+    }
+
+    pub fn delegates_focus_ring(&self) -> bool {
+        self.surface.delegates_focus_ring()
+    }
+
+    /// Set an explicit corner radius for standalone `TextSurfacePresentation::Content` focus rings.
+    pub fn with_content_focus_radius(mut self, radius: Option<f32>) -> Self {
+        self.surface.set_content_focus_radius(radius);
+        self
+    }
+
+    pub fn set_content_focus_radius(&mut self, radius: Option<f32>) {
+        self.surface.set_content_focus_radius(radius);
+    }
+
+    /// Derive a concentric corner radius for standalone `Content` focus from an outer radius and inset.
+    pub fn with_concentric_content_focus(mut self, outer_radius: f32, inset: f32) -> Self {
+        self.surface
+            .set_concentric_content_focus(outer_radius, inset);
+        self
+    }
+
+    /// Set clearance (logical pt) around standalone `Content` focus rings.
+    pub fn with_content_focus_clearance(mut self, clearance: f32) -> Self {
+        self.surface.set_content_focus_clearance(clearance);
+        self
+    }
+
     pub fn alignment(&self) -> TextSurfaceAlignment {
         self.surface.alignment
     }
@@ -1365,6 +1403,7 @@ impl TextFieldContent {
     }
 
     fn layout_surface(&mut self, t: &mut dyn ButtonTextRenderer, slot: Rect, c: Rect) {
+        self.surface.center_when_shorter = matches!(self.viewport, TextViewport::Grow { .. });
         let scale = t.backing_scale();
         if let Some(host) = t.text_surface_host() {
             let type_scale = host.type_scale();

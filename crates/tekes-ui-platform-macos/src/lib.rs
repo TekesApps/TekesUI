@@ -27,14 +27,17 @@ pub use accessibility::{
     accept_accessibility_nodes, validate_accessibility_nodes,
     validate_accessibility_nodes_with_geometry,
 };
-pub use config::{AppConfig, WindowConfig};
+pub use config::{
+    AppConfig, ResolvedVibrancy, VibrancyBlendingMode, VibrancyMaterial, WindowConfig,
+    WindowVibrancy,
+};
 pub use dialog::{
     DirectoryPickerOptions, pick_directory, pick_file, pick_files, pick_rgb, prompt_secret,
 };
 pub use event::{
     AnimationFrame, CursorIcon, CursorRegion, Event, ExternalInput, HapticFeedbackPattern,
-    KeyEvent, KeyEventKind, Modifiers, MouseButton, MouseEvent, MouseEventKind, Point, ScrollEvent,
-    ScrollPhase, Size, TextEditCommand, TextInputState, Vec2,
+    KeyEvent, KeyEventKind, Modifiers, MouseButton, MouseEvent, MouseEventKind, Point, Rgba,
+    ScrollEvent, ScrollPhase, Size, TextEditCommand, TextInputState, Vec2,
 };
 pub use menu::{CommandId, KeyEquivalent, Menu, MenuBar, MenuCommand, MenuError, MenuItem};
 pub use open_with::{
@@ -75,6 +78,31 @@ pub use presentation::PresentedFrame;
 #[cfg(target_os = "macos")]
 pub fn current_media_time() -> f64 {
     objc2_quartz_core::CACurrentMediaTime()
+}
+
+/// Read the current macOS system accent color (`NSColor::controlAccentColor`)
+/// converted safely to encoded sRGB [`Rgba`].
+#[cfg(target_os = "macos")]
+pub fn system_accent_color() -> Option<Rgba> {
+    appearance::control_accent_color()
+}
+
+/// Non-macOS stub: returns `None` so callers fall back cleanly to the default palette.
+#[cfg(not(target_os = "macos"))]
+pub fn system_accent_color() -> Option<Rgba> {
+    None
+}
+
+/// Read the current macOS Reduce Transparency accessibility preference.
+#[cfg(target_os = "macos")]
+pub fn reduce_transparency() -> bool {
+    appearance::reduce_transparency()
+}
+
+/// Non-macOS stub: defaults to `false`.
+#[cfg(not(target_os = "macos"))]
+pub fn reduce_transparency() -> bool {
+    false
 }
 
 /// Contain Rust panics at Objective-C / C FFI callback entrypoints so unwinding

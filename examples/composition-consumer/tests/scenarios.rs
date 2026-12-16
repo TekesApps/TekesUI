@@ -60,7 +60,14 @@ fn public_select_validation_uses_shared_boundary_and_empty_choices_have_no_menu(
             let scene = paint(&mut view, &mut model, &labels);
             let role = proposal::control_boundary("error", theme).unwrap();
             assert!(scene.primitives().iter().any(|p| matches!(p,tekes_ui_scene::Primitive::Quad(q) if q.rect==frame && q.border_color==palette.color(role).unwrap())));
-            assert!(scene.primitives().iter().any(|p| matches!(p,tekes_ui_scene::Primitive::Quad(q) if q.fill.a==0. && q.border_color==palette.color("border-focused").unwrap())),"validation and keyboard focus remain independent");
+            let focus_ink = palette
+                .color(if theme.is_increased() {
+                    "border-focused"
+                } else {
+                    "accent-outline"
+                })
+                .unwrap();
+            assert!(scene.primitives().iter().any(|p| matches!(p,tekes_ui_scene::Primitive::Quad(q) if q.fill.a==0. && q.border_color==focus_ink)),"validation and keyboard focus remain independent");
             view.key(ControlKey::Enter, true, &mut model);
             paint(&mut view, &mut model, &labels);
             view.key(ControlKey::Down, true, &mut model);
@@ -212,7 +219,7 @@ fn public_select_trigger_dismissal_does_not_require_a_host_blur_workaround() {
     assert_eq!(model.selected, 1);
     assert!(!model.menu.open);
     let scene = render(&mut view, &mut model);
-    assert!(scene.primitives().iter().any(|p| matches!(p, tekes_ui_scene::Primitive::Quad(q) if q.fill.a == 0. && q.border_color == proposal::render_color("border-focused", Theme::LIGHT).unwrap())), "public View restores keyboard focus without a host workaround");
+    assert!(scene.primitives().iter().any(|p| matches!(p, tekes_ui_scene::Primitive::Quad(q) if q.fill.a == 0. && q.border_color == proposal::render_color("accent-outline", Theme::LIGHT).unwrap())), "public View restores keyboard focus without a host workaround");
 }
 
 #[test]
@@ -714,9 +721,23 @@ fn consumer_defined_popover_owns_one_real_tree_with_layout_edit_focus_and_exit()
                     .host
                     .render(&mut focus_scene, &mut text, frame, frame, palette)
                     .unwrap();
-                let ring_width = proposal::metric("stroke", "c-focus-width").unwrap();
-                let ring_outset =
-                    ring_width + proposal::metric("spacing", "c-focus-offset").unwrap();
+                let ring_width = if theme.is_increased() {
+                    proposal::metric("stroke", "c-focus-width").unwrap()
+                } else {
+                    1.0
+                };
+                let ring_outset = if theme.is_increased() {
+                    ring_width + proposal::metric("spacing", "c-focus-offset").unwrap()
+                } else {
+                    1.0
+                };
+                let focus_ink = palette
+                    .color(if theme.is_increased() {
+                        "border-focused"
+                    } else {
+                        "accent-outline"
+                    })
+                    .unwrap();
                 let ring_frame = fixture
                     .host
                     .get(p::SWITCH)
@@ -740,7 +761,7 @@ fn consumer_defined_popover_owns_one_real_tree_with_layout_edit_focus_and_exit()
                         tekes_ui_scene::Primitive::Quad(q)
                             if q.rect == ring_frame
                                 && q.border_width == ring_width
-                                && q.border_color == palette.color("border-focused").unwrap() =>
+                                && q.border_color == focus_ink =>
                         {
                             assert_eq!(
                                 q.rect.intersection(clips.last().unwrap()),
@@ -2761,8 +2782,15 @@ fn public_menu_measurement_reserves_real_text_rows_without_a_paint_probe() {
         "Review changes in the workspace",
         "A final choice",
     ];
+    let margin = proposal::metric("spacing", "space-regular").unwrap();
     for width in [180., 320.] {
-        let size = MenuView::measure(&mut text, &labels, width, proposal::TextRole::UiBody, false);
+        let size = MenuView::measure(
+            &mut text,
+            &labels,
+            (width - margin * 2.).max(0.),
+            proposal::TextRole::UiBody,
+            false,
+        );
         let mut menu = Menu::new(labels.len());
         menu.open = true;
         let mut view = MenuView::new_external();
@@ -2782,6 +2810,7 @@ fn public_menu_measurement_reserves_real_text_rows_without_a_paint_probe() {
             .unwrap();
         assert_eq!(layout.popup.size, size);
         assert!(size.height > 0.);
+        assert!(layout.popup.min_x() >= margin && layout.popup.max_x() <= width - margin);
         assert!(layout.popup.min_y() >= 88.);
         assert!(layout.items.iter().all(|item| item.visible.is_some()));
     }

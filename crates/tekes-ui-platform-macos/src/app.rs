@@ -135,15 +135,15 @@ use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAnimationContext, NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate,
     NSApplicationTerminateReply, NSBackingStoreType, NSButton, NSEvent, NSEventModifierFlags,
-    NSEventType, NSMenuItem, NSMenuItemValidation, NSToolbar, NSViewFrameDidChangeNotification,
-    NSWindow, NSWindowAnimationBehavior, NSWindowButton, NSWindowCollectionBehavior,
-    NSWindowDelegate, NSWindowOcclusionState, NSWindowOrderingMode, NSWindowStyleMask,
-    NSWindowTitleVisibility, NSWindowToolbarStyle, NSWorkspace,
+    NSEventType, NSMenuItem, NSMenuItemValidation, NSSystemColorsDidChangeNotification, NSToolbar,
+    NSViewFrameDidChangeNotification, NSWindow, NSWindowAnimationBehavior, NSWindowButton,
+    NSWindowCollectionBehavior, NSWindowDelegate, NSWindowOcclusionState, NSWindowOrderingMode,
+    NSWindowStyleMask, NSWindowTitleVisibility, NSWindowToolbarStyle, NSWorkspace,
     NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSNotification, NSNotificationCenter, NSObject, NSObjectProtocol, NSPoint,
-    NSProcessInfo, NSRect, NSSize, NSString,
+    MainThreadMarker, NSDistributedNotificationCenter, NSNotification, NSNotificationCenter,
+    NSObject, NSObjectProtocol, NSPoint, NSProcessInfo, NSRect, NSSize, NSString,
 };
 
 use crate::config::{AppConfig, WindowConfig};
@@ -455,6 +455,14 @@ define_class!(
                 self.ivars().shared.check_appearance(false);
             });
         }
+
+        /// NSSystemColorsDidChangeNotification / AppleColorPreferencesChangedNotification。
+        #[unsafe(method(systemColorsChanged:))]
+        fn system_colors_changed(&self, _notification: &NSNotification) {
+            crate::ffi_boundary("AppDelegate::system_colors_changed", || {
+                self.ivars().shared.check_appearance(false);
+            });
+        }
     }
 );
 
@@ -526,6 +534,18 @@ impl AppDelegate {
             NSWorkspace::sharedWorkspace()
                 .notificationCenter()
                 .removeObserver(self);
+            NSNotificationCenter::defaultCenter().removeObserver_name_object(
+                self,
+                Some(NSSystemColorsDidChangeNotification),
+                None,
+            );
+            NSDistributedNotificationCenter::defaultCenter().removeObserver_name_object(
+                self,
+                Some(&NSString::from_str(
+                    "AppleColorPreferencesChangedNotification",
+                )),
+                None,
+            );
         }
         self.stop_observing_toolbar_controls();
         if let Some(objects) = shared.objects() {
@@ -664,8 +684,10 @@ impl AppDelegate {
         // 强制创建背衬层，使 `Created` 时 `metal_layer()` 可用。
         let _ = view.metal_layer();
 
-        // 工作区通知：增强对比度等辅助功能显示选项变化。
-        // SAFETY: observer 是委托，selector 签名为 (NSNotification)，通知名是 AppKit 常量。
+        // 工作区通知：增强对比度/降低透明度等辅助功能显示选项变化，
+        // 以及系统强调色变更通知（NSSystemColorsDidChangeNotification /
+        // AppleColorPreferencesChangedNotification）。
+        // SAFETY: observer 是委托，selector 签名为 (NSNotification)，通知名是 AppKit/系统常量。
         unsafe {
             NSWorkspace::sharedWorkspace()
                 .notificationCenter()
@@ -675,6 +697,20 @@ impl AppDelegate {
                     Some(NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification),
                     None,
                 );
+            NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                target,
+                sel!(systemColorsChanged:),
+                Some(NSSystemColorsDidChangeNotification),
+                None,
+            );
+            NSDistributedNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                target,
+                sel!(systemColorsChanged:),
+                Some(&NSString::from_str(
+                    "AppleColorPreferencesChangedNotification",
+                )),
+                None,
+            );
         }
 
         *shared.placement.borrow_mut() = report;

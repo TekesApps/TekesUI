@@ -199,10 +199,38 @@ impl Button {
         })
     }
     fn presentation_variant(&self) -> ButtonVariant {
-        if self.toolbar_presentation && self.variant != ButtonVariant::Primary {
+        if self.toolbar_presentation
+            && matches!(self.variant, ButtonVariant::Quiet | ButtonVariant::Panel)
+        {
             ButtonVariant::Toolbar
         } else {
             self.variant
+        }
+    }
+    fn effective_horizontal_insets(&self, text: &mut dyn ButtonTextRenderer) -> Option<(f32, f32)> {
+        if let Some(inset) = self.leading_content_inset {
+            let trailing = self.button.horizontal_inset_override.map_or_else(
+                || ButtonSize::Body.scaled_horizontal_inset(text, proposal::TextRole::UiBody),
+                |(_, trailing)| trailing.max(0.),
+            );
+            return Some((inset.max(0.), trailing));
+        }
+        if self.button.horizontal_inset_override.is_some() {
+            return self.button.horizontal_inset_override;
+        }
+        let variant = self.presentation_variant();
+        let borderless_quiet_leading = variant == ButtonVariant::Quiet
+            && self.content_alignment == MainAxisDistribution::Start
+            && self.button.frame_policy == crate::ButtonFramePolicy::Minimum
+            && !self.toolbar_presentation
+            && !self.toolbar_icon_slot
+            && self.capsule_segment.is_none();
+        if borderless_quiet_leading {
+            let trailing =
+                ButtonSize::Body.scaled_horizontal_inset(text, proposal::TextRole::UiBody);
+            Some((0.0, trailing))
+        } else {
+            None
         }
     }
     /// Construct a button displaying a canonical vector glyph alongside a text label,
@@ -431,11 +459,14 @@ impl Button {
         self.variant
     }
     pub fn with_variant(mut self, variant: ButtonVariant) -> Self {
-        self.variant = variant;
+        self.set_variant(variant);
         self
     }
     pub fn set_variant(&mut self, variant: ButtonVariant) {
-        self.variant = variant;
+        if self.variant != variant {
+            self.variant = variant;
+            self.measured = Size::default();
+        }
     }
     pub fn activations(&self) -> usize {
         self.activations
@@ -522,11 +553,14 @@ impl Button {
         self.content_alignment
     }
     pub fn with_content_alignment(mut self, alignment: MainAxisDistribution) -> Self {
-        self.content_alignment = alignment;
+        self.set_content_alignment(alignment);
         self
     }
     pub fn set_content_alignment(&mut self, alignment: MainAxisDistribution) {
-        self.content_alignment = alignment;
+        if self.content_alignment != alignment {
+            self.content_alignment = alignment;
+            self.measured = Size::default();
+        }
     }
     pub fn leading_content_inset(&self) -> Option<f32> {
         self.leading_content_inset
@@ -658,10 +692,40 @@ impl Button {
         } else {
             leading ^ text.layout_direction().is_rtl()
         };
+        if !has_icon {
+            let label_w = label_size.width.min(body.size.width).max(0.);
+            let label_h = label_size.height.min(body.size.height).max(0.);
+            let x = match self.content_alignment {
+                MainAxisDistribution::Start => body.min_x(),
+                MainAxisDistribution::End => body.max_x() - label_w,
+                MainAxisDistribution::Center | MainAxisDistribution::SpaceBetween => {
+                    body.center().x - label_w * 0.5
+                }
+            };
+            let y = body.center().y - label_h * 0.5;
+            return (Rect::default(), Rect::new(x, y, label_w, label_h));
+        }
         let sizes = if visual_leading {
             [Size::new(side, side), label_size]
         } else {
             [label_size, Size::new(side, side)]
+        };
+        let (main_axis, cross_axis) = if vertical {
+            (
+                MainAxisDistribution::Center,
+                match self.content_alignment {
+                    MainAxisDistribution::Start => proposal::layout::CrossAxisAlignment::Leading,
+                    MainAxisDistribution::End => proposal::layout::CrossAxisAlignment::Trailing,
+                    MainAxisDistribution::Center | MainAxisDistribution::SpaceBetween => {
+                        proposal::layout::CrossAxisAlignment::Center
+                    }
+                },
+            )
+        } else {
+            (
+                self.content_alignment,
+                proposal::layout::CrossAxisAlignment::Center,
+            )
         };
         let placed = layout_measured_children(
             body,
@@ -674,8 +738,8 @@ impl Button {
             gap,
             proposal::layout::BUTTON_CONTENT,
             AlignmentOverride {
-                main_axis: Some(MainAxisDistribution::Center),
-                cross_axis: Some(proposal::layout::CrossAxisAlignment::Center),
+                main_axis: Some(main_axis),
+                cross_axis: Some(cross_axis),
             },
         );
         let (mut icon_rect, label_rect) = if visual_leading {
@@ -711,6 +775,7 @@ impl Button {
         available: Size,
     ) -> MeasuredChild {
         let outer = Rect::from_origin_size(Point::default(), available);
+        let insets = self.effective_horizontal_insets(text);
         let empty = crate::ButtonLayout::resolve_with_text_and_insets(
             text,
             outer,
@@ -720,7 +785,7 @@ impl Button {
             proposal::TextRole::UiBody,
             ButtonTextAlign::default(),
             self.button.frame_policy,
-            self.button.horizontal_inset_override,
+            insets,
         );
         let body_max_w = if let Some(inset) = self.leading_content_inset {
             let leading = (outer.min_x() + inset.max(0.)).min(empty.content.max_x());
@@ -745,16 +810,6 @@ impl Button {
                 self.measured
             });
         }
-        let insets = self
-            .leading_content_inset
-            .map(|inset| {
-                let trailing = self.button.horizontal_inset_override.map_or_else(
-                    || ButtonSize::Body.scaled_horizontal_inset(text, proposal::TextRole::UiBody),
-                    |(_, trailing)| trailing.max(0.),
-                );
-                (inset.max(0.), trailing)
-            })
-            .or(self.button.horizontal_inset_override);
         MeasuredChild::new(ButtonModel::measure_content_with_insets(
             text,
             self.measured,
@@ -957,6 +1012,11 @@ impl Component for Button {
             self.button.clear_surface();
         }
         // Plain labels keep their existing production Button rendering and label service.
+        let prev_insets = self.button.horizontal_inset_override;
+        let effective_insets = self.effective_horizontal_insets(text);
+        if prev_insets.is_none() && effective_insets.is_some() {
+            self.button.set_horizontal_inset_override(effective_insets);
+        }
         if self.image.is_none()
             && self.icon.is_none()
             && self.content.is_empty()
@@ -990,6 +1050,7 @@ impl Component for Button {
                 if suppress_focus_ink && self.button.state.focused {
                     self.button.state.focus_visible = focus_visible;
                 }
+                self.button.set_horizontal_inset_override(prev_insets);
                 return;
             }
         }
@@ -1003,6 +1064,7 @@ impl Component for Button {
             theme.palette,
             variant,
         );
+        self.button.set_horizontal_inset_override(prev_insets);
         if !self.content.is_empty() {
             return;
         } // Host paints the original decorative subtree once.
@@ -1041,12 +1103,17 @@ impl Component for Button {
             }
         }
         if !self.label.is_empty() {
+            let text_align = if self.content_alignment == MainAxisDistribution::Start {
+                ButtonTextAlign::Leading
+            } else {
+                ButtonTextAlign::Center
+            };
             text.draw(
                 scene,
                 &self.label,
                 proposal::TextRole::UiBody,
                 label,
-                ButtonTextAlign::Center,
+                text_align,
                 child_theme.foreground.unwrap(),
             );
         }
@@ -1171,6 +1238,7 @@ pub(super) fn resolve_action_slot(
     clip: Rect,
     text: &mut dyn ButtonTextRenderer,
 ) -> crate::ButtonLayout {
+    let insets = action.effective_horizontal_insets(text);
     crate::ButtonLayout::resolve_with_text_and_insets(
         text,
         frame,
@@ -1180,7 +1248,7 @@ pub(super) fn resolve_action_slot(
         proposal::TextRole::UiBody,
         ButtonTextAlign::Leading,
         action.button.frame_policy,
-        action.button.horizontal_inset_override,
+        insets,
     )
 }
 pub(super) fn measure_action_slot(
@@ -1232,7 +1300,7 @@ pub(super) fn action_child_theme(action: &Button, theme: ContentTheme) -> Conten
         || action.variant == ButtonVariant::Toolbar
         || theme.surface_declared
     {
-        let colors = action.button.surface_colors(
+        let colors = action.button.surface_colors_for_chrome(
             theme.palette,
             action.presentation_variant(),
             if action.toolbar_presentation || action.variant == ButtonVariant::Toolbar {
@@ -1240,17 +1308,34 @@ pub(super) fn action_child_theme(action: &Button, theme: ContentTheme) -> Conten
             } else {
                 theme.surface()
             },
+            action.transparent_chrome && action.content.is_empty(),
         );
         (colors.text, colors.icon)
     } else {
         // Same undeclared palette/variant foreground as the original label and
         // decorative Content path. Explicit boundaries use generated endpoints.
         let role = if action.button.state.disabled {
-            "tertiary-text"
-        } else if action.variant == ButtonVariant::Primary {
-            "action-primary-foreground"
+            if matches!(
+                action.variant,
+                ButtonVariant::Primary
+                    | ButtonVariant::Secondary
+                    | ButtonVariant::Destructive
+                    | ButtonVariant::DestructiveSolid
+            ) {
+                "disabled-text"
+            } else {
+                "tertiary-text"
+            }
         } else {
-            "primary-text"
+            match action.variant {
+                ButtonVariant::Primary => "action-primary-foreground",
+                ButtonVariant::Destructive => "status-failed",
+                ButtonVariant::DestructiveSolid => "destructive-solid-foreground",
+                ButtonVariant::Secondary
+                | ButtonVariant::Quiet
+                | ButtonVariant::Panel
+                | ButtonVariant::Toolbar => "primary-text",
+            }
         };
         let ink = theme
             .palette

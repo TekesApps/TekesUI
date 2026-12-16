@@ -59,19 +59,20 @@ pub(super) fn render_test_tabs_layers<B: Clone + std::fmt::Debug>(
     text: &mut Text,
     palette: Palette,
 ) -> Result<()> {
-    with_test_icons(text, |text| {
-        host.render_layers(scene, overlays, text, palette)
-    })
+    render_test_tabs_layers_with_extensions(host, scene, overlays, text, palette, &[])
 }
 #[cfg(test)]
-fn with_test_icons(
+pub(super) fn render_test_tabs_layers_with_extensions<B: Clone + std::fmt::Debug>(
+    host: &mut ToolbarHost<B>,
+    scene: &mut Scene,
+    overlays: &mut Scene,
     text: &mut Text,
-    render: impl FnOnce(
-        &mut dyn tekes_ui_controls::ButtonTextRenderer,
-    )
-        -> std::result::Result<(), tekes_ui_controls::composition::CompositionError>,
+    palette: Palette,
+    extensions: &[tekes_ui_icons::Glyph],
 ) -> Result<()> {
-    with_test_icons_with_extensions(text, &[], render)
+    with_test_icons_with_extensions(text, extensions, |text| {
+        host.render_layers(scene, overlays, text, palette)
+    })
 }
 #[cfg(test)]
 fn with_test_icons_with_extensions(
@@ -420,22 +421,87 @@ fn local_button_contents(
         }
     }
 }
+struct HashWriter<'a, H: std::hash::Hasher>(&'a mut H);
+impl<H: std::hash::Hasher> std::fmt::Write for HashWriter<'_, H> {
+    fn write_str(&mut self, s: &str) -> std::fmt::Result {
+        std::hash::Hash::hash(s, self.0);
+        Ok(())
+    }
+}
+
+fn hash_debug<H: std::hash::Hasher, T: std::fmt::Debug>(hasher: &mut H, value: &T) {
+    use std::fmt::Write as _;
+    let _ = write!(HashWriter(hasher), "{value:?}");
+}
+
+const TOOLBAR_WIDTH_CACHE_LIMIT: usize = 512;
+
+thread_local! {
+    static TOOLBAR_WIDTH_CACHE: std::cell::RefCell<std::collections::HashMap<u64, f32>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+fn toolbar_width_cache_key<T: std::fmt::Debug>(
+    tag: u8,
+    text: &mut Text,
+    extensions: &[tekes_ui_icons::Glyph],
+    value: &T,
+) -> u64 {
+    use std::hash::{Hash as _, Hasher as _};
+    use tekes_ui_controls::ButtonTextRenderer as _;
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    tag.hash(&mut hasher);
+    text.resolved_font_size(tekes_ui_tokens::proposal::TextRole::UiBody)
+        .to_bits()
+        .hash(&mut hasher);
+    text.backing_scale().to_bits().hash(&mut hasher);
+    text.text_surface_host()
+        .map(|h| h.type_scale().to_bits())
+        .hash(&mut hasher);
+    text.layout_direction().hash(&mut hasher);
+    extensions.len().hash(&mut hasher);
+    for glyph in extensions {
+        glyph.name.hash(&mut hasher);
+    }
+    hash_debug(&mut hasher, value);
+    hasher.finish()
+}
+
+fn cached_toolbar_width(key: u64, compute: impl FnOnce() -> f32) -> f32 {
+    if let Some(width) = TOOLBAR_WIDTH_CACHE.with(|cache| cache.borrow().get(&key).copied()) {
+        return width;
+    }
+    let width = compute();
+    TOOLBAR_WIDTH_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        if map.len() >= TOOLBAR_WIDTH_CACHE_LIMIT {
+            map.clear();
+        }
+        map.insert(key, width);
+    });
+    width
+}
+
 fn measure_menu_width(
     text: &mut Text,
     decl: &MenuDeclaration,
     extensions: &[tekes_ui_icons::Glyph],
 ) -> f32 {
-    let mut menu = build_menu_content(decl, Rect::default(), extensions);
-    Component::measure(&mut menu, text, tekes_ui_scene::Size::new(100_000., 64.))
-        .size
-        .width
+    let key = toolbar_width_cache_key(1, text, extensions, decl);
+    cached_toolbar_width(key, || {
+        let mut menu = build_menu_content(decl, Rect::default(), extensions);
+        Component::measure(&mut menu, text, tekes_ui_scene::Size::new(100_000., 64.))
+            .size
+            .width
+    })
 }
 fn measure_contents_width(
     text: &mut Text,
     contents: &Contents,
     extensions: &[tekes_ui_icons::Glyph],
 ) -> f32 {
-    match contents {
+    let key = toolbar_width_cache_key(2, text, extensions, contents);
+    cached_toolbar_width(key, || match contents {
         Contents::Menu(decl) => measure_menu_width(text, decl, extensions),
         Contents::CapsuleGroup(decl) => {
             let mut group = build_capsule_group_content(
@@ -481,7 +547,7 @@ fn measure_contents_width(
                 .size
                 .width
         }
-    }
+    })
 }
 fn occupied_region_width(
     text: &mut Text,
@@ -1377,32 +1443,43 @@ impl Host {
         let switcher_frame = self.presentation_switcher_frame();
         let switcher_regions =
             switcher_frame.map(|frame| self.presentation_switcher_regions(frame, whole));
-        if let (Some(host), Some(_frame)) = (&mut self.layout.presentation_tabs, switcher_frame) {
+        if let (Some(host), Some(frame)) = (&mut self.layout.presentation_tabs, switcher_frame) {
             host.set_regions(TABS_OWNER, whole, switcher_regions.unwrap())
                 .map_err(|e| anyhow::anyhow!("container tabs region: {e:?}"))?;
+            let mut overlays = Scene::new();
             if let Some(renderer) = renderer.as_deref_mut() {
                 with_content_icons(
                     renderer,
                     &mut self.layout.presentation_icons,
                     &mut self.text,
                     |text| {
-                        host.render(scene, text, palette)
+                        host.render_layers(scene, &mut overlays, text, palette)
                             .map_err(|e| anyhow::anyhow!("container tabs paint: {e:?}"))
                     },
                 )?;
             } else {
                 #[cfg(test)]
-                render_test_tabs_with_extensions(
+                render_test_tabs_layers_with_extensions(
                     host,
                     scene,
+                    &mut overlays,
                     &mut self.text,
                     palette,
                     &self.extension_icons,
                 )?;
                 #[cfg(not(test))]
-                host.render(scene, &mut self.text, palette)
+                host.render_layers(scene, &mut overlays, &mut self.text, palette)
                     .map_err(|e| anyhow::anyhow!("container tabs paint: {e:?}"))?;
             }
+            Self::paint_switcher_chrome_decorators(
+                scene,
+                host,
+                frame,
+                whole,
+                palette,
+                self.text.scale,
+            );
+            Self::append_host_layer(scene, &overlays)?;
         }
         if let Some(grid) = &mut self.layout.presentation_creation_grid
             && !grid.frame.is_empty()
@@ -2404,6 +2481,42 @@ impl Host {
                     };
                     self.open_creation_choice(value)?;
                 }
+                SwitcherAction::Overflow => {
+                    let Some(ContentActionPayload::MenuSelection(selection)) = record.payload
+                    else {
+                        continue;
+                    };
+                    let Some(raw_key) = selection.value_path().and_then(|path| path.last()) else {
+                        continue;
+                    };
+                    let Ok(key_id) = raw_key.parse::<u64>() else {
+                        continue;
+                    };
+                    let key = ComponentId(key_id);
+                    let Some(tab) = self
+                        .layout
+                        .presentation_switcher
+                        .items
+                        .iter()
+                        .find(|item| item.key == key)
+                        .map(|item| item.tab.clone())
+                    else {
+                        continue;
+                    };
+                    if composing {
+                        let mut candidate = self.layout.presentation.as_ref().unwrap().clone();
+                        if candidate.select_tab(tab).is_ok()
+                            && self.can_carry_composition_to(&candidate)
+                        {
+                            *self.layout.presentation.as_mut().unwrap() = candidate;
+                        } else {
+                            host_diag!("PRESENTATION_REJECTED composition-in-progress");
+                            continue;
+                        }
+                    } else {
+                        self.layout.presentation.as_mut().unwrap().select_tab(tab)?;
+                    }
+                }
             }
             self.set_toolbar_focus(None, false);
         }
@@ -3119,17 +3232,24 @@ impl Host {
                     .options
                     .focus_switch_command
                     .is_some_and(|cmd| contents.contains_command(cmd));
+                let retained_from_nav = retained
+                    && state.nav_bar_id() == Some(panel.module_id.as_str())
+                    && region == WINDOW_BUSINESS.0;
                 declarations[target].push(Declaration {
                     id,
                     region: ComponentId(region),
                     placement: if secondary {
                         ToolbarPlacement::SecondaryAction
-                    } else if window_region {
+                    } else if window_region && !retained_from_nav {
                         ToolbarPlacement::PrimaryAction
                     } else {
                         ToolbarPlacement::Navigation
                     },
-                    order: index as i32,
+                    order: if retained_from_nav {
+                        -5_000 + index as i32
+                    } else {
+                        index as i32
+                    },
                     contents,
                     source: Source::Panel {
                         instance: panel.instance,
@@ -3383,10 +3503,18 @@ impl Host {
                 WINDOW_OTHERS_BUSINESS.0,
             ]
             .contains(&region);
-            let primary_placement = if window_region {
+            let retained_from_nav = retained_target
+                && state.nav_bar_id() == Some(panel.module_id.as_str())
+                && region == WINDOW_BUSINESS.0;
+            let primary_placement = if window_region && !retained_from_nav {
                 ToolbarPlacement::PrimaryAction
             } else {
                 ToolbarPlacement::Navigation
+            };
+            let button_only_order = if retained_from_nav {
+                -5_000 + index as i32
+            } else {
+                index as i32
             };
             let base_id = if retained_target && window_region {
                 let role = u64::MAX - 18 - region;
@@ -3433,7 +3561,7 @@ impl Host {
                 primary_placement,
                 secondary,
                 button_only_id,
-                index as i32,
+                button_only_order,
                 overflow_role,
                 include_icons,
                 extension_icons,
@@ -3500,6 +3628,102 @@ impl Host {
             renderer,
         )
     }
+    fn presentation_toolbar_sync_fingerprint(
+        &mut self,
+        whole: Rect,
+        band: &window_toolbar_mount::ToolbarBand,
+        boundary: f32,
+        include_icons: bool,
+    ) -> u64 {
+        use std::hash::{Hash as _, Hasher as _};
+        use tekes_ui_controls::ButtonTextRenderer as _;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        [
+            whole.min_x().to_bits(),
+            whole.min_y().to_bits(),
+            whole.size.width.to_bits(),
+            whole.size.height.to_bits(),
+            band.y.to_bits(),
+            band.height.to_bits(),
+            band.native_leading.to_bits(),
+            boundary.to_bits(),
+            self.text
+                .resolved_font_size(tekes_ui_tokens::proposal::TextRole::UiBody)
+                .to_bits(),
+            self.text.backing_scale().to_bits(),
+            self.text.type_scale().to_bits(),
+        ]
+        .hash(&mut hasher);
+        include_icons.hash(&mut hasher);
+        self.text.layout_direction().hash(&mut hasher);
+        self.extension_icons.len().hash(&mut hasher);
+        for glyph in &self.extension_icons {
+            glyph.name.hash(&mut hasher);
+        }
+        if let Some(state) = &self.layout.presentation {
+            state.focus_id().hash(&mut hasher);
+            state.nav_bar_id().hash(&mut hasher);
+            state.nav_bar_visible().hash(&mut hasher);
+            state.others_visible().hash(&mut hasher);
+            state.others_expanded().hash(&mut hasher);
+            state.others_ids().hash(&mut hasher);
+            hash_debug(&mut hasher, &state.selected_tab());
+            state.workspace_switch_enabled().hash(&mut hasher);
+            state.navigation_targets().hash(&mut hasher);
+            state.navigation_toolbar_presenter_id().hash(&mut hasher);
+        }
+        hash_debug(&mut hasher, &self.layout.presentation_layout);
+        hash_debug(&mut hasher, &self.layout.presentation_chrome_edges);
+        hash_debug(&mut hasher, &self.layout.views_menu);
+        if let Some(nav) = &self.nav_mgr.navigation {
+            nav.host.input_open.hash(&mut hasher);
+            nav.busy.hash(&mut hasher);
+            nav.error.is_some().hash(&mut hasher);
+            nav.failure.is_some().hash(&mut hasher);
+            hash_debug(&mut hasher, &nav.toolbar_source());
+            hash_debug(&mut hasher, &nav.actions);
+        }
+        self.panel_mgr.panels.len().hash(&mut hasher);
+        for panel in &self.panel_mgr.panels {
+            panel.instance.hash(&mut hasher);
+            panel.module_id.hash(&mut hasher);
+            panel.pid.hash(&mut hasher);
+            panel.toolbar_generation.hash(&mut hasher);
+            panel.retired.hash(&mut hasher);
+            panel.logically_visible.hash(&mut hasher);
+            panel.failed.is_some().hash(&mut hasher);
+            (panel.frame_viewport == panel.viewport).hash(&mut hasher);
+            [
+                panel.bounds.min_x().to_bits(),
+                panel.bounds.min_y().to_bits(),
+                panel.bounds.size.width.to_bits(),
+                panel.bounds.size.height.to_bits(),
+                panel.clip.min_x().to_bits(),
+                panel.clip.min_y().to_bits(),
+                panel.clip.size.width.to_bits(),
+                panel.clip.size.height.to_bits(),
+                panel.scale.to_bits(),
+                panel.content_padding.to_bits(),
+            ]
+            .hash(&mut hasher);
+            panel
+                .local
+                .as_ref()
+                .is_some_and(|l| l.header_id.is_some())
+                .hash(&mut hasher);
+            panel
+                .mounted_toolbar
+                .host
+                .content_host()
+                .last_layout_allocation()
+                .is_some()
+                .hash(&mut hasher);
+            hash_debug(&mut hasher, &panel.options);
+            hash_debug(&mut hasher, &panel.toolbar);
+            hash_debug(&mut hasher, &panel.local_toolbar);
+        }
+        hasher.finish()
+    }
     fn sync_container_toolbars_inner(
         &mut self,
         active: bool,
@@ -3514,6 +3738,16 @@ impl Host {
             .layout
             .container_window_boundary
             .unwrap_or((band.y + band.height).max(native_height));
+        let fingerprint =
+            self.presentation_toolbar_sync_fingerprint(whole, &band, boundary, include_icons);
+        if self.toolbar_mgr.presentation_sync_cache == Some(fingerprint) {
+            for panel in &mut self.panel_mgr.panels {
+                panel.mounted_toolbar.host.set_window_active(active);
+            }
+            let _ = native_height;
+            return Ok(());
+        }
+        self.toolbar_mgr.presentation_sync_cache = None;
         for index in 0..self.panel_mgr.panels.len() {
             let bounds = self.panel_mgr.panels[index].bounds;
             if bounds.size.width > 0. && bounds.size.height > 0. {
@@ -3583,6 +3817,7 @@ impl Host {
         // region then reserves those actual groups, never a second estimate.
         let previous_edges = self.layout.presentation_chrome_edges;
         let palette = self.palette();
+        self.toolbar_mgr.presentation_measure_count += 1;
         measure_presentation_toolbar_host(
             &mut self.panel_mgr.panels[focus].mounted_toolbar,
             &mut self.text,
@@ -3639,6 +3874,7 @@ impl Host {
                 focus_declarations,
             )?;
             panel.mounted_toolbar.host.set_window_active(active);
+            self.toolbar_mgr.presentation_measure_count += 1;
             measure_presentation_toolbar_host(
                 &mut panel.mounted_toolbar,
                 &mut self.text,
@@ -3652,6 +3888,8 @@ impl Host {
                 .set_regions(toolbar.window, whole, regions[focus].clone())
                 .map_err(|error| anyhow::anyhow!("window toolbar reservation: {error:?}"))?;
         }
+        self.toolbar_mgr.presentation_sync_cache =
+            Some(self.presentation_toolbar_sync_fingerprint(whole, &band, boundary, include_icons));
         let _ = native_height;
         Ok(())
     }

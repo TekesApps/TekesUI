@@ -17,7 +17,7 @@ spec.loader.exec_module(g)
 class ThemeSystemTests(unittest.TestCase):
     def rules(self): return g.merge.load(ROOT / 'design/theme/rules.json')
     def test_data_packets_rest_only_and_extra_surface_complete(self):
-        r=self.rules();self.assertEqual(len(g.USES),44)
+        r=self.rules();self.assertEqual(len(g.USES),50)
         r['surfaces']['inspector']=copy.deepcopy(r['surfaces']['panel']);g.bindings(r)
         for usage in ['data-plot','data-category-label']:
             self.assertEqual(g.USES[usage],['rest'])
@@ -70,7 +70,7 @@ class ThemeSystemTests(unittest.TestCase):
 
     def test_notice_exact_bindings_channels_states_and_warning_distinction(self):
         r=self.rules(); profiles=g.validate(r)
-        self.assertEqual(len(g.USES),44)
+        self.assertEqual(len(g.USES),50)
         for u,marker in g.NOTICE_MARKERS.items():
             expected=dict(background='$surface',text='primary-text',icon='primary-text',boundary=None,focus=None,marker=marker,helper=None)
             self.assertEqual(profiles[u],{'rest':expected})
@@ -101,7 +101,7 @@ class ThemeSystemTests(unittest.TestCase):
         r=self.rules(); profiles=g.validate(r)
         expected={'status-badge-'+t:dict(background='status-'+t,text='c-status-badge-foreground',icon='c-status-badge-foreground',boundary=None,focus=None,marker=None,helper=None) for t in ['info','running','succeeded','failed']}
         expected['skeleton']=dict(background='surface-2',text='primary-text',icon='primary-text',boundary='separator',focus=None,marker=None,helper=None)
-        self.assertEqual(len(g.USES),44)
+        self.assertEqual(len(g.USES),50)
         for usage, packet in expected.items():
             self.assertEqual(profiles[usage],{'rest':packet})
             for surface in r['surfaces'].values(): self.assertEqual(surface['usages'][usage],usage)
@@ -272,7 +272,7 @@ class ThemeSystemTests(unittest.TestCase):
         canonical=lambda x:json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
         self.assertEqual(fixture['schema_version'],'1.10.0')
         self.assertEqual(len(fixture['themes']),16)
-        self.assertEqual(sum(x['surface_packet_count'] for x in fixture['themes']),22512)
+        self.assertEqual(sum(x['surface_packet_count'] for x in fixture['themes']),27888)
         for record in fixture['themes']:
             packet=next(i for i in instances if i['id']==record['theme_id'])['modes'][record['mode']]
             count=sum(len(states) for uses in packet.values() for states in uses.values())
@@ -299,7 +299,7 @@ class ThemeSystemTests(unittest.TestCase):
 
     def test_quiet_disabled_readability_and_ordinary_emphasis_across_instances(self):
         instances=json.loads(g.generate()['design/theme/generated/instances.json'])['instances']
-        expected={'light':'#7A7770','dark':'#7E7B74','light-ic':'#37352F','dark-ic':'#F4EEE2'}
+        expected={'light':'#6F6C66','dark':'#87847D','light-ic':'#37352F','dark-ic':'#F4EEE2'}
         for instance in instances:
             for mode,surfaces in instance['modes'].items():
                 tertiary=instance['compiled_color_roles'][mode]['tertiary-text']
@@ -639,5 +639,19 @@ class ThemeSystemTests(unittest.TestCase):
         dark_ic = default['compiled_color_roles']['dark-ic']
         self.assertNotEqual(dark_ic['secondary-text'], dark_ic['tertiary-text'])
         self.assertGreaterEqual(g.contrast(dark_ic['secondary-text'], dark_ic['surface-1']), 7.0)
+
+    def test_secondary_destructive_quiet_disabled_primary_and_input_border_bindings(self):
+        profiles = g.validate(self.rules())
+        self.assertEqual(profiles['quiet']['rest']['text'], 'primary-text')
+        self.assertEqual(profiles['quiet']['rest']['icon'], 'primary-text')
+        self.assertEqual(profiles['primary']['disabled']['background'], 'button-disabled-ground')
+        self.assertEqual(profiles['primary']['disabled']['boundary'], 'separator')
+        self.assertEqual(profiles['secondary']['rest']['background'], 'button-secondary-ground')
+        self.assertEqual(profiles['secondary']['rest']['boundary'], 'button-secondary-border')
+        self.assertEqual(profiles['destructive']['rest']['background'], 'destructive-subtle-ground')
+        self.assertEqual(profiles['destructive']['rest']['text'], 'status-failed')
+        self.assertEqual(profiles['destructive-solid']['rest']['background'], 'destructive-solid-ground')
+        self.assertEqual(profiles['destructive-solid']['rest']['text'], 'destructive-solid-foreground')
+        self.assertEqual(profiles['input']['rest']['boundary'], 'input-border')
 
 if __name__=='__main__':unittest.main()
