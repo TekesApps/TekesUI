@@ -676,7 +676,9 @@ fn build_navigation_toolbar_declaration(
             region: destination,
             // Others content navigation owns leading; fixed history commands
             // share this partition's trailing business space instead.
-            placement: if destination == WINDOW_OTHERS_BUSINESS {
+            placement: if destination == WINDOW_OTHERS_BUSINESS
+                || destination == WINDOW_NAV_BUSINESS
+            {
                 ToolbarPlacement::PrimaryAction
             } else {
                 ToolbarPlacement::Navigation
@@ -5541,6 +5543,156 @@ mod input_regressions {
             switcher.max_x() <= frame.min_x() || frame.max_x() <= switcher.min_x(),
             "original fixed navigation and switcher frames must not overlap: {switcher:?} {frame:?}"
         );
+    }
+    #[test]
+    fn navigation_toolbar_places_above_visible_nav_bar_and_falls_back_to_focus_when_hidden() {
+        let local = |id| {
+            LocalContainer::new(id, Content::new(ComponentId(1), TextContent::new(id)))
+                .unwrap()
+                .title(id)
+                .into()
+        };
+        let mut host = Host::from_containers(
+            vec![local("nav"), local("focus")],
+            false,
+            None,
+            Some(PresentationOptions::new("focus").nav_bar("nav")),
+        );
+        host.mount_columns();
+        host.layout.container_window_boundary = Some(48.);
+        refresh_window_chrome(&mut host);
+
+        let source = crate::toolbar_source::ComponentSource {
+            session: tekes_ui_module_runtime::component::Session {
+                module: "navigation".into(),
+                instance: 1,
+                host_epoch: 1,
+            },
+            registration: 1,
+            window: host.panel_mgr.panels[0].mounted_toolbar.window,
+        };
+        let whole = Rect::new(0., 0., 1200., 700.);
+        let back_decl = || {
+            vec![ToolbarButtonDeclaration {
+                id: 71,
+                icon: None,
+                text: "Back".into(),
+                hint: Some("Back".into()),
+                enabled: true,
+            }]
+        };
+        let find_part = |host: &Host, name: &str| {
+            host.panel_mgr
+                .panels
+                .iter()
+                .flat_map(|p| p.mounted_toolbar.host.semantics())
+                .flat_map(|n| n.parts)
+                .find(|(_, part)| part.semantics.name == name)
+                .unwrap()
+                .1
+                .frame
+        };
+
+        // 1. NavBar visible -> trailing PrimaryAction in WINDOW_NAV_BUSINESS inside nav column, right of Hide NavBar.
+        let nav_index = host
+            .panel_mgr
+            .panels
+            .iter()
+            .position(|p| {
+                Some(p.module_id.as_str())
+                    == host
+                        .layout
+                        .presentation
+                        .as_ref()
+                        .unwrap()
+                        .navigation_toolbar_presenter_id()
+            })
+            .unwrap();
+        assert_eq!(nav_index, 0);
+        let (presenter, decl) = host.navigation_toolbar_declaration(
+            nav_index,
+            1,
+            source.clone(),
+            back_decl(),
+            Vec::new(),
+        );
+        assert_eq!(
+            (presenter, decl.region, decl.placement),
+            (1, WINDOW_NAV_BUSINESS, ToolbarPlacement::PrimaryAction)
+        );
+        let mut decls = host.presentation_toolbar_declarations();
+        decls[presenter].push(decl);
+        let regions = host.container_toolbar_regions(presenter, 1, whole, &test_band());
+        host.panel_mgr.panels[presenter]
+            .mounted_toolbar
+            .sync(whole, regions, std::mem::take(&mut decls[presenter]))
+            .unwrap();
+        render_test_tabs(
+            &mut host.panel_mgr.panels[presenter].mounted_toolbar.host,
+            &mut Scene::new(),
+            &mut host.text,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+        let nav_bounds = host.panel_mgr.panels[0].bounds;
+        let back_frame = find_part(&host, "Back");
+        let hide_frame = find_part(&host, "Hide NavBar");
+        assert!(back_frame.min_x() >= hide_frame.max_x());
+        assert!(back_frame.max_x() <= nav_bounds.max_x());
+
+        // 2. NavBar hidden -> falls back to focus (WINDOW_BUSINESS) at leading ToolbarPlacement::Navigation, right of Show NavBar.
+        host.layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .toggle_nav_bar()
+            .unwrap();
+        refresh_window_chrome(&mut host);
+        let focus_presenter = host
+            .panel_mgr
+            .panels
+            .iter()
+            .position(|p| {
+                Some(p.module_id.as_str())
+                    == host
+                        .layout
+                        .presentation
+                        .as_ref()
+                        .unwrap()
+                        .navigation_toolbar_presenter_id()
+            })
+            .unwrap();
+        assert_eq!(focus_presenter, 1);
+        let (presenter, decl) = host.navigation_toolbar_declaration(
+            focus_presenter,
+            1,
+            source,
+            back_decl(),
+            Vec::new(),
+        );
+        assert_eq!(
+            (presenter, decl.region, decl.placement),
+            (1, WINDOW_BUSINESS, ToolbarPlacement::Navigation)
+        );
+        let mut decls = host.presentation_toolbar_declarations();
+        decls[presenter].push(decl);
+        let regions = host.container_toolbar_regions(presenter, 1, whole, &test_band());
+        host.panel_mgr.panels[presenter]
+            .mounted_toolbar
+            .sync(whole, regions, std::mem::take(&mut decls[presenter]))
+            .unwrap();
+        render_test_tabs(
+            &mut host.panel_mgr.panels[presenter].mounted_toolbar.host,
+            &mut Scene::new(),
+            &mut host.text,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+        let focus_bounds = host.panel_mgr.panels[1].bounds;
+        let back_frame = find_part(&host, "Back");
+        let show_frame = find_part(&host, "Show NavBar");
+        assert!(back_frame.min_x() >= show_frame.max_x());
+        assert!(back_frame.min_x() >= focus_bounds.min_x());
     }
     #[test]
     fn final_window_scene_keeps_others_icons_above_empty_business_chrome() {

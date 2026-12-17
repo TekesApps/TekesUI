@@ -2079,7 +2079,7 @@
   ],
   "source_sha256": {
     "DESIGN.md": "ddc06f20ffdba497538b03735c659d5d9d5c0d0c63046caa9c7d5e2225dfffb0",
-    "crates/tekes-ui-app-host/src/lib.rs": "740e06863c50ebc68bb3a6de3432145f95d6ee79c42cdd86ac7ec768a430d664",
+    "crates/tekes-ui-app-host/src/lib.rs": "df80e2b6afcc2841d07704bf90c3e162c20fcb739d2dfb37bce037fb1dfe5210",
     "crates/tekes-ui-app-host/src/window.rs": "9198dc134d074775fc272745b2fd89bfb468ce05297774c0453147ae30c965c5",
     "crates/tekes-ui-app-host/src/window_toolbar.rs": "62e3774d36528e3e3442185c7f359cc8b5edd914550906b86d482821bc1ded33",
     "crates/tekes-ui-controls/src/chart.rs": "a762cd537e54cc9699993ee621cc48b8eb2e89c7732afaa28d89e28d19f2d23d",
@@ -2256,8 +2256,8 @@
     "docs/archive/design-logs/disclosure-public-content-20261024.md": "1d9a5e8149c04ab5320ffe8639026034b25dfdd267c38631dd8f9c3f2b078f39",
     "docs/archive/design-logs/media-viewer-design-20261031.md": "1b3205a11b7d11f67c8d628e9a7c684283ddfea46a1fb5c54097d86ab11d52b0",
     "crates/tekes-ui-app-host/src/columns.rs": "ec1026cbe819bf4f64f977ccb4e17c5a1325d4e35fe811b510e60efce3ab8c71",
-    "crates/tekes-ui-app-host/src/presentation.rs": "8a0241e81699f4a74b87e4a867dcbba28c9798e8324188aa7e9554543c3c0fc3",
-    "crates/tekes-ui-app-host/src/window_presentation.rs": "f706e7b3c5e68c9f366d4c41b5938e491741f2bfebe266240c8cadcf16b3f276",
+    "crates/tekes-ui-app-host/src/presentation.rs": "29c3b6c8c161bfb7b4ed4bd99c5ec57bfb2575cebb03e78fd224aacf22ff4980",
+    "crates/tekes-ui-app-host/src/window_presentation.rs": "cdb3f74454035fa7ec5b910e318ea9a8b9ab254eece7c609eb23a3fe819f8dd3",
     "crates/tekes-ui-controls/src/composition/toolbar_host.rs": "693c11db0d132a34f7a194735bd5662620d7870e8c1c702e2c6ab25f4450a53f",
     "crates/tekes-ui-controls/src/composition/tab_strip.rs": "4d87c775410a257fb21ad3494e6e2496abf0d3c701eee85ed1fc14e378f2e99f",
     "crates/tekes-ui-controls/src/composition/inspection.rs": "3617aee5acba9f29bdc36714d453c01de44a058823e7bd9f102a8919c6e0e8bf",
@@ -2765,7 +2765,7 @@
     },
     {
       "path": "crates/tekes-ui-app-host/src/window_presentation.rs",
-      "line": 3574,
+      "line": 3576,
       "anchor": "pub(super) fn sync_container_toolbars("
     },
     {
