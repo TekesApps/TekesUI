@@ -791,7 +791,7 @@ fn validate_assembly(
     }
     if navigation && let Some(presentation) = presentation {
         anyhow::ensure!(
-            presentation.navigation_toolbar.is_some(),
+            presentation.navigation_toolbar.is_some() || presentation.nav_bar.is_some(),
             "headless navigation requires an explicit container Toolbar target"
         );
     }

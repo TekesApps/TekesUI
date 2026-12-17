@@ -425,16 +425,25 @@ impl PresentationState {
         Ok(())
     }
     pub fn navigation_toolbar_id(&self) -> Option<&str> {
-        self.options.navigation_toolbar.as_deref()
+        self.options
+            .navigation_toolbar
+            .as_deref()
+            .or(self.options.nav_bar.as_deref())
     }
     pub fn navigation_toolbar_presenter_id(&self) -> Option<&str> {
-        self.navigation_toolbar_id().map(|configured| {
-            if self.options.navigation_toolbar_follows_focus {
-                self.focus_id()
-            } else {
-                configured
+        let configured = self.navigation_toolbar_id()?;
+        if self.options.navigation_toolbar_follows_focus {
+            return Some(self.focus_id());
+        }
+        if self.nav_bar_id() == Some(configured) && !self.nav_bar_visible() {
+            if self.others_expanded()
+                && let Some(OthersTab::Container(id)) = self.selected_tab()
+            {
+                return Some(id.as_str());
             }
-        })
+            return Some(self.focus_id());
+        }
+        Some(configured)
     }
     pub fn navigation_targets(&self) -> &[String] {
         &self.options.navigation_targets
@@ -1127,6 +1136,43 @@ mod tests {
         assert_eq!(state.focus_switch_target("remote"), None);
         assert_eq!(state.focus_switch_target("b"), Some("b"));
         assert_eq!(state.focus_switch_target("nav"), None);
+    }
+    #[test]
+    fn navigation_toolbar_defaults_to_nav_bar_and_falls_back_when_hidden() {
+        let members = members();
+        // Explicit nav_bar without navigation_toolbar inherits nav_bar by default.
+        let mut implicit = PresentationState::new(
+            &members,
+            PresentationOptions::new("a")
+                .nav_bar("nav")
+                .others(OthersOptions::new(vec!["c".into()])),
+        )
+        .unwrap();
+        assert_eq!(implicit.navigation_toolbar_id(), Some("nav"));
+        assert_eq!(implicit.navigation_toolbar_presenter_id(), Some("nav"));
+
+        // Hiding NavBar falls back to focus; showing restores nav_bar.
+        implicit.toggle_nav_bar().unwrap();
+        assert_eq!(implicit.navigation_toolbar_presenter_id(), Some("a"));
+        implicit.toggle_nav_bar().unwrap();
+        assert_eq!(implicit.navigation_toolbar_presenter_id(), Some("nav"));
+
+        // Explicit navigation_toolbar("nav") with hidden NavBar + expanded Others falls back to expanded Others.
+        let mut explicit = PresentationState::new(
+            &members,
+            PresentationOptions::new("a")
+                .nav_bar("nav")
+                .navigation_toolbar("nav")
+                .others(OthersOptions::new(vec!["c".into()])),
+        )
+        .unwrap();
+        explicit.toggle_nav_bar().unwrap();
+        assert_eq!(explicit.navigation_toolbar_presenter_id(), Some("a"));
+        explicit
+            .select_tab(OthersTab::Container("c".into()))
+            .unwrap();
+        explicit.toggle_others_expanded().unwrap();
+        assert_eq!(explicit.navigation_toolbar_presenter_id(), Some("c"));
     }
     #[test]
     fn focus_and_others_split_width_and_any_single_member_can_swap() {
