@@ -69,7 +69,8 @@ struct Feedback {
 impl Feedback {
     fn new(state: Rc<Cell<State>>) -> Result<Self, CompositionError> {
         let initial = state.get();
-        let badge = StatusBadgeContent::new(initial.outcome.badge(), initial.outcome.label())?;
+        let badge = StatusBadgeContent::new(initial.outcome.badge(), initial.outcome.label())?
+            .with_presentation(StatusBadgePresentation::Capsule);
         let progress_label = TextContent::caption(initial.progress_label());
         let progress = ProgressContent::new("Progress", initial.value.unwrap_or(0.));
         let skeleton = SkeletonContent::default();

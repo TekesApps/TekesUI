@@ -128,13 +128,7 @@ fn retained_select_themes_preserve_trigger_popup_value_and_real_input() {
             assert!(!model.menu.open);
             assert_eq!(model.selected, 1);
             if state == "rest" {
-                let focus_ink = palette
-                    .color(if theme.is_increased() {
-                        "border-focused"
-                    } else {
-                        "accent-outline"
-                    })
-                    .unwrap();
+                let focus_ink = palette.color("border-focused").unwrap();
                 assert!(scene.primitives().iter().any(
                     |p| matches!(p,Primitive::Quad(q) if q.fill.a==0.&&q.border_color==focus_ink)
                 ));
@@ -214,13 +208,7 @@ fn retained_select_themes_preserve_trigger_popup_value_and_real_input() {
                 theme,
                 true,
             );
-            let popup_focus_ink = palette
-                .color(if theme.is_increased() {
-                    "border-focused"
-                } else {
-                    "accent-outline"
-                })
-                .unwrap();
+            let popup_focus_ink = palette.color("border-focused").unwrap();
             let ring = scene.primitives().iter().find_map(|p| match p {
                 Primitive::Quad(q)
                     if q.fill.a == 0.

@@ -119,13 +119,7 @@ fn retained_tree_theme_preserves_hierarchy_disabled_rows_and_original_navigation
                     );
                 }
             }
-            let focus_ink = palette
-                .color(if theme.is_increased() {
-                    "border-focused"
-                } else {
-                    "accent-outline"
-                })
-                .unwrap();
+            let focus_ink = palette.color("border-focused").unwrap();
             let focused = scene.primitives().iter().any(|p| {
                 matches!(p,
                     Primitive::Quad(q) if q.fill.a==0. && q.border_color==focus_ink

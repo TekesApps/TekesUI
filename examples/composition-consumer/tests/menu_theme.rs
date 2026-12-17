@@ -204,13 +204,7 @@ fn menu_retained_theme_changes_keep_real_title_items_checks_and_navigation_reada
             assert_eq!(title.2, palette.color("primary-text").unwrap());
             assert!(scene.primitives().iter().any(|p| matches!(p, Primitive::Glyphs(run) if run.color == title.2 && run.glyphs.iter().any(|g| title.1.contains(g.origin)))), "actual CoreText title glyphs");
             assert!(contrast(title.2, title_fill) >= if theme.is_increased() { 7. } else { 4.5 });
-            let focus_ink = palette
-                .color(if theme.is_increased() {
-                    "border-focused"
-                } else {
-                    "accent-outline"
-                })
-                .unwrap();
+            let focus_ink = palette.color("border-focused").unwrap();
             let focus = scene.primitives().iter().any(|p| matches!(p, Primitive::Quad(q) if q.border_color == focus_ink && q.rect.center() == layout.items[layout.active_item].frame.center()));
             assert_eq!(focus, state == "keyboard-focus");
             let semantics = host.semantics();

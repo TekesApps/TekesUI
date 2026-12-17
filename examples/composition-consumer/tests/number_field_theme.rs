@@ -101,10 +101,8 @@ fn number_field_retained_themes_keep_draft_committed_value_and_actual_numeric_in
                 palette
                     .color(if draft != "7" {
                         "status-failed"
-                    } else if theme.is_increased() {
-                        "border-focused"
                     } else {
-                        "accent-outline"
+                        "border-focused"
                     })
                     .unwrap()
             );

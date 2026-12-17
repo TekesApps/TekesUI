@@ -274,10 +274,8 @@ fn combo_async_and_validation_states_use_original_field_and_actual_tokens() {
                 assert_eq!(q.fill, p.color("transcript-input").unwrap());
                 let boundary = if case == "validation" {
                     proposal::control_boundary("error", theme).unwrap()
-                } else if theme.is_increased() {
-                    "border-focused"
                 } else {
-                    "accent-outline"
+                    "border-focused"
                 };
                 assert_eq!(q.border_color, p.color(boundary).unwrap());
                 assert_eq!(

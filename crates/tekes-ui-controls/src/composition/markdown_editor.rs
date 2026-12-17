@@ -168,10 +168,24 @@ impl MarkdownEditorContent {
         self
     }
 
-    /// Show a hint while the original editor is empty and unfocused.
+    /// Show a hint while the original editor is empty and has no active IME composition.
     pub fn with_placeholder(mut self, placeholder: impl Into<String>) -> Self {
         self.field.set_placeholder(Some(placeholder.into()));
         self
+    }
+
+    /// Delegate Content-presentation focus boundaries to an enclosing `PanelContent`.
+    pub fn with_delegate_focus_ring(mut self, delegate: bool) -> Self {
+        self.set_delegate_focus_ring(delegate);
+        self
+    }
+
+    pub fn set_delegate_focus_ring(&mut self, delegate: bool) {
+        self.field.set_delegate_focus_ring(delegate);
+    }
+
+    pub fn delegates_focus_ring(&self) -> bool {
+        self.field.delegates_focus_ring()
     }
 
     pub fn with_label(mut self, label: impl Into<String>) -> Self {
@@ -806,6 +820,12 @@ impl Component for MarkdownEditorContent {
     }
     fn preserves_activation_focus(&self) -> bool {
         self.field.preserves_activation_focus()
+    }
+    fn focus_boundary_visible(&self) -> bool {
+        self.field.focus_boundary_visible()
+    }
+    fn delegates_focus_boundary_to_panel(&self) -> bool {
+        self.field.delegates_focus_boundary_to_panel()
     }
     fn requires_text_services(&self) -> bool {
         true

@@ -128,13 +128,7 @@ fn retained_disclosure_themes_keep_header_states_open_body_and_real_input() {
                     );
                 }
                 if state == "rest" {
-                    let focus_ink = palette
-                        .color(if theme.is_increased() {
-                            "border-focused"
-                        } else {
-                            "accent-outline"
-                        })
-                        .unwrap();
+                    let focus_ink = palette.color("border-focused").unwrap();
                     assert!(scene.primitives().iter().any(|p|matches!(p,Primitive::Quad(q) if q.fill.a==0.&&q.border_color==focus_ink)));
                 }
                 let body = view.layout_body(&mut text, &model, body_frame, Some(clip));

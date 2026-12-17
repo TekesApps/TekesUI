@@ -1131,6 +1131,12 @@
       "reason": "Non-focus-stealing SurfaceKind::Floating container with popover elevation shadows, floating radius, hairline border, and viewport-safe clamping; preserves host editor focus and IME composition."
     },
     {
+      "api": "tekes_ui_controls::composition::FocusModality",
+      "category": "composition",
+      "components": [],
+      "reason": "Host-owned input focus modality (Pointer vs Keyboard) for consistent programmatic focus restoration via ContentHost::focus_preserving_modality."
+    },
+    {
       "api": "tekes_ui_controls::composition::GridContent",
       "category": "component-adapter",
       "components": [
@@ -2139,6 +2145,14 @@
         "tui.status-badge"
       ],
       "reason": "Public passive Content adapter for the existing StatusBadge model and View; retains the same registered identity."
+    },
+    {
+      "api": "tekes_ui_controls::composition::StatusBadgePresentation",
+      "category": "component-support",
+      "components": [
+        "tui.status-badge"
+      ],
+      "reason": "Presentation selector (Capsule vs Dot) for StatusBadgeContent under the registered tui.status-badge family."
     },
     {
       "api": "tekes_ui_controls::composition::StepperContent",

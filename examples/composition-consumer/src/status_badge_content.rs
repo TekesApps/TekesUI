@@ -22,7 +22,8 @@ pub fn build() -> Result<(Scenario, ReadingDocumentVersion), CompositionError> {
     let badge = StatusBadgeContent::new(
         tekes_ui_controls::extended::StatusBadge::Info,
         "Awaiting verification",
-    )?;
+    )?
+    .with_presentation(StatusBadgePresentation::Capsule);
     scenario.host.insert(
         ROOT,
         Content::new(

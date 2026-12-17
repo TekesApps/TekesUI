@@ -295,6 +295,7 @@ impl ContentHost {
             // no blur/callback/refocus gap, and repeated padding clicks do not
             // re-run set_focus/reveal against a composing editor.
             let changed = if self.focused == Some(id) {
+                self.focus_modality = FocusModality::Pointer;
                 self.pointer_focus_requested = true;
                 self.root.sync_enclosing_toolbar_focus(id);
                 false
@@ -433,6 +434,9 @@ impl ContentHost {
                             .is_some_and(|owner| owner.find(id).is_some())
                     });
                     self.captured_overlay_handler = false;
+                }
+                if event.is_primary_pointer() && r.consumed {
+                    self.focus_modality = FocusModality::Pointer;
                 }
                 if event.is_primary_pointer()
                     && r.consumed

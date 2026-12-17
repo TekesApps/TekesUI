@@ -540,7 +540,7 @@ fn issue_480_switch_full_row_hit_testing_and_split_view_focus_and_regions() {
             palette,
         )
         .unwrap();
-    let focus_border = palette.color("accent-outline").unwrap();
+    let focus_border = palette.color("border-focused").unwrap();
     assert!(focused_scene.primitives().iter().any(|p| matches!(
         p,
         Primitive::Quad(q) if q.fill.a == 0.0 && q.border_color == focus_border
@@ -647,7 +647,7 @@ fn issue_483_container_breakpoints_and_concentric_radii_in_dialog_and_popover() 
         .min(dialog_layout.modal.max_y() - btn1.max_y())
         .max(0.0);
     let expected_dialog_btn_radius = CornerRadius::concentric(dialog_outer, dialog_inset);
-    let focus_border = palette.color("accent-outline").unwrap();
+    let focus_border = palette.color("border-focused").unwrap();
     let dialog_btn_quad = focused_dialog_scene
         .primitives()
         .iter()

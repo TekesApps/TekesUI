@@ -257,11 +257,7 @@ fn select_keyboard_close_restores_visible_trigger_focus_without_host_help() {
                     );
                     scene
                 };
-                let focus_ink = if palette.theme.contrast == tekes_ui_tokens::Contrast::Increased {
-                    palette.color("border-focused").unwrap()
-                } else {
-                    palette.color("accent-outline").unwrap()
-                };
+                let focus_ink = palette.color("border-focused").unwrap();
                 let ring = |scene: &Scene| {
                     scene.primitives().iter().any(|p| matches!(p, Primitive::Quad(q) if q.fill.a == 0. && q.border_color == focus_ink))
                 };

@@ -323,6 +323,23 @@ impl ContentHost {
         }
         let changed = self.focused != p.id;
         self.focus_epoch = p.next_epoch;
+        match p.origin {
+            FocusOrigin::Pointer => {
+                self.focus_modality = FocusModality::Pointer;
+            }
+            FocusOrigin::Traversal | FocusOrigin::Accessibility => {
+                self.focus_modality = FocusModality::Keyboard;
+            }
+            FocusOrigin::Direct => {
+                if p.id.is_some() {
+                    self.focus_modality = if p.visible {
+                        FocusModality::Keyboard
+                    } else {
+                        FocusModality::Pointer
+                    };
+                }
+            }
+        }
         if let Some(route) = p.old {
             route
                 .node_mut(&mut self.root, route.depth())
@@ -392,6 +409,23 @@ impl ContentHost {
         self.reveal_clock.invalidate_input();
         if changed {
             self.focus_epoch += 1;
+        }
+        match origin {
+            FocusOrigin::Pointer => {
+                self.focus_modality = FocusModality::Pointer;
+            }
+            FocusOrigin::Traversal | FocusOrigin::Accessibility => {
+                self.focus_modality = FocusModality::Keyboard;
+            }
+            FocusOrigin::Direct => {
+                if id.is_some() {
+                    self.focus_modality = if visible {
+                        FocusModality::Keyboard
+                    } else {
+                        FocusModality::Pointer
+                    };
+                }
+            }
         }
         if changed && let Some(owner) = self.focused.and_then(|old| self.root.find_mut(old)) {
             owner.component.set_focus(false, false);
@@ -763,6 +797,8 @@ impl ContentHost {
                 return Some(ContentResponse::default());
             }
             self.pointer_focus_requested = true;
+        } else if response.consumed && event.is_primary_pointer() {
+            self.focus_modality = FocusModality::Pointer;
         }
         for a in actions {
             let n = a

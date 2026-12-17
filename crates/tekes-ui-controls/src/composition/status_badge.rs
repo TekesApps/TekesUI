@@ -4,6 +4,16 @@ use crate::{
     extended::StatusBadge,
     feedback_view::{StatusBadgeView, ViewLayout},
 };
+/// Presentation style for [`StatusBadgeContent`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StatusBadgePresentation {
+    /// Traditional solid pill capsule (opt-in legacy visual style).
+    Capsule,
+    /// Minimal 6pt status dot paired with plain monochrome caption text and no pill fill.
+    #[default]
+    Dot,
+}
+
 #[derive(Clone, Debug)]
 pub struct StatusBadgeContent {
     model: StatusBadge,
@@ -11,6 +21,7 @@ pub struct StatusBadgeContent {
     name: Option<String>,
     description: Option<String>,
     decorative: bool,
+    presentation: StatusBadgePresentation,
     view: StatusBadgeView,
 }
 impl StatusBadgeContent {
@@ -21,6 +32,7 @@ impl StatusBadgeContent {
             name: None,
             description: None,
             decorative: false,
+            presentation: StatusBadgePresentation::Dot,
             view: StatusBadgeView::default(),
         };
         next.validate()?;
@@ -33,8 +45,23 @@ impl StatusBadgeContent {
             name: None,
             description: None,
             decorative: true,
+            presentation: StatusBadgePresentation::Dot,
             view: StatusBadgeView::default(),
         }
+    }
+    pub fn with_presentation(mut self, presentation: StatusBadgePresentation) -> Self {
+        self.presentation = presentation;
+        self
+    }
+    pub fn set_presentation(&mut self, presentation: StatusBadgePresentation) -> bool {
+        if self.presentation == presentation {
+            return false;
+        }
+        self.presentation = presentation;
+        true
+    }
+    pub fn presentation(&self) -> StatusBadgePresentation {
+        self.presentation
     }
     pub fn model(&self) -> StatusBadge {
         self.model
@@ -60,6 +87,7 @@ impl StatusBadgeContent {
             name,
             description,
             decorative,
+            presentation: self.presentation,
             view: self.view,
         };
         next.validate()?;
@@ -89,10 +117,47 @@ impl Component for StatusBadgeContent {
         self.decorative
     }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
-        MeasuredChild::new(
-            StatusBadgeView::measure_capsule(text, &self.label, clean_size(available))
-                .unwrap_or_default(),
-        )
+        match self.presentation {
+            StatusBadgePresentation::Capsule => MeasuredChild::new(
+                StatusBadgeView::measure_capsule(text, &self.label, clean_size(available))
+                    .unwrap_or_default(),
+            ),
+            StatusBadgePresentation::Dot => {
+                let available = clean_size(available);
+                let dot = proposal::metric("size", "size-dot").unwrap_or(6.0);
+                if self.label.is_empty() {
+                    let line_h = proposal::TextRole::UiCaption.style().line_height.max(dot);
+                    return MeasuredChild::new(Size::new(
+                        dot.min(available.width).max(0.0),
+                        line_h.min(available.height).max(0.0),
+                    ));
+                }
+                let gap = tekes_ui_tokens::Spacing::Tight.value();
+                let max_text_w = (available.width - dot - gap).max(0.0);
+                let measured = text.measure(&self.label, proposal::TextRole::UiCaption, max_text_w);
+                let base_size = proposal::TextRole::UiCaption.style().size;
+                let scale = if base_size > 0.0 {
+                    let resolved = text.resolved_font_size(proposal::TextRole::UiCaption);
+                    if resolved.is_finite() && resolved > 0.0 {
+                        resolved / base_size
+                    } else {
+                        1.0
+                    }
+                } else {
+                    1.0
+                };
+                let min_text_h =
+                    (proposal::TextRole::UiCaption.style().line_height * scale).max(dot);
+                MeasuredChild::new(Size::new(
+                    (dot + gap + measured.width).min(available.width).max(0.0),
+                    measured
+                        .height
+                        .max(min_text_h)
+                        .min(available.height)
+                        .max(0.0),
+                ))
+            }
+        }
     }
     fn paint(
         &mut self,
@@ -102,22 +167,87 @@ impl Component for StatusBadgeContent {
         clip: Rect,
         theme: ContentTheme,
     ) {
-        self.view
-            .set_surface(theme.surface())
-            .expect("validated inherited Surface");
-        let label_frame = StatusBadgeView::capsule_label_frame(frame);
-        self.view
-            .render_labelled(
-                scene,
-                text,
-                self.model,
-                &self.label,
-                frame,
-                label_frame,
-                Some(clip),
-                theme.palette,
-            )
-            .expect("finite parent allocation");
+        match self.presentation {
+            StatusBadgePresentation::Capsule => {
+                self.view
+                    .set_surface(theme.surface())
+                    .expect("validated inherited Surface");
+                let label_frame = StatusBadgeView::capsule_label_frame(frame);
+                self.view
+                    .render_labelled(
+                        scene,
+                        text,
+                        self.model,
+                        &self.label,
+                        frame,
+                        label_frame,
+                        Some(clip),
+                        theme.palette,
+                    )
+                    .expect("finite parent allocation");
+            }
+            StatusBadgePresentation::Dot => {
+                let Some(visible) = frame.intersection(&clip).filter(|r| !r.is_empty()) else {
+                    return;
+                };
+                let dot_diameter = proposal::metric("size", "size-dot").unwrap_or(6.0);
+                let gap = tekes_ui_tokens::Spacing::Tight.value();
+                let fallback_ink = tekes_ui_tokens::surface_palette::resolve_surface(
+                    theme.palette,
+                    theme.surface(),
+                    "content",
+                    "rest",
+                )
+                .expect("validated StatusBadge Dot Surface packet")
+                .text;
+                let (dot_role, label_role, hollow) = match self.model {
+                    StatusBadge::Info => ("c-status-dot-info", "c-status-dot-label-info", true),
+                    StatusBadge::Running => {
+                        ("c-status-dot-running", "c-status-dot-label-running", false)
+                    }
+                    StatusBadge::Succeeded => (
+                        "c-status-dot-succeeded",
+                        "c-status-dot-label-succeeded",
+                        false,
+                    ),
+                    StatusBadge::Failed => {
+                        ("c-status-dot-failed", "c-status-dot-label-failed", false)
+                    }
+                };
+                let dot_ink = theme.palette.color(dot_role).unwrap_or(fallback_ink);
+                let label_ink = theme.palette.color(label_role).unwrap_or(fallback_ink);
+                let radius = dot_diameter * 0.5;
+                let dot_y = frame.min_y() + ((frame.size.height - dot_diameter).max(0.0) * 0.5);
+                let dot_rect = Rect::new(frame.min_x(), dot_y, dot_diameter, dot_diameter);
+                let text_x = (frame.min_x() + dot_diameter + gap).min(frame.max_x());
+                let text_rect = Rect::new(
+                    text_x,
+                    frame.min_y(),
+                    (frame.max_x() - text_x).max(0.0),
+                    frame.size.height.max(0.0),
+                );
+                scene.push_clip(visible);
+                let dot_quad = if hollow {
+                    tekes_ui_scene::Quad::new(dot_rect, tekes_ui_tokens::Rgba::new(0., 0., 0., 0.))
+                        .with_corner_radius(radius)
+                        .with_border(1.25, dot_ink)
+                } else {
+                    tekes_ui_scene::Quad::new(dot_rect, dot_ink).with_corner_radius(radius)
+                };
+                scene.push_quad(dot_quad);
+                if !self.label.is_empty() && !text_rect.is_empty() {
+                    text.draw(
+                        scene,
+                        &self.label,
+                        proposal::TextRole::UiCaption,
+                        text_rect,
+                        ButtonTextAlign::Leading,
+                        theme.foreground.unwrap_or(label_ink),
+                    );
+                }
+                scene.pop_clip();
+            }
+        }
     }
     fn semantics(&self) -> ContentSemantics {
         let mut s = ContentSemantics::new(

@@ -421,8 +421,7 @@ fn opt_in_label_keeps_original_pointer_chrome_frame_and_focus_ring() {
             Theme::LIGHT.into(),
         )
         .unwrap();
-        let bleed = proposal::metric("stroke", "c-focus-width").unwrap()
-            + proposal::metric("spacing", "c-focus-offset").unwrap();
+        let bleed = 3.0;
         assert!(scene.primitives().iter().any(|p| matches!(p,
             tekes_ui_scene::Primitive::Quad(q) if q.rect == frame.inset(-bleed)
                 && q.fill.a == 0. && q.border_width > 0.)));

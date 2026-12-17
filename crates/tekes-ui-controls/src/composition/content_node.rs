@@ -552,7 +552,7 @@ impl Content {
                 && self.frame.inset(-12.0).intersection(&self.clip).is_some());
         let mut subtree_visible = self_paint_vis;
         let mut raised_focus = active && self.component.focus_decoration_above_siblings();
-        let mut focus_boundary = active && self.component.focus_boundary_visible();
+        let mut focus_boundary = active && self.component.delegates_focus_boundary_to_panel();
         let mut has_label = self.label.is_some();
         let mut hit_bounds = active.then_some(self_vis).flatten();
         for child in self.component.children() {
@@ -596,7 +596,7 @@ impl Content {
     pub(super) fn refresh_focus_flags(&mut self) {
         let active = self.active();
         let mut raised_focus = active && self.component.focus_decoration_above_siblings();
-        let mut focus_boundary = active && self.component.focus_boundary_visible();
+        let mut focus_boundary = active && self.component.delegates_focus_boundary_to_panel();
         if let Some(children) = self.component.children_mut() {
             for child in children {
                 child.refresh_focus_flags();
@@ -766,7 +766,7 @@ impl Content {
             return self.active() && (self.paint_flags & PAINT_FLAG_FOCUS_BOUNDARY) != 0;
         }
         self.active()
-            && (self.component.focus_boundary_visible()
+            && (self.component.delegates_focus_boundary_to_panel()
                 || self
                     .component
                     .children()

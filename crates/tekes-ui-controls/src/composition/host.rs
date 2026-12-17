@@ -99,6 +99,7 @@ pub struct ContentHost {
     pub(super) completed_text_key: Option<(ContentResponse, bool)>,
     pub(super) last_text_key: u64,
     pub(super) focus_epoch: u64,
+    pub(super) focus_modality: FocusModality,
     pub(super) window_active: bool,
     pub(super) animation_frame_requested: bool,
     pub(super) layout_animation_frame_requested: bool,
@@ -180,6 +181,7 @@ impl ContentHost {
             completed_text_key: None,
             last_text_key: 0,
             focus_epoch: 0,
+            focus_modality: FocusModality::Pointer,
             window_active: true,
             animation_frame_requested: false,
             layout_animation_frame_requested: false,
@@ -1293,6 +1295,16 @@ impl ContentHost {
         self.reconcile_text_wheel();
         self.reconcile_list_navigation_reveal();
         self.inputs_reconciled = true;
+    }
+    pub fn focus_modality(&self) -> FocusModality {
+        self.focus_modality
+    }
+    pub fn focus_visible_for_modality(&self) -> bool {
+        self.focus_modality == FocusModality::Keyboard
+    }
+    pub fn focus_preserving_modality(&mut self, id: Option<ComponentId>) -> bool {
+        let visible = self.focus_visible_for_modality();
+        self.focus(id, visible)
     }
     pub fn focus(&mut self, id: Option<ComponentId>, visible: bool) -> bool {
         self.modal_destructive_guard = None;

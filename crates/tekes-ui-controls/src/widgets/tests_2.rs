@@ -873,7 +873,7 @@ mod empty_state_surface_tests {
                                     expected.focus.expect("action focus packet")
                                 } else {
                                     assert_eq!(quads.len(), 3);
-                                    palette.color("accent-outline").unwrap()
+                                    palette.color("border-focused").unwrap()
                                 };
                             assert_eq!(quads.last().unwrap().border_color, expected_focus);
                         } else {
@@ -966,7 +966,7 @@ mod empty_state_surface_tests {
                                     expected.focus.unwrap()
                                 } else {
                                     assert_eq!(quads.len(), 3);
-                                    palette.color("accent-outline").unwrap()
+                                    palette.color("border-focused").unwrap()
                                 };
                             assert_eq!(quads.last().unwrap().border_color, expected_focus);
                         } else {

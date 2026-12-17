@@ -1,6 +1,79 @@
 {
   "brand_id": "example-neutral",
-  "overrides": {},
+  "overrides": {
+    "action-primary-ground": {
+      "reason": "M2 pure achromatic Go solid ink & controls over neutral monochrome surfaces",
+      "values": {
+        "light": "#242424",
+        "dark": "#E0E0E0",
+        "light-ic": "#141414",
+        "dark-ic": "#EAEAEA"
+      }
+    },
+    "action-primary-hover": {
+      "reason": "M2 pure achromatic Go solid ink & controls over neutral monochrome surfaces",
+      "values": {
+        "light": "#171717",
+        "dark": "#EDEDED",
+        "light-ic": "#0A0A0A",
+        "dark-ic": "#F5F5F5"
+      }
+    },
+    "action-primary-pressed": {
+      "reason": "M2 pure achromatic Go solid ink & controls over neutral monochrome surfaces",
+      "values": {
+        "light": "#0A0A0A",
+        "dark": "#FFFFFF",
+        "light-ic": "#000000",
+        "dark-ic": "#FFFFFF"
+      }
+    },
+    "action-primary-foreground": {
+      "reason": "M2 pure achromatic Go solid ink & controls over neutral monochrome surfaces",
+      "values": {
+        "light": "#FFFFFF",
+        "dark": "#000000",
+        "light-ic": "#FFFFFF",
+        "dark-ic": "#000000"
+      }
+    },
+    "accent": {
+      "reason": "M2 pure achromatic Go solid ink & controls over neutral monochrome surfaces",
+      "values": {
+        "light": "#262626",
+        "dark": "#E0E0E0",
+        "light-ic": "#141414",
+        "dark-ic": "#EAEAEA"
+      }
+    },
+    "accent-hover": {
+      "reason": "M2 pure achromatic Go solid ink & controls over neutral monochrome surfaces",
+      "values": {
+        "light": "#171717",
+        "dark": "#EDEDED",
+        "light-ic": "#0A0A0A",
+        "dark-ic": "#F5F5F5"
+      }
+    },
+    "accent-pressed": {
+      "reason": "M2 pure achromatic Go solid ink & controls over neutral monochrome surfaces",
+      "values": {
+        "light": "#0A0A0A",
+        "dark": "#FFFFFF",
+        "light-ic": "#000000",
+        "dark-ic": "#FFFFFF"
+      }
+    },
+    "accent-outline": {
+      "reason": "M2 pure achromatic Go solid ink & controls over neutral monochrome surfaces",
+      "values": {
+        "light": "#242424",
+        "dark": "#E0E0E0",
+        "light-ic": "#141414",
+        "dark-ic": "#F0F0F0"
+      }
+    }
+  },
   "schema_version": "1.0",
   "seed_srgb": "#767676",
   "version": "1.0.0"

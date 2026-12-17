@@ -2925,6 +2925,70 @@
       "since": "0.5.6",
       "source": "this-proposal",
       "owner_role": "design-maintainer"
+    },
+    "color:c-status-dot-info": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.7",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-status-dot-running": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.7",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-status-dot-succeeded": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.7",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-status-dot-failed": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.7",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-status-dot-label-info": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.7",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-status-dot-label-running": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.7",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-status-dot-label-succeeded": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.7",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-status-dot-label-failed": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.7",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
     }
   }
 }

@@ -1115,6 +1115,10 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         &mut actual,
         "tekes_ui_controls::composition::FloatingSurface",
     );
+    public_type::<tekes_ui_controls::composition::FocusModality>(
+        &mut actual,
+        "tekes_ui_controls::composition::FocusModality",
+    );
     public_type::<tekes_ui_controls::composition::GridContent>(
         &mut actual,
         "tekes_ui_controls::composition::GridContent",
@@ -1447,7 +1451,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::composition::NumberFieldContent",
     );
     #[allow(dead_code)]
-    fn public_trait_223<T: tekes_ui_controls::composition::NumberFormat + ?Sized>() {}
+    fn public_trait_224<T: tekes_ui_controls::composition::NumberFormat + ?Sized>() {}
     actual.push("tekes_ui_controls::composition::NumberFormat");
     public_type::<tekes_ui_controls::composition::NumberParseError>(
         &mut actual,
@@ -1692,6 +1696,10 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
     public_type::<tekes_ui_controls::composition::StatusBadgeContent>(
         &mut actual,
         "tekes_ui_controls::composition::StatusBadgeContent",
+    );
+    public_type::<tekes_ui_controls::composition::StatusBadgePresentation>(
+        &mut actual,
+        "tekes_ui_controls::composition::StatusBadgePresentation",
     );
     public_type::<tekes_ui_controls::composition::StepperContent>(
         &mut actual,
@@ -2356,7 +2364,7 @@ fn every_classified_public_type_is_accessible_to_a_library_consumer() {
         "tekes_ui_controls::layout_view::IconLayout",
     );
     #[allow(dead_code)]
-    fn public_trait_449<T: tekes_ui_controls::layout_view::IconRenderer + ?Sized>() {}
+    fn public_trait_451<T: tekes_ui_controls::layout_view::IconRenderer + ?Sized>() {}
     actual.push("tekes_ui_controls::layout_view::IconRenderer");
     public_type::<tekes_ui_controls::layout_view::IconView>(
         &mut actual,

@@ -70,7 +70,9 @@ fn normal_labels_all_four_tones_have_solid_under_every_actual_glyph_pixel() {
                         let mut host = ContentHost::new(
                             Content::new(
                                 ComponentId(76),
-                                StatusBadgeContent::new(tone, label).unwrap(),
+                                StatusBadgeContent::new(tone, label)
+                                    .unwrap()
+                                    .with_presentation(StatusBadgePresentation::Capsule),
                             )
                             .with_surface(surface)
                             .unwrap(),

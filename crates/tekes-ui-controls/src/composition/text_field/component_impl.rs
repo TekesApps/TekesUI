@@ -237,6 +237,10 @@ impl Component for TextFieldContent {
             && (!self.surface.input.read_only || self.surface.focus_visible)
     }
 
+    fn delegates_focus_boundary_to_panel(&self) -> bool {
+        self.focus_boundary_visible()
+    }
+
     fn set_focus(&mut self, focused: bool, visible: bool) {
         self.editor_set_focus(focused, visible);
         self.focused = focused;
@@ -402,7 +406,7 @@ impl Component for TextFieldContent {
             self.clear.paint(scene, text, self.clear_frame, clip, theme);
         }
         if self.text().is_empty()
-            && !self.focused
+            && self.surface.input.marked.is_none()
             && self.placeholder.is_some()
             && let Some(visible) = self
                 .surface
