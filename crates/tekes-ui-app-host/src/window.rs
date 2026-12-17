@@ -1755,21 +1755,24 @@ impl Host {
         }
         true
     }
-    fn toggle_visibility(&mut self, side: usize) -> Result<()> {
+    pub(super) fn toggle_visibility(&mut self, side: usize) -> Result<()> {
         if self.layout.presentation.is_some() {
             if self.composition_in_progress() {
                 return Ok(());
             }
-            let state = self.layout.presentation.as_mut().unwrap();
-            if side == 0 {
-                state.toggle_nav_bar()?;
-            } else {
-                state.toggle_others()?;
+            let others_visible = {
+                let state = self.layout.presentation.as_mut().unwrap();
+                if side == 0 {
+                    state.toggle_nav_bar()?;
+                } else {
+                    state.toggle_others()?;
+                }
+                state.others_visible()
+            };
+            self.cancel_presentation_input();
+            if !others_visible {
+                self.retire_hidden_others_chrome();
             }
-            self.cancel_toolbar_input();
-            self.layout.drag_split = None;
-            self.layout.outer_view.cancel(&mut self.layout.outer);
-            self.layout.inner_view.cancel(&mut self.layout.inner);
             return Ok(());
         }
 

@@ -202,15 +202,18 @@ impl Host {
         is_modal.then_some(overlay)
     }
     pub(super) fn switcher_overlay_active(&self) -> bool {
-        self.layout
-            .presentation_tabs
-            .as_ref()
-            .is_some_and(|tabs| tabs.content_host().input_overlay_owner().is_some())
-            || self
+        (self.layout.presentation_layout.tabs.is_some()
+            && self
                 .layout
-                .presentation_creation_grid
+                .presentation_tabs
                 .as_ref()
-                .is_some_and(|grid| grid.host.input_overlay_owner().is_some())
+                .is_some_and(|tabs| tabs.content_host().input_overlay_owner().is_some()))
+            || (self.presentation_creation_frame().is_some()
+                && self
+                    .layout
+                    .presentation_creation_grid
+                    .as_ref()
+                    .is_some_and(|grid| grid.host.input_overlay_owner().is_some()))
     }
     pub(super) fn local_overlay_yields_chrome_key(&mut self) -> bool {
         !self.settings_mgr.is_settings_window

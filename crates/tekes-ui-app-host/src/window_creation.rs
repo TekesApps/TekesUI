@@ -1218,4 +1218,204 @@ mod tests {
         assert_ne!(recreated, first);
         assert_ne!(recreated, second);
     }
+
+    struct StubCommandWindow;
+
+    impl tekes_ui_module_runtime::ContentClipboard for StubCommandWindow {
+        fn clipboard_text(&self) -> Option<String> {
+            None
+        }
+        fn set_clipboard_text(&self, _: &str) {}
+    }
+
+    impl super::super::HostEventWindow for StubCommandWindow {
+        fn is_active(&self) -> bool {
+            true
+        }
+        fn is_key_window(&self) -> bool {
+            true
+        }
+        fn request_redraw(&self) {}
+        fn set_text_input_state(&self, _: Option<tekes_ui_platform_macos::TextInputState>) {}
+        fn accessibility_publication(
+            &self,
+        ) -> Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication>
+        {
+            None
+        }
+        fn try_titlebar_double_click(&self) -> bool {
+            false
+        }
+        fn try_begin_titlebar_drag(&self) -> bool {
+            false
+        }
+        fn titlebar_safe_area(&self) -> (f64, f64) {
+            (48., 0.)
+        }
+        fn draw_host(&self, _: &mut Host) -> Result<()> {
+            Ok(())
+        }
+        fn open_settings_on_host(&self, _: &mut Host) -> Result<()> {
+            Ok(())
+        }
+        fn set_title(&self, _: &str) {}
+        fn open_app_window(
+            &self,
+            _: crate::AppWindow,
+            _: tekes_ui_platform_macos::WindowConfig,
+        ) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn hiding_empty_others_retires_creation_grid_paint_input_focus_and_ax() {
+        let mut host_instance = host(local_factories());
+        let initial_scene = refresh(&mut host_instance);
+        assert!(host_instance.layout.presentation_creation_grid.is_some());
+        assert!(
+            host_instance
+                .presentation_creation_grid_publication()
+                .is_some()
+        );
+        assert!(!initial_scene.primitives().is_empty());
+
+        let (old_id, old_mount, tile_rect) = grid_tile(&host_instance, "Create Working Notes");
+        {
+            let grid = host_instance
+                .layout
+                .presentation_creation_grid
+                .as_mut()
+                .unwrap();
+            assert!(grid.host.focus(Some(old_id), true));
+            assert_eq!(grid.host.focused(), Some(old_id));
+        }
+
+        host_instance.toggle_visibility(1).unwrap();
+        assert!(
+            !host_instance
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .others_visible()
+        );
+        assert!(host_instance.layout.presentation_creation_grid.is_none());
+        assert!(host_instance.layout.presentation_switcher.grid.is_empty());
+        assert!(
+            host_instance
+                .presentation_creation_grid_publication()
+                .is_none()
+        );
+        assert!(
+            !host_instance
+                .presentation_creation_grid_input(&ContentEvent::PointerDown(tile_rect.center()))
+                .unwrap()
+        );
+
+        let hidden_scene = refresh(&mut host_instance);
+        assert!(host_instance.layout.presentation_creation_grid.is_none());
+        assert!(
+            host_instance
+                .presentation_creation_grid_publication()
+                .is_none()
+        );
+        assert!(hidden_scene.primitives().is_empty());
+
+        host_instance.toggle_visibility(1).unwrap();
+        let reopened_scene = refresh(&mut host_instance);
+        assert!(host_instance.layout.presentation_creation_grid.is_some());
+        assert!(
+            host_instance
+                .presentation_creation_grid_publication()
+                .is_some()
+        );
+        assert!(!reopened_scene.primitives().is_empty());
+        let (_, new_mount, fresh_rect) = grid_tile(&host_instance, "Create Working Notes");
+        assert_ne!(new_mount, old_mount);
+        click_grid(&mut host_instance, fresh_rect.center());
+        assert_eq!(host_instance.panel_mgr.panels.len(), 2);
+
+        // Also verify direct state.toggle_others() + refresh() retires CreationGrid.
+        let mut state_host = host(local_factories());
+        refresh(&mut state_host);
+        assert!(state_host.layout.presentation_creation_grid.is_some());
+        state_host
+            .layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .toggle_others()
+            .unwrap();
+        let state_hidden_scene = refresh(&mut state_host);
+        assert!(state_host.layout.presentation_creation_grid.is_none());
+        assert!(
+            state_host
+                .presentation_creation_grid_publication()
+                .is_none()
+        );
+        assert!(state_hidden_scene.primitives().is_empty());
+
+        // Also verify Event::Command(CommandId(COMMAND_BASE)) retires CreationGrid immediately.
+        let mut cmd_host = host(local_factories());
+        refresh(&mut cmd_host);
+        assert!(cmd_host.layout.presentation_creation_grid.is_some());
+        let outcome = cmd_host
+            .presentation_event(
+                &Event::Command(tekes_ui_platform_macos::CommandId(
+                    super::super::window_presentation::COMMAND_BASE,
+                )),
+                &StubCommandWindow,
+            )
+            .unwrap();
+        assert_eq!(
+            outcome,
+            super::super::window_presentation::PresentationEventResult::Handled
+        );
+        assert!(
+            !cmd_host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .others_visible()
+        );
+        assert!(cmd_host.layout.presentation_creation_grid.is_none());
+        let cmd_hidden_scene = refresh(&mut cmd_host);
+        assert!(cmd_host.layout.presentation_creation_grid.is_none());
+        assert!(cmd_hidden_scene.primitives().is_empty());
+    }
+
+    #[test]
+    fn hiding_others_closes_open_switcher_popup_menu() {
+        let mut host = host(local_factories());
+        refresh(&mut host);
+        let menu = node(&host, "Create Container", true).1.center();
+        click(&mut host, menu, true);
+        assert!(
+            host.layout
+                .presentation_tabs
+                .as_ref()
+                .unwrap()
+                .content_host()
+                .input_overlay_owner()
+                .is_some()
+        );
+        assert!(host.switcher_overlay_active());
+
+        host.toggle_visibility(1).unwrap();
+        refresh(&mut host);
+
+        assert!(!host.switcher_overlay_active());
+        assert!(
+            host.layout
+                .presentation_tabs
+                .as_ref()
+                .unwrap()
+                .content_host()
+                .input_overlay_owner()
+                .is_none()
+        );
+        assert!(host.presentation_tabs_publication().is_none());
+    }
 }
