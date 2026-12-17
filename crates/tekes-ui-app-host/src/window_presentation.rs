@@ -15,7 +15,7 @@ use tekes_ui_controls::composition::{
     ToolbarWindowEdge,
 };
 use tekes_ui_platform_macos::{CommandId, Menu, MenuCommand, MenuItem};
-const COMMAND_BASE: u32 = 0x4300_0000;
+pub(super) const COMMAND_BASE: u32 = 0x4300_0000;
 const WINDOW_LEADING: ComponentId = ComponentId(u64::MAX - 16);
 const WINDOW_TRAILING: ComponentId = ComponentId(u64::MAX - 17);
 const WINDOW_BUSINESS: ComponentId = ComponentId(u64::MAX - 18);
@@ -1326,14 +1326,14 @@ impl Host {
             panel.bounds = frame;
             frames[index] = frame;
         }
-        if layout.tabs.is_none()
-            && let Some(tabs) = &mut self.layout.presentation_tabs
-        {
-            tabs.blur();
-        }
         self.layout.presentation_layout_canvas =
             canvas.or_else(|| infer_presentation_canvas(&layout));
         self.layout.presentation_layout = layout;
+        if self.layout.presentation_layout.tabs.is_none() {
+            self.retire_hidden_others_chrome();
+        } else if self.presentation_creation_frame().is_none() {
+            self.retire_presentation_creation_grid();
+        }
         Ok(frames)
     }
     pub(super) fn paint_presentation(
@@ -1483,7 +1483,8 @@ impl Host {
             );
             Self::append_host_layer(scene, &overlays)?;
         }
-        if let Some(grid) = &mut self.layout.presentation_creation_grid
+        if self.presentation_creation_frame().is_some()
+            && let Some(grid) = &mut self.layout.presentation_creation_grid
             && !grid.frame.is_empty()
         {
             let grid_frame = grid.frame;
@@ -1556,7 +1557,7 @@ impl Host {
         self.cancel_presentation_input();
         Ok(true)
     }
-    fn cancel_presentation_input(&mut self) {
+    pub(super) fn cancel_presentation_input(&mut self) {
         self.cancel_toolbar_input();
         if let Some(header) = &mut self.layout.presentation_tabs {
             header.event(&ContentEvent::Cancel);
@@ -2027,7 +2028,11 @@ impl Host {
                 let mut candidate = self.layout.presentation.as_ref().unwrap().clone();
                 match apply_command(&mut candidate) {
                     Ok(()) if self.can_carry_composition_to(&candidate) => {
+                        let others_visible = candidate.others_visible();
                         *self.layout.presentation.as_mut().unwrap() = candidate;
+                        if !others_visible {
+                            self.retire_hidden_others_chrome();
+                        }
                         let state = self.layout.presentation.as_ref().unwrap();
                         host_diag!(
                             "PRESENTATION_CHANGED focus={} others={:?}",
@@ -2044,11 +2049,18 @@ impl Host {
                 }
                 return Ok(true);
             }
-            let state = self.layout.presentation.as_mut().unwrap();
-            let result = apply_command(state);
+            let (result, others_visible) = {
+                let state = self.layout.presentation.as_mut().unwrap();
+                let result = apply_command(state);
+                (result, state.others_visible())
+            };
             if let Err(error) = result {
                 host_diag!("PRESENTATION_REJECTED {error:#}");
             } else {
+                if !others_visible {
+                    self.retire_hidden_others_chrome();
+                }
+                let state = self.layout.presentation.as_ref().unwrap();
                 host_diag!(
                     "PRESENTATION_CHANGED focus={} others={:?}",
                     state.focus_id(),
@@ -2057,11 +2069,12 @@ impl Host {
             }
             return Ok(true);
         }
-        let switcher_modal = self
-            .layout
-            .presentation_tabs
-            .as_ref()
-            .is_some_and(|host| host.content_host().input_overlay_owner().is_some());
+        let switcher_modal = self.layout.presentation_layout.tabs.is_some()
+            && self
+                .layout
+                .presentation_tabs
+                .as_ref()
+                .is_some_and(|host| host.content_host().input_overlay_owner().is_some());
         if switcher_modal {
             if let Some(input) = super::window_toolbar_mount::native_toolbar_event(event) {
                 self.presentation_tab_input(&input)?;
@@ -2372,7 +2385,7 @@ impl Host {
         &mut self,
         input: &ContentEvent,
     ) -> Result<bool> {
-        if self.open_toolbar().is_some() {
+        if self.presentation_creation_frame().is_none() || self.open_toolbar().is_some() {
             return Ok(false);
         }
         if !self.settings_mgr.is_settings_window
@@ -2550,6 +2563,7 @@ impl Host {
         use tekes_ui_macos_bridge::content_accessibility::{
             ContentAccessibilityOwner, ContentAccessibilitySnapshot,
         };
+        self.presentation_creation_frame()?;
         let grid = self.layout.presentation_creation_grid.as_ref()?;
         (!grid.frame.is_empty()).then_some(())?;
         Some((

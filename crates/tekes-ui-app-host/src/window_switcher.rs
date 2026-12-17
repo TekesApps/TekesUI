@@ -41,7 +41,7 @@ pub(super) struct Item {
 #[derive(Default)]
 pub(super) struct SwitcherState {
     pub(super) items: Vec<Item>,
-    grid: Vec<MenuEntry>,
+    pub(super) grid: Vec<MenuEntry>,
     creation: Vec<MenuEntry>,
     width: f32,
     viewport: Rect,
@@ -254,8 +254,22 @@ impl Host {
     ) -> Vec<ToolbarRegion> {
         vec![ToolbarRegion::new(ComponentId(OWNER), frame)]
     }
+    pub(super) fn retire_presentation_creation_grid(&mut self) {
+        if let Some(mut grid) = self.layout.presentation_creation_grid.take() {
+            grid.host.cancel();
+            grid.host.focus(None, false);
+        }
+        self.layout.presentation_switcher.grid.clear();
+    }
+    pub(super) fn retire_hidden_others_chrome(&mut self) {
+        if let Some(tabs) = &mut self.layout.presentation_tabs {
+            tabs.blur();
+        }
+        self.retire_presentation_creation_grid();
+    }
     pub(super) fn sync_presentation_switcher(&mut self, whole: Rect) -> Result<()> {
         let Some(frame) = self.presentation_switcher_frame() else {
+            self.retire_hidden_others_chrome();
             return Ok(());
         };
         let visible = self.switcher_items();
@@ -485,61 +499,56 @@ impl Host {
                 .map_err(|e| anyhow::anyhow!("overflow popup viewport: {e:?}"))?;
             }
         }
-        if self.layout.presentation_switcher.grid != grid
-            || (!grid.is_empty() && self.layout.presentation_creation_grid.is_none())
+        if grid.is_empty() {
+            self.retire_presentation_creation_grid();
+        } else if self.layout.presentation_switcher.grid != grid
+            || self.layout.presentation_creation_grid.is_none()
         {
-            if !grid.is_empty() {
-                let mut children = Vec::new();
-                let mut bindings = Vec::new();
-                for (index, entry) in grid.iter().enumerate() {
-                    let MenuEntry::Item {
-                        value,
-                        label,
-                        disabled,
-                        ..
-                    } = entry
-                    else {
-                        unreachable!()
-                    };
-                    let (_, _, image, _) =
-                        choices.iter().find(|(id, _, _, _)| id == value).unwrap();
-                    let id = ComponentId(CREATION_GRID_ROOT.0 + 10 + index as u64 * 10);
-                    let mut button = Button::icon_label_with_extensions(
-                        image,
-                        label.clone(),
-                        &self.extension_icons,
-                    )
-                    .map_err(|e| anyhow::anyhow!("creation tile icon: {e:?}"))?
-                    .with_accessible_name(if value.starts_with("open:") {
-                        label.clone()
-                    } else {
-                        format!("Create {label}")
-                    });
-                    button.set_image_position(ButtonImagePosition::Above);
-                    button.set_disabled(*disabled);
-                    children.push(Content::new(id, button));
-                    bindings.push((id, value.clone()));
-                }
-                let mut model = tekes_ui_controls::extended::Grid::new(2);
-                model.gap_x = regular;
-                model.gap_y = regular;
-                let root = Content::new(CREATION_GRID_ROOT, GridContent::new(model, children))
-                    .with_surface("panel")
-                    .map_err(|e| anyhow::anyhow!("creation grid surface: {e:?}"))?;
-                let mut grid_host = ContentHost::new(root)
-                    .map_err(|e| anyhow::anyhow!("creation grid host: {e:?}"))?;
-                grid_host.set_action_events(true);
-                let grid_frame = self
-                    .presentation_creation_grid_rect(whole)
-                    .unwrap_or_default();
-                self.layout.presentation_creation_grid = Some(CreationGrid {
-                    host: grid_host,
-                    choices: bindings,
-                    frame: grid_frame,
-                });
-            } else {
-                self.layout.presentation_creation_grid = None;
+            let mut children = Vec::new();
+            let mut bindings = Vec::new();
+            for (index, entry) in grid.iter().enumerate() {
+                let MenuEntry::Item {
+                    value,
+                    label,
+                    disabled,
+                    ..
+                } = entry
+                else {
+                    unreachable!()
+                };
+                let (_, _, image, _) = choices.iter().find(|(id, _, _, _)| id == value).unwrap();
+                let id = ComponentId(CREATION_GRID_ROOT.0 + 10 + index as u64 * 10);
+                let mut button =
+                    Button::icon_label_with_extensions(image, label.clone(), &self.extension_icons)
+                        .map_err(|e| anyhow::anyhow!("creation tile icon: {e:?}"))?
+                        .with_accessible_name(if value.starts_with("open:") {
+                            label.clone()
+                        } else {
+                            format!("Create {label}")
+                        });
+                button.set_image_position(ButtonImagePosition::Above);
+                button.set_disabled(*disabled);
+                children.push(Content::new(id, button));
+                bindings.push((id, value.clone()));
             }
+            let mut model = tekes_ui_controls::extended::Grid::new(2);
+            model.gap_x = regular;
+            model.gap_y = regular;
+            let root = Content::new(CREATION_GRID_ROOT, GridContent::new(model, children))
+                .with_surface("panel")
+                .map_err(|e| anyhow::anyhow!("creation grid surface: {e:?}"))?;
+            let mut grid_host =
+                ContentHost::new(root).map_err(|e| anyhow::anyhow!("creation grid host: {e:?}"))?;
+            grid_host.set_action_events(true);
+            grid_host.set_reduce_transparency(self.layout.reduce_transparency);
+            let grid_frame = self
+                .presentation_creation_grid_rect(whole)
+                .unwrap_or_default();
+            self.layout.presentation_creation_grid = Some(CreationGrid {
+                host: grid_host,
+                choices: bindings,
+                frame: grid_frame,
+            });
         } else if self.layout.presentation_creation_grid.is_some() {
             let grid_frame = self
                 .presentation_creation_grid_rect(whole)
