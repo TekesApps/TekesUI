@@ -291,15 +291,7 @@ fn command_loading_and_failure_keep_actual_query_tokens_for_cached_and_empty_dat
                         })
                         .unwrap();
                     assert_eq!(q.fill, p.color("transcript-input").unwrap());
-                    assert_eq!(
-                        q.border_color,
-                        p.color(if theme.is_increased() {
-                            "border-focused"
-                        } else {
-                            "accent-outline"
-                        })
-                        .unwrap()
-                    );
+                    assert_eq!(q.border_color, p.color("border-focused").unwrap());
                     assert_eq!(
                         q.border_width,
                         proposal::metric(

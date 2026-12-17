@@ -113,9 +113,14 @@ fn actual_gpu_original_bare_labelled_view_and_mounted_content() {
                                 .unwrap();
                             let id = ComponentId(76);
                             let mut host = ContentHost::new(
-                                Content::new(id, StatusBadgeContent::new(tone, label).unwrap())
-                                    .with_surface(surface)
-                                    .unwrap(),
+                                Content::new(
+                                    id,
+                                    StatusBadgeContent::new(tone, label)
+                                        .unwrap()
+                                        .with_presentation(StatusBadgePresentation::Capsule),
+                                )
+                                .with_surface(surface)
+                                .unwrap(),
                             )
                             .unwrap();
                             let mount = host.semantic_mount(id);
@@ -206,7 +211,9 @@ fn actual_gpu_original_bare_labelled_view_and_mounted_content() {
                             let mut h = ContentHost::new(
                                 Content::new(
                                     ComponentId(1),
-                                    StatusBadgeContent::new(tone, label).unwrap(),
+                                    StatusBadgeContent::new(tone, label)
+                                        .unwrap()
+                                        .with_presentation(StatusBadgePresentation::Capsule),
                                 )
                                 .with_surface(surface)
                                 .unwrap(),

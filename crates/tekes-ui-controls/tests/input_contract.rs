@@ -177,11 +177,7 @@ fn input_states_preserve_draft_selection_geometry_and_editability() {
                                 .color(if surface.error() {
                                     "status-failed"
                                 } else if editing_focus {
-                                    if is_increased {
-                                        "border-focused"
-                                    } else {
-                                        "accent-outline"
-                                    }
+                                    "border-focused"
                                 } else {
                                     proposal::control_boundary("required-input", theme).unwrap()
                                 })

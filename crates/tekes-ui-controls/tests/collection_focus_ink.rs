@@ -118,12 +118,10 @@ fn scene(kind: u8, clip: Option<Rect>, height: f32) -> (Scene, Rect) {
     (scene, frame)
 }
 fn focus(scene: &Scene, frame: Rect) -> (Option<Rect>, bool) {
-    let outset = proposal::metric("stroke", "c-focus-width").unwrap()
-        + proposal::metric("spacing", "c-focus-offset").unwrap();
-    let expected_halo = frame.inset(-outset);
+    let expected_halo = frame.inset(-3.0);
     let expected_crisp = frame.inset(-1.0);
     let accent = tekes_ui_tokens::Palette::from(Theme::LIGHT)
-        .color("accent-outline")
+        .color("border-focused")
         .unwrap();
     let mut clips = vec![None];
     let mut found_halo = None;
@@ -144,7 +142,7 @@ fn focus(scene: &Scene, frame: Rect) -> (Option<Rect>, bool) {
                 last_quad = Some(i);
                 if q.rect == expected_halo
                     && q.fill.a == 0.0
-                    && q.border_width == 3.0
+                    && q.border_width == 2.0
                     && (q.border_color.r - accent.r).abs() < 1e-5
                     && (q.border_color.g - accent.g).abs() < 1e-5
                     && (q.border_color.b - accent.b).abs() < 1e-5

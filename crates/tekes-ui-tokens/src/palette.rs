@@ -204,10 +204,23 @@ impl Palette {
             }
             PaletteSource::Custom(custom) => {
                 let base = proposal::render_color(role, self.theme)?;
-                let resolved = (custom.resolve)(custom.id, role, self.theme).or_else(|| {
-                    compat_custom_alias(role)
-                        .and_then(|alias| (custom.resolve)(custom.id, alias, self.theme))
-                });
+                let mut resolved = None;
+                let mut current = role;
+                for _ in 0..8 {
+                    if let Some(hit) =
+                        (custom.resolve)(custom.id, current, self.theme).or_else(|| {
+                            compat_custom_alias(current)
+                                .and_then(|alias| (custom.resolve)(custom.id, alias, self.theme))
+                        })
+                    {
+                        resolved = Some(hit);
+                        break;
+                    }
+                    let Some(next) = color_alias_target(current) else {
+                        break;
+                    };
+                    current = next;
+                }
                 let mut color = resolved.unwrap_or(base);
                 color.a = base.a;
                 Some(color)
@@ -472,6 +485,42 @@ mod tests {
         assert_eq!(
             Palette::from_accent_rgba(Theme::DARK, Rgba::rgb8(0, 122, 255)),
             Some(Palette::from_accent_seed(Theme::DARK, [0, 122, 255]))
+        );
+    }
+
+    #[test]
+    fn custom_palette_walks_token_alias_chain_and_honors_specific_component_overrides() {
+        fn semantic_status_failed(_id: usize, role: &str, _theme: Theme) -> Option<Rgba> {
+            (role == "status-failed").then(|| Rgba::rgb8(180, 40, 40))
+        }
+        fn specific_dot_override(_id: usize, role: &str, _theme: Theme) -> Option<Rgba> {
+            (role == "c-status-dot-succeeded").then(|| Rgba::rgb8(20, 120, 80))
+        }
+
+        let propagated = Palette::from_custom(
+            Theme::LIGHT,
+            CustomPaletteSource::new(201, "status-failed-override", semantic_status_failed),
+        );
+        assert_eq!(
+            propagated.color("c-status-dot-failed"),
+            Some(Rgba::rgb8(180, 40, 40))
+        );
+        assert_eq!(
+            propagated.color("primary-text"),
+            Palette::from(Theme::LIGHT).color("primary-text")
+        );
+
+        let targeted = Palette::from_custom(
+            Theme::LIGHT,
+            CustomPaletteSource::new(202, "dot-only-override", specific_dot_override),
+        );
+        assert_eq!(
+            targeted.color("c-status-dot-succeeded"),
+            Some(Rgba::rgb8(20, 120, 80))
+        );
+        assert_eq!(
+            targeted.color("primary-text"),
+            Palette::from(Theme::LIGHT).color("primary-text")
         );
     }
 }

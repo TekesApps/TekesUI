@@ -233,11 +233,7 @@ fn number_field_existing_states_use_real_view_tokens_without_changing_the_model(
                         .unwrap()
                 );
                 if state == "focus" {
-                    let focus_ink = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
-                        palette.color("border-focused").unwrap()
-                    } else {
-                        palette.color("accent-outline").unwrap()
-                    };
+                    let focus_ink = palette.color("border-focused").unwrap();
                     assert!(
                         quads.iter().any(|q| q.fill.a == 0.
                             && q.border_width > 0.

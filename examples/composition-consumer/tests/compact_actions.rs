@@ -202,8 +202,7 @@ fn exact_keyboard_focus_ring_is_not_overpainted_by_adjacent_actions() {
         .unwrap();
     let frame = h.get(RELEASE).unwrap().frame();
     let next = h.get(PRESS).unwrap().frame();
-    let bleed = proposal::metric("stroke", "c-focus-width").unwrap()
-        + proposal::metric("spacing", "c-focus-offset").unwrap();
+    let bleed = 3.0;
     let quads = scene
         .primitives()
         .iter()

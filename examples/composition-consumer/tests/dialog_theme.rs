@@ -99,13 +99,7 @@ fn retained_public_dialog_repaints_theme_surface_copy_focus_and_disabled_actions
                 (a.max(b) + 0.05) / (a.min(b) + 0.05)
                     >= if theme.is_increased() { 7. } else { 4.5 }
             );
-            let focus_ink = palette
-                .color(if theme.is_increased() {
-                    "border-focused"
-                } else {
-                    "accent-outline"
-                })
-                .unwrap();
+            let focus_ink = palette.color("border-focused").unwrap();
             let ring = scene.primitives().iter().any(|p| {
                 matches!(p,
                     Primitive::Quad(q) if q.fill.a == 0. && q.border_color == focus_ink

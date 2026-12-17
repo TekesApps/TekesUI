@@ -2114,14 +2114,14 @@ impl TextSurface {
                         theme,
                     )
                 } else {
-                    color("accent-outline", theme)
+                    color("border-focused", theme)
                 };
-                let halo_w = crate::paint::FOCUS_HALO_WIDTH;
+                let halo_w = crate::paint::focus_halo_width();
                 let halo_ink = tekes_ui_tokens::Rgba::new(
                     edge.r,
                     edge.g,
                     edge.b,
-                    edge.a * crate::paint::FOCUS_HALO_ALPHA,
+                    edge.a * crate::paint::focus_halo_alpha(),
                 );
                 scene.push_quad(
                     Quad::new(
@@ -2418,7 +2418,7 @@ mod tests {
                                 .expect("Field input Surface packet");
                             let expected_border = if editing_focus && !error {
                                 if normal_halo {
-                                    color("accent-outline", theme.into())
+                                    color("border-focused", theme.into())
                                 } else {
                                     input_packet.focus.expect("input focus ink")
                                 }

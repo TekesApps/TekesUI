@@ -412,7 +412,7 @@ fn toolbar_icon_menu_trigger_keeps_keyboard_focus_without_focus_border() {
         "the focused trigger is arranged and its Button background is painted"
     );
     let focus_color = tekes_ui_tokens::Palette::from(Theme::LIGHT)
-        .color("accent-outline")
+        .color("border-focused")
         .unwrap();
     assert!(
         !focused.primitives().iter().any(|primitive| matches!(

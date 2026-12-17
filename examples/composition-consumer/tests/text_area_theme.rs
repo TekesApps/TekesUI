@@ -30,13 +30,7 @@ fn assert_input(scene: &Scene, frame: Rect, palette: Palette, backing: f32) -> u
     );
     assert_eq!(
         ground.border_color,
-        palette
-            .color(if palette.theme.is_increased() {
-                "border-focused"
-            } else {
-                "accent-outline"
-            })
-            .unwrap()
+        palette.color("border-focused").unwrap()
     );
     let inks: Vec<_> = scene.primitives()[index + 1..]
         .iter()
@@ -149,12 +143,12 @@ fn has_attached_focus(scene: &Scene, frame: Rect, palette: Palette) -> bool {
                 Primitive::Quad(q)
                     if q.rect == frame
                         && q.border_width == proposal::metric("stroke", "stroke-rule").unwrap()
-                        && q.border_color == palette.color("accent-outline").unwrap()
+                        && q.border_color == palette.color("border-focused").unwrap()
             )
         });
         assert_eq!(
             has_halo, has_crisp,
-            "standard-theme Field focus paints a 3pt soft outer halo iff crisp focus border is active"
+            "standard-theme Field focus paints a 2pt soft outer halo iff crisp focus border is active"
         );
         has_crisp
     }

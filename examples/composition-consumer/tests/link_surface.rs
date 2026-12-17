@@ -90,7 +90,7 @@ fn original_view_and_painter_resolve_one_complete_packet_on_every_parent() {
                         let expected_focus = if theme.is_increased() {
                             packet.focus
                         } else {
-                            p.color("accent-outline")
+                            p.color("border-focused")
                         };
                         assert!(s.primitives().iter().any(|q|matches!(q,Primitive::Quad(q)if Some(q.border_color)==expected_focus&&q.border_width>0.)));
                     }

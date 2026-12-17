@@ -3,7 +3,9 @@
 #[path = "support/coretext.rs"]
 mod coretext;
 use tekes_ui_controls::{
-    composition::{ComponentId, Content, ContentHost, ContentRole, StatusBadgeContent},
+    composition::{
+        ComponentId, Content, ContentHost, ContentRole, StatusBadgeContent, StatusBadgePresentation,
+    },
     extended::StatusBadge,
 };
 use tekes_ui_scene::{CornerRadii, Primitive, Quad, Rect, Scene};
@@ -21,7 +23,9 @@ fn status_badge_retained_themes_preserve_tone_solid_label_contrast_and_passivity
     const BADGE: ComponentId = ComponentId(125_003);
     let mut host = ContentHost::new(Content::new(
         BADGE,
-        StatusBadgeContent::new(StatusBadge::Info, "Info").unwrap(),
+        StatusBadgeContent::new(StatusBadge::Info, "Info")
+            .unwrap()
+            .with_presentation(StatusBadgePresentation::Capsule),
     ))
     .unwrap();
     let mut text = coretext::Text::new(1.);

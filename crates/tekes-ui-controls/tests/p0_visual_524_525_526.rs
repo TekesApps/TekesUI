@@ -669,11 +669,7 @@ fn issue_526_embedded_content_delegated_focus_and_standalone_concentric_focus() 
         host.render(&mut scene, &mut text, frame, frame, palette)
             .expect("render");
         let panel_radius = proposal::metric("radius", "radius-panel").unwrap();
-        let focus_ink = if theme.contrast == Contrast::Increased {
-            palette.color("border-focused").unwrap()
-        } else {
-            palette.color("accent-outline").unwrap()
-        };
+        let focus_ink = palette.color("border-focused").unwrap();
         let expected_outset = if theme.contrast == Contrast::Increased {
             4.0
         } else {
@@ -744,11 +740,7 @@ fn issue_526_embedded_content_delegated_focus_and_standalone_concentric_focus() 
         standalone_host
             .render(&mut scene, &mut text, content_rect, content_rect, palette)
             .expect("render");
-        let focus_ink = if theme.contrast == Contrast::Increased {
-            palette.color("border-focused").unwrap()
-        } else {
-            palette.color("accent-outline").unwrap()
-        };
+        let focus_ink = palette.color("border-focused").unwrap();
         let expected_outset = if theme.contrast == Contrast::Increased {
             4.0
         } else {
@@ -837,18 +829,18 @@ fn issue_526_input_resting_border_rebalance_and_accent_focus_halo_vs_ic() {
                 2,
                 "Normal focused field paints outer accent halo + 1pt crisp border"
             );
-            let accent = palette.color("accent-outline").unwrap();
+            let accent = palette.color("border-focused").unwrap();
             let halo = quads[0];
             let border = quads[1];
             assert_eq!(halo.fill.a, 0.0);
-            assert_eq!(halo.rect, frame.inset(-3.0));
-            assert_eq!(halo.border_width, 3.0);
+            assert_eq!(halo.rect, frame.inset(-2.0));
+            assert_eq!(halo.border_width, 2.0);
             assert!((halo.border_color.r - accent.r).abs() < 1e-5);
             assert!((halo.border_color.g - accent.g).abs() < 1e-5);
             assert!((halo.border_color.b - accent.b).abs() < 1e-5);
             assert!(
-                (0.35..=0.45).contains(&halo.border_color.a),
-                "Normal focus halo alpha {:.2} outside 0.35..=0.45",
+                (0.12..=0.16).contains(&halo.border_color.a),
+                "Normal focus halo alpha {:.2} outside 0.12..=0.16",
                 halo.border_color.a
             );
             assert_eq!(border.rect, frame);

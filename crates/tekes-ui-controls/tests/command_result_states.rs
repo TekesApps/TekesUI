@@ -195,12 +195,10 @@ fn command_results_use_the_production_query_and_menu_without_button_selected_pai
                         .unwrap();
                     assert_eq!(query_quad.fill, palette.color("transcript-input").unwrap());
                     let is_increased = theme.contrast == tekes_ui_tokens::Contrast::Increased;
-                    let boundary = if is_increased {
-                        "border-focused"
-                    } else {
-                        "accent-outline"
-                    };
-                    assert_eq!(query_quad.border_color, palette.color(boundary).unwrap());
+                    assert_eq!(
+                        query_quad.border_color,
+                        palette.color("border-focused").unwrap()
+                    );
                     assert_eq!(
                         query_quad.border_width,
                         if is_increased {

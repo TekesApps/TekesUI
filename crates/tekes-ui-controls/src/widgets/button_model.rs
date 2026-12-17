@@ -37,7 +37,7 @@ pub struct ButtonModel {
     // Effective parent Surface supplied by the original feedback View.
     pub(super) surface: Option<&'static str>,
     // Menu/Tab selection uses fill; ordinary actions retain their own boundary.
-    pub(super) selection_fill_only: bool,
+    pub(crate) selection_fill_only: bool,
     pub(crate) corner_radii: Option<CornerRadii>,
     pub(crate) transparent_rest: bool,
     pub(crate) horizontal_inset_override: Option<(f32, f32)>,

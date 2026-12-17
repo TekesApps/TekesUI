@@ -145,13 +145,7 @@ fn tabs_same_instance_repaints_selection_interaction_and_real_text_in_all_themes
         assert!(tabs.focus(1, true));
         let (scene, layout) = render(&mut tabs, &mut text, theme);
         assert_item(&scene, &layout, 1, palette, "selected", true);
-        let focus_ink = palette
-            .color(if theme.is_increased() {
-                "border-focused"
-            } else {
-                "accent-outline"
-            })
-            .unwrap();
+        let focus_ink = palette.color("border-focused").unwrap();
         assert!(scene.primitives().iter().any(|p| matches!(p,
             Primitive::Quad(q) if q.fill.a == 0. && q.border_width > 0.
                 && q.border_color == focus_ink)));

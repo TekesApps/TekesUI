@@ -156,13 +156,7 @@ fn text_surface_retained_themes_preserve_readonly_source_selection_copy_and_real
             initial = Some((surface.outer(), surface.inner()));
         }
         assert_readonly_scene(&scene, &surface, palette, text.backing);
-        let focus_ink = palette
-            .color(if theme.is_increased() {
-                "border-focused"
-            } else {
-                "accent-outline"
-            })
-            .unwrap();
+        let focus_ink = palette.color("border-focused").unwrap();
         let focus_width = proposal::metric(
             "stroke",
             if theme.is_increased() {

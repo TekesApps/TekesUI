@@ -166,13 +166,7 @@ fn breadcrumb_same_instance_theme_states_keep_navigation_and_readable_actual_gly
                 "{state} keyboard focus must paint separately"
             );
             if focused {
-                let focus_ink = palette
-                    .color(if theme.is_increased() {
-                        "border-focused"
-                    } else {
-                        "accent-outline"
-                    })
-                    .unwrap();
+                let focus_ink = palette.color("border-focused").unwrap();
                 assert!(scene.primitives().iter().any(|p| matches!(p, Primitive::Quad(q) if q.border_width > 0. && q.border_color == focus_ink)), "actual focus border token");
             }
             for (index, expected) in [(0, active_ink), (2, current_ink)] {

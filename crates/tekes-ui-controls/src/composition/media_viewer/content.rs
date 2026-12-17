@@ -1181,15 +1181,16 @@ mod tests {
             witness,
             "required witness is the full AA coverage domain"
         );
+        let expected_halo_rect =
+            target.inset(-(crate::paint::FOCUS_CRISP_WIDTH + crate::paint::FOCUS_HALO_WIDTH));
         assert!(
             scene.primitives().iter().any(|p| matches!(
                 p,
                 tekes_ui_scene::Primitive::Quad(q)
-                    if q.rect == witness.inset(metrics.antialias_guard)
-                        && (q.border_width == crate::paint::FOCUS_HALO_WIDTH
-                            || q.border_width == metrics.width)
+                    if (q.rect == expected_halo_rect && q.border_width == crate::paint::FOCUS_HALO_WIDTH)
+                        || (q.rect == witness.inset(metrics.antialias_guard) && q.border_width == metrics.width)
             )),
-            "the original ring's actual outer quad must use this same coverage witness"
+            "the original ring's actual outer quad must fit within this same coverage witness"
         );
         assert!(
             scene.primitives().iter().any(|p| matches!(

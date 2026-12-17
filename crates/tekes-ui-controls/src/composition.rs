@@ -119,7 +119,7 @@ use button::{action_child_theme, measure_action_slot, resolve_action_slot};
 mod content_reading;
 mod content_reveal;
 mod status_badge;
-pub use status_badge::{BadgeContent, StatusBadgeContent};
+pub use status_badge::{BadgeContent, StatusBadgeContent, StatusBadgePresentation};
 mod separator;
 pub use separator::SeparatorContent;
 mod skeleton;
@@ -209,6 +209,13 @@ pub use toolbar_host::{
     ToolbarGroupOverflow, ToolbarHost, ToolbarInvocation, ToolbarRegion, ToolbarRegionScope,
     ToolbarRegistration, ToolbarSemanticNode, ToolbarWindowEdge, toolbar_commands,
 };
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FocusModality {
+    #[default]
+    Pointer,
+    Keyboard,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ComponentId(pub u64);
@@ -632,6 +639,14 @@ pub trait Component: Debug + Any {
     }
     fn focus_boundary_visible(&self) -> bool {
         self.focus_decoration_above_siblings()
+    }
+    /// Whether this component explicitly delegates its focus boundary to an
+    /// enclosing `PanelContent` (e.g., an embedded `Content` editor with
+    /// `delegate_focus_ring(true)`). Kept distinct from `focus_boundary_visible()`
+    /// so self-painting controls like `Button` never double-paint on both
+    /// themselves and an ancestor `PanelContent`.
+    fn delegates_focus_boundary_to_panel(&self) -> bool {
+        false
     }
 
     /// Pure positive translation capability for the most recent valid arrange.

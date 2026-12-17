@@ -248,7 +248,7 @@ fn window_margin_preserves_complete_link_focus_only_with_the_actual_window_clip(
     let viewport = Rect::new(0., 0., 720., 640.);
     let allocation = Rect::new(16., 16., 688., 608.);
     let focus = tekes_ui_tokens::Palette::from(Theme::LIGHT)
-        .color("accent-outline")
+        .color("border-focused")
         .unwrap();
     for (clip, expected_clipped) in [(allocation, true), (viewport, false)] {
         let mut h = build().unwrap();

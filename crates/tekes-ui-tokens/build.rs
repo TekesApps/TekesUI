@@ -139,7 +139,8 @@ fn main() {
     let theme_instances: serde_json::Value =
         serde_json::from_slice(&fs::read(&theme_manifest).expect("read verified Theme instances"))
             .expect("parse verified Theme instances");
-    let theme_source = compile_theme_definition_colors(&theme_instances);
+    let mut theme_source = compile_theme_definition_colors(&theme_instances);
+    theme_source.push_str(&compile_color_alias_table(&text));
     fs::write(out_dir.join("theme_definition_colors.rs"), theme_source)
         .expect("write compiled Theme-definition color table");
     let surface_rules =
@@ -217,4 +218,23 @@ fn compile_theme_definition_colors(instances: &serde_json::Value) -> String {
     colors.push_str("_ => return None, }) }\n");
     definitions.push_str(&colors);
     definitions
+}
+
+fn compile_color_alias_table(tokens_text: &str) -> String {
+    let doc: serde_json::Value =
+        serde_json::from_str(tokens_text).expect("parse merged token JSON for color aliases");
+    let mut out = String::from(
+        "fn color_alias_target(role: &str) -> Option<&'static str> {\n    Some(match role {\n",
+    );
+    if let Some(entries) = doc["proposal"]["tokens"]["color"]["tokens"].as_array() {
+        for entry in entries {
+            if let (Some(name), Some(value)) = (entry["name"].as_str(), entry["value"].as_str())
+                && let Some(target) = value.strip_prefix('{').and_then(|s| s.strip_suffix('}'))
+            {
+                out.push_str(&format!("        {name:?} => {target:?},\n"));
+            }
+        }
+    }
+    out.push_str("        _ => return None,\n    })\n}\n");
+    out
 }

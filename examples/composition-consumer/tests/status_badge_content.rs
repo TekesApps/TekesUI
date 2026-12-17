@@ -103,9 +103,14 @@ fn four_tones_complete_packets_original_geometry_and_label_measurement() {
                             )
                             .unwrap();
                             let mut host = ContentHost::new(
-                                Content::new(BAR, StatusBadgeContent::new(tone, label).unwrap())
-                                    .with_surface(surface)
-                                    .unwrap(),
+                                Content::new(
+                                    BAR,
+                                    StatusBadgeContent::new(tone, label)
+                                        .unwrap()
+                                        .with_presentation(StatusBadgePresentation::Capsule),
+                                )
+                                .with_surface(surface)
+                                .unwrap(),
                             )
                             .unwrap();
                             let mut actual = Scene::new();
@@ -144,7 +149,9 @@ fn four_tones_complete_packets_original_geometry_and_label_measurement() {
 #[test]
 fn status_badge_content_has_intrinsic_capsule_bounds_inside_unbounded_scroll_content() {
     let mut t = coretext::Text::new(1.);
-    let mut badge = StatusBadgeContent::new(StatusBadge::Info, "Info").unwrap();
+    let mut badge = StatusBadgeContent::new(StatusBadge::Info, "Info")
+        .unwrap()
+        .with_presentation(StatusBadgePresentation::Capsule);
     let unbounded = badge.measure(&mut t, Size::new(360., 1e8)).size;
     assert!(unbounded.width > 0. && unbounded.width < 360.);
     assert!(
@@ -168,7 +175,9 @@ fn status_badge_content_has_intrinsic_capsule_bounds_inside_unbounded_scroll_con
             ComponentId(701),
             vec![Content::new(
                 BAR,
-                StatusBadgeContent::new(StatusBadge::Running, "Running").unwrap(),
+                StatusBadgeContent::new(StatusBadge::Running, "Running")
+                    .unwrap()
+                    .with_presentation(StatusBadgePresentation::Capsule),
             )],
         ),
     ))
@@ -455,7 +464,9 @@ fn surface_inheritance_explicit_clear_and_solid_ink_ignore_decorative_overrides(
         }
     }
     // Direct original Component contract receives decorative ink as an action child.
-    let mut c = StatusBadgeContent::new(StatusBadge::Info, "Info").unwrap();
+    let mut c = StatusBadgeContent::new(StatusBadge::Info, "Info")
+        .unwrap()
+        .with_presentation(StatusBadgePresentation::Capsule);
     let theme = ContentTheme::from(Palette::from(Theme::LIGHT))
         .with_foreground(Some(tekes_ui_tokens::Rgba::new(1., 0., 0., 1.)));
     // This main API exposes foreground only; historical icon_foreground coverage

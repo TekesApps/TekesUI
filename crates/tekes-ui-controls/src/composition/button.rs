@@ -105,6 +105,7 @@ pub struct Button {
     help_revision: u64,
     toolbar_presentation: bool,
     transparent_chrome: bool,
+    fill_width: bool,
     toolbar_icon_slot: bool,
     capsule_segment: Option<CapsuleSegmentSpec>,
 }
@@ -129,6 +130,7 @@ impl Button {
             help_revision: 0,
             toolbar_presentation: false,
             transparent_chrome: false,
+            fill_width: false,
             toolbar_icon_slot: false,
             capsule_segment: None,
         };
@@ -222,6 +224,8 @@ impl Button {
         let borderless_quiet_leading = variant == ButtonVariant::Quiet
             && self.content_alignment == MainAxisDistribution::Start
             && self.button.frame_policy == crate::ButtonFramePolicy::Minimum
+            && !self.fill_width
+            && !self.button.selection_fill_only
             && !self.toolbar_presentation
             && !self.toolbar_icon_slot
             && self.capsule_segment.is_none();
@@ -593,6 +597,19 @@ impl Button {
     pub fn set_chrome_height(&mut self, height: Option<f32>) {
         self.button.chrome_height = height;
     }
+    pub fn fills_width(&self) -> bool {
+        self.fill_width
+    }
+    pub fn with_fill_width(mut self, fill: bool) -> Self {
+        self.set_fill_width(fill);
+        self
+    }
+    pub fn set_fill_width(&mut self, fill: bool) {
+        if self.fill_width != fill {
+            self.fill_width = fill;
+            self.measured = Size::default();
+        }
+    }
     fn name(&self) -> &str {
         self.accessible_name.as_deref().unwrap_or(&self.label)
     }
@@ -801,23 +818,31 @@ impl Button {
             return MeasuredChild::new(self.toolbar_icon_size(text, self.measured, available));
         }
         if self.button.frame_policy == crate::ButtonFramePolicy::Exact {
-            return MeasuredChild::new(if let Some(inset) = self.leading_content_inset {
+            let mut size = if let Some(inset) = self.leading_content_inset {
                 Size::new(
                     (inset.max(0.) + self.measured.width).min(available.width),
                     self.measured.height,
                 )
             } else {
                 self.measured
-            });
+            };
+            if self.fill_width && available.width.is_finite() && available.width > 0.0 {
+                size.width = available.width.max(size.width);
+            }
+            return MeasuredChild::new(size);
         }
-        MeasuredChild::new(ButtonModel::measure_content_with_insets(
+        let mut size = ButtonModel::measure_content_with_insets(
             text,
             self.measured,
             available.width,
             ButtonSize::Body,
             proposal::TextRole::UiBody,
             insets,
-        ))
+        );
+        if self.fill_width && available.width.is_finite() && available.width > 0.0 {
+            size.width = available.width.max(size.width);
+        }
+        MeasuredChild::new(size)
     }
 }
 impl Button {
@@ -1004,7 +1029,10 @@ impl Component for Button {
         let variant = self.presentation_variant();
         if self.toolbar_presentation || variant == ButtonVariant::Toolbar {
             self.button.set_surface("toolbar");
-        } else if theme.surface_declared || self.transparent_chrome {
+        } else if theme.surface_declared
+            || self.transparent_chrome
+            || (self.fill_width && variant == ButtonVariant::Quiet)
+        {
             self.button.set_surface(theme.surface());
         } else {
             // Reused owners return to the original variant default after a
@@ -1016,6 +1044,10 @@ impl Component for Button {
         let effective_insets = self.effective_horizontal_insets(text);
         if prev_insets.is_none() && effective_insets.is_some() {
             self.button.set_horizontal_inset_override(effective_insets);
+        }
+        let prev_transparent_rest = self.button.transparent_rest;
+        if self.fill_width && variant == ButtonVariant::Quiet {
+            self.button.set_transparent_rest(true);
         }
         if self.image.is_none()
             && self.icon.is_none()
@@ -1050,6 +1082,7 @@ impl Component for Button {
                 if suppress_focus_ink && self.button.state.focused {
                     self.button.state.focus_visible = focus_visible;
                 }
+                self.button.set_transparent_rest(prev_transparent_rest);
                 self.button.set_horizontal_inset_override(prev_insets);
                 return;
             }
@@ -1064,6 +1097,7 @@ impl Component for Button {
             theme.palette,
             variant,
         );
+        self.button.set_transparent_rest(prev_transparent_rest);
         self.button.set_horizontal_inset_override(prev_insets);
         if !self.content.is_empty() {
             return;

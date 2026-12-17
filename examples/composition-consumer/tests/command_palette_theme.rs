@@ -159,13 +159,7 @@ fn command_palette_same_instance_preserves_query_and_active_candidate_across_the
                 proposal::metric("radius", "radius-input").unwrap()
             )
         );
-        let expected_focus_color = palette
-            .color(if theme.is_increased() {
-                "border-focused"
-            } else {
-                "accent-outline"
-            })
-            .unwrap();
+        let expected_focus_color = palette.color("border-focused").unwrap();
         let expected_focus_width = proposal::metric(
             "stroke",
             if theme.is_increased() {
@@ -295,13 +289,7 @@ fn command_palette_disabled_closes_its_popup_and_suppresses_trigger_focus_in_all
             ),
             true,
         );
-        let trigger_focus = palette
-            .color(if theme.is_increased() {
-                "border-focused"
-            } else {
-                "accent-outline"
-            })
-            .unwrap();
+        let trigger_focus = palette.color("border-focused").unwrap();
         assert!(
             scene
                 .primitives()

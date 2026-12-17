@@ -60,13 +60,7 @@ fn public_select_validation_uses_shared_boundary_and_empty_choices_have_no_menu(
             let scene = paint(&mut view, &mut model, &labels);
             let role = proposal::control_boundary("error", theme).unwrap();
             assert!(scene.primitives().iter().any(|p| matches!(p,tekes_ui_scene::Primitive::Quad(q) if q.rect==frame && q.border_color==palette.color(role).unwrap())));
-            let focus_ink = palette
-                .color(if theme.is_increased() {
-                    "border-focused"
-                } else {
-                    "accent-outline"
-                })
-                .unwrap();
+            let focus_ink = palette.color("border-focused").unwrap();
             assert!(scene.primitives().iter().any(|p| matches!(p,tekes_ui_scene::Primitive::Quad(q) if q.fill.a==0. && q.border_color==focus_ink)),"validation and keyboard focus remain independent");
             view.key(ControlKey::Enter, true, &mut model);
             paint(&mut view, &mut model, &labels);
@@ -219,7 +213,7 @@ fn public_select_trigger_dismissal_does_not_require_a_host_blur_workaround() {
     assert_eq!(model.selected, 1);
     assert!(!model.menu.open);
     let scene = render(&mut view, &mut model);
-    assert!(scene.primitives().iter().any(|p| matches!(p, tekes_ui_scene::Primitive::Quad(q) if q.fill.a == 0. && q.border_color == proposal::render_color("accent-outline", Theme::LIGHT).unwrap())), "public View restores keyboard focus without a host workaround");
+    assert!(scene.primitives().iter().any(|p| matches!(p, tekes_ui_scene::Primitive::Quad(q) if q.fill.a == 0. && q.border_color == proposal::render_color("border-focused", Theme::LIGHT).unwrap())), "public View restores keyboard focus without a host workaround");
 }
 
 #[test]
@@ -731,13 +725,7 @@ fn consumer_defined_popover_owns_one_real_tree_with_layout_edit_focus_and_exit()
                 } else {
                     1.0
                 };
-                let focus_ink = palette
-                    .color(if theme.is_increased() {
-                        "border-focused"
-                    } else {
-                        "accent-outline"
-                    })
-                    .unwrap();
+                let focus_ink = palette.color("border-focused").unwrap();
                 let ring_frame = fixture
                     .host
                     .get(p::SWITCH)

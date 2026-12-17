@@ -103,7 +103,7 @@
       "boundary_role": "required-input",
       "error_boundary_role": "error",
       "fill": "input-surface",
-      "focus": "In normal light/dark themes, Field focus paints a 1pt crisp accent stroke (accent-outline, or status-failed on error) plus a 3pt translucent accent outer halo (~38% alpha); in increased-contrast themes (light-ic/dark-ic), Field focus retains a single-edge 2pt opaque border-focused ring (status-failed on error). Content presentation supports opt-in container-delegated focus (suppressing the inner square box when an ancestor card owns focus) and concentric rounded focus clearance when painting its own ring, matching crates/tekes-ui-controls/src/text_surface.rs.",
+      "focus": "In normal light/dark themes, Field focus paints a 1pt crisp neutral stroke (border-focused, or status-failed on error) plus a 2pt translucent neutral outer halo (~14% alpha); in increased-contrast themes (light-ic/dark-ic), Field focus retains a single-edge 2pt opaque border-focused ring (status-failed on error). Content presentation supports opt-in container-delegated focus (suppressing the inner square box when an ancestor card owns focus) and concentric rounded focus clearance when painting its own ring, matching crates/tekes-ui-controls/src/text_surface.rs.",
       "hover_pressed_overrides": false,
       "motion": "none; no Button wash, tint, border substitution, scaling or press animation",
       "radius": "radius-input",

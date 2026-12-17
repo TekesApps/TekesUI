@@ -396,22 +396,26 @@ pub(crate) fn decorative_border(theme: impl Into<Palette>, backing_scale: f32) -
     (width, color(theme, "separator"))
 }
 pub(crate) const FOCUS_CRISP_WIDTH: f32 = 1.0;
-pub(crate) const FOCUS_HALO_WIDTH: f32 = 3.0;
-pub(crate) const FOCUS_HALO_ALPHA: f32 = 0.38;
+pub(crate) const FOCUS_HALO_WIDTH: f32 = 2.0;
+pub(crate) const FOCUS_HALO_ALPHA: f32 = 0.14;
 
-/// Primary focus stroke color for the current theme: brand-derived `accent-outline`
-/// in ordinary light/dark themes, and high-contrast `border-focused` in `*-ic` themes.
+pub(crate) fn focus_halo_width() -> f32 {
+    metric("stroke", "c-focus-width", FOCUS_HALO_WIDTH)
+}
+
+pub(crate) fn focus_halo_alpha() -> f32 {
+    metric("opacity", "alpha-soft", FOCUS_HALO_ALPHA)
+}
+
+/// Primary focus stroke color for the current theme: neutral `border-focused`
+/// across ordinary and increased-contrast themes.
 pub(crate) fn focus_ring_ink(palette: Palette) -> Rgba {
-    if palette.theme.contrast == tekes_ui_tokens::Contrast::Increased {
-        color(palette, "border-focused")
-    } else {
-        color(palette, "accent-outline")
-    }
+    color(palette, "border-focused")
 }
 
 /// Independent keyboard/editing focus ring.
-/// - In normal light/dark themes: paints a crisp 1pt accent stroke (`accent-outline`)
-///   surrounded by a soft 3pt translucent accent halo (~38% alpha), staying within the
+/// - In normal light/dark themes: paints a crisp 1pt neutral stroke (`border-focused`)
+///   surrounded by a soft 2pt translucent neutral halo (~14% alpha), well within the
 ///   4pt `FocusRingMetrics::outset()` budget.
 /// - In increased-contrast themes (`*-ic`): paints the strict 2pt opaque `border-focused`
 ///   ring at `rect.inset(-4.0)`.
@@ -442,18 +446,19 @@ pub(crate) fn focus_halo_with_radii(
     radii: CornerRadii,
 ) {
     let expand = |r: f32, outset: f32| if r > 0.0 { r + outset } else { 0.0 };
-    let halo_outset = FOCUS_CRISP_WIDTH + FOCUS_HALO_WIDTH;
+    let halo_w = focus_halo_width();
+    let halo_outset = FOCUS_CRISP_WIDTH + halo_w;
     let halo_radii = CornerRadii {
         top_left: expand(radii.top_left, halo_outset),
         top_right: expand(radii.top_right, halo_outset),
         bottom_right: expand(radii.bottom_right, halo_outset),
         bottom_left: expand(radii.bottom_left, halo_outset),
     };
-    let halo_ink = Rgba::new(accent.r, accent.g, accent.b, accent.a * FOCUS_HALO_ALPHA);
+    let halo_ink = Rgba::new(accent.r, accent.g, accent.b, accent.a * focus_halo_alpha());
     scene.push_quad(
         Quad::new(rect.inset(-halo_outset), Rgba::new(0., 0., 0., 0.))
             .with_corner_radii(halo_radii)
-            .with_border(FOCUS_HALO_WIDTH, halo_ink),
+            .with_border(halo_w, halo_ink),
     );
     let crisp_radii = CornerRadii {
         top_left: expand(radii.top_left, FOCUS_CRISP_WIDTH),
@@ -1790,15 +1795,20 @@ mod focus_tests {
                         assert_eq!(quads.len(), 3);
                         let halo = quads[1];
                         let crisp = quads[2];
-                        let accent = color(palette, "accent-outline");
+                        let focus_ink = color(palette, "border-focused");
                         assert_eq!(halo.fill.a, 0.);
-                        assert_eq!(halo.rect, frame.inset(-4.));
+                        assert_eq!(
+                            halo.rect,
+                            frame.inset(-(FOCUS_CRISP_WIDTH + FOCUS_HALO_WIDTH))
+                        );
                         assert_eq!(halo.border_width, FOCUS_HALO_WIDTH);
-                        assert!((halo.border_color.a - accent.a * FOCUS_HALO_ALPHA).abs() < 1e-5);
+                        assert!(
+                            (halo.border_color.a - focus_ink.a * FOCUS_HALO_ALPHA).abs() < 1e-5
+                        );
                         assert_eq!(crisp.fill.a, 0.);
                         assert_eq!(crisp.rect, frame.inset(-1.));
                         assert_eq!(crisp.border_width, FOCUS_CRISP_WIDTH);
-                        assert_eq!(crisp.border_color, accent);
+                        assert_eq!(crisp.border_color, focus_ink);
                     }
                 }
             }
