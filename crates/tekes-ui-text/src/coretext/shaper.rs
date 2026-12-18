@@ -839,6 +839,22 @@ impl CoreTextShaper {
         spans: &[Range<usize>],
         options: &ShapeOptions,
     ) -> Option<Paragraph> {
+        let styled: Vec<_> = spans
+            .iter()
+            .map(|span| (span.clone(), alternate.clone()))
+            .collect();
+        self.shape_with_styled_spans(text, base, &styled, options)
+    }
+
+    /// Shape a paragraph with per-span `TextStyle` overrides on complete UTF-16 spans.
+    /// Reject out-of-bounds or split grapheme ranges before entering CoreText.
+    pub fn shape_with_styled_spans(
+        &mut self,
+        text: &str,
+        base: &TextStyle,
+        spans: &[(Range<usize>, TextStyle)],
+        options: &ShapeOptions,
+    ) -> Option<Paragraph> {
         let prepared = &mut self.prepare(text, base);
         let boundary = |i: usize| {
             i == prepared.typeset.utf16_len
@@ -846,14 +862,22 @@ impl CoreTextShaper {
         };
         if spans
             .iter()
-            .any(|span| span.is_empty() || !boundary(span.start) || !boundary(span.end))
+            .any(|(span, _)| span.is_empty() || !boundary(span.start) || !boundary(span.end))
         {
             return None;
         }
-        let font = self.fonts.create_font(alternate);
-        let alternate_font: &CTFont = &font;
-        let alternate_mono = font_is_monospace(alternate_font);
-        for span in spans {
+        let mut fonts_cache: Vec<(&TextStyle, objc2_core_foundation::CFRetained<CTFont>, bool)> =
+            Vec::new();
+        for (span, style) in spans {
+            let pos = if let Some(pos) = fonts_cache.iter().position(|(s, _, _)| *s == style) {
+                pos
+            } else {
+                let font = self.fonts.create_font(style);
+                let mono = font_is_monospace(&font);
+                fonts_cache.push((style, font, mono));
+                fonts_cache.len() - 1
+            };
+            let (_, font, is_mono) = &fonts_cache[pos];
             // SAFETY: the checked ranges are inside this attributed string and
             // the alternate CTFont is retained while installing attributes.
             unsafe {
@@ -861,9 +885,9 @@ impl CoreTextShaper {
                     Some(&prepared.typeset.attributed),
                     cf_range(span),
                     Some(kCTFontAttributeName),
-                    Some(alternate_font.as_ref()),
+                    Some(font.as_ref()),
                 );
-                if alternate_mono {
+                if *is_mono {
                     CFMutableAttributedString::remove_attribute(
                         Some(&prepared.typeset.attributed),
                         cf_range(span),

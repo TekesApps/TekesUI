@@ -137,6 +137,18 @@ impl tekes_ui_controls::TextSurfaceHost for Text {
             .shape_styled_runs(text, style, alternate, spans, minimum_line_height, width)
     }
 
+    fn shape_styled_span_runs(
+        &mut self,
+        text: &str,
+        style: &tekes_ui_text::TextStyle,
+        spans: &[(std::ops::Range<usize>, tekes_ui_text::TextStyle)],
+        minimum_line_height: f32,
+        width: Option<f32>,
+    ) -> Option<Rc<tekes_ui_text::Paragraph>> {
+        self.0
+            .shape_styled_span_runs(text, style, spans, minimum_line_height, width)
+    }
+
     fn shape_styled_surface(
         &mut self,
         text: &str,

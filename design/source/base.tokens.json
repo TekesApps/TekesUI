@@ -903,6 +903,81 @@
         "value": "{control-checked-mark}"
       },
       {
+        "name": "p-switch-off-ground",
+        "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+        "value": {
+          "dark": "#3A3A3A",
+          "dark-ic": "#3C3C37",
+          "light": "#D4D4D4",
+          "light-ic": "#D0CEC8"
+        }
+      },
+      {
+        "name": "c-switch-off-ground",
+        "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+        "value": "{p-switch-off-ground}"
+      },
+      {
+        "name": "p-switch-off-hover",
+        "usage": "Switch 未选中轨道悬停底色",
+        "value": {
+          "dark": "#464646",
+          "dark-ic": "#464640",
+          "light": "#C7C7C7",
+          "light-ic": "#C4C2BC"
+        }
+      },
+      {
+        "name": "c-switch-off-hover",
+        "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+        "value": "{p-switch-off-hover}"
+      },
+      {
+        "name": "p-switch-off-pressed",
+        "usage": "Switch 未选中轨道按压底色",
+        "value": {
+          "dark": "#525252",
+          "dark-ic": "#50504A",
+          "light": "#BABABA",
+          "light-ic": "#B8B6B0"
+        }
+      },
+      {
+        "name": "c-switch-off-pressed",
+        "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+        "value": "{p-switch-off-pressed}"
+      },
+      {
+        "name": "p-switch-off-thumb",
+        "usage": "Switch 未选中滑块实体白圆点填充",
+        "value": {
+          "dark": "#E8E8E8",
+          "dark-ic": "#F2F2EE",
+          "light": "#FFFFFF",
+          "light-ic": "#FFFFFF"
+        }
+      },
+      {
+        "name": "c-switch-off-thumb",
+        "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+        "value": "{p-switch-off-thumb}"
+      },
+      {
+        "name": "p-switch-off-ink",
+        "usage": "Switch 未选中滑块对比前景色",
+        "value": {
+          "dark": "#141414",
+          "dark-ic": "#000000",
+          "light": "#141414",
+          "light-ic": "#000000"
+        }
+      },
+      {
+        "name": "c-switch-off-ink",
+        "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+        "value": "{p-switch-off-ink}"
+      },
+      {
         "name": "c-progress-active",
         "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
         "value": "{progress-active}"
@@ -1473,7 +1548,7 @@
       {
         "name": "c-segmented-radius",
         "usage": "组件圆角；禁止从同数值的无关角色借用",
-        "value": "{radius-pill}"
+        "value": "{radius-control}"
       }
     ]
   },

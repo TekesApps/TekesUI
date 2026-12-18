@@ -2472,7 +2472,7 @@
   "format": "tekesui.proposal-mapping/1",
   "native_evidence": "unverified; requires new Gallery render review",
   "new_proposal_counts": {
-    "color": 198,
+    "color": 208,
     "opacity": 12,
     "radius": 44,
     "size": 59,

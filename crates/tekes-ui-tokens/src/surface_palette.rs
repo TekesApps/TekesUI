@@ -333,11 +333,11 @@ mod toggle_tests {
                             } else if on {
                                 "c-switch-on-ground"
                             } else if state == "pressed" {
-                                "button-pressed"
+                                "c-switch-off-pressed"
                             } else if state == "hover" {
-                                "button-hover"
+                                "c-switch-off-hover"
                             } else {
-                                "surface-3"
+                                "c-switch-off-ground"
                             };
                             assert_eq!(c.track.background, palette.color(track).unwrap());
                             assert_eq!(
@@ -358,7 +358,7 @@ mod toggle_tests {
                                     } else if on {
                                         "c-switch-on-thumb"
                                     } else {
-                                        "surface-0"
+                                        "c-switch-off-thumb"
                                     })
                                     .unwrap()
                             );

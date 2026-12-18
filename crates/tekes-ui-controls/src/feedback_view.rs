@@ -67,6 +67,30 @@ pub(super) fn paint_notice_background(
     backing_scale: f32,
     colors: tekes_ui_tokens::surface_palette::SurfaceColors,
 ) {
+    paint_notice_background_with_radius(
+        scene,
+        frame,
+        ancestor_clip,
+        visible,
+        palette,
+        kind,
+        backing_scale,
+        colors,
+        None,
+    );
+}
+#[allow(clippy::too_many_arguments)]
+pub(super) fn paint_notice_background_with_radius(
+    scene: &mut Scene,
+    frame: Rect,
+    ancestor_clip: Option<Rect>,
+    visible: Option<Rect>,
+    palette: Palette,
+    kind: paint::SurfaceKind,
+    backing_scale: f32,
+    colors: tekes_ui_tokens::surface_palette::SurfaceColors,
+    radius_override: Option<&str>,
+) {
     if visible.is_none() {
         return;
     }
@@ -79,15 +103,28 @@ pub(super) fn paint_notice_background(
         paint::SurfaceKind::Dialog => "dialog",
         _ => "panel",
     };
-    paint::surface_kind_with_elevation_colors_at_scale(
-        scene,
-        frame,
-        palette,
-        kind,
-        backing_scale,
-        elevation_role,
-        colors,
-    );
+    if let Some(radius_token) = radius_override {
+        paint::surface_kind_with_elevation_colors_radius_at_scale(
+            scene,
+            frame,
+            palette,
+            kind,
+            backing_scale,
+            elevation_role,
+            colors,
+            radius_token,
+        );
+    } else {
+        paint::surface_kind_with_elevation_colors_at_scale(
+            scene,
+            frame,
+            palette,
+            kind,
+            backing_scale,
+            elevation_role,
+            colors,
+        );
+    }
     if layout.background_paint_clip().is_some() {
         scene.pop_clip();
     }

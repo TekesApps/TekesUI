@@ -34,7 +34,11 @@ fn assert_switch(
     } else {
         "border"
     };
-    assert_eq!(outer.border_color, palette.color(boundary).unwrap());
+    if palette.theme.is_increased() {
+        assert_eq!(outer.border_color, palette.color(boundary).unwrap());
+    } else {
+        assert_eq!(outer.border_width, 0.0);
+    }
     let thumbs: Vec<_> = scene.primitives()[index + 1..]
         .iter()
         .filter_map(|p| match p {
@@ -64,11 +68,23 @@ fn assert_switch(
             } else if state.selected {
                 "c-switch-on-thumb"
             } else {
-                "surface-0"
+                "c-switch-off-thumb"
             })
             .unwrap()
     );
-    assert_eq!(thumb.border_color, palette.color(boundary).unwrap());
+    if palette.theme.is_increased() {
+        assert_eq!(thumb.border_color, palette.color(boundary).unwrap());
+    } else {
+        assert_eq!(thumb.border_width, 0.0);
+        if !state.disabled {
+            assert!(
+                scene.primitives()[index + 1..]
+                    .iter()
+                    .any(|p| matches!(p, Primitive::Shadow(s) if s.rect == thumb.rect)),
+                "Standard contrast Switch thumb emits matching drop shadow"
+            );
+        }
+    }
     assert!(
         if state.selected {
             thumb.rect.center().x > track.center().x
@@ -83,12 +99,17 @@ fn assert_switch(
                 contrast(thumb.fill, outer.fill) >= 3.,
                 "actual on thumb/track contrast"
             );
-        } else {
+        } else if palette.theme.is_increased() {
             assert!(
                 contrast(thumb.fill, outer.fill).max(contrast(thumb.border_color, outer.fill))
                     >= 3.,
                 "actual off thumb fill-or-boundary/track contrast"
             );
+        } else {
+            assert_ne!(thumb.fill, outer.fill);
+            if palette.theme.is_dark() {
+                assert!(contrast(thumb.fill, outer.fill) >= 3.);
+            }
         }
     }
     let parent = scene.primitives()[..index]
@@ -214,7 +235,7 @@ fn switch_same_instance_repaints_on_off_themes_and_preserves_toggle_and_cancel_c
                 if checked {
                     "c-switch-on-ground"
                 } else {
-                    "surface-3"
+                    "c-switch-off-ground"
                 },
                 text.backing,
                 palette.color("surface-1").unwrap(),
@@ -248,7 +269,7 @@ fn switch_same_instance_repaints_on_off_themes_and_preserves_toggle_and_cancel_c
             if checked {
                 "control-checked-hover"
             } else {
-                "button-hover"
+                "c-switch-off-hover"
             },
             text.backing,
             clear,
@@ -266,7 +287,7 @@ fn switch_same_instance_repaints_on_off_themes_and_preserves_toggle_and_cancel_c
             if checked {
                 "control-checked-pressed"
             } else {
-                "button-pressed"
+                "c-switch-off-pressed"
             },
             text.backing,
             clear,

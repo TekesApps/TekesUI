@@ -436,23 +436,41 @@ fn stateful_control_painters_use_brand_tokens_for_all_themes() {
                 checked_focus,
             );
             let stroke = proposal::metric("stroke", "stroke-rule").unwrap();
-            for index in [0, 1] {
-                let tekes_ui_scene::Primitive::Quad(quad) = &scene.primitives()[index] else {
-                    panic!("switch paints quads")
-                };
-                assert_eq!(quad.border_width, stroke);
-                assert_eq!(
-                    quad.border_color,
-                    tekes_ui_tokens::surface_palette::resolve_toggle_surface(
-                        palette,
-                        "canvas",
-                        "selected",
-                        tekes_ui_tokens::surface_palette::SurfaceOptions::default(),
-                    )
-                    .unwrap()
-                    .track
-                    .boundary
-                    .unwrap()
+            let quads: Vec<_> = scene
+                .primitives()
+                .iter()
+                .filter_map(|p| match p {
+                    tekes_ui_scene::Primitive::Quad(q) => Some(*q),
+                    _ => None,
+                })
+                .collect();
+            let switch_quads: Vec<_> = quads.iter().filter(|q| q.rect.max_x() <= 42.0).collect();
+            assert_eq!(switch_quads.len(), 2);
+            let boundary = tekes_ui_tokens::surface_palette::resolve_toggle_surface(
+                palette,
+                "canvas",
+                "selected",
+                tekes_ui_tokens::surface_palette::SurfaceOptions::default(),
+            )
+            .unwrap()
+            .track
+            .boundary
+            .unwrap();
+            if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                for quad in &switch_quads {
+                    assert_eq!(quad.border_width, stroke);
+                    assert_eq!(quad.border_color, boundary);
+                }
+            } else {
+                for quad in &switch_quads {
+                    assert_eq!(quad.border_width, 0.0);
+                }
+                assert!(
+                    scene
+                        .primitives()
+                        .iter()
+                        .any(|p| matches!(p, tekes_ui_scene::Primitive::Shadow(s) if s.rect == switch_quads[1].rect)),
+                    "Standard contrast Switch paints matching drop shadow on thumb"
                 );
             }
             radio_with_state(
@@ -547,14 +565,30 @@ fn stateful_control_painters_use_brand_tokens_for_all_themes() {
                     state,
                 );
                 assert_eq!(
-                    scene_quad_fill(&interactive, 0),
+                    scene_nth_quad_fill(&interactive, 0),
                     palette.color(role).unwrap()
                 );
                 assert_eq!(
-                    scene_quad_fill(&interactive, 2),
+                    scene_nth_quad_fill(&interactive, 2),
                     palette.color(role).unwrap()
                 );
             }
+
+            let mut off_scene = Scene::new();
+            switch_with_state(
+                &mut off_scene,
+                Rect::new(0., 0., 42., 24.),
+                palette,
+                ControlState::default(),
+            );
+            assert_eq!(
+                scene_nth_quad_fill(&off_scene, 0),
+                palette.color("c-switch-off-ground").unwrap()
+            );
+            assert_eq!(
+                scene_nth_quad_fill(&off_scene, 1),
+                palette.color("c-switch-off-thumb").unwrap()
+            );
 
             let mut disabled = Scene::new();
             let state = ControlState {
@@ -579,8 +613,12 @@ fn stateful_control_painters_use_brand_tokens_for_all_themes() {
                 let tekes_ui_scene::Primitive::Quad(quad) = &disabled.primitives()[index] else {
                     panic!("switch paints quads")
                 };
-                assert_eq!(quad.border_width, stroke);
-                assert_eq!(quad.border_color, palette.color("disabled-text").unwrap());
+                if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                    assert_eq!(quad.border_width, stroke);
+                    assert_eq!(quad.border_color, palette.color("disabled-text").unwrap());
+                } else {
+                    assert_eq!(quad.border_width, 0.0);
+                }
             }
         }
     }
@@ -608,6 +646,17 @@ fn scene_quad_fill(scene: &Scene, index: usize) -> Rgba {
         tekes_ui_scene::Primitive::Quad(q) => q.fill,
         _ => panic!("expected a component quad"),
     }
+}
+fn scene_nth_quad_fill(scene: &Scene, index: usize) -> Rgba {
+    scene
+        .primitives()
+        .iter()
+        .filter_map(|p| match p {
+            tekes_ui_scene::Primitive::Quad(q) => Some(q.fill),
+            _ => None,
+        })
+        .nth(index)
+        .expect("expected nth quad")
 }
 #[test]
 fn data_table_selects_rows_and_toggles_sort_direction() {

@@ -412,8 +412,7 @@ fn tooltip_render_consumes_theme_surface_and_text_roles() {
             frame_colors.boundary,
             "{theme:?}"
         );
-        let radius =
-            proposal::metric("radius", "radius-floating").expect("generated Tooltip radius");
+        let radius = proposal::metric("radius", "radius-row").expect("generated Tooltip radius");
         assert_eq!(background.corner_radii.top_left, radius, "{theme:?}");
         assert_eq!(text.0, vec![text_colors.text], "{theme:?}");
     }

@@ -692,19 +692,19 @@
           "text": "primary-text"
         },
         "hover": {
-          "background": "surface-0",
-          "icon": "primary-text",
-          "text": "primary-text"
+          "background": "c-switch-off-thumb",
+          "icon": "c-switch-off-ink",
+          "text": "c-switch-off-ink"
         },
         "pressed": {
-          "background": "surface-0",
-          "icon": "primary-text",
-          "text": "primary-text"
+          "background": "c-switch-off-thumb",
+          "icon": "c-switch-off-ink",
+          "text": "c-switch-off-ink"
         },
         "rest": {
-          "background": "surface-0",
-          "icon": "primary-text",
-          "text": "primary-text"
+          "background": "c-switch-off-thumb",
+          "icon": "c-switch-off-ink",
+          "text": "c-switch-off-ink"
         },
         "selected": {
           "background": "c-switch-on-thumb",
@@ -735,8 +735,18 @@
         "disabled": {
           "boundary": "disabled-text"
         },
+        "hover": {
+          "background": "c-switch-off-hover",
+          "icon": "primary-text",
+          "text": "primary-text"
+        },
+        "pressed": {
+          "background": "c-switch-off-pressed",
+          "icon": "primary-text",
+          "text": "primary-text"
+        },
         "rest": {
-          "background": "surface-3",
+          "background": "c-switch-off-ground",
           "icon": "primary-text",
           "text": "primary-text"
         },

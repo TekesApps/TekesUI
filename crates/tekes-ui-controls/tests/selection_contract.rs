@@ -296,23 +296,31 @@ fn selection_validation_preserves_geometry_value_focus_and_existing_disabled_rol
                                         .iter()
                                         .find(|q| q.rect == frame)
                                         .expect("production control boundary");
-                                    assert_eq!(
-                                        boundary.border_color,
-                                        palette
-                                            .color(
-                                                if component == "tui.radio-group"
-                                                    && focused
-                                                    && !disabled
-                                                    && !error
-                                                {
-                                                    "border-focused"
-                                                } else {
-                                                    expected
-                                                }
-                                            )
-                                            .unwrap(),
-                                        "{component} / {theme:?}"
-                                    );
+                                    if component == "tui.switch" && !error && !theme.is_increased()
+                                    {
+                                        assert_eq!(
+                                            boundary.border_width, 0.0,
+                                            "{component} / {theme:?} uses solid borderless track in Standard contrast"
+                                        );
+                                    } else {
+                                        assert_eq!(
+                                            boundary.border_color,
+                                            palette
+                                                .color(
+                                                    if component == "tui.radio-group"
+                                                        && focused
+                                                        && !disabled
+                                                        && !error
+                                                    {
+                                                        "border-focused"
+                                                    } else {
+                                                        expected
+                                                    }
+                                                )
+                                                .unwrap(),
+                                            "{component} / {theme:?}"
+                                        );
+                                    }
                                     let focus_ink = palette.color("border-focused").unwrap();
                                     let rings = quads
                                         .iter()
