@@ -1955,4 +1955,154 @@ mod tests {
         );
         set_markdown_style(MarkdownStyle::default());
     }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn coretext_multiline_markdown_list_selection_is_tight_and_never_fills_viewport() {
+        use tekes_ui_text::{
+            ShapeOptions, Shaper,
+            coretext::{CoreTextFonts, CoreTextShaper},
+        };
+
+        struct RealCoreTextHost {
+            shaper: CoreTextShaper,
+        }
+        impl ButtonTextRenderer for RealCoreTextHost {
+            fn text_surface_host(&mut self) -> Option<&mut dyn TextSurfaceHost> {
+                Some(self)
+            }
+            fn measure(&mut self, s: &str, r: proposal::TextRole, w: f32) -> Size {
+                let p = self.shape_surface(s, r, Some(w));
+                Size::new(p.width as f32, p.height as f32)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+        }
+        impl TextSurfaceHost for RealCoreTextHost {
+            fn shape_surface(
+                &mut self,
+                text: &str,
+                role: proposal::TextRole,
+                width: Option<f32>,
+            ) -> Rc<Paragraph> {
+                let m = role.style();
+                let style = TextStyle::system(m.size).with_weight(m.weight);
+                Rc::new(
+                    self.shaper
+                        .shape(
+                            text,
+                            &style,
+                            &ShapeOptions {
+                                width: width.map(f64::from),
+                                line_spacing: 0.0,
+                            },
+                        )
+                        .with_min_line_height(f64::from(m.line_height), 0.0),
+                )
+            }
+            fn shape_styled_surface(
+                &mut self,
+                text: &str,
+                style: &TextStyle,
+                minimum_line_height: f32,
+                width: Option<f32>,
+            ) -> Option<Rc<Paragraph>> {
+                Some(Rc::new(
+                    self.shaper
+                        .shape(
+                            text,
+                            style,
+                            &ShapeOptions {
+                                width: width.map(f64::from),
+                                line_spacing: 0.0,
+                            },
+                        )
+                        .with_min_line_height(f64::from(minimum_line_height), 0.0),
+                ))
+            }
+            fn shape_styled_runs(
+                &mut self,
+                text: &str,
+                style: &TextStyle,
+                alternate: &TextStyle,
+                spans: &[Range<usize>],
+                minimum_line_height: f32,
+                width: Option<f32>,
+            ) -> Option<Rc<Paragraph>> {
+                let p = self.shaper.shape_with_inline_font(
+                    text,
+                    style,
+                    alternate,
+                    spans,
+                    &ShapeOptions {
+                        width: width.map(f64::from),
+                        line_spacing: 0.0,
+                    },
+                )?;
+                Some(Rc::new(
+                    p.with_min_line_height(f64::from(minimum_line_height), 0.0),
+                ))
+            }
+            fn shape_styled_span_runs(
+                &mut self,
+                text: &str,
+                style: &TextStyle,
+                spans: &[(Range<usize>, TextStyle)],
+                minimum_line_height: f32,
+                width: Option<f32>,
+            ) -> Option<Rc<Paragraph>> {
+                let p = self.shaper.shape_with_styled_spans(
+                    text,
+                    style,
+                    spans,
+                    &ShapeOptions {
+                        width: width.map(f64::from),
+                        line_spacing: 0.0,
+                    },
+                )?;
+                Some(Rc::new(
+                    p.with_min_line_height(f64::from(minimum_line_height), 0.0),
+                ))
+            }
+        }
+        impl TextSurfaceTextRenderer for RealCoreTextHost {
+            fn push_visible(&mut self, _: &mut Scene, _: &Paragraph, _: Point, _: Rgba, _: Rect) {}
+        }
+
+        set_markdown_profile_with_decorations(
+            MarkdownProfile::default(),
+            MarkdownDecorations::default(),
+        );
+        let doc = RichDocument::from_styled_markdown(
+            "87. **秋月城跡**：说明\n88. **三連水車**：说明\n89. **英彦山神宮**：说明",
+        );
+        let mut reader = RichContent::new("real-ct-list-sel", 1, doc)
+            .unwrap()
+            .with_markdown_preferences();
+        let mut host = RealCoreTextHost {
+            shaper: CoreTextShaper::new(CoreTextFonts::new()),
+        };
+        let frame = Rect::new(0.0, 0.0, 770.0, 240.0);
+        reader.arrange(&mut host, frame, frame);
+        let surface = reader.text_surface().unwrap();
+        let utf16_len = surface.text().encode_utf16().count();
+        let rects = surface.selection_rects(0..utf16_len);
+        assert!(
+            rects.len() >= 3,
+            "expected selection rects for all 3 list lines, got {rects:?}"
+        );
+        assert!(
+            rects.iter().all(|r| r.max_x() < 450.0),
+            "multiline RichContent list selection must stay tight instead of filling 770pt: {rects:?}"
+        );
+        set_markdown_style(MarkdownStyle::default());
+    }
 }

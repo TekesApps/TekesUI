@@ -10,7 +10,7 @@
       "$ref": "./baseline/manifest.json"
     },
     "design_baseline_name": "v0.3.0-proposal1 integration over approved Gallery foundation",
-    "release_tag": "v0.5.11",
+    "release_tag": "v0.5.12",
     "change_policy": "Package definitions take precedence where present; existing definitions survive only where absent. The earlier a8 baseline remains historical evidence. Integration is not a release or blanket native-component acceptance.",
     "proposal": {
       "$ref": "./integration.json"

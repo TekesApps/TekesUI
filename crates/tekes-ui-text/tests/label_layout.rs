@@ -308,3 +308,62 @@ fn bidi_selection_rects_and_hit_test_handle_mixed_ltr_rtl_and_fixture() {
         }
     }
 }
+
+#[test]
+fn multiline_selection_is_tight_to_glyphs_and_marks_empty_or_newline_only_lines() {
+    let mut shaper = CoreTextShaper::new(CoreTextFonts::new());
+    let viewport = tekes_ui_scene::Rect::new(0., 0., 770., 600.);
+
+    // 1. Multi-line CJK ordered list lines never stretch across blank right margin.
+    let list_text = "87. 秋月城跡・城下町\n88. 三連水車\n89. 英彦山神宮";
+    let list_para = shaper.shape(
+        list_text,
+        &TextStyle::system(14.),
+        &ShapeOptions::with_width(770.),
+    );
+    let rects = list_para.selection_rects(0..list_para.utf16_len, viewport);
+    assert_eq!(rects.len(), list_para.lines.len());
+    for (line, rect) in list_para.lines.iter().zip(&rects) {
+        assert!(
+            rect.max_x() <= line.width as f32 + 1.0 && rect.max_x() < 400.0,
+            "line {:?} rect {rect:?} must stay tight to width {} instead of filling 770pt",
+            line.utf16,
+            line.width
+        );
+    }
+
+    // 2. Empty blank line inside a selection shows a narrow indicator rather than filling 770pt.
+    let empty_text = "第一段\n\n第二段";
+    let empty_para = shaper.shape(
+        empty_text,
+        &TextStyle::system(14.),
+        &ShapeOptions::with_width(770.),
+    );
+    let empty_rects = empty_para.selection_rects(0..empty_para.utf16_len, viewport);
+    assert_eq!(empty_rects.len(), 3);
+    assert!(empty_rects[0].max_x() <= empty_para.lines[0].width as f32 + 1.0);
+    assert!((empty_rects[1].min_x() - 0.0).abs() < 0.01);
+    assert!(
+        (4.0..=6.0).contains(&empty_rects[1].size.width),
+        "empty line selection indicator should stay 4..=6pt, got {:?}",
+        empty_rects[1]
+    );
+    assert!(empty_rects[2].max_x() <= empty_para.lines[2].width as f32 + 1.0);
+
+    // 3. Selection starting at trailing newline into next line emits no stray stub on line 1.
+    let two_lines = shaper.shape(
+        "abc\ndef",
+        &TextStyle::system(14.),
+        &ShapeOptions::with_width(770.),
+    );
+    let cross_rects = two_lines.selection_rects(3..7, viewport);
+    assert_eq!(cross_rects.len(), 1);
+    assert_eq!(cross_rects[0].min_y(), two_lines.lines[1].top as f32);
+
+    // 4. Selecting solely the newline emits a narrow indicator at the end of line 1.
+    let nl_only = two_lines.selection_rects(3..4, viewport);
+    assert_eq!(nl_only.len(), 1);
+    assert_eq!(nl_only[0].min_y(), two_lines.lines[0].top as f32);
+    assert!((nl_only[0].min_x() - two_lines.lines[0].width as f32).abs() <= 1.0);
+    assert!((4.0..=6.0).contains(&nl_only[0].size.width));
+}
