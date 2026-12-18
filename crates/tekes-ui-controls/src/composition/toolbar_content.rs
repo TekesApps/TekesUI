@@ -163,6 +163,10 @@ impl ToolbarGroup {
             }
         }
     }
+    fn capsule_radius(cross_extent: f32) -> f32 {
+        let corner = proposal::metric("radius", "radius-control").unwrap_or(8.0);
+        (cross_extent * 0.5).min(corner)
+    }
     fn sync_segment_specs(&mut self, text: &mut dyn ButtonTextRenderer, radius: f32, rtl: bool) {
         if !self.is_capsule() {
             Self::clear_segment_specs(&mut self.children);
@@ -243,8 +247,7 @@ impl ToolbarGroup {
         let Some(rect) = self.capsule_frame else {
             return;
         };
-        let pill = proposal::metric("radius", "radius-pill").unwrap_or(999.0);
-        let radius = (rect.size.width.min(rect.size.height) * 0.5).min(pill);
+        let radius = Self::capsule_radius(rect.size.width.min(rect.size.height));
         let mut dividers = Vec::new();
         if divided {
             let segment_active = |child: &Content| {
@@ -393,8 +396,7 @@ impl Component for ToolbarGroup {
         if self.is_capsule()
             && let Some(rect) = self.capsule_frame
         {
-            let pill = proposal::metric("radius", "radius-pill").unwrap_or(999.0);
-            let radius = (rect.size.width.min(rect.size.height) * 0.5).min(pill);
+            let radius = Self::capsule_radius(rect.size.width.min(rect.size.height));
             crate::paint::toolbar_capsule_background(
                 scene,
                 rect,
@@ -432,9 +434,8 @@ impl Component for ToolbarGroup {
             return MeasuredChild::new(size);
         }
         let box_size = crate::toolbar::metrics(text, proposal::TextRole::UiBody).box_size;
-        let pill = proposal::metric("radius", "radius-pill").unwrap_or(999.0);
         let rtl = text.layout_direction().is_rtl();
-        self.sync_segment_specs(text, (box_size * 0.5).min(pill), rtl);
+        self.sync_segment_specs(text, Self::capsule_radius(box_size), rtl);
         let mut size = Size::default();
         let mut count: usize = 0;
         let scale = text.backing_scale();
@@ -521,8 +522,7 @@ impl Component for ToolbarGroup {
         let direction = text.layout_direction();
         let rtl = direction.is_rtl();
         let box_size = crate::toolbar::metrics(text, proposal::TextRole::UiBody).box_size;
-        let pill = proposal::metric("radius", "radius-pill").unwrap_or(999.0);
-        self.sync_segment_specs(text, (box_size * 0.5).min(pill), rtl);
+        self.sync_segment_specs(text, Self::capsule_radius(box_size), rtl);
 
         let active_indices: Vec<usize> = self
             .children
@@ -624,7 +624,7 @@ impl Component for ToolbarGroup {
             let total_h = (prev_y - cap_y).max(0.);
             Rect::new(cap_x, cap_y, cap_w, total_h)
         };
-        let radius = (capsule_rect.size.width.min(capsule_rect.size.height) * 0.5).min(pill);
+        let radius = Self::capsule_radius(capsule_rect.size.width.min(capsule_rect.size.height));
         self.sync_segment_specs(text, radius, rtl);
         self.capsule_frame =
             (capsule_rect.size.width > 0. && capsule_rect.size.height > 0.).then_some(capsule_rect);
@@ -1697,7 +1697,7 @@ mod capsule_group_tests {
     #[test]
     fn capsule_toolbar_group_chrome_paints_unified_surface_hairline_and_dividers_across_themes_and_scales()
      {
-        let pill = proposal::metric("radius", "radius-pill").unwrap_or(999.0);
+        let control_radius = proposal::metric("radius", "radius-control").unwrap_or(8.0);
         for theme in tekes_ui_tokens::Theme::ALL {
             for scale in [1.0f32, 2.0f32] {
                 let mut text = ScaledText::new(scale);
@@ -1743,8 +1743,9 @@ mod capsule_group_tests {
                     assert_eq!(s1.size.height, cap.size.height);
                     assert_eq!(s2.size.height, cap.size.height);
 
-                    // Per-segment corner radii: pill on outer ends, square on middle.
-                    let expected_r = (cap.size.width.min(cap.size.height) * 0.5).min(pill);
+                    // Per-segment corner radii: rounded-rect on outer ends, square on middle.
+                    let expected_r =
+                        (cap.size.width.min(cap.size.height) * 0.5).min(control_radius);
                     let r0 = ch
                         .get(ComponentId(101))
                         .unwrap()

@@ -1031,7 +1031,15 @@ impl Component for MarkdownEditorContent {
         let was_frozen = self.is_projection_frozen();
         let before_rev = self.field.surface.input.edit_revision();
         let mut r = self.field.key_event(key);
-        let reveal = r.changed;
+        let viewport_scroll_only = key.down
+            && !key.modifiers.shift
+            && !key.modifiers.command
+            && !key.modifiers.alt
+            && (matches!(key.key, Some(ControlKey::Home | ControlKey::End))
+                && !key.modifiers.control
+                || (key.modifiers.control
+                    && key.characters_ignoring_modifiers.eq_ignore_ascii_case("l")));
+        let reveal = r.changed && !viewport_scroll_only;
         self.finish_delegated_input(was_frozen, before_rev, &mut r, reveal);
         r
     }
@@ -1119,7 +1127,15 @@ impl Component for MarkdownEditorContent {
         let was_frozen = self.is_projection_frozen();
         let before_rev = self.field.surface.input.edit_revision();
         let mut r = self.field.event(event);
-        let reveal = r.changed;
+        let viewport_scroll_only = matches!(
+            event,
+            ContentEvent::TextCommand(
+                TextEditCommand::ScrollToBeginningOfDocument
+                    | TextEditCommand::ScrollToEndOfDocument
+                    | TextEditCommand::CenterSelectionInVisibleArea
+            )
+        );
+        let reveal = r.changed && !viewport_scroll_only;
         self.finish_delegated_input(was_frozen, before_rev, &mut r, reveal);
         r
     }

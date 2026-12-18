@@ -812,10 +812,9 @@ define_class!(
                 };
                 let editing = shared.text_input.borrow().is_some();
                 let key = self.key_data(e, KeyEventKind::Down);
-                // Delete and forward-delete have no raw ControlKey equivalent.
-                // Let AppKit resolve their modified bindings instead of losing
-                // Cmd+Delete or guessing a selector in each editor/consumer.
-                let text_binding = !key.modifiers.command || matches!(key.key_code, 51 | 117);
+                // Let AppKit interpret unmodified/Ctrl/Alt keys as well as
+                // Command-modified text navigation and deletion shortcuts.
+                let text_binding = crate::event::is_macos_text_binding_key(&key);
                 if editing {
                     let composing = shared.text_input.borrow().as_ref().is_some_and(|s|s.marked.is_some());
                     let started = self.ivars().text_keys.borrow_mut().begin(key.clone(),composing);

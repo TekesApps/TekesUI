@@ -61,6 +61,7 @@ pub enum PaletteSource {
 pub struct Palette {
     pub theme: Theme,
     source: PaletteSource,
+    focus_ring_visible: bool,
 }
 
 impl From<Theme> for Palette {
@@ -68,6 +69,7 @@ impl From<Theme> for Palette {
         Self {
             theme,
             source: PaletteSource::Default,
+            focus_ring_visible: true,
         }
     }
 }
@@ -92,6 +94,7 @@ impl Palette {
             Some(Self {
                 theme,
                 source: PaletteSource::ThemeDefinition { index },
+                focus_ring_visible: true,
             })
         } else {
             None
@@ -103,6 +106,7 @@ impl Palette {
         theme_definition_index(id).map(|index| Self {
             theme,
             source: PaletteSource::ThemeDefinition { index },
+            focus_ring_visible: true,
         })
     }
 
@@ -111,12 +115,17 @@ impl Palette {
         Self {
             theme,
             source: PaletteSource::Custom(custom),
+            focus_ring_visible: true,
         }
     }
 
     /// Construct a palette backed by an explicit [`PaletteSource`].
     pub const fn from_source(theme: Theme, source: PaletteSource) -> Self {
-        Self { theme, source }
+        Self {
+            theme,
+            source,
+            focus_ring_visible: true,
+        }
     }
 
     /// Construct a palette that follows the OS system accent color when hosted
@@ -125,6 +134,7 @@ impl Palette {
         Self {
             theme,
             source: PaletteSource::SystemAccent,
+            focus_ring_visible: true,
         }
     }
 
@@ -133,6 +143,7 @@ impl Palette {
         Self {
             theme,
             source: PaletteSource::AccentSeed(rgb),
+            focus_ring_visible: true,
         }
     }
 
@@ -155,22 +166,38 @@ impl Palette {
     pub const fn resolve_system_accent(self, seed: Option<[u8; 3]>) -> Self {
         match self.source {
             PaletteSource::SystemAccent => match seed {
-                Some(rgb) => Self::from_accent_seed(self.theme, rgb),
+                Some(rgb) => {
+                    Self::from_accent_seed(self.theme, rgb).with_focus_ring(self.focus_ring_visible)
+                }
                 None => Self {
                     theme: self.theme,
                     source: PaletteSource::Default,
+                    focus_ring_visible: self.focus_ring_visible,
                 },
             },
             _ => self,
         }
     }
 
-    /// Rebind this palette to `theme` while preserving its [`PaletteSource`].
+    /// Rebind this palette to `theme` while preserving its [`PaletteSource`]
+    /// and focus-ring visibility setting.
     pub const fn with_theme(self, theme: Theme) -> Self {
         Self {
             theme,
             source: self.source,
+            focus_ring_visible: self.focus_ring_visible,
         }
+    }
+
+    /// Toggle whether keyboard/editing focus rings should be painted.
+    pub const fn with_focus_ring(mut self, visible: bool) -> Self {
+        self.focus_ring_visible = visible;
+        self
+    }
+
+    /// Whether keyboard/editing focus rings are visible under this palette.
+    pub const fn focus_ring_visible(self) -> bool {
+        self.focus_ring_visible
     }
 
     /// Return the explicit palette source without exposing mutable source state.
@@ -255,6 +282,7 @@ mod tests {
                 Palette {
                     theme,
                     source: PaletteSource::ThemeDefinition { index: usize::MAX },
+                    focus_ring_visible: true,
                 }
                 .color("primary-text")
                 .is_none()

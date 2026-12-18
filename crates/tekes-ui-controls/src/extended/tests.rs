@@ -490,7 +490,7 @@ fn stateful_control_painters_use_brand_tokens_for_all_themes() {
             let switch_focus_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
                 proposal::metric("stroke", "c-focus-width").unwrap()
             } else {
-                crate::paint::FOCUS_CRISP_WIDTH
+                crate::paint::FOCUS_STROKE_WIDTH
             };
             let focus_rings = scene
                 .primitives()

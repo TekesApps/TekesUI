@@ -452,6 +452,7 @@ pub struct Host {
     default_palette_source: PaletteSource,
     palette_source: Option<std::rc::Rc<std::cell::Cell<Palette>>>,
     system_accent_seed: Option<[u8; 3]>,
+    focus_ring_visible: bool,
     vibrancy: Option<WindowVibrancy>,
     window_title: Option<String>,
     pub(super) extension_icons: Vec<tekes_ui_icons::Glyph>,
@@ -635,6 +636,16 @@ impl Host {
         self.vibrancy = vibrancy;
         self
     }
+    pub(crate) fn with_focus_ring_visible(mut self, visible: bool) -> Self {
+        self.focus_ring_visible = visible;
+        self
+    }
+    pub(crate) fn set_focus_ring_visible(&mut self, visible: bool) {
+        self.focus_ring_visible = visible;
+    }
+    pub(crate) fn focus_ring_visible(&self) -> bool {
+        self.focus_ring_visible
+    }
     pub(crate) fn set_system_accent_seed(&mut self, seed: Option<[u8; 3]>) -> bool {
         let changed = self.system_accent_seed != seed;
         self.system_accent_seed = seed;
@@ -716,6 +727,7 @@ impl Host {
             |source| source.get().with_theme(self.theme),
         );
         base.resolve_system_accent(self.system_accent_seed)
+            .with_focus_ring(self.focus_ring_visible)
     }
     pub(crate) fn new(
         module_ids: Vec<String>,
@@ -728,6 +740,7 @@ impl Host {
             default_palette_source: PaletteSource::Default,
             palette_source: None,
             system_accent_seed: None,
+            focus_ring_visible: true,
             vibrancy: None,
             window_title: None,
             extension_icons: Vec::new(),

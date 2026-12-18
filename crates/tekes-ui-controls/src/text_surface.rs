@@ -45,7 +45,12 @@ pub enum TextEditCommand {
     MoveToEndOfDocument,
     MoveToEndOfDocumentAndModifySelection,
     PageUp,
+    PageUpAndModifySelection,
     PageDown,
+    PageDownAndModifySelection,
+    ScrollToBeginningOfDocument,
+    ScrollToEndOfDocument,
+    CenterSelectionInVisibleArea,
     SelectAll,
     SelectLine,
     SelectParagraph,
@@ -106,6 +111,8 @@ impl TextEditCommand {
                 | Self::MoveToBeginningOfDocumentAndModifySelection
                 | Self::MoveToEndOfDocument
                 | Self::MoveToEndOfDocumentAndModifySelection
+                | Self::PageUpAndModifySelection
+                | Self::PageDownAndModifySelection
         )
     }
 
@@ -127,6 +134,8 @@ impl TextEditCommand {
                 | Self::MoveParagraphForwardAndModifySelection
                 | Self::MoveToBeginningOfDocumentAndModifySelection
                 | Self::MoveToEndOfDocumentAndModifySelection
+                | Self::PageUpAndModifySelection
+                | Self::PageDownAndModifySelection
         )
     }
 
@@ -202,6 +211,12 @@ impl TextEditCommand {
             (Self::MoveToEndOfDocument | Self::MoveToEndOfDocumentAndModifySelection, false) => {
                 Self::MoveToEndOfDocument
             }
+            (Self::PageUp | Self::PageUpAndModifySelection, true) => Self::PageUpAndModifySelection,
+            (Self::PageUp | Self::PageUpAndModifySelection, false) => Self::PageUp,
+            (Self::PageDown | Self::PageDownAndModifySelection, true) => {
+                Self::PageDownAndModifySelection
+            }
+            (Self::PageDown | Self::PageDownAndModifySelection, false) => Self::PageDown,
             _ => self,
         }
     }
@@ -1133,6 +1148,54 @@ impl TextSurface {
         });
         Some(())
     }
+    fn move_page(&mut self, direction: isize, extend: bool) -> Option<()> {
+        if !self.input.multiline {
+            self.navigation = None;
+            self.input
+                .select(if direction < 0 { 0 } else { self.input.len() }, extend);
+            return Some(());
+        }
+        let current = self.navigation_line()?;
+        let p = self.paragraph.as_ref()?;
+        let x = self
+            .navigation
+            .filter(|n| self.navigation_valid(*n))
+            .map_or_else(
+                || self.caret_doc(self.input.caret).min_x(),
+                |n| n.preferred_x,
+            );
+        let page_h = self.inner.size.height.max(1.0) as f64;
+        let current_top = p.lines[current].top;
+        let target_y = if direction < 0 {
+            (current_top - page_h).max(0.0)
+        } else {
+            current_top + page_h
+        };
+        let line_index = if direction < 0 {
+            p.lines
+                .iter()
+                .position(|l| l.top + l.height >= target_y)
+                .unwrap_or(0)
+                .min(current.saturating_sub(1))
+        } else {
+            p.lines
+                .iter()
+                .rposition(|l| l.top <= target_y)
+                .unwrap_or(p.lines.len() - 1)
+                .max((current + 1).min(p.lines.len() - 1))
+        };
+        let line = &p.lines[line_index];
+        let target = p.hit_test(Point::new(x, (line.top + line.height / 2.) as f32));
+        self.input.select(target, extend);
+        self.navigation = Some(Navigation {
+            revision: self.input.edit_revision(),
+            anchor: self.input.anchor,
+            caret: self.input.caret,
+            line: line_index,
+            preferred_x: x,
+        });
+        Some(())
+    }
     fn visual_navigation(&self, point: Point, caret: usize) -> Option<(usize, f32)> {
         if !self.layout_current() {
             return None;
@@ -1190,6 +1253,8 @@ impl TextSurface {
             self.input.marked.clone(),
         );
         let caret = self.caret();
+        let scroll_before = self.scroll.offset;
+        let mut suppress_reveal = false;
         let extend = command.extends_selection();
         match command {
             TextEditCommand::MoveToBeginningOfLine
@@ -1227,6 +1292,41 @@ impl TextSurface {
             }
             TextEditCommand::MoveDown | TextEditCommand::MoveDownAndModifySelection => {
                 self.move_visual(1, false, extend)?;
+            }
+            TextEditCommand::PageUp | TextEditCommand::PageUpAndModifySelection => {
+                self.move_page(-1, extend)?;
+            }
+            TextEditCommand::PageDown | TextEditCommand::PageDownAndModifySelection => {
+                self.move_page(1, extend)?;
+            }
+            TextEditCommand::ScrollToBeginningOfDocument => {
+                if self.scroll.limit().y > 0.0 {
+                    suppress_reveal = true;
+                    let dy = -self.scroll.offset.y;
+                    self.scroll.scroll_by(0.0, dy);
+                } else {
+                    self.navigation = None;
+                    self.input.select(0, false);
+                }
+            }
+            TextEditCommand::ScrollToEndOfDocument => {
+                let limit_y = self.scroll.limit().y;
+                if limit_y > 0.0 {
+                    suppress_reveal = true;
+                    let dy = limit_y - self.scroll.offset.y;
+                    self.scroll.scroll_by(0.0, dy);
+                } else {
+                    self.navigation = None;
+                    self.input.select(self.input.len(), false);
+                }
+            }
+            TextEditCommand::CenterSelectionInVisibleArea => {
+                suppress_reveal = true;
+                if self.scroll.limit().y > 0.0 {
+                    let caret_doc = self.caret_doc(self.input.caret);
+                    let target_y = caret_doc.center().y - self.inner.size.height * 0.5;
+                    self.scroll.scroll_by(0.0, target_y - self.scroll.offset.y);
+                }
             }
             TextEditCommand::SelectAll => {
                 self.navigation = None;
@@ -1392,8 +1492,9 @@ impl TextSurface {
                 self.input.caret,
                 self.input.marked.clone(),
             )
-            || caret != self.caret();
-        if changed {
+            || caret != self.caret()
+            || scroll_before != self.scroll.offset;
+        if changed && !suppress_reveal {
             self.reveal();
         }
         Some(changed)
@@ -2092,10 +2193,13 @@ impl TextSurface {
         }
         if self.presentation == TextSurfacePresentation::Field {
             // Normal themes render a refined resting border (`input-border`) and
-            // an accent-derived 1pt crisp stroke + 3pt translucent outer halo when
-            // focused. Increased-contrast themes retain >=3:1 resting borders and
-            // a single-edge 2pt opaque `border-focused` (or `status-failed`) contour.
-            let editing_focus = focused && !self.input.disabled;
+            // step the field's own border to a single 1.5pt neutral stroke
+            // (`border-focused`, or `status-failed` on error) when focused.
+            // Increased-contrast themes retain >=3:1 resting borders and a 2pt
+            // opaque `border-focused` (or `status-failed`) contour. When
+            // `palette.focus_ring_visible()` is false, editing focus stays active
+            // without altering the resting border.
+            let editing_focus = focused && !self.input.disabled && theme.focus_ring_visible();
             let radius = proposal::metric("radius", "radius-input").expect("JSON radius");
             let fill = color(
                 if self.input.read_only {
@@ -2106,60 +2210,28 @@ impl TextSurface {
                 theme,
             );
             let is_increased = theme.theme.contrast == tekes_ui_tokens::Contrast::Increased;
-            if editing_focus && !is_increased {
-                let edge = if self.error {
-                    color(
-                        proposal::control_boundary("error", theme.theme)
-                            .expect("JSON text error boundary"),
-                        theme,
-                    )
-                } else {
-                    color("border-focused", theme)
-                };
-                let halo_w = crate::paint::focus_halo_width();
-                let halo_ink = tekes_ui_tokens::Rgba::new(
-                    edge.r,
-                    edge.g,
-                    edge.b,
-                    edge.a * crate::paint::focus_halo_alpha(),
-                );
-                scene.push_quad(
-                    Quad::new(
-                        self.outer.inset(-halo_w),
-                        tekes_ui_tokens::Rgba::new(0., 0., 0., 0.),
-                    )
-                    .with_corner_radius(if radius > 0.0 { radius + halo_w } else { 0.0 })
-                    .with_border(halo_w, halo_ink),
-                );
-                scene.push_quad(
-                    Quad::new(self.outer, fill)
-                        .with_corner_radius(radius)
-                        .with_border(Stroke::Rule.value(), edge),
-                );
+            let boundary = if self.error {
+                proposal::control_boundary("error", theme.theme).expect("JSON text error boundary")
+            } else if editing_focus {
+                "border-focused"
             } else {
-                let boundary = if self.error {
-                    proposal::control_boundary("error", theme.theme)
-                        .expect("JSON text error boundary")
-                } else if editing_focus {
-                    "border-focused"
+                proposal::control_boundary("required-input", theme.theme)
+                    .expect("JSON text boundary role")
+            };
+            let border_width = if editing_focus {
+                if is_increased {
+                    proposal::metric("stroke", "c-focus-width").expect("input focus width")
                 } else {
-                    proposal::control_boundary("required-input", theme.theme)
-                        .expect("JSON text boundary role")
-                };
-                scene.push_quad(
-                    Quad::new(self.outer, fill)
-                        .with_corner_radius(radius)
-                        .with_border(
-                            if editing_focus {
-                                proposal::metric("stroke", "c-focus-width")
-                                    .expect("input focus width")
-                            } else {
-                                Stroke::Rule.value()
-                            },
-                            color(boundary, theme),
-                        ),
-                );
-            }
+                    crate::paint::FOCUS_STROKE_WIDTH
+                }
+            } else {
+                Stroke::Rule.value()
+            };
+            scene.push_quad(
+                Quad::new(self.outer, fill)
+                    .with_corner_radius(radius)
+                    .with_border(border_width, color(boundary, theme)),
+            );
         } else if focused && self.focus_visible && !self.input.disabled && !self.delegate_focus_ring
         {
             // Standalone Content focus uses concentric/rounded corners and glyph
@@ -2373,22 +2445,14 @@ mod tests {
                                 })
                                 .collect();
                             let editing_focus = focused && !disabled;
-                            let normal_halo = editing_focus
-                                && theme.contrast != tekes_ui_tokens::Contrast::Increased;
+                            let is_increased =
+                                theme.contrast == tekes_ui_tokens::Contrast::Increased;
                             assert_eq!(
                                 quads.len(),
-                                if normal_halo { 2 } else { 1 },
-                                "normal editing focus adds a soft outer halo; IC and unfocused remain single-quad"
+                                1,
+                                "focused and unfocused fields render cleanly as a single quad without an outer halo"
                             );
-                            let quad = if normal_halo {
-                                let halo = quads[0];
-                                assert_eq!(halo.fill.a, 0.);
-                                assert_eq!(halo.rect, frame.inset(-crate::paint::FOCUS_HALO_WIDTH));
-                                assert_eq!(halo.border_width, crate::paint::FOCUS_HALO_WIDTH);
-                                quads[1]
-                            } else {
-                                quads[0]
-                            };
+                            let quad = quads[0];
                             assert_eq!(quad.rect, frame);
                             assert_eq!(
                                 quad.corner_radii,
@@ -2398,8 +2462,12 @@ mod tests {
                             );
                             assert_eq!(
                                 quad.border_width,
-                                if editing_focus && !normal_halo {
-                                    proposal::metric("stroke", "c-focus-width").unwrap()
+                                if editing_focus {
+                                    if is_increased {
+                                        proposal::metric("stroke", "c-focus-width").unwrap()
+                                    } else {
+                                        crate::paint::FOCUS_STROKE_WIDTH
+                                    }
                                 } else {
                                     Stroke::Rule.value()
                                 }
@@ -2417,7 +2485,7 @@ mod tests {
                                 )
                                 .expect("Field input Surface packet");
                             let expected_border = if editing_focus && !error {
-                                if normal_halo {
+                                if !is_increased {
                                     color("border-focused", theme.into())
                                 } else {
                                     input_packet.focus.expect("input focus ink")
@@ -2936,6 +3004,53 @@ mod tests {
                 tekes_ui_tokens::Palette::from(theme)
                     .color("surface-1")
                     .unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn focus_ring_visible_false_keeps_resting_field_border_and_hides_content_ring() {
+        let frame = Rect::new(0., 0., 200., 40.);
+        for theme in tekes_ui_tokens::Theme::ALL {
+            let hidden = tekes_ui_tokens::Palette::from(theme).with_focus_ring(false);
+            let mut field = TextSurface::new("edit", false, false);
+            field.layout_with(frame, None, 1., 1., |_, _| Rc::new(empty_paragraph()));
+            let mut field_scene = Scene::new();
+            field.draw(
+                &mut RecordingRenderer::default(),
+                &mut field_scene,
+                hidden,
+                true,
+                true,
+            );
+            let field_quads: Vec<_> = field_scene
+                .primitives()
+                .iter()
+                .filter_map(|p| match p {
+                    Primitive::Quad(q) if q.rect == frame => Some(q),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(field_quads.len(), 1);
+            assert_eq!(field_quads[0].border_width, Stroke::Rule.value());
+
+            let mut content = TextSurface::new("ro", false, true);
+            content.set_presentation(TextSurfacePresentation::Content);
+            content.focus_visible = true;
+            content.layout_with(frame, None, 1., 1., |_, _| Rc::new(empty_paragraph()));
+            let mut content_scene = Scene::new();
+            content.draw(
+                &mut RecordingRenderer::default(),
+                &mut content_scene,
+                hidden,
+                true,
+                false,
+            );
+            assert!(
+                !content_scene.primitives().iter().any(
+                    |p| matches!(p, Primitive::Quad(q) if q.fill.a == 0. && q.border_width > 0.)
+                ),
+                "standalone content focus ring must stay hidden when focus_ring_visible is false"
             );
         }
     }

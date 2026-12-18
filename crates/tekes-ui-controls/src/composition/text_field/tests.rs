@@ -44,7 +44,7 @@ mod prepared_field_tests {
                 let expected_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
                     proposal::metric("stroke", "c-focus-width").unwrap()
                 } else {
-                    crate::paint::FOCUS_CRISP_WIDTH
+                    crate::paint::FOCUS_STROKE_WIDTH
                 };
                 let outlines = scene
                     .primitives()
@@ -794,5 +794,618 @@ mod placeholder_tests {
             crate::ExternalValueResult::Conflict(crate::ExternalValueConflict::Composition)
         );
         assert_eq!(tf.text(), "中Inter");
+    }
+
+    #[test]
+    fn macos_keyboard_shortcuts_work_across_text_field_and_markdown_editor() {
+        use std::rc::Rc;
+        use tekes_ui_text::{
+            coretext::{CoreTextFonts, CoreTextShaper},
+            model::{Paragraph, ShapeOptions},
+            style::TextStyle,
+            traits::Shaper,
+        };
+
+        struct RealText(CoreTextShaper);
+        impl ButtonTextRenderer for RealText {
+            fn text_surface_host(&mut self) -> Option<&mut dyn TextSurfaceHost> {
+                Some(self)
+            }
+            fn measure(&mut self, text: &str, role: proposal::TextRole, max_width: f32) -> Size {
+                let style = TextStyle::system(role.style().size).with_weight(role.style().weight);
+                let p = self.0.shape(
+                    text,
+                    &style,
+                    &ShapeOptions {
+                        width: max_width.is_finite().then_some(f64::from(max_width)),
+                        line_spacing: 0.0,
+                    },
+                );
+                Size::new(p.width as f32, p.height as f32)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: tekes_ui_tokens::Rgba,
+            ) {
+            }
+        }
+        impl TextSurfaceTextRenderer for RealText {
+            fn push_visible(
+                &mut self,
+                _: &mut Scene,
+                _: &Paragraph,
+                _: Point,
+                _: tekes_ui_tokens::Rgba,
+                _: Rect,
+            ) {
+            }
+        }
+        impl TextSurfaceHost for RealText {
+            fn shape_surface(
+                &mut self,
+                text: &str,
+                role: proposal::TextRole,
+                width: Option<f32>,
+            ) -> Rc<Paragraph> {
+                let style = TextStyle::system(role.style().size).with_weight(role.style().weight);
+                Rc::new(self.0.shape(
+                    text,
+                    &style,
+                    &ShapeOptions {
+                        width: width.map(f64::from),
+                        line_spacing: 0.0,
+                    },
+                ))
+            }
+        }
+
+        let mut text = RealText(CoreTextShaper::new(CoreTextFonts::new()));
+        let key_evt = |key: Option<ControlKey>,
+                       native_code: u16,
+                       chars: &str,
+                       shift: bool,
+                       control: bool,
+                       alt: bool,
+                       command: bool| ContentKeyEvent {
+            key,
+            down: true,
+            repeat: false,
+            modifiers: InputModifiers {
+                shift,
+                control,
+                alt,
+                command,
+                caps_lock: false,
+                function: false,
+            },
+            native_code,
+            characters: chars.to_owned(),
+            characters_ignoring_modifiers: chars.to_owned(),
+        };
+
+        // 1. Plain multiline TextFieldContent: Cmd+Arrows, Opt+Arrows, Ctrl bindings, Delete variants, Home/End, PageUp/PageDown
+        let tf = TextFieldContent::multiline("Composer", "alpha beta\ngamma delta\nepsilon zeta");
+        let mut host = ContentHost::new(Content::new(ComponentId(101), tf)).unwrap();
+        let bounds = Rect::new(0.0, 0.0, 260.0, 120.0);
+        let mut scene = Scene::new();
+        host.render(
+            &mut scene,
+            &mut text,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert!(host.focus(Some(ComponentId(101)), true));
+        // Place caret in middle of line 2 ("gamma |delta")
+        host.get_mut(ComponentId(101))
+            .unwrap()
+            .component_mut::<TextFieldContent>()
+            .unwrap()
+            .surface
+            .input
+            .select(17, false);
+
+        // Cmd+Left -> beginning of current line (offset 11, after "alpha beta\n")
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Left),
+                123,
+                "",
+                false,
+                false,
+                false,
+                true,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            11..11
+        );
+
+        // Cmd+Right -> end of current line (offset 22, before "\nepsilon zeta")
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Right),
+                124,
+                "",
+                false,
+                false,
+                false,
+                true,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            22..22
+        );
+
+        // Cmd+Up -> start of document (0)
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Up),
+                126,
+                "",
+                false,
+                false,
+                false,
+                true,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            0..0
+        );
+
+        // Cmd+Down -> end of document (35)
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Down),
+                125,
+                "",
+                false,
+                false,
+                false,
+                true,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            35..35
+        );
+
+        // Opt+Left (word left), Opt+Shift+Left (extend selection left by word)
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Left),
+                123,
+                "",
+                false,
+                false,
+                true,
+                false,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            31..31
+        );
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Left),
+                123,
+                "",
+                true,
+                false,
+                true,
+                false,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            30..31
+        );
+
+        // Opt+Up (paragraph start) & Opt+Down (paragraph end)
+        host.get_mut(ComponentId(101))
+            .unwrap()
+            .component_mut::<TextFieldContent>()
+            .unwrap()
+            .surface
+            .input
+            .select(17, false);
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Up),
+                126,
+                "",
+                false,
+                false,
+                true,
+                false,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            11..11
+        );
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Up),
+                126,
+                "",
+                false,
+                false,
+                true,
+                false,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            0..0
+        );
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(
+                Some(ControlKey::Down),
+                125,
+                "",
+                false,
+                false,
+                true,
+                false,
+            )),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .selection(),
+            10..10
+        );
+
+        // Ctrl+A / Ctrl+E
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(None, 0, "a", false, true, false, false)),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .caret,
+            0
+        );
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(None, 14, "e", false, true, false, false)),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .caret,
+            10
+        );
+
+        // Cmd+ForwardDelete (DeleteToEndOfLine) and Cmd+Backspace (DeleteToBeginningOfLine)
+        host.get_mut(ComponentId(101))
+            .unwrap()
+            .component_mut::<TextFieldContent>()
+            .unwrap()
+            .surface
+            .input
+            .select(5, false);
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(None, 117, "", false, false, false, true)),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .text(),
+            "alpha\ngamma delta\nepsilon zeta"
+        );
+        host.event_with_text(
+            &ContentEvent::KeyInput(key_evt(None, 51, "", false, false, false, true)),
+            &mut text,
+        )
+        .unwrap();
+        assert_eq!(
+            host.get(ComponentId(101))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .text(),
+            "\ngamma delta\nepsilon zeta"
+        );
+
+        // PageUp / PageDown & Home / End on scrollable multiline
+        let tall = (0..12)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let paged =
+            TextFieldContent::multiline("Paged", &tall).with_viewport(TextViewport::Fixed(48.0));
+        let mut phost = ContentHost::new(Content::new(ComponentId(102), paged)).unwrap();
+        let small_bounds = Rect::new(0.0, 0.0, 260.0, 64.0);
+        phost
+            .render(
+                &mut scene,
+                &mut text,
+                small_bounds,
+                small_bounds,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+        assert!(phost.focus(Some(ComponentId(102)), true));
+        assert_eq!(
+            phost
+                .get(ComponentId(102))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .caret,
+            0
+        );
+        phost
+            .event_with_text(
+                &ContentEvent::KeyInput(key_evt(None, 121, "", false, false, false, false)),
+                &mut text,
+            )
+            .unwrap();
+        let after_pgdn = phost
+            .get(ComponentId(102))
+            .unwrap()
+            .component::<TextFieldContent>()
+            .unwrap()
+            .surface()
+            .input()
+            .caret;
+        assert!(after_pgdn > 0, "PageDown moves caret down");
+        phost
+            .event_with_text(
+                &ContentEvent::KeyInput(key_evt(None, 116, "", false, false, false, false)),
+                &mut text,
+            )
+            .unwrap();
+        assert_eq!(
+            phost
+                .get(ComponentId(102))
+                .unwrap()
+                .component::<TextFieldContent>()
+                .unwrap()
+                .surface()
+                .input()
+                .caret,
+            0,
+            "PageUp returns caret toward top"
+        );
+        let limit_y = phost
+            .get(ComponentId(102))
+            .unwrap()
+            .component::<TextFieldContent>()
+            .unwrap()
+            .surface()
+            .scroll()
+            .limit()
+            .y;
+        assert!(limit_y > 0.0);
+        phost
+            .event_with_text(
+                &ContentEvent::KeyInput(key_evt(
+                    Some(ControlKey::End),
+                    119,
+                    "",
+                    false,
+                    false,
+                    false,
+                    false,
+                )),
+                &mut text,
+            )
+            .unwrap();
+        let tf_ref = phost
+            .get(ComponentId(102))
+            .unwrap()
+            .component::<TextFieldContent>()
+            .unwrap();
+        assert_eq!(
+            tf_ref.surface().input().caret,
+            0,
+            "plain End preserves caret"
+        );
+        assert!(
+            (tf_ref.surface().scroll().offset.y - limit_y).abs() < 0.5,
+            "plain End scrolls to bottom"
+        );
+
+        // 2. MarkdownEditorContent (Composer): Cmd+Left/Right/Up/Down, Opt+Left/Right, Cmd+ForwardDelete
+        let md = MarkdownEditorContent::new("composer", 1, "first **bold**\nsecond line").unwrap();
+        let mut mhost = ContentHost::new(Content::new(ComponentId(103), md)).unwrap();
+        mhost
+            .render(
+                &mut scene,
+                &mut text,
+                bounds,
+                bounds,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+        assert!(mhost.focus(Some(ComponentId(103)), true));
+        mhost
+            .event_with_text(
+                &ContentEvent::KeyInput(key_evt(
+                    Some(ControlKey::Up),
+                    126,
+                    "",
+                    false,
+                    false,
+                    false,
+                    true,
+                )),
+                &mut text,
+            )
+            .unwrap();
+        assert_eq!(
+            mhost
+                .get(ComponentId(103))
+                .unwrap()
+                .component::<MarkdownEditorContent>()
+                .unwrap()
+                .source_selection()
+                .1,
+            0
+        );
+        mhost
+            .event_with_text(
+                &ContentEvent::KeyInput(key_evt(
+                    Some(ControlKey::Down),
+                    125,
+                    "",
+                    false,
+                    false,
+                    false,
+                    true,
+                )),
+                &mut text,
+            )
+            .unwrap();
+        let end_len = "first **bold**\nsecond line".len();
+        assert_eq!(
+            mhost
+                .get(ComponentId(103))
+                .unwrap()
+                .component::<MarkdownEditorContent>()
+                .unwrap()
+                .source_selection()
+                .1,
+            end_len
+        );
+        mhost
+            .event_with_text(
+                &ContentEvent::KeyInput(key_evt(
+                    Some(ControlKey::Left),
+                    123,
+                    "",
+                    false,
+                    false,
+                    false,
+                    true,
+                )),
+                &mut text,
+            )
+            .unwrap();
+        assert_eq!(
+            mhost
+                .get(ComponentId(103))
+                .unwrap()
+                .component::<MarkdownEditorContent>()
+                .unwrap()
+                .source_selection()
+                .1,
+            "first **bold**\n".len()
+        );
+        mhost
+            .event_with_text(
+                &ContentEvent::KeyInput(key_evt(None, 117, "", false, false, false, true)),
+                &mut text,
+            )
+            .unwrap();
+        assert_eq!(
+            mhost
+                .get(ComponentId(103))
+                .unwrap()
+                .component::<MarkdownEditorContent>()
+                .unwrap()
+                .source(),
+            "first **bold**\n"
+        );
     }
 }

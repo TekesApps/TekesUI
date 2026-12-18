@@ -56,7 +56,12 @@ macro_rules! map_text_edit_command {
                 Dst::MoveToEndOfDocumentAndModifySelection
             }
             Src::PageUp => Dst::PageUp,
+            Src::PageUpAndModifySelection => Dst::PageUpAndModifySelection,
             Src::PageDown => Dst::PageDown,
+            Src::PageDownAndModifySelection => Dst::PageDownAndModifySelection,
+            Src::ScrollToBeginningOfDocument => Dst::ScrollToBeginningOfDocument,
+            Src::ScrollToEndOfDocument => Dst::ScrollToEndOfDocument,
+            Src::CenterSelectionInVisibleArea => Dst::CenterSelectionInVisibleArea,
             Src::SelectAll => Dst::SelectAll,
             Src::SelectLine => Dst::SelectLine,
             Src::SelectParagraph => Dst::SelectParagraph,

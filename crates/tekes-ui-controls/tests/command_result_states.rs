@@ -204,7 +204,7 @@ fn command_results_use_the_production_query_and_menu_without_button_selected_pai
                         if is_increased {
                             proposal::metric("stroke", "c-focus-width").unwrap()
                         } else {
-                            proposal::metric("stroke", "stroke-rule").unwrap()
+                            1.5
                         }
                     );
                 }

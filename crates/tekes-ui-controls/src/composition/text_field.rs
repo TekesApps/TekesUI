@@ -1515,35 +1515,97 @@ impl TextFieldContent {
                 if let Some(reading) = &mut self.reading {
                     reading.stop_following(&mut self.surface);
                 }
-                let command = match key.key {
-                    Some(ControlKey::Left) if modifiers.command => {
-                        TextEditCommand::MoveToBeginningOfLine
+                if matches!(key.key, Some(ControlKey::Up | ControlKey::Down))
+                    && modifiers.alt
+                    && !modifiers.command
+                    && !modifiers.control
+                {
+                    let up = matches!(key.key, Some(ControlKey::Up));
+                    let changed = if modifiers.shift {
+                        let cmd = if up {
+                            TextEditCommand::MoveParagraphBackwardAndModifySelection
+                        } else {
+                            TextEditCommand::MoveParagraphForwardAndModifySelection
+                        };
+                        self.surface.command(cmd).unwrap_or(false)
+                    } else {
+                        let step = if up {
+                            TextEditCommand::MoveLeft
+                        } else {
+                            TextEditCommand::MoveRight
+                        };
+                        let boundary = if up {
+                            TextEditCommand::MoveToBeginningOfParagraph
+                        } else {
+                            TextEditCommand::MoveToEndOfParagraph
+                        };
+                        let c1 = self.surface.command(step).unwrap_or(false);
+                        let c2 = self.surface.command(boundary).unwrap_or(false);
+                        c1 || c2
+                    };
+                    result = ContentResponse::consumed(changed);
+                } else {
+                    let command = match key.key {
+                        Some(ControlKey::Left) if modifiers.command => {
+                            TextEditCommand::MoveToBeginningOfLine
+                        }
+                        Some(ControlKey::Right) if modifiers.command => {
+                            TextEditCommand::MoveToEndOfLine
+                        }
+                        Some(ControlKey::Left) if modifiers.alt => TextEditCommand::MoveWordLeft,
+                        Some(ControlKey::Right) if modifiers.alt => TextEditCommand::MoveWordRight,
+                        Some(ControlKey::Left) => TextEditCommand::MoveLeft,
+                        Some(ControlKey::Right) => TextEditCommand::MoveRight,
+                        Some(ControlKey::Up) if modifiers.command => {
+                            TextEditCommand::MoveToBeginningOfDocument
+                        }
+                        Some(ControlKey::Down) if modifiers.command => {
+                            TextEditCommand::MoveToEndOfDocument
+                        }
+                        Some(ControlKey::Up | ControlKey::Down) if modifiers.control => {
+                            return ContentResponse::default();
+                        }
+                        Some(ControlKey::Up) => TextEditCommand::MoveUp,
+                        Some(ControlKey::Down) => TextEditCommand::MoveDown,
+                        _ => unreachable!(),
+                    };
+                    let changed = self
+                        .surface
+                        .command(command.with_extend_selection(modifiers.shift));
+                    result = ContentResponse {
+                        consumed: changed.is_some(),
+                        changed: changed.unwrap_or(false),
+                        ..Default::default()
+                    };
+                }
+            }
+            Some(ControlKey::Home | ControlKey::End) => {
+                if self.surface.input.marked.is_some() {
+                    return ContentResponse::default();
+                }
+                if let Some(reading) = &mut self.reading {
+                    reading.stop_following(&mut self.surface);
+                }
+                let is_home = matches!(key.key, Some(ControlKey::Home));
+                let command = if !modifiers.shift
+                    && !modifiers.command
+                    && !modifiers.alt
+                    && !modifiers.control
+                {
+                    if is_home {
+                        TextEditCommand::ScrollToBeginningOfDocument
+                    } else {
+                        TextEditCommand::ScrollToEndOfDocument
                     }
-                    Some(ControlKey::Right) if modifiers.command => {
-                        TextEditCommand::MoveToEndOfLine
-                    }
-                    Some(ControlKey::Left) if modifiers.alt => TextEditCommand::MoveWordLeft,
-                    Some(ControlKey::Right) if modifiers.alt => TextEditCommand::MoveWordRight,
-                    Some(ControlKey::Left) => TextEditCommand::MoveLeft,
-                    Some(ControlKey::Right) => TextEditCommand::MoveRight,
-                    Some(ControlKey::Up) if modifiers.command => {
+                } else {
+                    let base = if is_home {
                         TextEditCommand::MoveToBeginningOfDocument
-                    }
-                    Some(ControlKey::Down) if modifiers.command => {
+                    } else {
                         TextEditCommand::MoveToEndOfDocument
-                    }
-                    Some(ControlKey::Up | ControlKey::Down)
-                        if modifiers.alt || modifiers.control =>
-                    {
-                        return ContentResponse::default();
-                    }
-                    Some(ControlKey::Up) => TextEditCommand::MoveUp,
-                    Some(ControlKey::Down) => TextEditCommand::MoveDown,
-                    _ => unreachable!(),
+                    };
+                    base.with_extend_selection(modifiers.shift)
                 };
-                let changed = self
-                    .surface
-                    .command(command.with_extend_selection(modifiers.shift));
+                let changed = self.surface.command(command);
                 result = ContentResponse {
                     consumed: changed.is_some(),
                     changed: changed.unwrap_or(false),
@@ -1560,9 +1622,128 @@ impl TextFieldContent {
                     None,
                 );
             }
-            None => {}
+            None => {
+                if self.surface.input.marked.is_some() {
+                    return ContentResponse::default();
+                }
+                let command = match key.native_code {
+                    51 if modifiers.command && !modifiers.alt && !modifiers.control => {
+                        Some(TextEditCommand::DeleteToBeginningOfLine)
+                    }
+                    51 if modifiers.alt && !modifiers.command && !modifiers.control => {
+                        Some(TextEditCommand::DeleteWordBackward)
+                    }
+                    51 if !modifiers.command && !modifiers.control => {
+                        Some(TextEditCommand::DeleteBackward)
+                    }
+                    117 if modifiers.command && !modifiers.alt && !modifiers.control => {
+                        Some(TextEditCommand::DeleteToEndOfLine)
+                    }
+                    117 if modifiers.alt && !modifiers.command && !modifiers.control => {
+                        Some(TextEditCommand::DeleteWordForward)
+                    }
+                    117 if !modifiers.command && !modifiers.control => {
+                        Some(TextEditCommand::DeleteForward)
+                    }
+                    116 if !modifiers.alt && !modifiers.control => {
+                        Some(TextEditCommand::PageUp.with_extend_selection(modifiers.shift))
+                    }
+                    121 if !modifiers.alt && !modifiers.control => {
+                        Some(TextEditCommand::PageDown.with_extend_selection(modifiers.shift))
+                    }
+                    _ if modifiers.control && !modifiers.command && !modifiers.alt => match key
+                        .characters_ignoring_modifiers
+                        .to_ascii_lowercase()
+                        .as_str()
+                    {
+                        "a" => Some(
+                            TextEditCommand::MoveToBeginningOfParagraph
+                                .with_extend_selection(modifiers.shift),
+                        ),
+                        "e" => Some(
+                            TextEditCommand::MoveToEndOfParagraph
+                                .with_extend_selection(modifiers.shift),
+                        ),
+                        "b" => {
+                            Some(TextEditCommand::MoveLeft.with_extend_selection(modifiers.shift))
+                        }
+                        "f" => {
+                            Some(TextEditCommand::MoveRight.with_extend_selection(modifiers.shift))
+                        }
+                        "p" => Some(TextEditCommand::MoveUp.with_extend_selection(modifiers.shift)),
+                        "n" => {
+                            Some(TextEditCommand::MoveDown.with_extend_selection(modifiers.shift))
+                        }
+                        "h" => Some(TextEditCommand::DeleteBackward),
+                        "d" => Some(TextEditCommand::DeleteForward),
+                        "k" => Some(TextEditCommand::DeleteToEndOfParagraph),
+                        "t" => Some(TextEditCommand::Transpose),
+                        "y" => Some(TextEditCommand::Yank),
+                        "l" => Some(TextEditCommand::CenterSelectionInVisibleArea),
+                        "o" => {
+                            let before_text = self.snapshot_ghost_before_edit();
+                            let c1 = self
+                                .surface
+                                .command(TextEditCommand::InsertNewlineIgnoringFieldEditor)
+                                .unwrap_or(false);
+                            let c2 = if c1 {
+                                self.surface
+                                    .command(TextEditCommand::MoveLeft)
+                                    .unwrap_or(false)
+                            } else {
+                                false
+                            };
+                            self.reconcile_ghost_after_edit(before_text);
+                            return ContentResponse::consumed(c1 || c2);
+                        }
+                        "v" => {
+                            Some(TextEditCommand::PageDown.with_extend_selection(modifiers.shift))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(command) = command {
+                    if (command.is_movement()
+                        || matches!(
+                            command,
+                            TextEditCommand::PageUp
+                                | TextEditCommand::PageDown
+                                | TextEditCommand::ScrollToBeginningOfDocument
+                                | TextEditCommand::ScrollToEndOfDocument
+                        ))
+                        && let Some(reading) = &mut self.reading
+                    {
+                        reading.stop_following(&mut self.surface);
+                    }
+                    let before_text = self.snapshot_ghost_before_edit();
+                    let changed = self.surface.command(command);
+                    self.reconcile_ghost_after_edit(before_text);
+                    result = ContentResponse {
+                        consumed: changed.is_some(),
+                        changed: changed.unwrap_or(false),
+                        ..Default::default()
+                    };
+                    if result.changed
+                        && !matches!(
+                            command,
+                            TextEditCommand::ScrollToBeginningOfDocument
+                                | TextEditCommand::ScrollToEndOfDocument
+                                | TextEditCommand::CenterSelectionInVisibleArea
+                        )
+                    {
+                        self.surface.reveal();
+                    }
+                    return result;
+                }
+            }
         }
-        if result.changed {
+        let suppress_reveal = matches!(
+            key.key,
+            Some(ControlKey::Home | ControlKey::End)
+                if !modifiers.shift && !modifiers.command && !modifiers.alt && !modifiers.control
+        );
+        if result.changed && !suppress_reveal {
             self.surface.reveal();
         }
         result
@@ -1770,9 +1951,18 @@ impl TextFieldContent {
             _ => {}
         }
         self.reconcile_ghost_after_edit(before_ghost_text);
-        // Wheel scrolling owns the viewport; revealing the old insertion caret
-        // here would undo a user's scroll, including read-only history reading.
-        if r.changed && !matches!(e, ContentEvent::Scroll { .. }) {
+        // Wheel scrolling and pure viewport-scroll commands own the viewport;
+        // revealing the old insertion caret here would undo a user's scroll.
+        let viewport_scroll_only = matches!(
+            e,
+            ContentEvent::Scroll { .. }
+                | ContentEvent::TextCommand(
+                    TextEditCommand::ScrollToBeginningOfDocument
+                        | TextEditCommand::ScrollToEndOfDocument
+                        | TextEditCommand::CenterSelectionInVisibleArea
+                )
+        );
+        if r.changed && !viewport_scroll_only {
             self.surface.reveal();
         }
         r

@@ -808,13 +808,15 @@ impl Host {
             && key.modifiers.command
             && (key.modifiers.control
                 || key.modifiers.alt
-                || (!matches!(key.key_code, 36 | 76)
-                    && !matches!(
-                        key.characters_ignoring_modifiers
-                            .to_ascii_lowercase()
-                            .as_str(),
-                        "a" | "z" | "c" | "x" | "v"
-                    )))
+                || (!matches!(
+                    key.key_code,
+                    36 | 51 | 76 | 115 | 116 | 117 | 119 | 121 | 123 | 124 | 125 | 126
+                ) && !matches!(
+                    key.characters_ignoring_modifiers
+                        .to_ascii_lowercase()
+                        .as_str(),
+                    "a" | "z" | "c" | "x" | "v"
+                )))
         {
             return Ok(false);
         }
@@ -1051,6 +1053,131 @@ mod tests {
         );
         window.settings_mgr.is_settings_window = true;
         assert!(!window.local_secondary_pointer(&down).unwrap());
+    }
+
+    #[test]
+    fn local_content_input_routes_cmd_navigation_and_deletion_keys_to_focused_editor() {
+        use crate::{AppWindow, LocalContainer};
+        use tekes_ui_controls::composition::*;
+        use tekes_ui_platform_macos::{KeyEvent, Modifiers};
+
+        struct DummyClipboard;
+        impl tekes_ui_module_runtime::ContentClipboard for DummyClipboard {
+            fn clipboard_text(&self) -> Option<String> {
+                None
+            }
+            fn set_clipboard_text(&self, _text: &str) {}
+        }
+
+        let container = LocalContainer::new(
+            "editor",
+            Content::new(
+                ComponentId(1),
+                TextFieldContent::multiline("Input", "hello world"),
+            ),
+        )
+        .unwrap();
+        let mut window = AppWindow::from_containers(
+            vec![container.into()],
+            crate::PresentationOptions::new("editor"),
+        )
+        .unwrap()
+        .into_host(false);
+        assert!(window.mount_columns());
+        window.panel_mgr.panels[0]
+            .geometry_with_header(Rect::new(0., 0., 260., 180.), 1., 52., 0.)
+            .unwrap();
+        let frame = window.panel_mgr.panels[0].content_frame();
+        window.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .render(
+                &mut Scene::new(),
+                &mut window.text,
+                frame,
+                frame,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+        window.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |host| {
+                assert!(host.focus(Some(ComponentId(1)), true));
+                host.get_mut(ComponentId(1))
+                    .unwrap()
+                    .component_mut::<TextFieldContent>()
+                    .unwrap()
+                    .select(5, false);
+            });
+
+        let clipboard = DummyClipboard;
+        let cmd_key = |key_code: u16, chars: &str| {
+            Event::Key(KeyEvent {
+                kind: KeyEventKind::Down,
+                key_code,
+                characters: chars.into(),
+                characters_ignoring_modifiers: chars.into(),
+                is_repeat: false,
+                modifiers: Modifiers {
+                    command: true,
+                    ..Modifiers::NONE
+                },
+            })
+        };
+
+        assert!(
+            !window
+                .local_content_input(&cmd_key(13, "w"), &clipboard)
+                .unwrap()
+        );
+        assert!(
+            window
+                .local_content_input(&cmd_key(123, ""), &clipboard)
+                .unwrap()
+        );
+        window.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |host| {
+                assert_eq!(host.text_input_snapshot().unwrap().caret_index, 0);
+            });
+
+        assert!(
+            window
+                .local_content_input(&cmd_key(124, ""), &clipboard)
+                .unwrap()
+        );
+        window.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |host| {
+                assert_eq!(host.text_input_snapshot().unwrap().caret_index, 11);
+            });
+
+        assert!(
+            window
+                .local_content_input(&cmd_key(51, ""), &clipboard)
+                .unwrap()
+        );
+        window.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |host| {
+                assert_eq!(
+                    host.get(ComponentId(1))
+                        .unwrap()
+                        .component::<TextFieldContent>()
+                        .unwrap()
+                        .text(),
+                    ""
+                );
+            });
     }
     #[test]
     fn mixed_columns_mount_without_launching_local_workers() {
