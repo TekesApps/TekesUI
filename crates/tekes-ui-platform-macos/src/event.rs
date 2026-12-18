@@ -680,7 +680,12 @@ pub enum TextEditCommand {
     MoveToEndOfDocument,
     MoveToEndOfDocumentAndModifySelection,
     PageUp,
+    PageUpAndModifySelection,
     PageDown,
+    PageDownAndModifySelection,
+    ScrollToBeginningOfDocument,
+    ScrollToEndOfDocument,
+    CenterSelectionInVisibleArea,
     SelectAll,
     SelectLine,
     SelectParagraph,
@@ -764,7 +769,12 @@ impl TextEditCommand {
             "moveToEndOfDocument:" => Self::MoveToEndOfDocument,
             "moveToEndOfDocumentAndModifySelection:" => Self::MoveToEndOfDocumentAndModifySelection,
             "pageUp:" | "scrollPageUp:" => Self::PageUp,
+            "pageUpAndModifySelection:" => Self::PageUpAndModifySelection,
             "pageDown:" | "scrollPageDown:" => Self::PageDown,
+            "pageDownAndModifySelection:" => Self::PageDownAndModifySelection,
+            "scrollToBeginningOfDocument:" => Self::ScrollToBeginningOfDocument,
+            "scrollToEndOfDocument:" => Self::ScrollToEndOfDocument,
+            "centerSelectionInVisibleArea:" => Self::CenterSelectionInVisibleArea,
             "selectAll:" => Self::SelectAll,
             "selectLine:" => Self::SelectLine,
             "selectParagraph:" => Self::SelectParagraph,
@@ -795,6 +805,20 @@ impl TextEditCommand {
             _ => return None,
         })
     }
+}
+
+/// Returns `true` when `key` should be offered to AppKit's text input context
+/// (`StandardKeyBinding.dict` / IME) during active text editing. Command-modified
+/// keys are limited to navigation and deletion shortcuts so app/menu shortcuts
+/// stay on the host key route.
+pub fn is_macos_text_binding_key(key: &KeyEvent) -> bool {
+    !key.modifiers.command
+        || (!key.modifiers.control
+            && !key.modifiers.alt
+            && matches!(
+                key.key_code,
+                51 | 115 | 116 | 117 | 119 | 121 | 123 | 124 | 125 | 126
+            ))
 }
 
 /// A native attachment input. Files are references only, never read by the view.
@@ -1272,8 +1296,28 @@ mod issue102_no_geometry_tests {
             Some(TextEditCommand::PageUp)
         );
         assert_eq!(
+            TextEditCommand::from_objc_selector("pageUpAndModifySelection:"),
+            Some(TextEditCommand::PageUpAndModifySelection)
+        );
+        assert_eq!(
             TextEditCommand::from_objc_selector("scrollPageDown:"),
             Some(TextEditCommand::PageDown)
+        );
+        assert_eq!(
+            TextEditCommand::from_objc_selector("pageDownAndModifySelection:"),
+            Some(TextEditCommand::PageDownAndModifySelection)
+        );
+        assert_eq!(
+            TextEditCommand::from_objc_selector("scrollToBeginningOfDocument:"),
+            Some(TextEditCommand::ScrollToBeginningOfDocument)
+        );
+        assert_eq!(
+            TextEditCommand::from_objc_selector("scrollToEndOfDocument:"),
+            Some(TextEditCommand::ScrollToEndOfDocument)
+        );
+        assert_eq!(
+            TextEditCommand::from_objc_selector("centerSelectionInVisibleArea:"),
+            Some(TextEditCommand::CenterSelectionInVisibleArea)
         );
         assert_eq!(
             TextEditCommand::from_objc_selector("deleteBackwardByDecomposingPreviousCharacter:"),
@@ -1291,6 +1335,50 @@ mod issue102_no_geometry_tests {
             TextEditCommand::from_objc_selector("unknownSelector:"),
             None
         );
+    }
+
+    #[test]
+    fn macos_text_binding_gate_allows_cmd_nav_and_delete_but_preserves_menu_shortcuts() {
+        let key_with =
+            |key_code: u16, chars: &str, command: bool, alt: bool, control: bool| KeyEvent {
+                kind: KeyEventKind::Down,
+                key_code,
+                characters: chars.into(),
+                characters_ignoring_modifiers: chars.into(),
+                is_repeat: false,
+                modifiers: Modifiers {
+                    command,
+                    alt,
+                    control,
+                    ..Modifiers::NONE
+                },
+            };
+        for code in [51, 115, 116, 117, 119, 121, 123, 124, 125, 126] {
+            assert!(
+                is_macos_text_binding_key(&key_with(code, "", true, false, false)),
+                "Command+{code} should route through AppKit text bindings"
+            );
+            assert!(
+                !is_macos_text_binding_key(&key_with(code, "", true, true, false)),
+                "Command+Option+{code} stays off text_binding"
+            );
+            assert!(
+                !is_macos_text_binding_key(&key_with(code, "", true, false, true)),
+                "Command+Control+{code} stays off text_binding"
+            );
+        }
+        assert!(is_macos_text_binding_key(&key_with(
+            0, "a", false, false, true
+        )));
+        assert!(!is_macos_text_binding_key(&key_with(
+            13, "w", true, false, false
+        )));
+        assert!(!is_macos_text_binding_key(&key_with(
+            40, "k", true, false, false
+        )));
+        assert!(!is_macos_text_binding_key(&key_with(
+            36, "\r", true, false, false
+        )));
     }
 
     #[test]

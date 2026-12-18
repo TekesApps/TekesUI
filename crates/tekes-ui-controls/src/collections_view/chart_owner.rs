@@ -364,7 +364,7 @@ impl ChartView {
         surface: &str,
     ) -> Result<ChartOwnerFocusSpace, tekes_ui_tokens::surface_palette::SurfaceError> {
         let colors = tekes_ui_tokens::surface_palette::resolve_data_plot_surface(palette, surface)?;
-        Ok(self.paint_owner_resolved(scene, text, model, colors))
+        Ok(self.paint_owner_resolved(scene, text, model, colors, palette.focus_ring_visible()))
     }
 
     fn paint_owner_resolved(
@@ -373,6 +373,7 @@ impl ChartView {
         text: &mut (impl ButtonTextRenderer + ?Sized),
         model: &mut BarChart,
         colors: tekes_ui_tokens::surface_palette::DataPlotSurfaceColors,
+        focus_ring_visible: bool,
     ) -> ChartOwnerFocusSpace {
         let space = self.owner_focus_space(model);
         let witness_visible = matches!(space, ChartOwnerFocusSpace::Visible { .. });
@@ -423,6 +424,7 @@ impl ChartView {
             scene.pop_clip();
         }
         if model.focus_visible()
+            && focus_ring_visible
             && let Some(focus_clip) = focus_clip
         {
             scene.push_clip(focus_clip);

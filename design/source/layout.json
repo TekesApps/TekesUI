@@ -291,28 +291,7 @@
         ]
       },
       "card": {
-        "light": [
-          {
-            "offset": [
-              0,
-              1
-            ],
-            "blur_radius": 2,
-            "spread": 0,
-            "color": "shadow-ink",
-            "alpha": 0.03
-          },
-          {
-            "offset": [
-              0,
-              2
-            ],
-            "blur_radius": 6,
-            "spread": 0,
-            "color": "shadow-ink",
-            "alpha": 0.04
-          }
-        ],
+        "light": [],
         "dark": []
       }
     },

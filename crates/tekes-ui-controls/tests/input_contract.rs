@@ -185,15 +185,15 @@ fn input_states_preserve_draft_selection_geometry_and_editability() {
                         );
                         assert_eq!(
                             boundary.border_width,
-                            proposal::metric(
-                                "stroke",
-                                if editing_focus && is_increased {
-                                    "c-focus-width"
+                            if editing_focus {
+                                if is_increased {
+                                    proposal::metric("stroke", "c-focus-width").unwrap()
                                 } else {
-                                    "stroke-rule"
+                                    1.5
                                 }
-                            )
-                            .unwrap()
+                            } else {
+                                proposal::metric("stroke", "stroke-rule").unwrap()
+                            }
                         );
                         let has_outer_halo = blink_on.primitives().iter().any(|p| {
                             matches!(
@@ -204,10 +204,9 @@ fn input_states_preserve_draft_selection_geometry_and_editability() {
                                         && q.rect.center() == frame.center()
                             )
                         });
-                        assert_eq!(
-                            has_outer_halo,
-                            editing_focus && !is_increased,
-                            "Normal Field editing focus paints a soft outer halo; IC and unfocused do not"
+                        assert!(
+                            !has_outer_halo,
+                            "Field editing focus renders cleanly on its own border without a protruding outer halo"
                         );
                         assert_eq!(surface.text(), draft);
                         assert_eq!(surface.input().selection(), selection);

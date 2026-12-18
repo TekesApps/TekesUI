@@ -586,7 +586,7 @@ fn keyboard_menu_reveals_focus_ring_inside_popup_padding() {
         )
         .expect("open keyboard menu layout");
     let focused = layout.items.last().expect("last row");
-    let ring_outset = crate::paint::FOCUS_CRISP_WIDTH + crate::paint::FOCUS_HALO_WIDTH;
+    let ring_outset = crate::paint::FOCUS_OUTSET;
     assert!(layout.items.windows(2).all(|rows| {
         (rows[1].frame.min_y() - rows[0].frame.max_y() - menu_row_gap()).abs() < 0.001
     }));
@@ -708,7 +708,7 @@ fn menu_rows_use_selected_fill_without_strokes_and_keep_popup_and_keyboard_focus
                             + proposal::metric("spacing", "c-focus-offset").unwrap();
                         selected.frame.inset(-outset)
                     } else {
-                        selected.frame.inset(-crate::paint::FOCUS_CRISP_WIDTH)
+                        selected.frame.inset(-crate::paint::FOCUS_OUTSET)
                     };
                     assert_eq!(
                         quads
@@ -999,7 +999,7 @@ fn tabs_focus_ring_uses_ancestor_clip_not_tabs_frame() {
         false,
     );
     let item = layout.items.first().unwrap();
-    let outset = crate::paint::FOCUS_CRISP_WIDTH + crate::paint::FOCUS_HALO_WIDTH;
+    let outset = crate::paint::FOCUS_OUTSET;
     let expected = item.frame.inset(-outset);
     assert!(
         scene.primitives().iter().any(|primitive| {
@@ -1058,7 +1058,7 @@ fn dialog_actions_use_design_system_centered_content_alignment() {
         );
     }
     let focused = layout.buttons[1];
-    let outset = crate::paint::FOCUS_CRISP_WIDTH + crate::paint::FOCUS_HALO_WIDTH;
+    let outset = crate::paint::FOCUS_OUTSET;
     let ring = focused.frame.inset(-outset);
     assert!(
         scene.primitives().iter().any(|primitive| {

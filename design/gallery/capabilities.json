@@ -10943,7 +10943,7 @@
         ],
         "resolved_sources": {
           "tekes_ui_controls::TextSurface": {
-            "line": 410,
+            "line": 425,
             "source": "crates/tekes-ui-controls/src/text_surface.rs",
             "symbol": "TextSurface"
           }
@@ -18541,7 +18541,7 @@
         ],
         "resolved_sources": {
           "tekes_ui_controls::TextSurface": {
-            "line": 410,
+            "line": 425,
             "source": "crates/tekes-ui-controls/src/text_surface.rs",
             "symbol": "TextSurface"
           }
@@ -21836,7 +21836,7 @@
         ],
         "resolved_sources": {
           "tekes_ui_controls::TextSurface": {
-            "line": 410,
+            "line": 425,
             "source": "crates/tekes-ui-controls/src/text_surface.rs",
             "symbol": "TextSurface"
           }
@@ -25125,7 +25125,7 @@
         ],
         "resolved_sources": {
           "tekes_ui_controls::TextSurface": {
-            "line": 410,
+            "line": 425,
             "source": "crates/tekes-ui-controls/src/text_surface.rs",
             "symbol": "TextSurface"
           }

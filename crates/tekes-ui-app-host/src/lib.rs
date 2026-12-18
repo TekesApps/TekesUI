@@ -201,6 +201,15 @@ impl HostedWindow {
         self.0.system_accent_seed()
     }
 
+    /// Show or hide keyboard/editing focus rings across this hosted window.
+    pub fn set_focus_ring_visible(&mut self, visible: bool) {
+        self.0.set_focus_ring_visible(visible);
+    }
+
+    pub fn focus_ring_visible(&self) -> bool {
+        self.0.focus_ring_visible()
+    }
+
     pub fn set_vibrancy(&mut self, vibrancy: Option<WindowVibrancy>) {
         self.0.set_vibrancy(vibrancy);
     }
@@ -293,6 +302,7 @@ pub struct AppWindow {
     theme: tekes_ui_tokens::Theme,
     default_palette_source: tekes_ui_tokens::PaletteSource,
     palette_source: Option<std::rc::Rc<std::cell::Cell<tekes_ui_tokens::Palette>>>,
+    focus_ring_visible: bool,
     vibrancy: Option<WindowVibrancy>,
     profile: AppProfile,
     components: Vec<ComponentDefinition>,
@@ -331,6 +341,7 @@ impl AppWindow {
             theme: tekes_ui_tokens::Theme::LIGHT,
             default_palette_source: tekes_ui_tokens::PaletteSource::Default,
             palette_source: None,
+            focus_ring_visible: true,
             vibrancy: None,
             profile,
             components: Vec::new(),
@@ -387,6 +398,7 @@ impl AppWindow {
             theme: tekes_ui_tokens::Theme::LIGHT,
             default_palette_source: tekes_ui_tokens::PaletteSource::Default,
             palette_source: None,
+            focus_ring_visible: true,
             vibrancy: None,
             profile,
             components,
@@ -450,6 +462,7 @@ impl AppWindow {
             theme: tekes_ui_tokens::Theme::LIGHT,
             default_palette_source: tekes_ui_tokens::PaletteSource::Default,
             palette_source: None,
+            focus_ring_visible: true,
             vibrancy: None,
             profile,
             components,
@@ -527,6 +540,7 @@ impl AppWindow {
         host.with_theme(theme)
             .with_default_palette_source(self.default_palette_source)
             .with_palette_source(self.palette_source)
+            .with_focus_ring_visible(self.focus_ring_visible)
             .with_vibrancy(self.vibrancy)
             .with_window_title(window_title)
             .with_extension_icons(self.extension_icons)
@@ -605,6 +619,11 @@ impl AppWindow {
     /// is enabled. Windows without opt-in vibrancy remain strictly opaque by default.
     pub fn vibrancy(mut self, vibrancy: WindowVibrancy) -> Self {
         self.vibrancy = Some(vibrancy);
+        self
+    }
+    /// Configure whether keyboard/editing focus rings are drawn in this window.
+    pub fn focus_ring_visible(mut self, visible: bool) -> Self {
+        self.focus_ring_visible = visible;
         self
     }
     /// Configure optional native macOS vibrancy backing (`None` disables vibrancy).
@@ -957,6 +976,25 @@ mod hosted_window_tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn focus_ring_visible_propagates_from_app_window_and_host_to_palette() {
+        let local = LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(1), TextFieldContent::new("Field", "")),
+        )
+        .unwrap();
+        let mut host =
+            AppWindow::from_containers(vec![local.into()], PresentationOptions::new("focus"))
+                .unwrap()
+                .focus_ring_visible(false)
+                .into_host(false);
+        assert!(!host.focus_ring_visible());
+        assert!(!host.palette().focus_ring_visible());
+        host.set_focus_ring_visible(true);
+        assert!(host.focus_ring_visible());
+        assert!(host.palette().focus_ring_visible());
     }
 
     #[test]

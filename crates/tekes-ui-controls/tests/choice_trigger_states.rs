@@ -120,11 +120,7 @@ fn command_trigger_states_use_production_roles_without_changing_query_or_geometr
                     palette.color(expected).unwrap(),
                     "{theme:?}/{brand}/{scenario}"
                 );
-                let focus_quads = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
-                    2
-                } else {
-                    3
-                };
+                let focus_quads = 2;
                 assert_eq!(
                     quads.len(),
                     if scenario == "focus" { focus_quads } else { 1 }

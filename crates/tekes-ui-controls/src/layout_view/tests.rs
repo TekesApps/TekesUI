@@ -980,7 +980,7 @@ fn link_render_consumes_palette_inks_for_interaction_states_and_theme_changes() 
             let expected_focus_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
                 2.
             } else {
-                crate::paint::FOCUS_CRISP_WIDTH
+                crate::paint::FOCUS_STROKE_WIDTH
             };
             let expected_focus_ink = crate::paint::focus_ring_ink(palette);
             let has_keyboard_focus = scene.primitives().iter().any(|primitive| {
@@ -1020,12 +1020,12 @@ fn link_focus_ring_uses_ancestor_clip_while_text_keeps_its_frame_clip() {
         let expected_outset = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
             4.
         } else {
-            crate::paint::FOCUS_CRISP_WIDTH
+            crate::paint::FOCUS_OUTSET
         };
         let expected_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
             2.
         } else {
-            crate::paint::FOCUS_CRISP_WIDTH
+            crate::paint::FOCUS_STROKE_WIDTH
         };
         let expected_ink = crate::paint::focus_ring_ink(Palette::from(theme));
         for primitive in scene.primitives() {

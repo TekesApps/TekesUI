@@ -118,14 +118,12 @@ fn scene(kind: u8, clip: Option<Rect>, height: f32) -> (Scene, Rect) {
     (scene, frame)
 }
 fn focus(scene: &Scene, frame: Rect) -> (Option<Rect>, bool) {
-    let expected_halo = frame.inset(-3.0);
-    let expected_crisp = frame.inset(-1.0);
+    let expected_ring = frame.inset(-1.5);
     let accent = tekes_ui_tokens::Palette::from(Theme::LIGHT)
         .color("border-focused")
         .unwrap();
     let mut clips = vec![None];
-    let mut found_halo = None;
-    let mut found_crisp = None;
+    let mut found_ring = None;
     let mut last_quad = None;
     for (i, p) in scene.primitives().iter().enumerate() {
         match p {
@@ -140,38 +138,22 @@ fn focus(scene: &Scene, frame: Rect) -> (Option<Rect>, bool) {
             }
             Primitive::Quad(q) => {
                 last_quad = Some(i);
-                if q.rect == expected_halo
+                if q.rect == expected_ring
                     && q.fill.a == 0.0
-                    && q.border_width == 2.0
-                    && (q.border_color.r - accent.r).abs() < 1e-5
-                    && (q.border_color.g - accent.g).abs() < 1e-5
-                    && (q.border_color.b - accent.b).abs() < 1e-5
-                    && q.border_color.a > 0.0
-                    && q.border_color.a < accent.a
-                {
-                    assert!(found_halo.is_none(), "focus halo must be emitted once");
-                    found_halo = Some((i, *clips.last().unwrap()));
-                } else if q.rect == expected_crisp
-                    && q.fill.a == 0.0
-                    && q.border_width == 1.0
+                    && q.border_width == 1.5
                     && q.border_color == accent
                 {
                     assert!(
-                        found_crisp.is_none(),
+                        found_ring.is_none(),
                         "focus crisp ring must be emitted once"
                     );
-                    found_crisp = Some((i, *clips.last().unwrap()));
+                    found_ring = Some((i, *clips.last().unwrap()));
                 }
             }
             _ => {}
         }
     }
-    let (_, halo_clip) = found_halo.expect("canonical focus halo quad");
-    let (index, clip) = found_crisp.expect("canonical focus crisp quad");
-    assert_eq!(
-        halo_clip, clip,
-        "halo and crisp focus rings share ancestor clip"
-    );
+    let (index, clip) = found_ring.expect("canonical single focus ring quad");
     (clip, last_quad == Some(index))
 }
 #[test]

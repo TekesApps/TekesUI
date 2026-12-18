@@ -1900,24 +1900,19 @@ mod tests {
                     _ => None,
                 })
                 .expect("real attached Field focus edge");
-            assert_eq!(
-                edge.border_width,
-                proposal::metric("stroke", "stroke-rule").unwrap()
-            );
+            assert_eq!(edge.border_width, 1.5);
             let ring = edge.rect;
             assert_eq!(
                 ring, outer,
-                "Field focus uses its original contour for the crisp accent edge"
+                "Field focus uses its original contour for the 1.5pt crisp edge"
             );
             assert!(
-                scene.primitives().iter().any(|primitive| matches!(
+                !scene.primitives().iter().any(|primitive| matches!(
                     primitive,
                     Primitive::Quad(quad)
-                        if quad.fill.a == 0.
-                            && quad.border_width == 2.0
-                            && quad.rect == outer.inset(-2.0)
+                        if quad.fill.a == 0. && quad.border_width > 0. && quad.rect == outer.inset(-2.0)
                 )),
-                "standard-theme Field focus paints a 2pt soft translucent outer halo"
+                "standard-theme Field focus stays flat without an outer halo"
             );
             assert!(viewport.contains(Point::new(ring.min_x(), ring.min_y())));
             assert!(viewport.contains(Point::new(ring.max_x(), ring.max_y())));
@@ -2987,7 +2982,8 @@ mod pixel_review {
                                 .unwrap();
                             if stage == "latest" {
                                 let button = demo.reading_buttons[1].layout().unwrap().frame;
-                                let x = ((button.max_x() + 2.) * scale as f32) as usize;
+                                let offset = if theme.is_increased() { 2.5 } else { 0.75 };
+                                let x = ((button.max_x() + offset) * scale as f32) as usize;
                                 let y = (button.center().y * scale as f32) as usize;
                                 let pixel = (y * size.0 as usize + x) * 4;
                                 assert_ne!(

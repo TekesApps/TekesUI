@@ -255,17 +255,10 @@ fn issue_524_panel_and_grouped_form_row_perimeter_and_light_ambient_elevation() 
             .count();
         let expected_shadows = proposal::elevation("panel", theme).len();
         assert_eq!(shadows, expected_shadows, "panel elevation in {theme:?}");
-        if theme == Theme::LIGHT {
-            assert!(
-                shadows > 0,
-                "light panels emit subtle ambient card elevation"
-            );
-        } else {
-            assert_eq!(
-                shadows, 0,
-                "dark and IC panels stay crisp without drop shadows ({theme:?})"
-            );
-        }
+        assert_eq!(
+            shadows, 0,
+            "panels stay flat without drop shadows ({theme:?})"
+        );
         let has_perimeter = scene.primitives().iter().any(|p| {
             matches!(
                 p,
@@ -312,14 +305,10 @@ fn issue_524_panel_and_grouped_form_row_perimeter_and_light_ambient_elevation() 
             .iter()
             .filter(|p| matches!(p, Primitive::Shadow(_)))
             .count();
-        if theme == Theme::LIGHT {
-            assert!(shadows > 0, "light grouped rows emit ambient elevation");
-        } else {
-            assert_eq!(
-                shadows, 0,
-                "dark and IC grouped rows emit no shadows ({theme:?})"
-            );
-        }
+        assert_eq!(
+            shadows, 0,
+            "grouped rows stay flat without shadows ({theme:?})"
+        );
         let stroke_quads = scene
             .primitives()
             .iter()
@@ -673,7 +662,7 @@ fn issue_526_embedded_content_delegated_focus_and_standalone_concentric_focus() 
         let expected_outset = if theme.contrast == Contrast::Increased {
             4.0
         } else {
-            1.0
+            1.5
         };
         let focus_quads: Vec<_> = scene
             .primitives()
@@ -744,7 +733,7 @@ fn issue_526_embedded_content_delegated_focus_and_standalone_concentric_focus() 
         let expected_outset = if theme.contrast == Contrast::Increased {
             4.0
         } else {
-            1.0
+            1.5
         };
         let ring = scene
             .primitives()
@@ -816,36 +805,22 @@ fn issue_526_input_resting_border_rebalance_and_accent_focus_halo_vs_ic() {
             })
             .collect();
 
+        assert_eq!(
+            quads.len(),
+            1,
+            "focused field renders cleanly as a single quad"
+        );
         if theme.contrast == Contrast::Increased {
-            assert_eq!(quads.len(), 1, "IC focused field stays crisp single quad");
             assert_eq!(quads[0].border_width, 2.0);
             assert_eq!(
                 quads[0].border_color,
                 palette.color("border-focused").unwrap()
             );
         } else {
-            assert_eq!(
-                quads.len(),
-                2,
-                "Normal focused field paints outer accent halo + 1pt crisp border"
-            );
-            let accent = palette.color("border-focused").unwrap();
-            let halo = quads[0];
-            let border = quads[1];
-            assert_eq!(halo.fill.a, 0.0);
-            assert_eq!(halo.rect, frame.inset(-2.0));
-            assert_eq!(halo.border_width, 2.0);
-            assert!((halo.border_color.r - accent.r).abs() < 1e-5);
-            assert!((halo.border_color.g - accent.g).abs() < 1e-5);
-            assert!((halo.border_color.b - accent.b).abs() < 1e-5);
-            assert!(
-                (0.12..=0.16).contains(&halo.border_color.a),
-                "Normal focus halo alpha {:.2} outside 0.12..=0.16",
-                halo.border_color.a
-            );
-            assert_eq!(border.rect, frame);
-            assert_eq!(border.border_width, 1.0);
-            assert_eq!(border.border_color, accent);
+            let focus_ink = palette.color("border-focused").unwrap();
+            assert_eq!(quads[0].rect, frame);
+            assert_eq!(quads[0].border_width, 1.5);
+            assert_eq!(quads[0].border_color, focus_ink);
         }
     }
 }

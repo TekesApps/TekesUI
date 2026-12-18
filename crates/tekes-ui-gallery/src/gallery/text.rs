@@ -1128,12 +1128,12 @@ mod gold7_focus_raster {
                     let index = ((y * scale * 180 * scale + x * scale) * 4) as usize;
                     image[index..index + 4].to_vec()
                 };
-                assert_ne!(
-                    pixel(&normal, 90, 17),
-                    pixel(&focused, 90, 17),
-                    "ring is visible"
-                );
                 if theme.is_increased() {
+                    assert_ne!(
+                        pixel(&normal, 90, 17),
+                        pixel(&focused, 90, 17),
+                        "ring is visible"
+                    );
                     assert_eq!(
                         pixel(&normal, 90, 19),
                         pixel(&focused, 90, 19),
@@ -1143,7 +1143,7 @@ mod gold7_focus_raster {
                     assert_ne!(
                         pixel(&normal, 90, 19),
                         pixel(&focused, 90, 19),
-                        "flush 1pt crisp accent stroke is visible in standard themes"
+                        "flush 1.5pt crisp focus stroke is visible in standard themes"
                     );
                 }
                 // The outer rounded ring may enter the bounding-box corners
