@@ -1589,6 +1589,8 @@ fn segmented_control_uses_dedicated_track_thumb_inset_and_concentric_radii() {
         .min(frame.size.height * 0.5)
         .min(frame.size.width * 0.5);
     let expected_thumb = tekes_ui_tokens::CornerRadius::concentric(expected_outer, inset);
+    assert_eq!(expected_outer, 8.0);
+    assert_eq!(expected_thumb, 6.0);
 
     for theme in Theme::ALL {
         let palette = Palette::from(theme);

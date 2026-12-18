@@ -17,6 +17,8 @@ pub struct TextStyle {
     pub size: f32,
     /// 字重，100..=900，400 是常规。
     pub weight: u16,
+    /// 是否使用斜体。
+    pub italic: bool,
 }
 
 impl TextStyle {
@@ -28,6 +30,7 @@ impl TextStyle {
             family: FontFamily::SystemUi,
             size,
             weight: 400,
+            italic: false,
         }
     }
 
@@ -36,11 +39,17 @@ impl TextStyle {
             family: FontFamily::Named(name.into()),
             size,
             weight: 400,
+            italic: false,
         }
     }
 
     pub fn with_weight(mut self, weight: u16) -> TextStyle {
         self.weight = weight;
+        self
+    }
+
+    pub fn with_italic(mut self, italic: bool) -> TextStyle {
+        self.italic = italic;
         self
     }
 }

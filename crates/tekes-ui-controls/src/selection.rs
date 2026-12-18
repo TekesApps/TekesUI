@@ -2137,15 +2137,24 @@ mod tests {
         };
         scene.clear();
         view.render(&mut scene, model, frame, None, palette);
-        assert_eq!(track_ink(&scene), palette.color("button-pressed").unwrap());
+        assert_eq!(
+            track_ink(&scene),
+            palette.color("c-switch-off-pressed").unwrap()
+        );
         view.pointer_move(Point::new(100., 100.));
         scene.clear();
         view.render(&mut scene, model, frame, None, palette);
-        assert_eq!(track_ink(&scene), palette.color("surface-3").unwrap());
+        assert_eq!(
+            track_ink(&scene),
+            palette.color("c-switch-off-ground").unwrap()
+        );
         view.pointer_move(inside);
         scene.clear();
         view.render(&mut scene, model, frame, None, palette);
-        assert_eq!(track_ink(&scene), palette.color("button-pressed").unwrap());
+        assert_eq!(
+            track_ink(&scene),
+            palette.color("c-switch-off-pressed").unwrap()
+        );
         assert_eq!(view.pointer_up(inside, &mut model), SelectionEvent::Changed);
     }
 
@@ -2985,10 +2994,14 @@ mod tests {
                     })
                     .collect();
                 assert_eq!(sw_quads[0].fill, expected_toggle.track.background);
-                assert_eq!(
-                    sw_quads[0].border_color,
-                    expected_toggle.track.boundary.unwrap_or(sw_quads[0].fill)
-                );
+                if theme.is_increased() {
+                    assert_eq!(
+                        sw_quads[0].border_color,
+                        expected_toggle.track.boundary.unwrap_or(sw_quads[0].fill)
+                    );
+                } else {
+                    assert_eq!(sw_quads[0].border_width, 0.0);
+                }
                 assert_eq!(sw_quads[1].fill, expected_toggle.thumb.background);
                 assert_eq!(
                     sw_quads[1].corner_radii,

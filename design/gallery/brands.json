@@ -55,9 +55,9 @@
     "design/brand/wheat.json": "a998867d0ea6926465d7f82a3e0e03239ac358b93a76e5edadc51a8ad672b11a",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-blue.json": "e89eb95c16e4e2c964588b2a7eab7e24364e183b493cf3859f7bc7da7ab230bd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-clay.json": "c5a2160d582d90e0488810e66a6b7185c6bb3ff84876eed468c84a1d7e85ca52",
-    "design/source/base.tokens.json": "3dd206880e8676dd1d483308cff14856535a01c75ae69d23a0aaabb9351697e1",
+    "design/source/base.tokens.json": "d6bcd9c70ce3e2558259d127b40d6bd07e5a5a2048221bd8cdc15d0c52481060",
     "design/source/contrast-pairs.json": "bc993aa85becd40078092dd688f1376cd68611009ba4a4d1a14ee86287e6aa44",
-    "design/source/token-metadata.json": "b52d2a076bfbcfd758ca6ecfe812c971f0f11ff70719b95a5c603a817beba368",
+    "design/source/token-metadata.json": "8de0c41deaf1a7d490397fa50cf21aebf500606c5271233f4a952f95c583ce78",
     "design/source/tokens.schema.json": "629e8e76a0a7c1cfddae735c6af6806e846eb32026009a9c20e902b207346429",
     "scripts/generate-gallery-brands.py": "385a927e2e7eb0c90ce81b2ddc70480e76ed790d700b2d61139faf344d2d3aac",
     "scripts/tekesui_design/__init__.py": "d4f549768dce0cad51bdf939603ebf822990d35846044c6a65eb06fa1d626713",
@@ -970,6 +970,81 @@
             "name": "c-switch-on-thumb",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{control-checked-mark}"
+          },
+          {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
           },
           {
             "name": "c-progress-active",
@@ -2313,6 +2388,81 @@
             "value": "{control-checked-mark}"
           },
           {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
+          },
+          {
             "name": "c-progress-active",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{progress-active}"
@@ -3652,6 +3802,81 @@
             "name": "c-switch-on-thumb",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{control-checked-mark}"
+          },
+          {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
           },
           {
             "name": "c-progress-active",
@@ -4995,6 +5220,81 @@
             "value": "{control-checked-mark}"
           },
           {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
+          },
+          {
             "name": "c-progress-active",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{progress-active}"
@@ -6334,6 +6634,81 @@
             "name": "c-switch-on-thumb",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{control-checked-mark}"
+          },
+          {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
           },
           {
             "name": "c-progress-active",
@@ -7677,6 +8052,81 @@
             "value": "{control-checked-mark}"
           },
           {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
+          },
+          {
             "name": "c-progress-active",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{progress-active}"
@@ -9016,6 +9466,81 @@
             "name": "c-switch-on-thumb",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{control-checked-mark}"
+          },
+          {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
           },
           {
             "name": "c-progress-active",
@@ -10361,6 +10886,81 @@
             "value": "{control-checked-mark}"
           },
           {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
+          },
+          {
             "name": "c-progress-active",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{progress-active}"
@@ -11702,6 +12302,81 @@
             "name": "c-switch-on-thumb",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{control-checked-mark}"
+          },
+          {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
           },
           {
             "name": "c-progress-active",
@@ -13047,6 +13722,81 @@
             "value": "{control-checked-mark}"
           },
           {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
+          },
+          {
             "name": "c-progress-active",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{progress-active}"
@@ -14388,6 +15138,81 @@
             "name": "c-switch-on-thumb",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{control-checked-mark}"
+          },
+          {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
           },
           {
             "name": "c-progress-active",
@@ -15733,6 +16558,81 @@
             "value": "{control-checked-mark}"
           },
           {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
+          },
+          {
             "name": "c-progress-active",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{progress-active}"
@@ -17074,6 +17974,81 @@
             "name": "c-switch-on-thumb",
             "usage": "品牌语义绑定；通过 theme context 解析，不在组件内计算颜色",
             "value": "{control-checked-mark}"
+          },
+          {
+            "name": "p-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色；与 ON 轨道保持一致的实体填充量感",
+            "value": {
+              "dark": "#3A3A3A",
+              "dark-ic": "#3C3C37",
+              "light": "#D4D4D4",
+              "light-ic": "#D0CEC8"
+            }
+          },
+          {
+            "name": "c-switch-off-ground",
+            "usage": "Switch 未选中轨道中性底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ground}"
+          },
+          {
+            "name": "p-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色",
+            "value": {
+              "dark": "#464646",
+              "dark-ic": "#464640",
+              "light": "#C7C7C7",
+              "light-ic": "#C4C2BC"
+            }
+          },
+          {
+            "name": "c-switch-off-hover",
+            "usage": "Switch 未选中轨道悬停底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-hover}"
+          },
+          {
+            "name": "p-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色",
+            "value": {
+              "dark": "#525252",
+              "dark-ic": "#50504A",
+              "light": "#BABABA",
+              "light-ic": "#B8B6B0"
+            }
+          },
+          {
+            "name": "c-switch-off-pressed",
+            "usage": "Switch 未选中轨道按压底色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-pressed}"
+          },
+          {
+            "name": "p-switch-off-thumb",
+            "usage": "Switch 未选中滑块实体白圆点填充",
+            "value": {
+              "dark": "#E8E8E8",
+              "dark-ic": "#F2F2EE",
+              "light": "#FFFFFF",
+              "light-ic": "#FFFFFF"
+            }
+          },
+          {
+            "name": "c-switch-off-thumb",
+            "usage": "Switch 未选中滑块组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-thumb}"
+          },
+          {
+            "name": "p-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色",
+            "value": {
+              "dark": "#141414",
+              "dark-ic": "#000000",
+              "light": "#141414",
+              "light-ic": "#000000"
+            }
+          },
+          {
+            "name": "c-switch-off-ink",
+            "usage": "Switch 未选中滑块对比前景色组件绑定；四主题必须同时解析",
+            "value": "{p-switch-off-ink}"
           },
           {
             "name": "c-progress-active",

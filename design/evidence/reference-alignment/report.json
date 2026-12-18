@@ -1,7 +1,7 @@
 {
   "format": "tekesui-reference-alignment-report/1",
   "date": "2026-10-16",
-  "source_commit": "5b1c6f13832da600ae76920c121fce9dd3a60785",
+  "source_commit": "2e9a588758f224f0b79fb0b1bca8fa451957e67c",
   "source_state": "working-tree; hashes identify audited inputs, not a clean commit",
   "inputs_sha256": {
     "design/behavior/reference-alignment.json": "b1449690ebcd239c3f3e57c0b3d5bedac6e137b7305e6556efb82578a74a315e",
@@ -20,17 +20,17 @@
     "design/brand/warm-stone.json": "39dd02e76b0617babeef0f89081ea94536f1d3b13466370978b5201f8c18df5c",
     "design/brand/warm-taupe.json": "e4ee17d8634f49c2e8f78c33df87d6048a604023e32d1e8eb98dabafb440cd10",
     "design/brand/wheat.json": "a998867d0ea6926465d7f82a3e0e03239ac358b93a76e5edadc51a8ad672b11a",
-    "design/gallery/brands.json": "fdc63a9e6e25087676de017ce58439a4ef1ca6caf516484aa5d10f03f0bde05b",
+    "design/gallery/brands.json": "c4599c40b6bef2f34cf27326b261c2673d700f6b5e5bc10c099e341653b9967e",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-blue.json": "e89eb95c16e4e2c964588b2a7eab7e24364e183b493cf3859f7bc7da7ab230bd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-clay.json": "c5a2160d582d90e0488810e66a6b7185c6bb3ff84876eed468c84a1d7e85ca52",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/registry/components.json": "07e807d924ea0109023be25224b48763b59eb81f98ac3552bac9750b0f3059cd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/registry/recipes.json": "7bd98d2b288e4ea41499234231b98ad7200cb1fc13c25b8bb8b84b5fb01a4476",
-    "design/source/base.tokens.json": "3dd206880e8676dd1d483308cff14856535a01c75ae69d23a0aaabb9351697e1",
+    "design/source/base.tokens.json": "d6bcd9c70ce3e2558259d127b40d6bd07e5a5a2048221bd8cdc15d0c52481060",
     "design/source/contrast-pairs.json": "bc993aa85becd40078092dd688f1376cd68611009ba4a4d1a14ee86287e6aa44",
-    "design/source/layout.json": "016e4bdb24cf178b04f261901df88754cfcc9ecfe52790155c759ae39610173c",
-    "design/source/token-metadata.json": "b52d2a076bfbcfd758ca6ecfe812c971f0f11ff70719b95a5c603a817beba368",
+    "design/source/layout.json": "9fb18acbbf001eb2b55f864b1710f619a14c31faaf313c75bd16e10e729f1bb5",
+    "design/source/token-metadata.json": "8de0c41deaf1a7d490397fa50cf21aebf500606c5271233f4a952f95c583ce78",
     "design/source/tokens.schema.json": "629e8e76a0a7c1cfddae735c6af6806e846eb32026009a9c20e902b207346429",
-    "design/tokens.json": "fe40d49a2b5c2881fab3867be4ae7545b01b91ef9909022cbc26f2544a068c0c",
+    "design/tokens.json": "df441aafcb16a00b5ad3c038eb360c39535e2374bb9f69903abccd2fae32518c",
     "docs/archive/design-logs/reference-alignment-20261016.md": "7d3da18b3656794b1025966ecd1a71dce943eca58aaa26e5bf6e567f14561cb8",
     "scripts/check-reference-alignment.py": "e2c7cab2392143136ec0b3a1df958b6bd09884aa596ce89d956d90a349b6125a",
     "scripts/tekesui_design/__init__.py": "d4f549768dce0cad51bdf939603ebf822990d35846044c6a65eb06fa1d626713",
@@ -120,7 +120,7 @@
       "contrast_failures": 0
     }
   ],
-  "brand_independent_role_count": 143,
+  "brand_independent_role_count": 153,
   "components": [
     {
       "id": "button",
@@ -605,28 +605,7 @@
           ]
         },
         "card": {
-          "light": [
-            {
-              "offset": [
-                0,
-                1
-              ],
-              "blur_radius": 2,
-              "spread": 0,
-              "color": "shadow-ink",
-              "alpha": 0.03
-            },
-            {
-              "offset": [
-                0,
-                2
-              ],
-              "blur_radius": 6,
-              "spread": 0,
-              "color": "shadow-ink",
-              "alpha": 0.04
-            }
-          ],
+          "light": [],
           "dark": []
         }
       },

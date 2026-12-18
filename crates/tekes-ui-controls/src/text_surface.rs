@@ -273,6 +273,19 @@ pub trait TextSurfaceHost: TextSurfaceTextRenderer {
         self.shape_styled_surface(text, style, minimum_line_height, width)
     }
 
+    /// Shape a wrapped paragraph with per-span `TextStyle` overrides (local UTF-16
+    /// grapheme boundaries). Single-face hosts retain base typography.
+    fn shape_styled_span_runs(
+        &mut self,
+        text: &str,
+        style: &tekes_ui_text::TextStyle,
+        _spans: &[(std::ops::Range<usize>, tekes_ui_text::TextStyle)],
+        minimum_line_height: f32,
+        width: Option<f32>,
+    ) -> Option<Rc<tekes_ui_text::Paragraph>> {
+        self.shape_styled_surface(text, style, minimum_line_height, width)
+    }
+
     /// Shape with explicit final logical point metrics using the host font registry.
     /// Hosts without this capability retain their existing role-based typography.
     fn shape_styled_surface(

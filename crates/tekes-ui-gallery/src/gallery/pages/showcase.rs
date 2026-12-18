@@ -1496,7 +1496,7 @@ fn tabs(p: &mut Painter<'_>, s: State<'_>, r: Rect, segmented: bool) {
         metric("size", "size-button-md"),
     );
     if segmented {
-        p.box_role(q, "segmented-track", "radius-pill", None);
+        p.box_role(q, "segmented-track", "c-segmented-radius", None);
     }
     let width = q.size.width / 3.;
     let selected = if s.is("selected") { 1 } else { 0 };
@@ -1512,7 +1512,7 @@ fn tabs(p: &mut Painter<'_>, s: State<'_>, r: Rect, segmented: bool) {
                 p.box_role(
                     tab.inset(Spacing::Micro.value()),
                     "segmented-thumb",
-                    "radius-pill",
+                    "radius-row",
                     None,
                 );
             } else {

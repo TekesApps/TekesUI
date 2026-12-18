@@ -184,6 +184,7 @@ fn text_style(f: &Fixture) -> TextStyle {
         family,
         size: f.style.size,
         weight: 400,
+        italic: false,
     }
 }
 

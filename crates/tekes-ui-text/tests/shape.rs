@@ -344,6 +344,37 @@ fn mixed_latin_cjk_wrapped_and_inline_font_paragraphs_keep_uniform_line_height()
     for line in &inline_p.lines {
         assert!(((line.baseline_y - line.top) - b0).abs() < 1e-9);
     }
+
+    // Multi-span styled paragraph with CJK bold, Latin italic, bold-italic, and inline code.
+    let mixed = "日本的首都是东京，italic，bi，和 code。";
+    let u16 = |s: &str| mixed[..mixed.find(s).unwrap()].encode_utf16().count();
+    let len16 = |s: &str| s.encode_utf16().count();
+    let bold_r = u16("东京")..u16("东京") + len16("东京");
+    let it_r = u16("italic")..u16("italic") + len16("italic");
+    let bi_r = u16("bi")..u16("bi") + len16("bi");
+    let code_r = u16("code")..u16("code") + len16("code");
+    let mixed_p = shaper
+        .shape_with_styled_spans(
+            mixed,
+            &TextStyle::system(14.0),
+            &[
+                (bold_r, TextStyle::system(14.0).with_weight(700)),
+                (it_r, TextStyle::system(14.0).with_italic(true)),
+                (
+                    bi_r,
+                    TextStyle::system(14.0).with_weight(700).with_italic(true),
+                ),
+                (code_r, TextStyle::named("Menlo", 14.0)),
+            ],
+            &ShapeOptions::default(),
+        )
+        .expect("shape_with_styled_spans succeeds");
+    assert_eq!(mixed_p.lines.len(), 1);
+    assert!(
+        mixed_p.fonts.len() >= 3,
+        "regular, bold, italic, and code spans must produce distinct fonts: {:?}",
+        mixed_p.fonts
+    );
 }
 
 #[test]

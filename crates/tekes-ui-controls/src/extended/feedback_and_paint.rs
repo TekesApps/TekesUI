@@ -732,7 +732,7 @@ pub(crate) fn switch_with_presentation(
         }
         _ => toggle.track.background,
     };
-    let outline = enabled_mini.is_none() || !checked || state.error || palette.theme.is_increased();
+    let outline = state.error || palette.theme.is_increased();
     let mut ground = Quad::new(rect, track).with_corner_radius(radius);
     if outline {
         ground = ground.with_border(stroke, boundary);
@@ -750,12 +750,22 @@ pub(crate) fn switch_with_presentation(
         0.
     };
     let x = rect.min_x() + pad + (rect.size.width - width - pad * 2.).max(0.) * progress;
+    let thumb_rect = Rect::new(x, rect.min_y() + pad, width, height);
+    if !state.disabled && !palette.theme.is_increased() {
+        let shadow_alpha = if palette.theme.is_dark() { 0.30 } else { 0.16 };
+        scene.push_shadow(
+            tekes_ui_scene::ShadowQuad::new(thumb_rect, Rgba::new(0., 0., 0., shadow_alpha))
+                .with_corner_radius(thumb_radius)
+                .with_offset(tekes_ui_scene::Point::new(0., 1.))
+                .with_blur_radius(2.),
+        );
+    }
     let mut thumb = Quad::new(
-        Rect::new(x, rect.min_y() + pad, width, height),
+        thumb_rect,
         enabled_mini.map_or(toggle.thumb.background, |style| style.thumb),
     )
     .with_corner_radius(thumb_radius);
-    if mini.is_none() || palette.theme.is_increased() {
+    if palette.theme.is_increased() {
         thumb = thumb.with_border(
             stroke,
             toggle

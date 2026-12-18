@@ -52,6 +52,7 @@ struct TextStyleKey {
     family: tekes_ui_text::FontFamily,
     size: u32,
     weight: u16,
+    italic: bool,
 }
 
 impl TextStyleKey {
@@ -60,6 +61,7 @@ impl TextStyleKey {
             family: style.family.clone(),
             size: style.size.to_bits(),
             weight: style.weight,
+            italic: style.italic,
         }
     }
 }
@@ -70,6 +72,15 @@ struct StyledRunsKey {
     style: TextStyleKey,
     alternate: TextStyleKey,
     spans: Vec<(usize, usize)>,
+    minimum_line_height: u32,
+    width: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct StyledSpanRunsKey {
+    text: String,
+    style: TextStyleKey,
+    spans: Vec<(usize, usize, TextStyleKey)>,
     minimum_line_height: u32,
     width: Option<u32>,
 }
@@ -110,6 +121,7 @@ enum SurfaceFont {
         family: tekes_ui_text::FontFamily,
         size: u32,
         weight: u16,
+        italic: bool,
         minimum_line_height: u32,
     },
 }
@@ -447,6 +459,7 @@ pub struct CoreTextHost {
     frame_labels: BoundedLruCache<LabelLayoutKey, Rc<LabelLayout>>,
     frame_semantic_labels: BoundedLruCache<SemanticLabelLayoutKey, Rc<LabelLayout>>,
     frame_styled_runs: BoundedLruCache<StyledRunsKey, Rc<Paragraph>>,
+    frame_styled_span_runs: BoundedLruCache<StyledSpanRunsKey, Rc<Paragraph>>,
     frame_system_texts: BoundedLruCache<SystemTextKey, Rc<Paragraph>>,
     label_diagnostic: ShapeCacheDiagnostic,
     styled_runs_diagnostic: ShapeCacheDiagnostic,
@@ -490,6 +503,7 @@ impl CoreTextHost {
             frame_labels: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
             frame_semantic_labels: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
             frame_styled_runs: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
+            frame_styled_span_runs: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
             frame_system_texts: BoundedLruCache::with_capacity(FRAME_CACHE_CAPACITY),
             label_diagnostic: ShapeCacheDiagnostic::default(),
             styled_runs_diagnostic: ShapeCacheDiagnostic::default(),
@@ -507,6 +521,7 @@ impl CoreTextHost {
         self.frame_labels.clear();
         self.frame_semantic_labels.clear();
         self.frame_styled_runs.clear();
+        self.frame_styled_span_runs.clear();
         self.frame_system_texts.clear();
         if let Some(stats) = &mut self.paragraph_diagnostic {
             stats.unique_entries = 0;
@@ -1050,6 +1065,51 @@ impl TextSurfaceHost for CoreTextHost {
         Some(paragraph)
     }
 
+    fn shape_styled_span_runs(
+        &mut self,
+        text: &str,
+        style: &tekes_ui_text::TextStyle,
+        spans: &[(std::ops::Range<usize>, tekes_ui_text::TextStyle)],
+        minimum_line_height: f32,
+        width: Option<f32>,
+    ) -> Option<Rc<tekes_ui_text::Paragraph>> {
+        let key = StyledSpanRunsKey {
+            text: text.to_owned(),
+            style: TextStyleKey::from_style(style),
+            spans: spans
+                .iter()
+                .map(|(r, s)| (r.start, r.end, TextStyleKey::from_style(s)))
+                .collect(),
+            minimum_line_height: minimum_line_height.to_bits(),
+            width: width.map(f32::to_bits),
+        };
+        self.styled_runs_diagnostic.requests += 1;
+        if let Some(paragraph) = self.frame_styled_span_runs.get(&key).cloned() {
+            self.styled_runs_diagnostic.hits += 1;
+            self.styled_runs_diagnostic.unique_entries =
+                self.frame_styled_runs.len() + self.frame_styled_span_runs.len();
+            return Some(paragraph);
+        }
+        self.styled_runs_diagnostic.misses += 1;
+        let paragraph = self.shaper.shape_with_styled_spans(
+            text,
+            style,
+            spans,
+            &ShapeOptions {
+                width: width.map(f64::from),
+                line_spacing: 0.,
+            },
+        )?;
+        let paragraph = Rc::new(normalize_line_height(
+            paragraph,
+            f64::from(minimum_line_height),
+        ));
+        self.frame_styled_span_runs.insert(key, paragraph.clone());
+        self.styled_runs_diagnostic.unique_entries =
+            self.frame_styled_runs.len() + self.frame_styled_span_runs.len();
+        Some(paragraph)
+    }
+
     fn shape_styled_surface(
         &mut self,
         value: &str,
@@ -1064,6 +1124,7 @@ impl TextSurfaceHost for CoreTextHost {
                 family: style.family.clone(),
                 size: style.size.to_bits(),
                 weight: style.weight,
+                italic: style.italic,
                 minimum_line_height: minimum_line_height.to_bits(),
             },
             |shaper| {

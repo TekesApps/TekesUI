@@ -35,11 +35,40 @@ pub enum RichBlockKind {
     Diff { kind: DiffKind },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(super) struct InlineStyleFlags {
+    pub bold: bool,
+    pub italic: bool,
+    pub strikethrough: bool,
+}
+
+impl InlineStyleFlags {
+    fn is_empty(self) -> bool {
+        !self.bold && !self.italic && !self.strikethrough
+    }
+
+    fn merged(self, other: Self) -> Self {
+        Self {
+            bold: self.bold || other.bold,
+            italic: self.italic || other.italic,
+            strikethrough: self.strikethrough || other.strikethrough,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct RichInlineSpan {
+    pub range: Range<usize>,
+    pub style: InlineStyleFlags,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct RichBlock {
     pub(super) decoration: Decoration,
     /// Local display UTF-16 ranges, with delimiters removed.
     pub(super) inline_code: Vec<Range<usize>>,
+    /// Local display UTF-16 ranges for inline bold, italic, and strikethrough.
+    pub(super) inline_styles: Vec<RichInlineSpan>,
     pub(super) display: Range<usize>,
     pub(super) source: Range<usize>,
     pub(super) role: TextRole,
@@ -119,6 +148,12 @@ struct PendingLink {
     display_bytes: Range<usize>,
     source_bytes: Range<usize>,
     target: String,
+}
+
+#[derive(Clone, Debug)]
+struct PendingInlineSpan {
+    display_bytes: Range<usize>,
+    style: InlineStyleFlags,
 }
 
 impl RichDocument {
@@ -314,13 +349,14 @@ impl RichDocument {
             let display_block_byte_start = text.len();
             let fragments = normalize_fragment_line_endings(source, block.fragments);
             let mut inline_code = Vec::new();
+            let mut inline_styles = Vec::new();
             let (fragments, mut block_links) =
                 if matches!(block.kind, RichBlockKind::Code | RichBlockKind::Diff { .. })
                     || matches!(block.decoration, Decoration::Image(_) | Decoration::Header)
                 {
                     (fragments, Vec::new())
                 } else {
-                    linkify(fragments, styled, &mut inline_code)
+                    linkify(fragments, styled, &mut inline_code, &mut inline_styles)
                 };
             for fragment in fragments {
                 append_fragment(source, &mut text, fragment, &mut map);
@@ -344,6 +380,14 @@ impl RichDocument {
                     .into_iter()
                     .map(|r| {
                         byte_to_utf16(display_text, r.start)..byte_to_utf16(display_text, r.end)
+                    })
+                    .collect(),
+                inline_styles: inline_styles
+                    .into_iter()
+                    .map(|span| RichInlineSpan {
+                        range: byte_to_utf16(display_text, span.display_bytes.start)
+                            ..byte_to_utf16(display_text, span.display_bytes.end),
+                        style: span.style,
                     })
                     .collect(),
                 display: display_start..display_end,
@@ -882,6 +926,7 @@ fn linkify(
     fragments: Vec<Fragment>,
     styled: bool,
     inline_code: &mut Vec<Range<usize>>,
+    inline_styles: &mut Vec<PendingInlineSpan>,
 ) -> (Vec<Fragment>, Vec<PendingLink>) {
     let mut output: Vec<Fragment> = Vec::new();
     let mut links = Vec::new();
@@ -898,109 +943,445 @@ fn linkify(
             continue;
         }
         let value = fragment.text.as_str();
-        let bytes = value.as_bytes();
-        let mut scan = 0;
-        let mut plain_start = 0;
-        while scan < bytes.len() {
-            let b = bytes[scan];
-            if b == b'`' {
-                let (ticks, close, end) = match find_backtick_span(value, scan) {
-                    Ok(span) => span,
-                    Err(next) => {
-                        scan = next;
-                        continue;
-                    }
-                };
-                if !styled {
-                    scan = end;
+        if !styled {
+            let bytes = value.as_bytes();
+            let mut scan = 0;
+            let mut plain_start = 0;
+            while scan < bytes.len() {
+                if bytes[scan] == b'`' {
+                    scan = match find_backtick_span(value, scan) {
+                        Ok((_, _, end)) => end,
+                        Err(next) => next,
+                    };
                     continue;
                 }
-                let body = &value[scan + ticks..close];
-                let before = &value[plain_start..scan];
-                let joined = format!("{before}{body}{}", &value[end..]);
-                if !before.ends_with('\\')
-                    && [scan, scan + ticks, close, end]
-                        .iter()
-                        .all(|&i| grapheme_boundary(value, byte_to_utf16(value, i)))
-                    && [before.len(), before.len() + body.len()]
-                        .iter()
-                        .all(|&i| grapheme_boundary(&joined, byte_to_utf16(&joined, i)))
-                {
-                    if !before.is_empty() {
-                        output.push(Fragment {
-                            text: before.to_owned(),
-                            source_bytes: fragment.source_bytes.start + plain_start
-                                ..fragment.source_bytes.start + scan,
-                        });
-                        display_byte += before.len();
-                    }
-                    output.push(Fragment {
-                        text: body.to_owned(),
-                        source_bytes: fragment.source_bytes.start + scan + ticks
-                            ..fragment.source_bytes.start + close,
-                    });
-                    inline_code.push(display_byte..display_byte + body.len());
-                    display_byte += body.len();
-                    plain_start = end;
+                if bytes[scan] != b'[' {
+                    scan += value[scan..]
+                        .chars()
+                        .next()
+                        .expect("valid UTF-8")
+                        .len_utf8();
+                    continue;
                 }
-                scan = end;
-                continue;
+                let open = scan;
+                let prev_display = if plain_start < open {
+                    &value[plain_start..open]
+                } else {
+                    output.last().map_or("", |last| last.text.as_str())
+                };
+                let (close, label, target, end) =
+                    match try_parse_simple_link(value, open, prev_display) {
+                        Ok(parsed) => parsed,
+                        Err(next) => {
+                            scan = next;
+                            continue;
+                        }
+                    };
+                if plain_start < open {
+                    output.push(Fragment {
+                        text: value[plain_start..open].to_owned(),
+                        source_bytes: fragment.source_bytes.start + plain_start
+                            ..fragment.source_bytes.start + open,
+                    });
+                    display_byte += open - plain_start;
+                }
+                let shown_start = display_byte;
+                output.push(Fragment {
+                    text: label.to_owned(),
+                    source_bytes: fragment.source_bytes.start + open + 1
+                        ..fragment.source_bytes.start + close,
+                });
+                display_byte += label.len();
+                links.push(PendingLink {
+                    display_bytes: shown_start..display_byte,
+                    source_bytes: fragment.source_bytes.start + open
+                        ..fragment.source_bytes.start + end + 1,
+                    target: target.to_owned(),
+                });
+                plain_start = end + 1;
+                scan = plain_start;
             }
-            if b != b'[' {
-                scan += value[scan..]
+            if plain_start < value.len() {
+                output.push(Fragment {
+                    text: value[plain_start..].to_owned(),
+                    source_bytes: fragment.source_bytes.start + plain_start
+                        ..fragment.source_bytes.end,
+                });
+                display_byte += value.len() - plain_start;
+            }
+            continue;
+        }
+        let mut ctx = StyledInlineContext {
+            source_base: fragment.source_bytes.start,
+            output: &mut output,
+            links: &mut links,
+            inline_code,
+            inline_styles,
+            display_byte: &mut display_byte,
+        };
+        parse_styled_slice(value, 0, value.len(), InlineStyleFlags::default(), &mut ctx);
+    }
+    (output, links)
+}
+
+struct StyledInlineContext<'a> {
+    source_base: usize,
+    output: &'a mut Vec<Fragment>,
+    links: &'a mut Vec<PendingLink>,
+    inline_code: &'a mut Vec<Range<usize>>,
+    inline_styles: &'a mut Vec<PendingInlineSpan>,
+    display_byte: &'a mut usize,
+}
+
+fn push_plain_segment(
+    text: &str,
+    source_bytes: Range<usize>,
+    style: InlineStyleFlags,
+    ctx: &mut StyledInlineContext<'_>,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let start = *ctx.display_byte;
+    ctx.output.push(Fragment {
+        text: text.to_owned(),
+        source_bytes,
+    });
+    *ctx.display_byte += text.len();
+    if !style.is_empty() {
+        ctx.inline_styles.push(PendingInlineSpan {
+            display_bytes: start..*ctx.display_byte,
+            style,
+        });
+    }
+}
+
+fn preceding_backslashes(value: &str, index: usize) -> usize {
+    let bytes = value.as_bytes();
+    let mut count = 0;
+    let mut i = index;
+    while i > 0 && bytes[i - 1] == b'\\' {
+        count += 1;
+        i -= 1;
+    }
+    count
+}
+
+fn clean_removed_pair(
+    value: &str,
+    keep_before: usize,
+    inner_start: usize,
+    inner_end: usize,
+    resume: usize,
+) -> bool {
+    let inner = &value[inner_start..inner_end];
+    if ![keep_before, inner_start, inner_end, resume]
+        .iter()
+        .all(|&i| grapheme_boundary(value, byte_to_utf16(value, i)))
+    {
+        return false;
+    }
+    let before = &value[..keep_before];
+    let after = &value[resume..];
+    let joined_left = if before.is_empty() {
+        true
+    } else {
+        let combined = format!("{before}{inner}");
+        grapheme_boundary(&combined, byte_to_utf16(before, before.len()))
+    };
+    let joined_right = if after.is_empty() {
+        true
+    } else {
+        let combined = format!("{inner}{after}");
+        grapheme_boundary(&combined, byte_to_utf16(inner, inner.len()))
+    };
+    joined_left && joined_right
+}
+
+fn style_for_marker(marker: u8, len: usize) -> Option<InlineStyleFlags> {
+    match (marker, len) {
+        (b'*' | b'_', 1) => Some(InlineStyleFlags {
+            bold: false,
+            italic: true,
+            strikethrough: false,
+        }),
+        (b'*' | b'_', 2) => Some(InlineStyleFlags {
+            bold: true,
+            italic: false,
+            strikethrough: false,
+        }),
+        (b'*' | b'_', 3) => Some(InlineStyleFlags {
+            bold: true,
+            italic: true,
+            strikethrough: false,
+        }),
+        (b'~', 2) => Some(InlineStyleFlags {
+            bold: false,
+            italic: false,
+            strikethrough: true,
+        }),
+        _ => None,
+    }
+}
+
+fn find_delim_close(
+    value: &str,
+    slice_end: usize,
+    open: usize,
+    marker: u8,
+    len: usize,
+) -> Option<usize> {
+    let slice = &value[..slice_end];
+    let bytes = slice.as_bytes();
+    let content_start = open + len;
+    if content_start >= slice_end {
+        return None;
+    }
+    if !preceding_backslashes(slice, open).is_multiple_of(2) {
+        return None;
+    }
+    if slice[content_start..]
+        .chars()
+        .next()
+        .is_none_or(char::is_whitespace)
+    {
+        return None;
+    }
+    let mut pos = content_start;
+    let mut seen_runs: [bool; 4] = [false; 4];
+    while pos < slice_end {
+        let b = bytes[pos];
+        if b == b'\\' {
+            pos += 1;
+            if pos < slice_end {
+                pos += slice[pos..].chars().next().expect("valid UTF-8").len_utf8();
+            }
+            continue;
+        }
+        if b == b'`' {
+            pos = match find_backtick_span(slice, pos) {
+                Ok((_, _, end)) => end,
+                Err(next) => next,
+            };
+            continue;
+        }
+        if b == b'['
+            && let Ok((_, _, _, end)) = try_parse_simple_link(slice, pos, "")
+        {
+            pos = end + 1;
+            continue;
+        }
+        if b == marker {
+            let run = bytes[pos..slice_end]
+                .iter()
+                .take_while(|&&c| c == marker)
+                .count();
+            let before_is_space = slice[..pos]
+                .chars()
+                .next_back()
+                .is_none_or(char::is_whitespace);
+            let after_alnum = marker == b'_'
+                && slice[pos + run..slice_end]
                     .chars()
                     .next()
-                    .expect("valid UTF-8")
-                    .len_utf8();
-                continue;
+                    .is_some_and(|c| c.is_ascii_alphanumeric());
+            if !before_is_space && !after_alnum && pos > content_start {
+                if run == len {
+                    if clean_removed_pair(slice, open, content_start, pos, pos + len) {
+                        return Some(pos);
+                    }
+                } else if marker != b'~' && run > len && run <= 3 {
+                    let remainder = run - len;
+                    let close_pos = pos + remainder;
+                    if seen_runs[remainder]
+                        && clean_removed_pair(
+                            slice,
+                            open,
+                            content_start,
+                            close_pos,
+                            close_pos + len,
+                        )
+                    {
+                        return Some(close_pos);
+                    }
+                }
             }
-            let open = scan;
-            let prev_display = if plain_start < open {
-                &value[plain_start..open]
-            } else {
-                output.last().map_or("", |last| last.text.as_str())
-            };
-            let (close, label, target, end) = match try_parse_simple_link(value, open, prev_display)
-            {
-                Ok(parsed) => parsed,
+            if run <= 3 {
+                let can_open = slice[pos + run..slice_end]
+                    .chars()
+                    .next()
+                    .is_some_and(|c| !c.is_whitespace());
+                if can_open {
+                    seen_runs[run] = true;
+                }
+            }
+            pos += run;
+            continue;
+        }
+        pos += slice[pos..].chars().next().expect("valid UTF-8").len_utf8();
+    }
+    None
+}
+
+fn try_parse_delimited_span(
+    value: &str,
+    slice_end: usize,
+    open: usize,
+) -> Result<(usize, usize, InlineStyleFlags), usize> {
+    let bytes = value.as_bytes();
+    let marker = bytes[open];
+    let run = bytes[open..slice_end]
+        .iter()
+        .take_while(|&&c| c == marker)
+        .count();
+    if marker == b'~' {
+        if run == 2
+            && let Some(style) = style_for_marker(marker, 2)
+            && let Some(close) = find_delim_close(value, slice_end, open, marker, 2)
+        {
+            return Ok((2, close, style));
+        }
+        return Err(open + run);
+    }
+    if run > 3 {
+        return Err(open + run);
+    }
+    if marker == b'_'
+        && value[..open]
+            .chars()
+            .next_back()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+    {
+        return Err(open + run);
+    }
+    for len in (1..=run).rev() {
+        if let Some(style) = style_for_marker(marker, len)
+            && let Some(close) = find_delim_close(value, slice_end, open, marker, len)
+        {
+            return Ok((len, close, style));
+        }
+    }
+    Err(open + run)
+}
+
+fn parse_styled_slice(
+    value: &str,
+    slice_start: usize,
+    slice_end: usize,
+    outer_style: InlineStyleFlags,
+    ctx: &mut StyledInlineContext<'_>,
+) {
+    let bytes = value.as_bytes();
+    let mut scan = slice_start;
+    let mut plain_start = slice_start;
+    while scan < slice_end {
+        let b = bytes[scan];
+        if b == b'`' {
+            let (ticks, close, end) = match find_backtick_span(&value[..slice_end], scan) {
+                Ok(span) => span,
                 Err(next) => {
                     scan = next;
                     continue;
                 }
             };
-            if plain_start < open {
-                output.push(Fragment {
-                    text: value[plain_start..open].to_owned(),
-                    source_bytes: fragment.source_bytes.start + plain_start
-                        ..fragment.source_bytes.start + open,
-                });
-                display_byte += open - plain_start;
+            let body = &value[scan + ticks..close];
+            let before = &value[plain_start..scan];
+            let joined = format!("{before}{body}{}", &value[end..slice_end]);
+            if preceding_backslashes(value, scan).is_multiple_of(2)
+                && [scan, scan + ticks, close, end]
+                    .iter()
+                    .all(|&i| grapheme_boundary(value, byte_to_utf16(value, i)))
+                && [before.len(), before.len() + body.len()]
+                    .iter()
+                    .all(|&i| grapheme_boundary(&joined, byte_to_utf16(&joined, i)))
+            {
+                push_plain_segment(
+                    before,
+                    ctx.source_base + plain_start..ctx.source_base + scan,
+                    outer_style,
+                    ctx,
+                );
+                let code_start = *ctx.display_byte;
+                push_plain_segment(
+                    body,
+                    ctx.source_base + scan + ticks..ctx.source_base + close,
+                    outer_style,
+                    ctx,
+                );
+                ctx.inline_code.push(code_start..*ctx.display_byte);
+                plain_start = end;
             }
-            let shown_start = display_byte;
-            output.push(Fragment {
-                text: label.to_owned(),
-                source_bytes: fragment.source_bytes.start + open + 1
-                    ..fragment.source_bytes.start + close,
-            });
-            display_byte += label.len();
-            links.push(PendingLink {
-                display_bytes: shown_start..display_byte,
-                source_bytes: fragment.source_bytes.start + open
-                    ..fragment.source_bytes.start + end + 1,
-                target: target.to_owned(),
-            });
-            plain_start = end + 1;
-            scan = plain_start;
+            scan = end;
+            continue;
         }
-        if plain_start < value.len() {
-            output.push(Fragment {
-                text: value[plain_start..].to_owned(),
-                source_bytes: fragment.source_bytes.start + plain_start..fragment.source_bytes.end,
-            });
-            display_byte += value.len() - plain_start;
+        if b == b'[' {
+            let open = scan;
+            let prev_display = if plain_start < open {
+                &value[plain_start..open]
+            } else {
+                ctx.output.last().map_or("", |last| last.text.as_str())
+            };
+            match try_parse_simple_link(&value[..slice_end], open, prev_display) {
+                Ok((close, _label, target, end)) => {
+                    push_plain_segment(
+                        &value[plain_start..open],
+                        ctx.source_base + plain_start..ctx.source_base + open,
+                        outer_style,
+                        ctx,
+                    );
+                    let shown_start = *ctx.display_byte;
+                    parse_styled_slice(value, open + 1, close, outer_style, ctx);
+                    ctx.links.push(PendingLink {
+                        display_bytes: shown_start..*ctx.display_byte,
+                        source_bytes: ctx.source_base + open..ctx.source_base + end + 1,
+                        target: target.to_owned(),
+                    });
+                    plain_start = end + 1;
+                    scan = plain_start;
+                }
+                Err(next) => {
+                    scan = next;
+                }
+            }
+            continue;
         }
+        if matches!(b, b'*' | b'_' | b'~') {
+            match try_parse_delimited_span(value, slice_end, scan) {
+                Ok((len, close, inner_style)) => {
+                    push_plain_segment(
+                        &value[plain_start..scan],
+                        ctx.source_base + plain_start..ctx.source_base + scan,
+                        outer_style,
+                        ctx,
+                    );
+                    parse_styled_slice(
+                        value,
+                        scan + len,
+                        close,
+                        outer_style.merged(inner_style),
+                        ctx,
+                    );
+                    plain_start = close + len;
+                    scan = plain_start;
+                }
+                Err(next) => {
+                    scan = next;
+                }
+            }
+            continue;
+        }
+        scan += value[scan..slice_end]
+            .chars()
+            .next()
+            .expect("valid UTF-8")
+            .len_utf8();
     }
-    (output, links)
+    push_plain_segment(
+        &value[plain_start..slice_end],
+        ctx.source_base + plain_start..ctx.source_base + slice_end,
+        outer_style,
+        ctx,
+    );
 }
 
 #[cfg(test)]
@@ -1338,5 +1719,102 @@ mod tests {
         assert_eq!(rich.source_to_display(Range { start: 3, end: 1 }), None);
         assert_eq!(rich.display_to_source(0..2), Some(0..2));
         assert!(bullet_source > 0);
+    }
+
+    #[test]
+    fn styled_inline_markdown_parses_cjk_bold_italic_strikethrough_nesting_and_guards() {
+        let source = "日本的首都是**东京**。\n\n美国首都是**华盛顿哥伦比亚特区**(Washington, D.C.)。\n\n- 常被混淆为首都的**纽约**是美国最大城市\n\n*斜体* _下划线_ ***粗斜体*** ~~删除~~ `**raw**` **bold *nested* `code` [link](https://tekes.ai)** foo_bar_baz 2 * 3 * 4 **unclosed";
+        let doc = RichDocument::from_styled_markdown(source);
+        assert_eq!(
+            doc.text(),
+            "日本的首都是东京。\n美国首都是华盛顿哥伦比亚特区(Washington, D.C.)。\n• 常被混淆为首都的纽约是美国最大城市\n斜体 下划线 粗斜体 删除 **raw** bold nested code link foo_bar_baz 2 * 3 * 4 **unclosed"
+        );
+        assert!(doc.text().contains("**raw**"));
+        assert!(doc.text().contains("foo_bar_baz"));
+        assert!(doc.text().contains("2 * 3 * 4"));
+        assert!(doc.text().contains("**unclosed"));
+        assert_eq!(doc.links().len(), 1);
+        assert_eq!(doc.links()[0].target(), "https://tekes.ai");
+
+        let block0 = &doc.blocks()[0];
+        let tokyo_start = doc.text()[..doc.text().find("东京").unwrap()]
+            .encode_utf16()
+            .count();
+        let tokyo_len = "东京".encode_utf16().count();
+        assert_eq!(
+            block0.inline_styles,
+            vec![RichInlineSpan {
+                range: tokyo_start..tokyo_start + tokyo_len,
+                style: InlineStyleFlags {
+                    bold: true,
+                    italic: false,
+                    strikethrough: false,
+                }
+            }]
+        );
+        assert_eq!(
+            doc.display_to_source(tokyo_start..tokyo_start + tokyo_len),
+            Some(
+                source[..source.find("东京").unwrap()]
+                    .encode_utf16()
+                    .count()
+                    ..source[..source.find("东京").unwrap()]
+                        .encode_utf16()
+                        .count()
+                        + tokyo_len
+            )
+        );
+
+        let bullet = &doc.blocks()[2];
+        let ny_offset = "常被混淆为首都的".encode_utf16().count() + 2; // "• " prefix
+        assert!(bullet.inline_styles.iter().any(|s| {
+            s.style.bold && s.range == (ny_offset..ny_offset + "纽约".encode_utf16().count())
+        }));
+
+        let mixed = &doc.blocks()[3];
+        let mixed_text = &doc.text()[utf16_to_byte(doc.text(), mixed.display.start)
+            ..utf16_to_byte(doc.text(), mixed.display.end)];
+        let span_text = |r: &Range<usize>| {
+            let s = utf16_to_byte(mixed_text, r.start);
+            let e = utf16_to_byte(mixed_text, r.end);
+            &mixed_text[s..e]
+        };
+        assert!(
+            mixed
+                .inline_styles
+                .iter()
+                .any(|s| s.style.italic && !s.style.bold && span_text(&s.range) == "斜体")
+        );
+        assert!(
+            mixed
+                .inline_styles
+                .iter()
+                .any(|s| s.style.italic && !s.style.bold && span_text(&s.range) == "下划线")
+        );
+        assert!(
+            mixed
+                .inline_styles
+                .iter()
+                .any(|s| s.style.bold && s.style.italic && span_text(&s.range) == "粗斜体")
+        );
+        assert!(
+            mixed
+                .inline_styles
+                .iter()
+                .any(|s| s.style.strikethrough && span_text(&s.range) == "删除")
+        );
+        assert!(
+            mixed
+                .inline_styles
+                .iter()
+                .any(|s| s.style.bold && s.style.italic && span_text(&s.range) == "nested")
+        );
+        assert!(
+            mixed
+                .inline_styles
+                .iter()
+                .any(|s| s.style.bold && !s.style.italic && span_text(&s.range) == "link")
+        );
+        assert!(mixed.inline_code.iter().any(|r| span_text(r) == "**raw**"));
     }
 }

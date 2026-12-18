@@ -781,6 +781,7 @@ impl Component for RichContent {
             theme,
             self.document.links().iter().map(|link| &link.display),
         );
+        paint_strikethrough_lines(s, &self.field.surface, c, theme, self.document.blocks());
     }
     fn focusable(&self) -> bool {
         self.field.focusable()
@@ -1063,6 +1064,7 @@ fn document_specs(document: &RichDocument, style: Option<MarkdownStyle>) -> Vec<
             extras: decorated::BlockExtras {
                 decoration: block.decoration.clone(),
                 inline: block.inline_code.clone(),
+                inline_styles: block.inline_styles.clone(),
                 image: None,
             },
         })
@@ -1605,6 +1607,65 @@ pub(super) fn paint_link_underlines<'a>(
                 ink,
             ));
             s.pop_clip();
+        }
+    }
+}
+
+pub(super) fn paint_strikethrough_lines(
+    s: &mut Scene,
+    surface: &TextSurface,
+    clip: Rect,
+    theme: ContentTheme,
+    blocks: &[RichBlock],
+) {
+    let mut style: Option<(Rgba, f32)> = None;
+    for block in blocks {
+        let mut ranges: Vec<Range<usize>> = block
+            .inline_styles
+            .iter()
+            .filter(|span| span.style.strikethrough && !span.range.is_empty())
+            .map(|span| {
+                block.display.start + span.range.start..block.display.start + span.range.end
+            })
+            .collect();
+        if ranges.is_empty() {
+            continue;
+        }
+        ranges.sort_by_key(|r| r.start);
+        let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
+        for r in ranges {
+            if let Some(last) = merged.last_mut()
+                && r.start <= last.end
+            {
+                last.end = last.end.max(r.end);
+            } else {
+                merged.push(r);
+            }
+        }
+        for display in merged {
+            for rect in surface_link_rects(surface, &display) {
+                let (ink, rule) = *style.get_or_insert_with(|| {
+                    let ink = tekes_ui_tokens::surface_palette::resolve_surface(
+                        theme.palette,
+                        theme.surface(),
+                        "content",
+                        "rest",
+                    )
+                    .expect("validated inline content Surface")
+                    .text;
+                    let rule =
+                        proposal::metric("stroke", "stroke-rule").expect("Strikethrough stroke");
+                    (ink, rule)
+                });
+                s.push_clip(clip);
+                let thickness = rule.min(rect.size.height);
+                let y = rect.min_y() + (rect.size.height - thickness) * 0.52;
+                s.push_quad(tekes_ui_scene::Quad::new(
+                    Rect::new(rect.min_x(), y, rect.size.width, thickness),
+                    ink,
+                ));
+                s.pop_clip();
+            }
         }
     }
 }

@@ -216,7 +216,7 @@ impl TooltipView {
                 palette, "hint", "content", "rest",
             )
             .expect("validated Tooltip content");
-            super::paint_notice_background(
+            super::paint_notice_background_with_radius(
                 &mut overlay_scene,
                 r,
                 Some(viewport),
@@ -225,6 +225,7 @@ impl TooltipView {
                 paint::SurfaceKind::Floating,
                 text.backing_scale(),
                 frame_colors,
+                Some("radius-row"),
             );
             overlay_scene.push_clip(v);
             super::draw_text_with_color(

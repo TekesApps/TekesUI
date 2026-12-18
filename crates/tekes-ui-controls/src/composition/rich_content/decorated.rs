@@ -7,6 +7,7 @@ use tekes_ui_text::{FontFamily, Line, TextStyle};
 pub(in crate::composition) struct BlockExtras {
     pub decoration: Decoration,
     pub inline: Vec<Range<usize>>,
+    pub inline_styles: Vec<super::rich_document::RichInlineSpan>,
     pub image: Option<Size>,
 }
 
@@ -59,6 +60,7 @@ fn font(face: &MarkdownBlockStyle, scale: f32) -> TextStyle {
             .map_or(FontFamily::SystemUi, FontFamily::Named),
         size: face.size * scale,
         weight: face.weight,
+        italic: false,
     }
 }
 
@@ -417,9 +419,14 @@ struct TableCellSlice<'a> {
     byte_start: usize,
     utf16_start: usize,
     inline: Vec<Range<usize>>,
+    inline_styles: Vec<super::rich_document::RichInlineSpan>,
 }
 
-fn split_table_cells<'a>(value: &'a str, inline: &[Range<usize>]) -> Vec<TableCellSlice<'a>> {
+fn split_table_cells<'a>(
+    value: &'a str,
+    inline: &[Range<usize>],
+    inline_styles: &[super::rich_document::RichInlineSpan],
+) -> Vec<TableCellSlice<'a>> {
     let mut cells = Vec::new();
     let mut byte_pos = 0usize;
     let mut utf16_pos = 0usize;
@@ -437,12 +444,24 @@ fn split_table_cells<'a>(value: &'a str, inline: &[Range<usize>]) -> Vec<TableCe
                 (s < e).then_some(s - cell_start..e - cell_start)
             })
             .collect();
+        let cell_styles = inline_styles
+            .iter()
+            .filter_map(|span| {
+                let s = span.range.start.max(cell_start);
+                let e = span.range.end.min(cell_end);
+                (s < e).then_some(super::rich_document::RichInlineSpan {
+                    range: s - cell_start..e - cell_start,
+                    style: span.style,
+                })
+            })
+            .collect();
         cells.push(TableCellSlice {
             text: part,
             has_tab_after: idx < last_idx,
             byte_start: byte_pos,
             utf16_start: cell_start,
             inline: cell_inline,
+            inline_styles: cell_styles,
         });
         byte_pos += part.len() + usize::from(idx < last_idx);
         utf16_pos = cell_end + usize::from(idx < last_idx);
@@ -459,16 +478,67 @@ struct InlineShapeContext<'a> {
     scale: f32,
 }
 
+fn build_styled_font_runs(
+    base: &TextStyle,
+    code_font: &TextStyle,
+    inline_code: &[Range<usize>],
+    inline_styles: &[super::rich_document::RichInlineSpan],
+) -> Vec<(Range<usize>, TextStyle)> {
+    let mut runs: Vec<(Range<usize>, TextStyle)> = Vec::new();
+    for span in inline_styles {
+        if !span.style.bold && !span.style.italic || span.range.is_empty() {
+            continue;
+        }
+        let mut style = base.clone();
+        if span.style.bold {
+            style.weight = style.weight.max(700);
+        }
+        if span.style.italic {
+            style.italic = true;
+        }
+        // Trim against inline_code spans so code keeps its monospace font.
+        let mut cursor = span.range.start;
+        for code in inline_code {
+            if code.end <= cursor || code.start >= span.range.end {
+                continue;
+            }
+            if cursor < code.start {
+                runs.push((cursor..code.start, style.clone()));
+            }
+            cursor = cursor.max(code.end);
+        }
+        if cursor < span.range.end {
+            runs.push((cursor..span.range.end, style));
+        }
+    }
+    for code in inline_code {
+        if !code.is_empty() {
+            runs.push((code.clone(), code_font.clone()));
+        }
+    }
+    runs.sort_by_key(|(r, _)| r.start);
+    runs
+}
+
 impl InlineShapeContext<'_> {
     fn shape(
         &self,
         host: &mut dyn TextSurfaceHost,
         text: &str,
         inline: &[Range<usize>],
+        inline_styles: &[super::rich_document::RichInlineSpan],
         width: Option<f32>,
     ) -> Rc<Paragraph> {
+        let styled_runs = if self.decorations.is_some() {
+            build_styled_font_runs(self.base, self.code_font, inline, inline_styles)
+        } else {
+            Vec::new()
+        };
+        let has_emphasis = !styled_runs.is_empty() && styled_runs.len() != inline.len();
         let shape_once = |host: &mut dyn TextSurfaceHost, w: Option<f32>| {
-            let paragraph = if !inline.is_empty() && self.decorations.is_some() {
+            let paragraph = if has_emphasis {
+                host.shape_styled_span_runs(text, self.base, &styled_runs, self.height, w)
+            } else if !inline.is_empty() && self.decorations.is_some() {
                 host.shape_styled_runs(text, self.base, self.code_font, inline, self.height, w)
             } else {
                 host.shape_styled_surface(text, self.base, self.height, w)
@@ -554,13 +624,14 @@ pub(super) fn table_column_widths(
             decorations: Some(decorations),
             scale,
         };
-        for (col, cell) in split_table_cells(&value, &block.extras.inline)
-            .into_iter()
-            .take(columns)
-            .enumerate()
+        for (col, cell) in
+            split_table_cells(&value, &block.extras.inline, &block.extras.inline_styles)
+                .into_iter()
+                .take(columns)
+                .enumerate()
         {
             let trimmed = cell.text.trim_end_matches(['\n', '\r']);
-            let p = ctx.shape(host, trimmed, &cell.inline, None);
+            let p = ctx.shape(host, trimmed, &cell.inline, &cell.inline_styles, None);
             let w = p
                 .lines
                 .iter()
@@ -610,7 +681,13 @@ pub(super) fn shape(
         scale,
     };
     let shape_text = |host: &mut dyn TextSurfaceHost, text: &str, width: Option<f32>| {
-        ctx.shape(host, text, &block.extras.inline, width)
+        ctx.shape(
+            host,
+            text,
+            &block.extras.inline,
+            &block.extras.inline_styles,
+            width,
+        )
     };
     let Some(d) = decorations else {
         return shape_text(host, value, available);
@@ -665,7 +742,7 @@ pub(super) fn shape(
             p
         }
         Decoration::Table { columns, .. } => {
-            let cells = split_table_cells(value, &block.extras.inline);
+            let cells = split_table_cells(value, &block.extras.inline, &block.extras.inline_styles);
             if columns == 0 || cells.len() != columns {
                 return shape_text(host, value, available);
             }
@@ -683,7 +760,7 @@ pub(super) fn shape(
                         .iter()
                         .map(|cell| {
                             let trimmed = cell.text.trim_end_matches(['\n', '\r']);
-                            ctx.shape(host, trimmed, &cell.inline, None)
+                            ctx.shape(host, trimmed, &cell.inline, &cell.inline_styles, None)
                                 .lines
                                 .iter()
                                 .map(|l| l.width_trimmed)
@@ -712,7 +789,14 @@ pub(super) fn shape(
                     std::borrow::Cow::Borrowed(cell.text)
                 };
                 let cell_width = available.map(|_| col_widths[col].max(1.0) as f32);
-                let mut cell_para = (*ctx.shape(host, &cell_str, &cell.inline, cell_width)).clone();
+                let mut cell_para = (*ctx.shape(
+                    host,
+                    &cell_str,
+                    &cell.inline,
+                    &cell.inline_styles,
+                    cell_width,
+                ))
+                .clone();
                 if cell.has_tab_after
                     && cell_para.lines.len() > 1
                     && cell_para.lines.last().is_some_and(|l| l.utf16.is_empty())
@@ -1648,6 +1732,27 @@ mod tests {
                     p.with_min_line_height(f64::from(minimum_line_height), 0.0),
                 ))
             }
+            fn shape_styled_span_runs(
+                &mut self,
+                text: &str,
+                style: &TextStyle,
+                spans: &[(Range<usize>, TextStyle)],
+                minimum_line_height: f32,
+                width: Option<f32>,
+            ) -> Option<Rc<Paragraph>> {
+                let p = self.shaper.shape_with_styled_spans(
+                    text,
+                    style,
+                    spans,
+                    &ShapeOptions {
+                        width: width.map(f64::from),
+                        line_spacing: 0.0,
+                    },
+                )?;
+                Some(Rc::new(
+                    p.with_min_line_height(f64::from(minimum_line_height), 0.0),
+                ))
+            }
         }
         impl TextSurfaceTextRenderer for RealCoreTextHost {
             fn push_visible(&mut self, _: &mut Scene, _: &Paragraph, _: Point, _: Rgba, _: Rect) {}
@@ -1706,6 +1811,148 @@ mod tests {
             (p.lines[0].top + p.lines[0].height * 0.5) as f32,
         ));
         assert!(dot_hit == dot_u16 || dot_hit == dot_u16 + 1);
+        set_markdown_style(MarkdownStyle::default());
+    }
+
+    #[test]
+    fn real_coretext_renders_cjk_inline_bold_italic_and_strikethrough() {
+        use tekes_ui_text::{
+            ShapeOptions, Shaper,
+            coretext::{CoreTextFonts, CoreTextShaper},
+        };
+
+        struct RealCoreTextHost {
+            shaper: CoreTextShaper,
+        }
+        impl ButtonTextRenderer for RealCoreTextHost {
+            fn text_surface_host(&mut self) -> Option<&mut dyn TextSurfaceHost> {
+                Some(self)
+            }
+            fn measure(&mut self, text: &str, role: proposal::TextRole, width: f32) -> Size {
+                let p = self.shape_surface(text, role, Some(width));
+                Size::new(p.width as f32, p.height as f32)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+        }
+        impl TextSurfaceHost for RealCoreTextHost {
+            fn shape_surface(
+                &mut self,
+                text: &str,
+                role: proposal::TextRole,
+                width: Option<f32>,
+            ) -> Rc<Paragraph> {
+                let m = role.style();
+                let style = TextStyle::system(m.size).with_weight(m.weight);
+                Rc::new(
+                    self.shaper
+                        .shape(
+                            text,
+                            &style,
+                            &ShapeOptions {
+                                width: width.map(f64::from),
+                                line_spacing: 0.0,
+                            },
+                        )
+                        .with_min_line_height(f64::from(m.line_height), 0.0),
+                )
+            }
+            fn shape_styled_surface(
+                &mut self,
+                text: &str,
+                style: &TextStyle,
+                minimum_line_height: f32,
+                width: Option<f32>,
+            ) -> Option<Rc<Paragraph>> {
+                Some(Rc::new(
+                    self.shaper
+                        .shape(
+                            text,
+                            style,
+                            &ShapeOptions {
+                                width: width.map(f64::from),
+                                line_spacing: 0.0,
+                            },
+                        )
+                        .with_min_line_height(f64::from(minimum_line_height), 0.0),
+                ))
+            }
+            fn shape_styled_span_runs(
+                &mut self,
+                text: &str,
+                style: &TextStyle,
+                spans: &[(Range<usize>, TextStyle)],
+                minimum_line_height: f32,
+                width: Option<f32>,
+            ) -> Option<Rc<Paragraph>> {
+                let p = self.shaper.shape_with_styled_spans(
+                    text,
+                    style,
+                    spans,
+                    &ShapeOptions {
+                        width: width.map(f64::from),
+                        line_spacing: 0.0,
+                    },
+                )?;
+                Some(Rc::new(
+                    p.with_min_line_height(f64::from(minimum_line_height), 0.0),
+                ))
+            }
+        }
+        impl TextSurfaceTextRenderer for RealCoreTextHost {
+            fn push_visible(&mut self, _: &mut Scene, _: &Paragraph, _: Point, _: Rgba, _: Rect) {}
+        }
+
+        set_markdown_profile_with_decorations(
+            MarkdownProfile::default(),
+            MarkdownDecorations::default(),
+        );
+        let doc = RichDocument::from_styled_markdown("日本的首都是**东京**，*斜体*，~~删除~~。");
+        let mut reader = RichContent::new("real-ct-inline", 1, doc)
+            .unwrap()
+            .with_markdown_preferences();
+        let mut host = RealCoreTextHost {
+            shaper: CoreTextShaper::new(CoreTextFonts::new()),
+        };
+        let frame = Rect::new(0.0, 0.0, 420.0, 120.0);
+        reader.arrange(&mut host, frame, frame);
+        let mut scene = Scene::new();
+        let palette = Palette::from(Theme::LIGHT);
+        reader.paint(&mut scene, &mut host, frame, frame, palette.into());
+
+        let surface = reader.text_surface().unwrap();
+        assert_eq!(surface.text(), "日本的首都是东京，斜体，删除。");
+        let p = surface.paragraph().unwrap();
+        assert!(
+            p.fonts.len() >= 3,
+            "regular, bold, and italic runs must produce distinct CoreText fonts: {:?}",
+            p.fonts
+        );
+        let rule = proposal::metric("stroke", "stroke-rule").unwrap();
+        let ink =
+            tekes_ui_tokens::surface_palette::resolve_surface(palette, "canvas", "content", "rest")
+                .unwrap()
+                .text;
+        assert!(
+            scene.primitives().iter().any(|prim| {
+                matches!(
+                    prim,
+                    Primitive::Quad(q)
+                        if q.fill == ink
+                            && (q.rect.size.height - rule).abs() < 0.01
+                            && q.rect.size.width > 10.0
+                )
+            }),
+            "strikethrough must paint a rule-height horizontal stroke quad"
+        );
         set_markdown_style(MarkdownStyle::default());
     }
 }

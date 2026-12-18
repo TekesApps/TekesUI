@@ -2574,6 +2574,86 @@
       "source": "DS-007",
       "owner_role": "design-maintainer"
     },
+    "color:p-switch-off-ground": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-switch-off-ground": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-switch-off-hover": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-switch-off-hover": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-switch-off-pressed": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-switch-off-pressed": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-switch-off-thumb": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-switch-off-thumb": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-switch-off-ink": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:c-switch-off-ink": {
+      "tier": "component",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.11",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
     "color:c-progress-active": {
       "tier": "component",
       "unit": "sRGB",
