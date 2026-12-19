@@ -117,7 +117,7 @@
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
           "light": "#D6D6D6",
-          "dark": "#2F2F2F",
+          "dark": "#313131",
           "light-ic": "#D0D6D6",
           "dark-ic": "#414C4C"
         }
@@ -132,7 +132,7 @@
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
           "light": "#D2D2D2",
-          "dark": "#353535",
+          "dark": "#363636",
           "light-ic": "#C6CECE",
           "dark-ic": "#465151"
         }
@@ -146,8 +146,8 @@
         "name": "p-button-hover",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "light": "#EDEDED",
-          "dark": "#2E2E2E",
+          "light": "#E9E9E9",
+          "dark": "#252525",
           "light-ic": "#DEDDD7",
           "dark-ic": "#36332D"
         }
@@ -161,8 +161,8 @@
         "name": "p-button-pressed",
         "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
         "value": {
-          "light": "#E3E3E3",
-          "dark": "#353535",
+          "light": "#E0E0E0",
+          "dark": "#2E2E2E",
           "light-ic": "#D0CEC8",
           "dark-ic": "#4C4740"
         }

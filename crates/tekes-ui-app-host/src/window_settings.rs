@@ -1528,6 +1528,7 @@ impl Host {
         let panel = &mut self.panel_mgr.panels[1];
         let local = panel.local.as_mut().unwrap();
         local.set_active(w.is_active());
+        local.set_inherited_surface("canvas");
         let context = crate::ContainerRenderContext {
             renderer: self.renderer.as_mut().unwrap(),
             frame: tekes_ui_settings::SettingsForm::body_rect(&mut self.text, form_content),
@@ -1572,6 +1573,7 @@ impl Host {
             let panel = &mut self.panel_mgr.panels[0];
             let local = panel.local.as_mut().unwrap();
             local.set_active(w.is_active());
+            local.set_inherited_surface("sidebar");
             let context = crate::ContainerRenderContext {
                 renderer: self.renderer.as_mut().unwrap(),
                 frame: rect,

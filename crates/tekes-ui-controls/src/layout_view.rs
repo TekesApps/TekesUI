@@ -785,6 +785,7 @@ mod segmented_breadcrumb;
 
 pub(crate) use combo_command::PreparedComboConfirmation;
 pub use combo_command::{ComboBoxView, CommandPaletteView};
+pub(crate) use disclosure_link::DisclosureHeaderStyle;
 pub use disclosure_link::{ButtonComponentLayout, DisclosureBodyLayout, DisclosureView, LinkView};
 pub use menus_and_pickers::{FilteredMenuView, SelectLayout, SelectView};
 pub(crate) use menus_and_pickers::{

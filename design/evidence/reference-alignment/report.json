@@ -1,7 +1,7 @@
 {
   "format": "tekesui-reference-alignment-report/1",
   "date": "2026-10-16",
-  "source_commit": "2e9a588758f224f0b79fb0b1bca8fa451957e67c",
+  "source_commit": "73c572f4a1593bff3ac932183a7d003b03543830",
   "source_state": "working-tree; hashes identify audited inputs, not a clean commit",
   "inputs_sha256": {
     "design/behavior/reference-alignment.json": "b1449690ebcd239c3f3e57c0b3d5bedac6e137b7305e6556efb82578a74a315e",
@@ -20,17 +20,17 @@
     "design/brand/warm-stone.json": "39dd02e76b0617babeef0f89081ea94536f1d3b13466370978b5201f8c18df5c",
     "design/brand/warm-taupe.json": "e4ee17d8634f49c2e8f78c33df87d6048a604023e32d1e8eb98dabafb440cd10",
     "design/brand/wheat.json": "a998867d0ea6926465d7f82a3e0e03239ac358b93a76e5edadc51a8ad672b11a",
-    "design/gallery/brands.json": "c4599c40b6bef2f34cf27326b261c2673d700f6b5e5bc10c099e341653b9967e",
+    "design/gallery/brands.json": "2d5eaec4469bbaa7ac7ea7b1089af0e61e1b9179873eeb1245cf17c7412dfcbb",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-blue.json": "e89eb95c16e4e2c964588b2a7eab7e24364e183b493cf3859f7bc7da7ab230bd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-clay.json": "c5a2160d582d90e0488810e66a6b7185c6bb3ff84876eed468c84a1d7e85ca52",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/registry/components.json": "07e807d924ea0109023be25224b48763b59eb81f98ac3552bac9750b0f3059cd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/registry/recipes.json": "7bd98d2b288e4ea41499234231b98ad7200cb1fc13c25b8bb8b84b5fb01a4476",
-    "design/source/base.tokens.json": "d6bcd9c70ce3e2558259d127b40d6bd07e5a5a2048221bd8cdc15d0c52481060",
+    "design/source/base.tokens.json": "8a4278d604ec44eb49460eae073d5eb805733a8fba00ea989c17de4cdcee6d1e",
     "design/source/contrast-pairs.json": "bc993aa85becd40078092dd688f1376cd68611009ba4a4d1a14ee86287e6aa44",
     "design/source/layout.json": "9fb18acbbf001eb2b55f864b1710f619a14c31faaf313c75bd16e10e729f1bb5",
     "design/source/token-metadata.json": "8de0c41deaf1a7d490397fa50cf21aebf500606c5271233f4a952f95c583ce78",
     "design/source/tokens.schema.json": "629e8e76a0a7c1cfddae735c6af6806e846eb32026009a9c20e902b207346429",
-    "design/tokens.json": "df441aafcb16a00b5ad3c038eb360c39535e2374bb9f69903abccd2fae32518c",
+    "design/tokens.json": "a1e07bad4128a0fe9227031c486106c55eecb9563cb8b6e56eec620a4c582f84",
     "docs/archive/design-logs/reference-alignment-20261016.md": "7d3da18b3656794b1025966ecd1a71dce943eca58aaa26e5bf6e567f14561cb8",
     "scripts/check-reference-alignment.py": "e2c7cab2392143136ec0b3a1df958b6bd09884aa596ce89d956d90a349b6125a",
     "scripts/tekesui_design/__init__.py": "d4f549768dce0cad51bdf939603ebf822990d35846044c6a65eb06fa1d626713",
@@ -800,7 +800,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -810,7 +810,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -840,7 +840,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -850,7 +850,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -890,7 +890,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -930,7 +930,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -1240,7 +1240,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -1250,7 +1250,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -1280,7 +1280,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -1290,7 +1290,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -1330,7 +1330,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -1370,7 +1370,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -1680,7 +1680,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -1690,7 +1690,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -1720,7 +1720,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -1730,7 +1730,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -1770,7 +1770,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -1810,7 +1810,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -2040,7 +2040,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 12.926530881048134,
+      "ratio": 12.464934318866643,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2050,7 +2050,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 10.287054283507794,
+      "ratio": 11.611702970438351,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2200,7 +2200,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2210,7 +2210,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2360,7 +2360,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2370,7 +2370,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2520,7 +2520,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2530,7 +2530,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2680,7 +2680,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2690,7 +2690,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2840,7 +2840,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2850,7 +2850,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -3132,7 +3132,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -3142,7 +3142,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -3172,7 +3172,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -3182,7 +3182,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -3212,7 +3212,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -3222,7 +3222,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -3252,7 +3252,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -3262,7 +3262,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -3302,7 +3302,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -3342,7 +3342,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -3382,7 +3382,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -3422,7 +3422,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -8900,7 +8900,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 15.313333354024168,
+      "ratio": 14.766505895303581,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -8910,7 +8910,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.599364835268066,
+      "ratio": 13.092997801014114,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -9300,7 +9300,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 16.91088278219183,
+      "ratio": 16.307008051411703,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -9310,7 +9310,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 13.579770974464187,
+      "ratio": 15.328417894601541,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -9950,7 +9950,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 10.142093296647364,
+      "ratio": 9.854668228153498,
       "minimum": 3,
       "status": "pass"
     },
@@ -9990,7 +9990,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 9.291962520689008,
+      "ratio": 9.154209237929734,
       "minimum": 3,
       "status": "pass"
     },
@@ -11620,7 +11620,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11630,7 +11630,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11660,7 +11660,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11670,7 +11670,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11710,7 +11710,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11750,7 +11750,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -12060,7 +12060,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -12070,7 +12070,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -12100,7 +12100,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -12110,7 +12110,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -12150,7 +12150,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -12190,7 +12190,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -12500,7 +12500,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -12510,7 +12510,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -12540,7 +12540,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -12550,7 +12550,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -12590,7 +12590,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -12630,7 +12630,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -12860,7 +12860,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.380090612511953,
+      "ratio": 6.152262441114498,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -12870,7 +12870,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.624030586681843,
+      "ratio": 6.348228644414368,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13020,7 +13020,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13030,7 +13030,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13180,7 +13180,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13190,7 +13190,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13340,7 +13340,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13350,7 +13350,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13500,7 +13500,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13510,7 +13510,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13660,7 +13660,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13670,7 +13670,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13952,7 +13952,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -13962,7 +13962,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -13992,7 +13992,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -14002,7 +14002,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -14032,7 +14032,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -14042,7 +14042,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -14072,7 +14072,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -14082,7 +14082,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -14122,7 +14122,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -14162,7 +14162,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -14202,7 +14202,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -14242,7 +14242,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -19720,7 +19720,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.384495800868033,
+      "ratio": 7.12080108598348,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -19730,7 +19730,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.324102094834059,
+      "ratio": 7.138447319916333,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -20120,7 +20120,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 8.459313618763606,
+      "ratio": 8.157237979075834,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -20130,7 +20130,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.0953449141463425,
+      "ratio": 8.009001930510257,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -20770,7 +20770,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.56898058367942,
+      "ratio": 4.439496509849681,
       "minimum": 3,
       "status": "pass"
     },
@@ -20810,7 +20810,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.185999388838111,
+      "ratio": 4.123941975653667,
       "minimum": 3,
       "status": "pass"
     },
@@ -22440,7 +22440,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22450,7 +22450,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22480,7 +22480,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22490,7 +22490,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22530,7 +22530,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22570,7 +22570,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22880,7 +22880,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22890,7 +22890,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22920,7 +22920,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22930,7 +22930,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22970,7 +22970,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -23010,7 +23010,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -23320,7 +23320,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -23330,7 +23330,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -23360,7 +23360,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -23370,7 +23370,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -23410,7 +23410,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -23450,7 +23450,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -23680,7 +23680,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.45172371604052,
+      "ratio": 6.221337581131319,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -23690,7 +23690,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.418370222873623,
+      "ratio": 6.116085701301694,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -23840,7 +23840,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -23850,7 +23850,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24000,7 +24000,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24010,7 +24010,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24160,7 +24160,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24170,7 +24170,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24320,7 +24320,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24330,7 +24330,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24480,7 +24480,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24490,7 +24490,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24772,7 +24772,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -24782,7 +24782,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -24812,7 +24812,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -24822,7 +24822,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -24852,7 +24852,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -24862,7 +24862,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -24892,7 +24892,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -24902,7 +24902,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -24942,7 +24942,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -24982,7 +24982,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -25022,7 +25022,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -25062,7 +25062,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -30540,7 +30540,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.444542592792783,
+      "ratio": 7.1787036527501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -30550,7 +30550,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.083582267895484,
+      "ratio": 6.8669561124295155,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -30940,7 +30940,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 8.45451063275965,
+      "ratio": 8.152606504040136,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -30950,7 +30950,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.804731012018575,
+      "ratio": 7.680966108244042,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -31590,7 +31590,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.413286353237603,
+      "ratio": 4.2882146254137545,
       "minimum": 3,
       "status": "pass"
     },
@@ -31630,7 +31630,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.043355763736464,
+      "ratio": 3.9834130413483604,
       "minimum": 3,
       "status": "pass"
     },
@@ -33260,7 +33260,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33270,7 +33270,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33300,7 +33300,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33310,7 +33310,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33350,7 +33350,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33390,7 +33390,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33700,7 +33700,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33710,7 +33710,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33740,7 +33740,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33750,7 +33750,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33790,7 +33790,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33830,7 +33830,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34140,7 +34140,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -34150,7 +34150,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -34180,7 +34180,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -34190,7 +34190,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -34230,7 +34230,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -34270,7 +34270,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -34500,7 +34500,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.099118896521964,
+      "ratio": 5.88132401088112,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34510,7 +34510,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637606033494597,
+      "ratio": 6.363552181331385,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34660,7 +34660,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34670,7 +34670,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34820,7 +34820,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34830,7 +34830,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34980,7 +34980,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34990,7 +34990,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -35140,7 +35140,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -35150,7 +35150,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -35300,7 +35300,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -35310,7 +35310,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -35592,7 +35592,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -35602,7 +35602,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -35632,7 +35632,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -35642,7 +35642,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -35672,7 +35672,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -35682,7 +35682,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -35712,7 +35712,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -35722,7 +35722,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -35762,7 +35762,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -35802,7 +35802,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -35842,7 +35842,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -35882,7 +35882,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -41360,7 +41360,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.0135567197308015,
+      "ratio": 6.76310795661841,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -41370,7 +41370,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.320294877244772,
+      "ratio": 7.134149852578039,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -41760,7 +41760,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.990676168481929,
+      "ratio": 7.705335214840255,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -41770,7 +41770,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.077106765795078,
+      "ratio": 7.988415282909379,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -42410,7 +42410,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.632269229851446,
+      "ratio": 4.500991567368081,
       "minimum": 3,
       "status": "pass"
     },
@@ -42450,7 +42450,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.243983052665183,
+      "ratio": 4.181066032048962,
       "minimum": 3,
       "status": "pass"
     },
@@ -44080,7 +44080,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44090,7 +44090,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44120,7 +44120,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44130,7 +44130,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44170,7 +44170,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44210,7 +44210,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44520,7 +44520,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44530,7 +44530,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44560,7 +44560,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44570,7 +44570,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44610,7 +44610,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44650,7 +44650,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -44960,7 +44960,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -44970,7 +44970,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -45000,7 +45000,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -45010,7 +45010,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -45050,7 +45050,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -45090,7 +45090,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -45320,7 +45320,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.193858485495618,
+      "ratio": 5.972680521364872,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45330,7 +45330,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.647910206066963,
+      "ratio": 6.3751832068872885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45480,7 +45480,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45490,7 +45490,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45640,7 +45640,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45650,7 +45650,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45800,7 +45800,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45810,7 +45810,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45960,7 +45960,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45970,7 +45970,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -46120,7 +46120,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -46130,7 +46130,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -46412,7 +46412,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -46422,7 +46422,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -46452,7 +46452,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -46462,7 +46462,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -46492,7 +46492,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -46502,7 +46502,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -46532,7 +46532,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -46542,7 +46542,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -46582,7 +46582,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -46622,7 +46622,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -46662,7 +46662,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -46702,7 +46702,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -52180,7 +52180,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.04415854174265,
+      "ratio": 6.792617010897977,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -52190,7 +52190,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.285520987160852,
+      "ratio": 7.094898180364303,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -52580,7 +52580,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 8.106323492296372,
+      "ratio": 7.816852860894325,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -52590,7 +52590,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.073501863029997,
+      "ratio": 7.984346182174436,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -53230,7 +53230,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.593101998739701,
+      "ratio": 4.462934328420253,
       "minimum": 3,
       "status": "pass"
     },
@@ -53270,7 +53270,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.2080988980942715,
+      "ratio": 4.145713859831635,
       "minimum": 3,
       "status": "pass"
     },
@@ -54900,7 +54900,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54910,7 +54910,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54940,7 +54940,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54950,7 +54950,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54990,7 +54990,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -55030,7 +55030,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -55340,7 +55340,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -55350,7 +55350,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -55380,7 +55380,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -55390,7 +55390,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -55430,7 +55430,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -55470,7 +55470,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -55780,7 +55780,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -55790,7 +55790,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -55820,7 +55820,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -55830,7 +55830,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -55870,7 +55870,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -55910,7 +55910,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -56140,7 +56140,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.128856477946593,
+      "ratio": 5.909999685945913,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56150,7 +56150,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.671705734348354,
+      "ratio": 6.402042849970067,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56300,7 +56300,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56310,7 +56310,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56460,7 +56460,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56470,7 +56470,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56620,7 +56620,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56630,7 +56630,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56780,7 +56780,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56790,7 +56790,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56940,7 +56940,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56950,7 +56950,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -57232,7 +57232,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -57242,7 +57242,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -57272,7 +57272,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -57282,7 +57282,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -57312,7 +57312,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -57322,7 +57322,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -57352,7 +57352,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -57362,7 +57362,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -57402,7 +57402,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -57442,7 +57442,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -57482,7 +57482,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -57522,7 +57522,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -63000,7 +63000,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.040578496020917,
+      "ratio": 6.78916480587943,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -63010,7 +63010,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.35832938945578,
+      "ratio": 7.177082012382794,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -63400,7 +63400,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 8.08997916958886,
+      "ratio": 7.801092181489287,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -63410,7 +63410,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.097185006296272,
+      "ratio": 8.011078968590777,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -64050,7 +64050,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.615609940546864,
+      "ratio": 4.484804399274513,
       "minimum": 3,
       "status": "pass"
     },
@@ -64090,7 +64090,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.228720178689191,
+      "ratio": 4.166029430078463,
       "minimum": 3,
       "status": "pass"
     },
@@ -65720,7 +65720,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65730,7 +65730,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65760,7 +65760,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65770,7 +65770,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65810,7 +65810,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65850,7 +65850,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -66160,7 +66160,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -66170,7 +66170,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -66200,7 +66200,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -66210,7 +66210,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -66250,7 +66250,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -66290,7 +66290,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -66600,7 +66600,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -66610,7 +66610,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -66640,7 +66640,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -66650,7 +66650,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -66690,7 +66690,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -66730,7 +66730,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -66960,7 +66960,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.432310080978238,
+      "ratio": 6.202617192175564,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -66970,7 +66970,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.4460443043922035,
+      "ratio": 6.147323333155998,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67120,7 +67120,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67130,7 +67130,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67280,7 +67280,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67290,7 +67290,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67440,7 +67440,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67450,7 +67450,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67600,7 +67600,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67610,7 +67610,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67760,7 +67760,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67770,7 +67770,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -68052,7 +68052,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -68062,7 +68062,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -68092,7 +68092,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -68102,7 +68102,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -68132,7 +68132,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -68142,7 +68142,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -68172,7 +68172,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -68182,7 +68182,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -68222,7 +68222,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -68262,7 +68262,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -68302,7 +68302,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -68342,7 +68342,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -73820,7 +73820,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.377096828263807,
+      "ratio": 7.113666325049749,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -73830,7 +73830,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.101896912751319,
+      "ratio": 6.887629106876134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -74220,7 +74220,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 8.439805442743275,
+      "ratio": 8.13842642514756,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -74230,7 +74230,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.832167883785586,
+      "ratio": 7.7119359851997125,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -74870,7 +74870,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.455057161476123,
+      "ratio": 4.328801656588918,
       "minimum": 3,
       "status": "pass"
     },
@@ -74910,7 +74910,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.081625258332764,
+      "ratio": 4.021115190941014,
       "minimum": 3,
       "status": "pass"
     },
@@ -76540,7 +76540,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76550,7 +76550,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76580,7 +76580,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76590,7 +76590,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76630,7 +76630,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76670,7 +76670,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76980,7 +76980,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76990,7 +76990,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -77020,7 +77020,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -77030,7 +77030,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -77070,7 +77070,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -77110,7 +77110,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -77420,7 +77420,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -77430,7 +77430,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -77460,7 +77460,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -77470,7 +77470,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -77510,7 +77510,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -77550,7 +77550,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -77780,7 +77780,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.303691401593945,
+      "ratio": 6.078591387769287,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -77790,7 +77790,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.506890262414403,
+      "ratio": 6.21600433473662,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -77940,7 +77940,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -77950,7 +77950,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78100,7 +78100,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78110,7 +78110,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78260,7 +78260,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78270,7 +78270,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78420,7 +78420,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78430,7 +78430,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78580,7 +78580,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78590,7 +78590,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78872,7 +78872,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -78882,7 +78882,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -78912,7 +78912,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -78922,7 +78922,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -78952,7 +78952,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -78962,7 +78962,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -78992,7 +78992,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -79002,7 +79002,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -79042,7 +79042,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -79082,7 +79082,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -79122,7 +79122,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -79162,7 +79162,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -84640,7 +84640,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.243054627651344,
+      "ratio": 6.984410669223303,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -84650,7 +84650,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.191521247782772,
+      "ratio": 6.988794234290376,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -85040,7 +85040,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 8.284071512566355,
+      "ratio": 7.988253634880969,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -85050,7 +85050,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.979330893203545,
+      "ratio": 7.878048956561857,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -85690,7 +85690,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.5229494951752915,
+      "ratio": 4.394769933972203,
       "minimum": 3,
       "status": "pass"
     },
@@ -85730,7 +85730,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.143826719285931,
+      "ratio": 4.082394515647975,
       "minimum": 3,
       "status": "pass"
     },
@@ -87360,7 +87360,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87370,7 +87370,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87400,7 +87400,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87410,7 +87410,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87450,7 +87450,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87490,7 +87490,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87800,7 +87800,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87810,7 +87810,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87840,7 +87840,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87850,7 +87850,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87890,7 +87890,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87930,7 +87930,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -88240,7 +88240,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -88250,7 +88250,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -88280,7 +88280,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -88290,7 +88290,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -88330,7 +88330,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -88370,7 +88370,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -88600,7 +88600,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.067589299662816,
+      "ratio": 5.850920311886688,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -88610,7 +88610,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.7039483522686,
+      "ratio": 6.438437301866704,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -88760,7 +88760,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -88770,7 +88770,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -88920,7 +88920,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -88930,7 +88930,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89080,7 +89080,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89090,7 +89090,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89240,7 +89240,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89250,7 +89250,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89400,7 +89400,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89410,7 +89410,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89692,7 +89692,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -89702,7 +89702,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -89732,7 +89732,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -89742,7 +89742,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -89772,7 +89772,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -89782,7 +89782,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -89812,7 +89812,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -89822,7 +89822,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -89862,7 +89862,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -89902,7 +89902,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -89942,7 +89942,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -89982,7 +89982,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -95460,7 +95460,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.009806323271354,
+      "ratio": 6.759491483957112,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -95470,7 +95470,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.38864052416319,
+      "ratio": 7.2112962668447,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -95860,7 +95860,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.983079596131321,
+      "ratio": 7.698009910296428,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -95870,7 +95870,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.125387624054051,
+      "ratio": 8.042913195510058,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -96510,7 +96510,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.64592459768595,
+      "ratio": 4.514259944576454,
       "minimum": 3,
       "status": "pass"
     },
@@ -96550,7 +96550,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.256493799945173,
+      "ratio": 4.193391307583477,
       "minimum": 3,
       "status": "pass"
     },
@@ -98180,7 +98180,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98190,7 +98190,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98220,7 +98220,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98230,7 +98230,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98270,7 +98270,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98310,7 +98310,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98620,7 +98620,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98630,7 +98630,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98660,7 +98660,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98670,7 +98670,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98710,7 +98710,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -98750,7 +98750,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99060,7 +99060,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -99070,7 +99070,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -99100,7 +99100,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -99110,7 +99110,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -99150,7 +99150,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -99190,7 +99190,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -99420,7 +99420,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.897772335478807,
+      "ratio": 5.687167382020066,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99430,7 +99430,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.824243677687037,
+      "ratio": 6.57422287750331,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99580,7 +99580,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99590,7 +99590,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99740,7 +99740,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99750,7 +99750,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99900,7 +99900,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99910,7 +99910,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -100060,7 +100060,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -100070,7 +100070,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -100220,7 +100220,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -100230,7 +100230,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -100512,7 +100512,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -100522,7 +100522,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -100552,7 +100552,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -100562,7 +100562,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -100592,7 +100592,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -100602,7 +100602,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -100632,7 +100632,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -100642,7 +100642,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -100682,7 +100682,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -100722,7 +100722,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -100762,7 +100762,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -100802,7 +100802,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -106280,7 +106280,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.757809703084113,
+      "ratio": 6.516493470946862,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -106290,7 +106290,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.510196881993493,
+      "ratio": 7.348505256162145,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -106680,7 +106680,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.761667664718263,
+      "ratio": 7.484504430142932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -106690,7 +106690,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.319921610971275,
+      "ratio": 8.26249703472041,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -107330,7 +107330,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.74827190782048,
+      "ratio": 4.613706750666587,
       "minimum": 3,
       "status": "pass"
     },
@@ -107370,7 +107370,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.35026215151198,
+      "ratio": 4.285769543960033,
       "minimum": 3,
       "status": "pass"
     },
@@ -109000,7 +109000,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109010,7 +109010,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109040,7 +109040,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109050,7 +109050,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109090,7 +109090,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109130,7 +109130,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109440,7 +109440,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109450,7 +109450,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109480,7 +109480,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109490,7 +109490,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109530,7 +109530,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109570,7 +109570,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -109880,7 +109880,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -109890,7 +109890,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -109920,7 +109920,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -109930,7 +109930,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -109970,7 +109970,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -110010,7 +110010,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -110240,7 +110240,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.908147760678588,
+      "ratio": 5.697172308696502,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110250,7 +110250,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.857022419875664,
+      "ratio": 6.611222489593344,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110400,7 +110400,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110410,7 +110410,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110560,7 +110560,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110570,7 +110570,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110720,7 +110720,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110730,7 +110730,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110880,7 +110880,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110890,7 +110890,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -111040,7 +111040,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -111050,7 +111050,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -111332,7 +111332,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -111342,7 +111342,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -111372,7 +111372,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -111382,7 +111382,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -111412,7 +111412,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -111422,7 +111422,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -111452,7 +111452,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -111462,7 +111462,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -111502,7 +111502,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -111542,7 +111542,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -111582,7 +111582,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -111622,7 +111622,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -117100,7 +117100,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.77022139977357,
+      "ratio": 6.528461955410593,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -117110,7 +117110,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.543546630145352,
+      "ratio": 7.386149401804416,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -117500,7 +117500,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.774239333513086,
+      "ratio": 7.496627174230115,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -117510,7 +117510,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.291684542774287,
+      "ratio": 8.230623921230078,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -118150,7 +118150,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.779883554437608,
+      "ratio": 4.644422529002052,
       "minimum": 3,
       "status": "pass"
     },
@@ -118190,7 +118190,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.379224045964353,
+      "ratio": 4.31430207851918,
       "minimum": 3,
       "status": "pass"
     },
@@ -119820,7 +119820,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119830,7 +119830,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119860,7 +119860,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119870,7 +119870,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119910,7 +119910,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119950,7 +119950,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -120260,7 +120260,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -120270,7 +120270,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -120300,7 +120300,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -120310,7 +120310,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -120350,7 +120350,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -120390,7 +120390,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -120700,7 +120700,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -120710,7 +120710,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -120740,7 +120740,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -120750,7 +120750,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -120790,7 +120790,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -120830,7 +120830,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -121060,7 +121060,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.063355528397892,
+      "ratio": 5.8468377253656785,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121070,7 +121070,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.674917268404142,
+      "ratio": 6.4056679284918205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121220,7 +121220,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121230,7 +121230,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121380,7 +121380,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121390,7 +121390,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121540,7 +121540,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121550,7 +121550,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121700,7 +121700,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121710,7 +121710,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121860,7 +121860,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121870,7 +121870,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -122152,7 +122152,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -122162,7 +122162,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -122192,7 +122192,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -122202,7 +122202,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -122232,7 +122232,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -122242,7 +122242,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -122272,7 +122272,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -122282,7 +122282,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -122322,7 +122322,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -122362,7 +122362,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -122402,7 +122402,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -122442,7 +122442,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -127920,7 +127920,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.961121272979473,
+      "ratio": 6.71254493969219,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -127930,7 +127930,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.42080676914203,
+      "ratio": 7.247604511369807,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -128320,7 +128320,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.998841597233584,
+      "ratio": 7.713209062356759,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -128330,7 +128330,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.163953770002931,
+      "ratio": 8.086445446738761,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -128970,7 +128970,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.667892825850835,
+      "ratio": 4.535605597174315,
       "minimum": 3,
       "status": "pass"
     },
@@ -129010,7 +129010,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.276620606787064,
+      "ratio": 4.213219734647387,
       "minimum": 3,
       "status": "pass"
     },
@@ -130640,7 +130640,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 11.273364983004221,
+      "ratio": 10.87080171461786,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130650,7 +130650,7 @@
       "foreground": "primary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 9.80816133667597,
+      "ratio": 11.071143690784886,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130680,7 +130680,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 10.283857484136982,
+      "ratio": 9.99793688576399,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130690,7 +130690,7 @@
       "foreground": "primary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 9.80816133667597,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130730,7 +130730,7 @@
       "foreground": "primary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 9.669948714532982,
+      "ratio": 9.395904137115659,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130770,7 +130770,7 @@
       "foreground": "primary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 8.859394052520464,
+      "ratio": 8.728053594433664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -131080,7 +131080,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.076897843063569,
+      "ratio": 5.859896454299717,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -131090,7 +131090,7 @@
       "foreground": "secondary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.130619266611653,
+      "ratio": 5.7912814821842415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -131120,7 +131120,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 5.543504664130129,
+      "ratio": 5.389379407814932,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -131130,7 +131130,7 @@
       "foreground": "secondary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 5.130619266611653,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -131170,7 +131170,7 @@
       "foreground": "secondary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 5.05832066571037,
+      "ratio": 4.914968783482434,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -131210,7 +131210,7 @@
       "foreground": "secondary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.634321995336468,
+      "ratio": 4.565618202483269,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -131520,7 +131520,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.419702550348824,
+      "ratio": 4.2618783419916655,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -131530,7 +131530,7 @@
       "foreground": "tertiary-text",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.680125463235148,
+      "ratio": 4.1540097481105125,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -131560,7 +131560,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.031767907682143,
+      "ratio": 3.919673249190068,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -131570,7 +131570,7 @@
       "foreground": "tertiary-text",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.680125463235148,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -131610,7 +131610,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.628266631326772,
+      "ratio": 3.525442218799643,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -131650,7 +131650,7 @@
       "foreground": "tertiary-text",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.3241379828855995,
+      "ratio": 3.2748576593298684,
       "minimum": 3.0,
       "status": "pass"
     },
@@ -131880,7 +131880,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.244599661685618,
+      "ratio": 6.021609768839745,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -131890,7 +131890,7 @@
       "foreground": "accent",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.559606203409319,
+      "ratio": 6.2755084290837715,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132040,7 +132040,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.637868155339794,
+      "ratio": 5.436544181994956,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132050,7 +132050,7 @@
       "foreground": "warning-foreground",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.230112904509844,
+      "ratio": 5.903586767923261,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132200,7 +132200,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.10164235190264,
+      "ratio": 4.919466593163664,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132210,7 +132210,7 @@
       "foreground": "status-running",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.410042336016649,
+      "ratio": 6.106685444834726,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132360,7 +132360,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.369458148083439,
+      "ratio": 5.177718891453763,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132370,7 +132370,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.815502090005535,
+      "ratio": 5.43558713521267,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132520,7 +132520,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.05441619942413,
+      "ratio": 5.838217613013953,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132530,7 +132530,7 @@
       "foreground": "status-succeeded",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.245412139591136,
+      "ratio": 5.920856062761501,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132680,7 +132680,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.629364732187155,
+      "ratio": 5.428344409599829,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132690,7 +132690,7 @@
       "foreground": "status-info",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.221127223620387,
+      "ratio": 5.89344401426415,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132972,7 +132972,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.879809502634188,
+      "ratio": 3.7412644633800203,
       "minimum": 3,
       "status": "pass"
     },
@@ -132982,7 +132982,7 @@
       "foreground": "border",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.5336886516027963,
+      "ratio": 3.9887164859432325,
       "minimum": 3,
       "status": "pass"
     },
@@ -133012,7 +133012,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.552025957893527,
+      "ratio": 4.389476581540341,
       "minimum": 3,
       "status": "pass"
     },
@@ -133022,7 +133022,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 4.499005292888327,
       "minimum": 3,
       "status": "pass"
     },
@@ -133052,7 +133052,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.539263392149808,
+      "ratio": 3.4408617652851756,
       "minimum": 3,
       "status": "pass"
     },
@@ -133062,7 +133062,7 @@
       "foreground": "border",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.5336886516027963,
       "minimum": 3,
       "status": "pass"
     },
@@ -133092,7 +133092,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 4.037026060807155,
       "minimum": 3,
       "status": "pass"
     },
@@ -133102,7 +133102,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.985764343745002,
       "minimum": 3,
       "status": "pass"
     },
@@ -133142,7 +133142,7 @@
       "foreground": "border",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.4838933477114695,
+      "ratio": 3.385160447628377,
       "minimum": 3,
       "status": "pass"
     },
@@ -133182,7 +133182,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.929598572987022,
+      "ratio": 3.8182344683630243,
       "minimum": 3,
       "status": "pass"
     },
@@ -133222,7 +133222,7 @@
       "foreground": "border",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.1918663599470043,
+      "ratio": 3.1445469623243167,
       "minimum": 3,
       "status": "pass"
     },
@@ -133262,7 +133262,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.600211671649542,
+      "ratio": 3.5468385574883796,
       "minimum": 3,
       "status": "pass"
     },
@@ -138740,7 +138740,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 7.1799027281691385,
+      "ratio": 6.9235138759226755,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -138750,7 +138750,7 @@
       "foreground": "accent-hover",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.238640676746253,
+      "ratio": 7.041981162071808,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -139140,7 +139140,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 8.270598567258938,
+      "ratio": 7.9752617981782965,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -139150,7 +139150,7 @@
       "foreground": "accent-pressed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 6.969778434766436,
+      "ratio": 7.867266442252879,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -139790,7 +139790,7 @@
       "foreground": "accent-outline",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 4.514184050104108,
+      "ratio": 4.386252900010666,
       "minimum": 3,
       "status": "pass"
     },
@@ -139830,7 +139830,7 @@
       "foreground": "accent-outline",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 4.135796011551707,
+      "ratio": 4.074482863102664,
       "minimum": 3,
       "status": "pass"
     },

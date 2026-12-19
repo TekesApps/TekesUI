@@ -1,6 +1,9 @@
 //! Controlled composition over the original Disclosure model/runtime/reveal.
 use super::*;
-use crate::{extended::Disclosure, layout_view::DisclosureView};
+use crate::{
+    extended::Disclosure,
+    layout_view::{DisclosureHeaderStyle, DisclosureView},
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tekes_ui_scene::ImageQuad;
 
@@ -42,7 +45,7 @@ struct Trigger {
     window_active: bool,
     input_arranged: bool,
     trigger_focusable: bool,
-    section_header_layout: bool,
+    header_style: DisclosureHeaderStyle,
 }
 impl Trigger {
     fn request(&mut self, activated: bool) -> ContentResponse {
@@ -73,7 +76,8 @@ impl Trigger {
     }
     fn title_measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> Size {
         let m = DisclosureView::content_insets(&mut TextAdapter(text));
-        let width = if self.section_header_layout {
+        let plain_header = self.header_style != DisclosureHeaderStyle::Default;
+        let width = if plain_header {
             (available.width - m.section_inset * 2.).max(0.)
         } else {
             (available.width - m.inset * 2. - m.icon_side - m.icon_gap).max(0.)
@@ -81,9 +85,14 @@ impl Trigger {
         self.size = self.title[0]
             .measure_intrinsic(text, Size::new(width, available.height))
             .size;
+        let min_h = if self.header_style == DisclosureHeaderStyle::GroupRow {
+            m.group_row_height
+        } else {
+            m.row_height
+        };
         Size::new(
             available.width,
-            m.row_height.max(self.size.height + m.icon_gap * 2.),
+            min_h.max(self.size.height + m.icon_gap * 2.),
         )
     }
 }
@@ -113,7 +122,7 @@ impl Component for Trigger {
         true
     }
     fn requires_icon_services(&self) -> bool {
-        !self.section_header_layout
+        self.header_style == DisclosureHeaderStyle::Default
     }
     fn icon_error(&self) -> Option<IconRenderError> {
         self.icon_error
@@ -130,7 +139,7 @@ impl Component for Trigger {
             self.size,
             frame,
             self.rtl,
-            self.section_header_layout,
+            self.header_style,
         );
         self.title[0].arrange(text, title, title.intersection(&clip).unwrap_or_default());
         // The original reducer uses this Host rectangular allocation/clip.
@@ -158,9 +167,11 @@ impl Component for Trigger {
             clip,
             theme.palette,
             self.rtl,
-            self.section_header_layout,
+            self.header_style,
         );
-        let (ink, icon_ink) = self.view.content_inks(theme.palette, theme.surface());
+        let (ink, icon_ink) =
+            self.view
+                .content_inks_for_style(theme.palette, theme.surface(), self.header_style);
         self.title[0].arrange(
             text,
             layout.content,
@@ -175,8 +186,71 @@ impl Component for Trigger {
                 ..theme
             },
         );
-        if self.section_header_layout {
+        if self.header_style == DisclosureHeaderStyle::GroupRow {
             self.image = None;
+            return;
+        }
+        if self.header_style == DisclosureHeaderStyle::SectionHeader {
+            let backing = text.backing_scale();
+            if (self.view.is_hovered() || !self.model.open)
+                && let Some(service) = text.icon_renderer()
+                && let Some(visible) = layout.visible
+            {
+                let side = 12.0;
+                let gap = proposal::metric("spacing", "space-snug").unwrap_or(6.0);
+                let natural_w = self.size.width.min(layout.content.size.width);
+                let chevron_x = if self.rtl {
+                    (layout.content.min_x() - gap - side).max(frame.min_x())
+                } else {
+                    (layout.content.min_x() + natural_w + gap).min(frame.max_x() - side)
+                };
+                let chevron_rect = Rect::new(
+                    chevron_x,
+                    layout.content.center().y - side * 0.5,
+                    side,
+                    side,
+                );
+                struct OptionalChevron<'a> {
+                    service: &'a mut dyn crate::layout_view::IconRenderer,
+                    image: &'a mut Option<IconImage>,
+                    backing: f32,
+                }
+                impl crate::layout_view::IconRenderer for OptionalChevron<'_> {
+                    fn draw_icon(
+                        &mut self,
+                        scene: &mut Scene,
+                        name: &str,
+                        frame: Rect,
+                        tint: Rgba,
+                    ) {
+                        if let Ok(image) =
+                            self.service
+                                .prepare_icon(name, frame.size.width, self.backing, tint)
+                        {
+                            scene.push_image(ImageQuad {
+                                rect: frame,
+                                image: image.id(),
+                                opacity: 1.,
+                            });
+                            *self.image = Some(image);
+                        }
+                    }
+                }
+                self.view.render_inline_indicator(
+                    scene,
+                    &mut OptionalChevron {
+                        service,
+                        image: &mut self.image,
+                        backing,
+                    },
+                    &self.model,
+                    chevron_rect,
+                    visible,
+                    (theme.palette, icon_ink),
+                );
+            } else {
+                self.image = None;
+            }
             return;
         }
         let backing = text.backing_scale();
@@ -401,7 +475,7 @@ impl DisclosureContent {
                         window_active: true,
                         input_arranged: false,
                         trigger_focusable: true,
-                        section_header_layout: false,
+                        header_style: DisclosureHeaderStyle::Default,
                     },
                 ),
                 body,
@@ -425,12 +499,19 @@ impl DisclosureContent {
         self.trigger_mut().trigger_focusable = focusable;
         self
     }
-    /// Use a plain section heading: fixed 16pt logical horizontal insets and no
-    /// indicator slot or indicator image. The title retains its original passive
-    /// Content, clipping and label policy. The default leading-indicator layout
-    /// is unchanged; action ownership, controlled expansion and motion are shared.
+    /// Use a plain section heading: transparent at rest with no hover fill slab,
+    /// `space-relaxed` (12pt) horizontal insets matching list items, secondary→primary
+    /// hover ink, and an optional trailing chevron on hover or when collapsed.
     pub fn with_section_header_layout(mut self) -> Self {
-        self.trigger_mut().section_header_layout = true;
+        self.trigger_mut().header_style = DisclosureHeaderStyle::SectionHeader;
+        self
+    }
+    /// Use a collapsible group row: 32pt height matching navigation list rows,
+    /// `space-relaxed` (12pt) horizontal insets, transparent rest with `radius-row`
+    /// hover wash, and no automatic disclosure chevron (so the title slot can own
+    /// an open/closed folder icon).
+    pub fn with_group_row_layout(mut self) -> Self {
+        self.trigger_mut().header_style = DisclosureHeaderStyle::GroupRow;
         self
     }
     fn trigger(&self) -> &Trigger {
@@ -531,7 +612,9 @@ impl DisclosureContent {
         self.body_layout
     }
     fn focus_clearance(&self, _header: Rect, _backing: f32) -> f32 {
-        if self.trigger().section_header_layout && !self.trigger().trigger_focusable {
+        if self.trigger().header_style != DisclosureHeaderStyle::Default
+            && !self.trigger().trigger_focusable
+        {
             return 0.;
         }
         proposal::metric("spacing", "space-snug").expect("Disclosure body clearance")
@@ -746,5 +829,162 @@ fn validate_title(content: &Content) -> Result<(), CompositionError> {
         Err(CompositionError::InvalidSlotCount)
     } else {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod header_style_tests {
+    use super::*;
+
+    struct TestText;
+    impl ButtonTextRenderer for TestText {
+        fn measure(&mut self, t: &str, _: proposal::TextRole, _: f32) -> Size {
+            Size::new(t.len() as f32 * 7., 16.)
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: proposal::TextRole,
+            _: Rect,
+            _: ButtonTextAlign,
+            _: Rgba,
+        ) {
+        }
+    }
+
+    #[test]
+    fn section_header_and_group_row_styles_align_with_list_insets_and_transparent_rest() {
+        let relaxed = proposal::metric("spacing", "space-relaxed").unwrap();
+        let row_h = tekes_ui_tokens::ControlSize::RowHeight.value();
+        let bounds = Rect::new(0., 0., 240., 120.);
+
+        // SectionHeader: no resting or hover fill slab, 12pt inset, secondary -> primary ink on hover.
+        let sec = DisclosureContent::new(
+            ComponentId(2),
+            Content::new(ComponentId(3), TextContent::caption("Pinned")),
+            Content::new(ComponentId(4), StackContent::vertical(0., Vec::new())),
+            true,
+        )
+        .with_section_header_layout()
+        .with_trigger_focusable(false);
+        let mut h = ContentHost::new(
+            Content::new(ComponentId(1), sec)
+                .with_surface("sidebar")
+                .unwrap(),
+        )
+        .unwrap();
+        let mut scene_rest = Scene::new();
+        h.render(
+            &mut scene_rest,
+            &mut TestText,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert_eq!(
+            scene_rest
+                .primitives()
+                .iter()
+                .filter(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_)))
+                .count(),
+            0,
+            "section header must paint zero quads at rest"
+        );
+        assert!((h.get(ComponentId(3)).unwrap().frame().min_x() - relaxed).abs() < 0.01);
+        let sec_trigger = h
+            .get(ComponentId(2))
+            .unwrap()
+            .component::<Trigger>()
+            .unwrap();
+        let (rest_ink, _) = sec_trigger.view.content_inks_for_style(
+            tekes_ui_tokens::Theme::LIGHT.into(),
+            "sidebar",
+            DisclosureHeaderStyle::SectionHeader,
+        );
+        let _ = h.event(&ContentEvent::PointerMove(Point::new(40., 10.)));
+        let mut scene_hov = Scene::new();
+        h.render(
+            &mut scene_hov,
+            &mut TestText,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert_eq!(
+            scene_hov
+                .primitives()
+                .iter()
+                .filter(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_)))
+                .count(),
+            0,
+            "section header must paint zero hover slab quads"
+        );
+        let sec_trigger = h
+            .get(ComponentId(2))
+            .unwrap()
+            .component::<Trigger>()
+            .unwrap();
+        let (hov_ink, _) = sec_trigger.view.content_inks_for_style(
+            tekes_ui_tokens::Theme::LIGHT.into(),
+            "sidebar",
+            DisclosureHeaderStyle::SectionHeader,
+        );
+        assert_ne!(rest_ink, hov_ink, "section header ink must shift on hover");
+
+        // GroupRow: 32pt height, 12pt inset, transparent at rest, hover wash on pointer enter.
+        let grp = DisclosureContent::new(
+            ComponentId(12),
+            Content::new(ComponentId(13), TextContent::new("Tekes")),
+            Content::new(ComponentId(14), StackContent::vertical(0., Vec::new())),
+            true,
+        )
+        .with_group_row_layout()
+        .with_trigger_focusable(false);
+        let mut gh = ContentHost::new(
+            Content::new(ComponentId(11), grp)
+                .with_surface("sidebar")
+                .unwrap(),
+        )
+        .unwrap();
+        let mut g_rest = Scene::new();
+        gh.render(
+            &mut g_rest,
+            &mut TestText,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert_eq!(
+            g_rest
+                .primitives()
+                .iter()
+                .filter(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_)))
+                .count(),
+            0,
+            "group row must stay transparent at rest"
+        );
+        assert!((gh.get(ComponentId(12)).unwrap().frame().size.height - row_h).abs() < 0.01);
+        assert!((gh.get(ComponentId(13)).unwrap().frame().min_x() - relaxed).abs() < 0.01);
+        let _ = gh.event(&ContentEvent::PointerMove(Point::new(40., 16.)));
+        let mut g_hov = Scene::new();
+        gh.render(
+            &mut g_hov,
+            &mut TestText,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert!(
+            g_hov
+                .primitives()
+                .iter()
+                .any(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_))),
+            "group row must paint hover fill wash"
+        );
     }
 }

@@ -1,8 +1,7 @@
 #![allow(clippy::too_many_arguments)]
 use super::{
     CollectionEvent, CollectionInteraction, CollectionItemLayout, CollectionLayout, control_state,
-    mounted_bounds, own_clip, paint_collection_focus, render_quiet_button, row_gap, row_height_for,
-    row_key_target,
+    mounted_bounds, own_clip, paint_collection_focus, row_gap, row_height_for, row_key_target,
 };
 use crate::{
     ButtonModel, ButtonSize, ButtonTextAlign, ButtonTextRenderer, ControlKey,
@@ -28,6 +27,8 @@ pub struct TreeView {
     pub(super) state: CollectionInteraction,
     pub(super) disabled: bool,
     pub(super) compact: bool,
+    pub(super) navigation_layout: bool,
+    pub(super) navigation_selection_fill_only: bool,
     pub(super) activate_on_click: bool,
     pub(super) buttons: Vec<ButtonModel>,
     pub(super) icons: Vec<IconView>,
@@ -72,6 +73,8 @@ impl Default for TreeView {
             },
             disabled: false,
             compact: false,
+            navigation_layout: false,
+            navigation_selection_fill_only: false,
             activate_on_click: false,
             buttons: Vec::new(),
             icons: Vec::new(),
@@ -254,6 +257,32 @@ impl TreeView {
     pub fn set_compact(&mut self, compact: bool) {
         self.compact = compact;
     }
+    pub fn set_navigation_layout(&mut self, navigation: bool) {
+        if self.navigation_layout != navigation {
+            self.navigation_layout = navigation;
+            self.invalidate_layout();
+        }
+    }
+    pub fn navigation_layout(&self) -> bool {
+        self.navigation_layout
+    }
+    pub fn set_navigation_selection_fill_only(&mut self, fill_only: bool) {
+        self.navigation_selection_fill_only = fill_only;
+    }
+    pub fn navigation_selection_fill_only(&self) -> bool {
+        self.navigation_selection_fill_only
+    }
+    pub(crate) fn tree_row_ink_at(
+        &self,
+        id: usize,
+        palette: Palette,
+        surface: &str,
+    ) -> Option<(tekes_ui_tokens::Rgba, tekes_ui_tokens::Rgba)> {
+        let button = self.buttons.get(id)?;
+        let resolved_surface = if surface == "base" { "canvas" } else { surface };
+        let colors = button.surface_colors(palette, ButtonVariant::Quiet, resolved_surface);
+        Some((colors.text, colors.icon))
+    }
     pub fn compact(&self) -> bool {
         self.compact
     }
@@ -343,14 +372,19 @@ impl TreeView {
             })
             .collect()
     }
-    fn resolved_row_height(
+    pub(crate) fn resolved_row_height_for(
         text: &mut dyn ButtonTextRenderer,
         size: tekes_ui_scene::Size,
         custom: bool,
         width: f32,
         compact: bool,
+        navigation_layout: bool,
     ) -> f32 {
-        let min_row = row_height_for(compact);
+        let min_row = if navigation_layout {
+            tekes_ui_tokens::ControlSize::RowHeight.value()
+        } else {
+            row_height_for(compact)
+        };
         if custom {
             ButtonModel::measure_content(
                 text,
@@ -368,19 +402,35 @@ impl TreeView {
             (size.height + v_pad).max(min_row)
         }
     }
-    pub(crate) fn rows_height(
+    fn effective_row_gap(navigation_layout: bool) -> f32 {
+        if navigation_layout {
+            tekes_ui_tokens::Spacing::Micro.value()
+        } else {
+            row_gap()
+        }
+    }
+    pub(crate) fn rows_height_for(
         text: &mut dyn ButtonTextRenderer,
         width: f32,
         metrics: &[(usize, tekes_ui_scene::Size, bool)],
         compact: bool,
+        navigation_layout: bool,
     ) -> f32 {
+        let gap = Self::effective_row_gap(navigation_layout);
         metrics
             .iter()
             .map(|(_, size, custom)| {
-                Self::resolved_row_height(text, *size, *custom, width, compact)
+                Self::resolved_row_height_for(
+                    text,
+                    *size,
+                    *custom,
+                    width,
+                    compact,
+                    navigation_layout,
+                )
             })
             .sum::<f32>()
-            + row_gap() * metrics.len().saturating_sub(1) as f32
+            + gap * metrics.len().saturating_sub(1) as f32
     }
     pub(crate) fn arrange_rows(
         &mut self,
@@ -401,10 +451,17 @@ impl TreeView {
         let ids = model.visible();
         self.state.retain_ids(&ids);
         let own = own_clip(frame, clip);
+        let gap = Self::effective_row_gap(self.navigation_layout);
         self.layout = CollectionLayout {
             frame,
             visible: own,
-            content_height: Self::rows_height(text, frame.size.width, metrics, self.compact),
+            content_height: Self::rows_height_for(
+                text,
+                frame.size.width,
+                metrics,
+                self.compact,
+                self.navigation_layout,
+            ),
             items: Vec::new(),
         };
         if own.is_none() {
@@ -426,17 +483,28 @@ impl TreeView {
                 self.has_children[p] = true;
             }
         }
+        let any_branch = self.has_children.iter().any(|&b| b);
         let depths = compute_tree_depths(model);
         let per_level = tree_indent_step();
-        let slot =
-            proposal::metric("size", "size-inline-action").expect("Tree expand action slot token");
+        let slot = if any_branch {
+            proposal::metric("size", "size-inline-action").expect("Tree expand action slot token")
+        } else {
+            0.0
+        };
         let dir = text.layout_direction();
         let mut y = frame.min_y();
         for &(id, size, custom) in metrics {
             let depth = depths.get(id).copied().unwrap_or(0);
             let indent = depth as f32 * per_level;
             let width = (frame.size.width - indent).max(0.);
-            let height = Self::resolved_row_height(text, size, custom, width, self.compact);
+            let height = Self::resolved_row_height_for(
+                text,
+                size,
+                custom,
+                width,
+                self.compact,
+                self.navigation_layout,
+            );
             let mut r = Rect::new(frame.min_x() + indent, y, width, height);
             if dir.is_rtl() {
                 r = dir.mirror_rect(frame, r);
@@ -483,10 +551,10 @@ impl TreeView {
                 size,
                 custom,
             });
-            y += height + row_gap();
+            y += height + gap;
         }
         self.layout.content_height =
-            (y - frame.min_y() - if metrics.is_empty() { 0. } else { row_gap() }).max(0.);
+            (y - frame.min_y() - if metrics.is_empty() { 0. } else { gap }).max(0.);
     }
     pub(crate) fn content_rows(&self, model: &Tree) -> Option<&[TreeContentRow]> {
         self.layout_for(model)?;
@@ -530,6 +598,10 @@ impl TreeView {
             .partition_point(|item| item.frame.max_y() <= own.min_y());
         let end = start
             + self.layout.items[start..].partition_point(|item| item.frame.min_y() < own.max_y());
+        let resolved_surface = if surface == "base" { "canvas" } else { surface };
+        let row_radius = tekes_ui_scene::CornerRadii::uniform(
+            proposal::metric("radius", "radius-row").expect("Tree row radius token"),
+        );
         scene.push_clip(own);
         for (item, row) in self.layout.items[start..end]
             .iter()
@@ -539,6 +611,9 @@ impl TreeView {
             let node = &model.nodes()[id];
             let focused = self.state.focused == Some(id) && self.state.window_active;
             let button = &mut self.buttons[id];
+            button.set_selection_fill_only(self.navigation_selection_fill_only);
+            button.set_corner_radii(Some(row_radius));
+            button.set_transparent_rest(true);
             button.state = control_state(
                 model.selected == Some(id),
                 self.state.hovered == Some(id),
@@ -546,29 +621,27 @@ impl TreeView {
                 self.disabled || node.disabled,
                 self.state.captured == Some(id),
             );
-            if surface == "base" {
-                button.clear_surface();
-            } else {
-                button.set_surface(surface);
-            }
-            if row.custom {
-                button.render_content_frame(
-                    scene,
-                    text,
-                    row.size,
-                    item.frame,
-                    Some(own),
-                    palette,
-                    ButtonVariant::Quiet,
-                );
-            } else {
-                render_quiet_button(button, scene, text, "", item.frame, Some(own), palette);
-            }
-            let colors = button.surface_colors(
+            button.set_surface(resolved_surface);
+            let transparent_bg = !button.state.selected && !button.state.hovered;
+            let context = text.motion_context();
+            button.render_with_motion_context(
+                scene,
+                text,
+                "",
+                item.frame,
+                Some(own),
                 palette,
                 ButtonVariant::Quiet,
-                if surface == "base" { "canvas" } else { surface },
+                ButtonSize::Body,
+                proposal::TextRole::UiBody,
+                ButtonTextAlign::Leading,
+                context,
+                row.custom.then_some(row.size),
+                None,
+                None,
+                transparent_bg,
             );
+            let colors = button.surface_colors(palette, ButtonVariant::Quiet, resolved_surface);
             // The original string View and mounted Content share the Quiet
             // Surface packet, including rest/selected/disabled text and icons.
             let tint = colors.text;

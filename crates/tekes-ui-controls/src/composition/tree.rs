@@ -85,9 +85,17 @@ struct RowSlot {
     identity: std::sync::Arc<()>,
     display: Vec<Content>,
     disabled: bool,
+    ink: Option<(Rgba, Rgba)>,
 }
 impl Component for RowSlot {
     fn child_theme(&self, theme: ContentTheme) -> ContentTheme {
+        if let Some((foreground, icon_foreground)) = self.ink {
+            return ContentTheme {
+                foreground: Some(foreground),
+                icon_foreground: Some(icon_foreground),
+                ..theme
+            };
+        }
         let colors = tekes_ui_tokens::surface_palette::resolve_surface(
             theme.palette,
             theme.surface(),
@@ -129,6 +137,7 @@ fn new_row(id: ComponentId) -> Content {
             identity: std::sync::Arc::new(()),
             display: Vec::new(),
             disabled: false,
+            ink: None,
         },
     );
     c.suppress_semantics();
@@ -268,6 +277,15 @@ impl TreeContent {
             self.view.set_compact(compact);
             self.invalidate();
         }
+    }
+    pub fn set_navigation_layout(&mut self, navigation: bool) {
+        if self.view.navigation_layout() != navigation {
+            self.view.set_navigation_layout(navigation);
+            self.invalidate();
+        }
+    }
+    pub fn set_navigation_selection_fill_only(&mut self, fill_only: bool) {
+        self.view.set_navigation_selection_fill_only(fill_only);
     }
     /// Opt leaf rows into emitting [`TreeIntentKind::Activated`] on mouse click.
     pub fn set_activate_on_click(&mut self, activate: bool) {
@@ -815,7 +833,13 @@ impl Component for TreeContent {
         self.metrics_cache = Some((key, metrics.clone()));
         MeasuredChild::new(Size::new(
             available.width,
-            TreeView::rows_height(text, available.width, &metrics, compact),
+            TreeView::rows_height_for(
+                text,
+                available.width,
+                &metrics,
+                compact,
+                self.view.navigation_layout(),
+            ),
         ))
     }
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
@@ -888,6 +912,15 @@ impl Component for TreeContent {
             theme.palette,
             surface,
         );
+        for id in self.model.visible() {
+            if let Some(slot) = self
+                .rows
+                .get_mut(id)
+                .and_then(|c| c.component_mut::<RowSlot>())
+            {
+                slot.ink = self.view.tree_row_ink_at(id, theme.palette, surface);
+            }
+        }
         let backing = text.backing_scale();
         self.icon_images.clear();
         if self.requires_icon_services() {
@@ -1763,5 +1796,134 @@ mod tree_content_counters {
             &r.payload,
             Some(ContentActionPayload::TreeIntent(i)) if i.kind == TreeIntentKind::Activated
         )));
+    }
+
+    #[test]
+    fn flat_navigation_tree_aligns_flush_uses_radius_row_and_propagates_row_ink() {
+        struct Text;
+        impl ButtonTextRenderer for Text {
+            fn measure(&mut self, t: &str, _: proposal::TextRole, _: f32) -> Size {
+                Size::new(t.len() as f32 * 8., 16.)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+        }
+        let nodes = vec![
+            TreeContentNode {
+                row_id: ComponentId(201),
+                node: KeyedTreeNode {
+                    key: TreeNodeKey(1),
+                    parent: None,
+                    label: "Cargo.toml".into(),
+                    disabled: false,
+                    initially_expanded: false,
+                },
+                display: TreeDisplayUpdate::Replace(Content::new(
+                    ComponentId(211),
+                    TextContent::new("Cargo.toml"),
+                )),
+            },
+            TreeContentNode {
+                row_id: ComponentId(202),
+                node: KeyedTreeNode {
+                    key: TreeNodeKey(2),
+                    parent: None,
+                    label: "README.md".into(),
+                    disabled: false,
+                    initially_expanded: false,
+                },
+                display: TreeDisplayUpdate::Replace(Content::new(
+                    ComponentId(212),
+                    TextContent::new("README.md"),
+                )),
+            },
+        ];
+        let mut tree = TreeContent::new("Files", TreeDatasetKey(1), nodes).unwrap();
+        tree.set_navigation_layout(true);
+        tree.set_navigation_selection_fill_only(true);
+        let mut h = ContentHost::new(
+            Content::new(ComponentId(20), tree)
+                .with_surface("canvas")
+                .unwrap(),
+        )
+        .unwrap();
+        h.set_action_events(true);
+        let frame = Rect::new(0., 0., 280., 120.);
+        let mut rest_scene = Scene::new();
+        h.render(
+            &mut rest_scene,
+            &mut Text,
+            frame,
+            frame,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+
+        // Flat tree reserves 0 leading chevron offset -> custom content starts at space-relaxed (12pt).
+        let row_slot = h.get(ComponentId(211)).unwrap().frame();
+        let expected_inset = proposal::metric("spacing", "space-relaxed").unwrap();
+        assert!(
+            (row_slot.min_x() - expected_inset).abs() < 0.01,
+            "flat tree must not reserve chevron column: got {}, expected {}",
+            row_slot.min_x(),
+            expected_inset
+        );
+
+        // Unselected/unhovered rows emit zero background quads.
+        let rest_quads = rest_scene
+            .primitives()
+            .iter()
+            .filter(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_)))
+            .count();
+        assert_eq!(
+            rest_quads, 0,
+            "unselected unhovered rows must stay transparent"
+        );
+
+        // Selected row emits borderless radius-row fill and updates RowSlot ink.
+        h.root
+            .component_mut::<TreeContent>()
+            .unwrap()
+            .select_key(TreeNodeKey(1));
+        let mut sel_scene = Scene::new();
+        h.render(
+            &mut sel_scene,
+            &mut Text,
+            frame,
+            frame,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        let sel_quad = sel_scene
+            .primitives()
+            .iter()
+            .find_map(|p| match p {
+                tekes_ui_scene::Primitive::Quad(q) => Some(q),
+                _ => None,
+            })
+            .expect("selected row must paint fill quad");
+        let expected_radius = proposal::metric("radius", "radius-row").unwrap();
+        assert!((sel_quad.corner_radii.top_left - expected_radius).abs() < 0.01);
+        assert!(
+            sel_quad.border_width == 0.0,
+            "navigation_selection_fill_only must omit border on selected row"
+        );
+        assert!(
+            h.get(ComponentId(201))
+                .unwrap()
+                .component::<RowSlot>()
+                .unwrap()
+                .ink
+                .is_some(),
+            "TreeContent::paint must propagate row ink to RowSlot"
+        );
     }
 }

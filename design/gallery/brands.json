@@ -55,7 +55,7 @@
     "design/brand/wheat.json": "a998867d0ea6926465d7f82a3e0e03239ac358b93a76e5edadc51a8ad672b11a",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-blue.json": "e89eb95c16e4e2c964588b2a7eab7e24364e183b493cf3859f7bc7da7ab230bd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-clay.json": "c5a2160d582d90e0488810e66a6b7185c6bb3ff84876eed468c84a1d7e85ca52",
-    "design/source/base.tokens.json": "d6bcd9c70ce3e2558259d127b40d6bd07e5a5a2048221bd8cdc15d0c52481060",
+    "design/source/base.tokens.json": "8a4278d604ec44eb49460eae073d5eb805733a8fba00ea989c17de4cdcee6d1e",
     "design/source/contrast-pairs.json": "bc993aa85becd40078092dd688f1376cd68611009ba4a4d1a14ee86287e6aa44",
     "design/source/token-metadata.json": "8de0c41deaf1a7d490397fa50cf21aebf500606c5271233f4a952f95c583ce78",
     "design/source/tokens.schema.json": "629e8e76a0a7c1cfddae735c6af6806e846eb32026009a9c20e902b207346429",
@@ -185,7 +185,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -200,7 +200,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -215,9 +215,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -230,9 +230,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -1601,7 +1601,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -1616,7 +1616,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -1631,9 +1631,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -1646,9 +1646,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -3017,7 +3017,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -3032,7 +3032,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -3047,9 +3047,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -3062,9 +3062,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -4433,7 +4433,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -4448,7 +4448,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -4463,9 +4463,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -4478,9 +4478,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -5849,7 +5849,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -5864,7 +5864,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -5879,9 +5879,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -5894,9 +5894,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -7265,7 +7265,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -7280,7 +7280,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -7295,9 +7295,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -7310,9 +7310,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -8681,7 +8681,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -8696,7 +8696,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -8711,9 +8711,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -8726,9 +8726,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -10099,7 +10099,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -10114,7 +10114,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -10129,9 +10129,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -10144,9 +10144,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -11517,7 +11517,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -11532,7 +11532,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -11547,9 +11547,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -11562,9 +11562,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -12935,7 +12935,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -12950,7 +12950,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -12965,9 +12965,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -12980,9 +12980,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -14353,7 +14353,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -14368,7 +14368,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -14383,9 +14383,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -14398,9 +14398,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -15771,7 +15771,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -15786,7 +15786,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -15801,9 +15801,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -15816,9 +15816,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },
@@ -17189,7 +17189,7 @@
             "name": "p-row-selection",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2F2F2F",
+              "dark": "#313131",
               "dark-ic": "#414C4C",
               "light": "#D6D6D6",
               "light-ic": "#D0D6D6"
@@ -17204,7 +17204,7 @@
             "name": "p-row-selection-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#363636",
               "dark-ic": "#465151",
               "light": "#D2D2D2",
               "light-ic": "#C6CECE"
@@ -17219,9 +17219,9 @@
             "name": "p-button-hover",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#2E2E2E",
+              "dark": "#252525",
               "dark-ic": "#36332D",
-              "light": "#EDEDED",
+              "light": "#E9E9E9",
               "light-ic": "#DEDDD7"
             }
           },
@@ -17234,9 +17234,9 @@
             "name": "p-button-pressed",
             "usage": "普通主题对齐中性表面；辅助文字与必要边界经过可读性适配",
             "value": {
-              "dark": "#353535",
+              "dark": "#2E2E2E",
               "dark-ic": "#4C4740",
-              "light": "#E3E3E3",
+              "light": "#E0E0E0",
               "light-ic": "#D0CEC8"
             }
           },

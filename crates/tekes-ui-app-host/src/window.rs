@@ -3318,6 +3318,7 @@ impl Host {
                 content
             };
             local.set_active(active);
+            local.set_inherited_surface(body_surface);
             let context = crate::ContainerRenderContext {
                 renderer,
                 frame: content,
@@ -6765,5 +6766,80 @@ mod shared_settings_owner_tests {
         host.sync_container_toolbars(true, wider, band, 40.)
             .unwrap();
         assert!(host.toolbar_mgr.presentation_measure_count > after_width);
+    }
+
+    #[test]
+    fn panel_body_surface_propagates_sidebar_and_canvas_to_local_containers() {
+        use tekes_ui_controls::composition::{Content, StackContent};
+        let nav = crate::LocalContainer::new(
+            "nav",
+            Content::new(ComponentId(1), StackContent::vertical(0., Vec::new())),
+        )
+        .unwrap();
+        let main = crate::LocalContainer::new(
+            "main",
+            Content::new(ComponentId(2), StackContent::vertical(0., Vec::new())),
+        )
+        .unwrap();
+        let mut host = crate::AppWindow::from_containers(
+            vec![nav.into(), main.into()],
+            crate::PresentationOptions::new("main").nav_bar("nav"),
+        )
+        .unwrap()
+        .into_host(false);
+        host.mount_initial_containers();
+        let nav_surface = host.panel_body_surface(0);
+        let main_surface = host.panel_body_surface(1);
+        assert_eq!(nav_surface, "sidebar");
+        assert_eq!(main_surface, "canvas");
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .set_inherited_surface(nav_surface);
+        host.panel_mgr.panels[1]
+            .local
+            .as_mut()
+            .unwrap()
+            .set_inherited_surface(main_surface);
+        let frame = Rect::new(0., 0., 240., 400.);
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .render_prepared(
+                &mut Scene::new(),
+                &mut host.text,
+                frame,
+                frame,
+                Theme::LIGHT.into(),
+            )
+            .unwrap();
+        host.panel_mgr.panels[1]
+            .local
+            .as_mut()
+            .unwrap()
+            .render_prepared(
+                &mut Scene::new(),
+                &mut host.text,
+                frame,
+                frame,
+                Theme::LIGHT.into(),
+            )
+            .unwrap();
+        let mut nav_inherited = None;
+        host.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| nav_inherited = Some(h.inherited_surface()));
+        let mut main_inherited = None;
+        host.panel_mgr.panels[1]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| main_inherited = Some(h.inherited_surface()));
+        assert_eq!(nav_inherited, Some("sidebar"));
+        assert_eq!(main_inherited, Some("canvas"));
     }
 }
