@@ -267,6 +267,12 @@ pub(crate) fn surface_kind_with_elevation_colors_radius_at_scale(
 // Panel's original paint order places children between the semantic Surface
 // fill/elevation and the Surface boundary/focus decoration.
 #[derive(Clone, Copy)]
+enum PanelSurfaceKind {
+    Standard,
+    Canvas,
+    Composer,
+}
+#[derive(Clone, Copy)]
 enum PanelSurfacePhase {
     Background,
     Boundary,
@@ -276,7 +282,7 @@ fn panel_surface_parts(
     rect: Rect,
     palette: Palette,
     surface: &str,
-    canvas: bool,
+    kind: PanelSurfaceKind,
     backing_scale: f32,
     phase: PanelSurfacePhase,
 ) -> Result<(), tekes_ui_tokens::surface_palette::SurfaceError> {
@@ -284,13 +290,18 @@ fn panel_surface_parts(
         PanelSurfacePhase::Background => (true, false, true),
         PanelSurfacePhase::Boundary => (false, true, false),
     };
-    let framed = !canvas;
+    let framed = !matches!(kind, PanelSurfaceKind::Canvas);
     let colors = tekes_ui_tokens::surface_palette::resolve_surface(
         palette,
         surface,
         if framed { "surface-frame" } else { "content" },
         "rest",
     )?;
+    let background = if matches!(kind, PanelSurfaceKind::Composer) {
+        color(palette, "c-composer-ground")
+    } else {
+        colors.background
+    };
     let radius = metric("radius", "radius-panel", 10.0);
     for layer in proposal::elevation("panel", palette.theme)
         .iter()
@@ -310,7 +321,7 @@ fn panel_surface_parts(
     let mut quad = Quad::new(
         rect,
         if fill {
-            colors.background
+            background
         } else {
             Rgba::new(0., 0., 0., 0.)
         },
@@ -343,7 +354,7 @@ pub(crate) fn panel_on_surface_at_scale(
         rect,
         palette,
         surface,
-        false,
+        PanelSurfaceKind::Standard,
         backing_scale,
         PanelSurfacePhase::Background,
     )?;
@@ -352,7 +363,7 @@ pub(crate) fn panel_on_surface_at_scale(
         rect,
         palette,
         surface,
-        false,
+        PanelSurfaceKind::Standard,
         backing_scale,
         PanelSurfacePhase::Boundary,
     )
@@ -371,7 +382,29 @@ pub(crate) fn panel_background(
         rect,
         palette,
         surface,
-        canvas,
+        if canvas {
+            PanelSurfaceKind::Canvas
+        } else {
+            PanelSurfaceKind::Standard
+        },
+        backing_scale,
+        PanelSurfacePhase::Background,
+    );
+}
+
+pub(crate) fn panel_composer_background(
+    scene: &mut Scene,
+    rect: Rect,
+    palette: Palette,
+    surface: &str,
+    backing_scale: f32,
+) {
+    let _ = panel_surface_parts(
+        scene,
+        rect,
+        palette,
+        surface,
+        PanelSurfaceKind::Composer,
         backing_scale,
         PanelSurfacePhase::Background,
     );
@@ -392,7 +425,7 @@ pub(crate) fn panel_boundary(
             rect,
             palette,
             surface,
-            canvas,
+            PanelSurfaceKind::Standard,
             backing_scale,
             PanelSurfacePhase::Boundary,
         );
@@ -1511,6 +1544,27 @@ pub(crate) fn button_variant_on_surface_styled(
 mod boundary_tests {
     use super::*;
     use tekes_ui_tokens::{Contrast, Theme};
+    #[test]
+    fn composer_panel_uses_composer_ground_token_with_panel_radius() {
+        let frame = Rect::new(0.0, 0.0, 320.0, 96.0);
+        let radius = metric("radius", "radius-panel", 10.0);
+        for theme in [Theme::LIGHT, Theme::DARK] {
+            let palette = Palette::from(theme);
+            let mut scene = Scene::new();
+            panel_composer_background(&mut scene, frame, palette, "panel", 2.0);
+            let quad = scene
+                .primitives()
+                .iter()
+                .find_map(|primitive| match primitive {
+                    tekes_ui_scene::Primitive::Quad(q) => Some(q),
+                    _ => None,
+                })
+                .expect("composer panel fill quad");
+            assert_eq!(quad.fill, color(palette, "c-composer-ground"));
+            assert_eq!(quad.corner_radii, CornerRadii::uniform(radius));
+        }
+    }
+
     #[test]
     fn panel_on_surface_facade_matches_original_phases_and_rejects_atomically() {
         let frame = Rect::new(3.25, 7.5, 140., 80.);

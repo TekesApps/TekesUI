@@ -1019,7 +1019,14 @@ fn linkify(
             inline_styles,
             display_byte: &mut display_byte,
         };
-        parse_styled_slice(value, 0, value.len(), InlineStyleFlags::default(), &mut ctx);
+        parse_styled_slice(
+            value,
+            0,
+            value.len(),
+            InlineStyleFlags::default(),
+            true,
+            &mut ctx,
+        );
     }
     (output, links)
 }
@@ -1033,7 +1040,7 @@ struct StyledInlineContext<'a> {
     display_byte: &'a mut usize,
 }
 
-fn push_plain_segment(
+fn push_raw_plain_segment(
     text: &str,
     source_bytes: Range<usize>,
     style: InlineStyleFlags,
@@ -1054,6 +1061,366 @@ fn push_plain_segment(
             style,
         });
     }
+}
+
+fn push_plain_segment(
+    text: &str,
+    source_bytes: Range<usize>,
+    style: InlineStyleFlags,
+    allow_autolinks: bool,
+    ctx: &mut StyledInlineContext<'_>,
+) {
+    if text.is_empty() {
+        return;
+    }
+    if !allow_autolinks {
+        push_raw_plain_segment(text, source_bytes, style, ctx);
+        return;
+    }
+    let mut cursor = 0;
+    while cursor < text.len() {
+        let Some(hit) = find_next_autolink(text, cursor) else {
+            break;
+        };
+        if cursor < hit.source_range.start {
+            push_raw_plain_segment(
+                &text[cursor..hit.source_range.start],
+                source_bytes.start + cursor..source_bytes.start + hit.source_range.start,
+                style,
+                ctx,
+            );
+        }
+        let shown_start = *ctx.display_byte;
+        push_raw_plain_segment(
+            &text[hit.display_range.clone()],
+            source_bytes.start + hit.display_range.start
+                ..source_bytes.start + hit.display_range.end,
+            style,
+            ctx,
+        );
+        ctx.links.push(PendingLink {
+            display_bytes: shown_start..*ctx.display_byte,
+            source_bytes: source_bytes.start + hit.source_range.start
+                ..source_bytes.start + hit.source_range.end,
+            target: hit.target,
+        });
+        cursor = hit.source_range.end;
+    }
+    if cursor < text.len() {
+        push_raw_plain_segment(
+            &text[cursor..],
+            source_bytes.start + cursor..source_bytes.end,
+            style,
+            ctx,
+        );
+    }
+}
+
+struct AutolinkMatch {
+    source_range: Range<usize>,
+    display_range: Range<usize>,
+    target: String,
+}
+
+const WEB_TWO_PART_TLDS: &[&str] = &[
+    "co.jp", "ne.jp", "or.jp", "go.jp", "ac.jp", "com.cn", "net.cn", "org.cn", "co.uk", "org.uk",
+    "com.au", "com.hk", "com.tw", "com.sg", "co.kr",
+];
+
+const WEB_TLDS: &[&str] = &[
+    "com", "net", "org", "io", "dev", "ai", "app", "co", "jp", "cn", "uk", "edu", "gov", "me",
+    "tv", "gg", "de", "fr", "kr", "hk", "tw", "sg", "au", "ca", "eu", "xyz", "info", "site",
+    "travel", "hotel", "hotels", "flights", "booking", "news", "cloud", "tech", "store", "shop",
+    "online", "page", "link", "wiki", "so", "fm", "ly", "to", "im",
+];
+
+fn is_url_stop_char(ch: char) -> bool {
+    ch.is_whitespace()
+        || matches!(
+            ch,
+            '<' | '>'
+                | '"'
+                | '\''
+                | '`'
+                | '。'
+                | '，'
+                | '、'
+                | '；'
+                | '：'
+                | '！'
+                | '？'
+                | '（'
+                | '）'
+                | '【'
+                | '】'
+                | '《'
+                | '》'
+                | '「'
+                | '」'
+                | '『'
+                | '』'
+                | '“'
+                | '”'
+                | '‘'
+                | '’'
+        )
+}
+
+fn trim_trailing_url_punctuation(slice: &str) -> usize {
+    let mut end = slice.len();
+    while end > 0 {
+        let ch = slice[..end].chars().next_back().expect("valid UTF-8");
+        if matches!(ch, '.' | ',' | ';' | ':' | '!' | '?') {
+            end -= ch.len_utf8();
+            continue;
+        }
+        if matches!(ch, ')' | ']' | '}') {
+            let open = match ch {
+                ')' => '(',
+                ']' => '[',
+                _ => '{',
+            };
+            let prefix = &slice[..end];
+            let opens = prefix.chars().filter(|&c| c == open).count();
+            let closes = prefix.chars().filter(|&c| c == ch).count();
+            if closes > opens {
+                end -= ch.len_utf8();
+                continue;
+            }
+        }
+        break;
+    }
+    end
+}
+
+fn scan_url_end(text: &str, start: usize) -> usize {
+    let mut end = start;
+    for ch in text[start..].chars() {
+        if is_url_stop_char(ch) {
+            break;
+        }
+        end += ch.len_utf8();
+    }
+    start + trim_trailing_url_punctuation(&text[start..end])
+}
+
+fn starts_with_ignore_ascii_case(text: &str, prefix: &str) -> bool {
+    text.len() >= prefix.len()
+        && text.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+}
+
+fn is_valid_host_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.len() <= 63
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn is_allowed_web_tld(labels: &[&str]) -> bool {
+    if labels.len() < 2 {
+        return false;
+    }
+    if labels.len() >= 3 {
+        let two = format!(
+            "{}.{}",
+            labels[labels.len() - 2].to_ascii_lowercase(),
+            labels[labels.len() - 1].to_ascii_lowercase()
+        );
+        if WEB_TWO_PART_TLDS.contains(&two.as_str()) {
+            return true;
+        }
+    }
+    let last = labels[labels.len() - 1].to_ascii_lowercase();
+    WEB_TLDS.contains(&last.as_str())
+}
+
+fn is_valid_domain_start_boundary(text: &str, start: usize) -> bool {
+    let Some(prev) = text[..start].chars().next_back() else {
+        return true;
+    };
+    if prev.is_ascii_alphanumeric() || matches!(prev, '_' | '.' | '/' | '@') {
+        return false;
+    }
+    if !prev.is_ascii() && prev.is_alphanumeric() {
+        return false;
+    }
+    true
+}
+
+fn try_match_angle_autolink(text: &str, start: usize) -> Option<AutolinkMatch> {
+    if !text[start..].starts_with('<') {
+        return None;
+    }
+    let inner_start = start + 1;
+    let rest = &text[inner_start..];
+    let scheme_len = if starts_with_ignore_ascii_case(rest, "https://") {
+        8
+    } else if starts_with_ignore_ascii_case(rest, "http://") {
+        7
+    } else {
+        return None;
+    };
+    let close_rel = rest.find('>')?;
+    let inner = &rest[..close_rel];
+    let inner_end = inner_start + close_rel;
+    let end = inner_end + 1;
+    if inner.len() <= scheme_len || inner.chars().any(|c| c.is_whitespace() || c == '<') {
+        return None;
+    }
+    let before = &text[..start];
+    let after = &text[end..];
+    let joined = format!("{before}{inner}{after}");
+    if ![start, inner_start, inner_end, end]
+        .iter()
+        .all(|&i| grapheme_boundary(text, byte_to_utf16(text, i)))
+        || ![before.len(), before.len() + inner.len()]
+            .iter()
+            .all(|&i| grapheme_boundary(&joined, byte_to_utf16(&joined, i)))
+    {
+        return None;
+    }
+    Some(AutolinkMatch {
+        source_range: start..end,
+        display_range: inner_start..inner_end,
+        target: inner.to_owned(),
+    })
+}
+
+fn rejected_angle_autolink_end(text: &str, start: usize) -> Option<usize> {
+    if !text[start..].starts_with('<') {
+        return None;
+    }
+    let rest = &text[start + 1..];
+    if !starts_with_ignore_ascii_case(rest, "https://")
+        && !starts_with_ignore_ascii_case(rest, "http://")
+    {
+        return None;
+    }
+    let close_rel = rest.find('>')?;
+    let inner = &rest[..close_rel];
+    if inner.chars().any(|c| c.is_whitespace() || c == '<') {
+        return None;
+    }
+    Some(start + 1 + close_rel + 1)
+}
+
+fn try_match_scheme_autolink(text: &str, start: usize) -> Option<AutolinkMatch> {
+    let rest = &text[start..];
+    let scheme_len = if starts_with_ignore_ascii_case(rest, "https://") {
+        8
+    } else if starts_with_ignore_ascii_case(rest, "http://") {
+        7
+    } else {
+        return None;
+    };
+    if let Some(prev) = text[..start].chars().next_back()
+        && (prev.is_ascii_alphanumeric() || prev == '_')
+    {
+        return None;
+    }
+    let end = scan_url_end(text, start);
+    if end <= start + scheme_len {
+        return None;
+    }
+    let matched = &text[start..end];
+    Some(AutolinkMatch {
+        source_range: start..end,
+        display_range: start..end,
+        target: matched.to_owned(),
+    })
+}
+
+fn try_match_domain_autolink(text: &str, start: usize) -> Option<AutolinkMatch> {
+    if !is_valid_domain_start_boundary(text, start) {
+        return None;
+    }
+    let first = text.as_bytes()[start];
+    if !first.is_ascii_alphanumeric() {
+        return None;
+    }
+    let is_www = starts_with_ignore_ascii_case(&text[start..], "www.");
+    // Scan ASCII host portion.
+    let mut host_end = start;
+    while host_end < text.len() {
+        let b = text.as_bytes()[host_end];
+        if b.is_ascii_alphanumeric() || b == b'-' || b == b'.' {
+            host_end += 1;
+        } else {
+            break;
+        }
+    }
+    // Trim trailing dot(s) from the host (e.g., sentence-ending period `jalan.net.`).
+    while host_end > start && text.as_bytes()[host_end - 1] == b'.' {
+        host_end -= 1;
+    }
+    if host_end == start {
+        return None;
+    }
+    let host = &text[start..host_end];
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.len() < 2 || !labels.iter().all(|l| is_valid_host_label(l)) {
+        return None;
+    }
+    if is_www {
+        let last = labels[labels.len() - 1];
+        if last.len() < 2 || !last.bytes().all(|b| b.is_ascii_alphabetic()) {
+            return None;
+        }
+    } else if !is_allowed_web_tld(&labels) {
+        return None;
+    }
+    // Reject `foo.com_bar` or `foo.com@bar` style continuations.
+    if let Some(next) = text[host_end..].chars().next()
+        && (next.is_ascii_alphanumeric() || next == '_' || next == '@')
+    {
+        return None;
+    }
+    let end = if text[host_end..]
+        .chars()
+        .next()
+        .is_some_and(|c| matches!(c, '/' | ':' | '?' | '#'))
+    {
+        scan_url_end(text, start)
+    } else {
+        host_end
+    };
+    let matched = &text[start..end];
+    Some(AutolinkMatch {
+        source_range: start..end,
+        display_range: start..end,
+        target: format!("https://{matched}"),
+    })
+}
+
+fn find_next_autolink(text: &str, from: usize) -> Option<AutolinkMatch> {
+    let mut scan = from;
+    while scan < text.len() {
+        let b = text.as_bytes()[scan];
+        if b == b'<' {
+            if let Some(hit) = try_match_angle_autolink(text, scan) {
+                return Some(hit);
+            }
+            if let Some(skip_end) = rejected_angle_autolink_end(text, scan) {
+                scan = skip_end;
+                continue;
+            }
+        }
+        if (b == b'h' || b == b'H')
+            && let Some(hit) = try_match_scheme_autolink(text, scan)
+        {
+            return Some(hit);
+        }
+        if b.is_ascii_alphanumeric()
+            && let Some(hit) = try_match_domain_autolink(text, scan)
+        {
+            return Some(hit);
+        }
+        scan += text[scan..].chars().next().expect("valid UTF-8").len_utf8();
+    }
+    None
 }
 
 fn preceding_backslashes(value: &str, index: usize) -> usize {
@@ -1269,6 +1636,7 @@ fn parse_styled_slice(
     slice_start: usize,
     slice_end: usize,
     outer_style: InlineStyleFlags,
+    allow_autolinks: bool,
     ctx: &mut StyledInlineContext<'_>,
 ) {
     let bytes = value.as_bytes();
@@ -1299,10 +1667,11 @@ fn parse_styled_slice(
                     before,
                     ctx.source_base + plain_start..ctx.source_base + scan,
                     outer_style,
+                    allow_autolinks,
                     ctx,
                 );
                 let code_start = *ctx.display_byte;
-                push_plain_segment(
+                push_raw_plain_segment(
                     body,
                     ctx.source_base + scan + ticks..ctx.source_base + close,
                     outer_style,
@@ -1327,10 +1696,11 @@ fn parse_styled_slice(
                         &value[plain_start..open],
                         ctx.source_base + plain_start..ctx.source_base + open,
                         outer_style,
+                        allow_autolinks,
                         ctx,
                     );
                     let shown_start = *ctx.display_byte;
-                    parse_styled_slice(value, open + 1, close, outer_style, ctx);
+                    parse_styled_slice(value, open + 1, close, outer_style, false, ctx);
                     ctx.links.push(PendingLink {
                         display_bytes: shown_start..*ctx.display_byte,
                         source_bytes: ctx.source_base + open..ctx.source_base + end + 1,
@@ -1352,6 +1722,7 @@ fn parse_styled_slice(
                         &value[plain_start..scan],
                         ctx.source_base + plain_start..ctx.source_base + scan,
                         outer_style,
+                        allow_autolinks,
                         ctx,
                     );
                     parse_styled_slice(
@@ -1359,6 +1730,7 @@ fn parse_styled_slice(
                         scan + len,
                         close,
                         outer_style.merged(inner_style),
+                        allow_autolinks,
                         ctx,
                     );
                     plain_start = close + len;
@@ -1380,6 +1752,7 @@ fn parse_styled_slice(
         &value[plain_start..slice_end],
         ctx.source_base + plain_start..ctx.source_base + slice_end,
         outer_style,
+        allow_autolinks,
         ctx,
     );
 }
@@ -1816,5 +2189,85 @@ mod tests {
                 .any(|s| s.style.bold && !s.style.italic && span_text(&s.range) == "link")
         );
         assert!(mixed.inline_code.iter().any(|r| span_text(r) == "**raw**"));
+    }
+
+    #[test]
+    fn autolinks_detect_urls_www_and_web_domains_with_guards() {
+        let screenshot = "日本国内：じゃらん (jalan.net)、楽天トラベル (travel.rakuten.co.jp)、一休.com、Yahoo!トラベル\n国际：Booking.com、Agoda、Trip.com、Hotels.com";
+        let doc = RichDocument::from_styled_markdown(screenshot);
+        let found: Vec<(&str, &str)> = doc
+            .links()
+            .iter()
+            .map(|l| {
+                let s = utf16_to_byte(doc.text(), l.display().start);
+                let e = utf16_to_byte(doc.text(), l.display().end);
+                (&doc.text()[s..e], l.target())
+            })
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                ("jalan.net", "https://jalan.net"),
+                ("travel.rakuten.co.jp", "https://travel.rakuten.co.jp"),
+                ("Booking.com", "https://Booking.com"),
+                ("Trip.com", "https://Trip.com"),
+                ("Hotels.com", "https://Hotels.com"),
+            ],
+            "unexpected autolinks: {found:?}"
+        );
+
+        let combining = RichDocument::from_styled_markdown("e<https://example.com>\u{0301}");
+        assert!(combining.links().is_empty());
+        assert_eq!(combining.text(), "e<https://example.com>\u{0301}");
+
+        let cases = "Visit <https://example.com/a> and https://example.com/wiki/Foo_(bar). Also www.example.org/docs and **Booking.com**.\nSkip `https://code.example.com`, `jalan.net`, [Booking](https://booking.com), main.rs, Cargo.toml, foo.ts, user@example.com, script.sh, file.cc.\n\n```rust\nlet u = \"https://in-code-block.example.com\";\n```";
+        let doc = RichDocument::from_styled_markdown(cases);
+        let found: Vec<(&str, &str)> = doc
+            .links()
+            .iter()
+            .map(|l| {
+                let s = utf16_to_byte(doc.text(), l.display().start);
+                let e = utf16_to_byte(doc.text(), l.display().end);
+                (&doc.text()[s..e], l.target())
+            })
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                ("https://example.com/a", "https://example.com/a"),
+                (
+                    "https://example.com/wiki/Foo_(bar)",
+                    "https://example.com/wiki/Foo_(bar)"
+                ),
+                ("www.example.org/docs", "https://www.example.org/docs"),
+                ("Booking.com", "https://Booking.com"),
+                ("Booking", "https://booking.com"),
+            ]
+        );
+        // Verify source <-> display mapping around angle-bracket autolink + UTF-8.
+        let angle = &doc.links()[0];
+        let src_start = utf16_to_byte(cases, angle.source().start);
+        let src_end = utf16_to_byte(cases, angle.source().end);
+        assert_eq!(&cases[src_start..src_end], "<https://example.com/a>");
+        assert_eq!(
+            doc.display_to_source(angle.display()),
+            Some(
+                cases[..cases.find("https://example.com/a").unwrap()]
+                    .encode_utf16()
+                    .count()
+                    ..cases[..cases.find("https://example.com/a").unwrap()]
+                        .encode_utf16()
+                        .count()
+                        + "https://example.com/a".encode_utf16().count()
+            )
+        );
+        // Verify `Booking.com` retains bold styling inside `**Booking.com**`.
+        let bold_link = &doc.links()[3];
+        assert!(
+            doc.blocks()[0]
+                .inline_styles
+                .iter()
+                .any(|s| { s.style.bold && s.range == bold_link.display() })
+        );
     }
 }

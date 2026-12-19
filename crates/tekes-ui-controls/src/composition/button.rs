@@ -1046,7 +1046,7 @@ impl Component for Button {
             self.button.set_horizontal_inset_override(effective_insets);
         }
         let prev_transparent_rest = self.button.transparent_rest;
-        if self.fill_width && variant == ButtonVariant::Quiet {
+        if (self.fill_width || theme.surface_declared) && variant == ButtonVariant::Quiet {
             self.button.set_transparent_rest(true);
         }
         if self.image.is_none()
@@ -1699,6 +1699,36 @@ mod tests {
                 paint_colors(&mut host, palette),
                 declared_colors(palette, "canvas")
             );
+        }
+    }
+
+    #[test]
+    fn declared_quiet_button_uses_transparent_rest_and_restores_on_clear() {
+        let palette: Palette = tekes_ui_tokens::Theme::LIGHT.into();
+        for custom in [false, true] {
+            let mut h = host(custom, ButtonVariant::Quiet);
+            let original = original_colors(palette, ButtonVariant::Quiet);
+            assert_eq!(paint_colors(&mut h, palette), original);
+
+            h.get_mut(ROOT)
+                .unwrap()
+                .set_surface(Some("canvas"))
+                .unwrap();
+            let mut scene = Scene::new();
+            let mut text = Text::default();
+            h.render(&mut scene, &mut text, frame(), frame(), palette)
+                .unwrap();
+            let has_opaque_quad = scene.primitives().iter().any(|p| match p {
+                tekes_ui_scene::Primitive::Quad(q) => q.fill.a > 0.0,
+                _ => false,
+            });
+            assert!(
+                !has_opaque_quad,
+                "declared canvas Quiet button must have transparent rest (custom={custom})"
+            );
+
+            h.get_mut(ROOT).unwrap().set_surface(None).unwrap();
+            assert_eq!(paint_colors(&mut h, palette), original);
         }
     }
 

@@ -42,6 +42,7 @@ pub enum HostRevealGeometry {
 pub struct PanelContent {
     child: Vec<Content>,
     canvas: bool,
+    composer: bool,
     padding: Option<crate::Insets>,
     backing_scale: f32,
     geometry: Option<PanelGeometry>,
@@ -52,6 +53,7 @@ impl PanelContent {
         Ok(Self {
             child: vec![child],
             canvas: false,
+            composer: false,
             padding: None,
             backing_scale: 1.,
             geometry: None,
@@ -59,6 +61,19 @@ impl PanelContent {
     }
     pub fn set_canvas(&mut self, canvas: bool) {
         self.canvas = canvas;
+        if canvas {
+            self.composer = false;
+        }
+    }
+    pub fn set_composer(&mut self, composer: bool) {
+        self.composer = composer;
+        if composer {
+            self.canvas = false;
+        }
+    }
+    pub fn with_composer(mut self, composer: bool) -> Self {
+        self.set_composer(composer);
+        self
     }
     pub fn set_padding(&mut self, padding: Option<crate::Insets>) -> Result<(), CompositionError> {
         if padding.is_some_and(|p| {
@@ -177,14 +192,24 @@ impl Component for PanelContent {
         _clip: Rect,
         theme: ContentTheme,
     ) {
-        crate::paint::panel_background(
-            scene,
-            frame,
-            theme.palette,
-            theme.surface(),
-            self.canvas,
-            self.backing_scale,
-        );
+        if self.composer && !self.canvas {
+            crate::paint::panel_composer_background(
+                scene,
+                frame,
+                theme.palette,
+                theme.surface(),
+                self.backing_scale,
+            );
+        } else {
+            crate::paint::panel_background(
+                scene,
+                frame,
+                theme.palette,
+                theme.surface(),
+                self.canvas,
+                self.backing_scale,
+            );
+        }
     }
 }
 #[derive(Clone, Debug)]
