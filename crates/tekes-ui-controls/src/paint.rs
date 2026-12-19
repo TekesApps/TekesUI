@@ -240,8 +240,30 @@ pub(crate) fn surface_kind_with_elevation_colors_radius_at_scale(
     colors: tekes_ui_tokens::surface_palette::SurfaceColors,
     radius_token: &str,
 ) {
-    let framed = !matches!(kind, SurfaceKind::Canvas);
     let radius = metric("radius", radius_token, 8.0);
+    surface_kind_with_elevation_colors_radius_value_at_scale(
+        scene,
+        rect,
+        theme,
+        kind,
+        backing_scale,
+        elevation_role,
+        colors,
+        radius,
+    );
+}
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn surface_kind_with_elevation_colors_radius_value_at_scale(
+    scene: &mut Scene,
+    rect: Rect,
+    theme: Palette,
+    kind: SurfaceKind,
+    backing_scale: f32,
+    elevation_role: &str,
+    colors: tekes_ui_tokens::surface_palette::SurfaceColors,
+    radius: f32,
+) {
+    let framed = !matches!(kind, SurfaceKind::Canvas);
     // JSON layers are front-to-back; painter order is back-to-front. Shadows
     // retain the caller's ancestor clip, never the surface's own bounds.
     for layer in proposal::elevation(elevation_role, theme.theme)

@@ -107,6 +107,7 @@ pub struct Button {
     transparent_chrome: bool,
     fill_width: bool,
     toolbar_icon_slot: bool,
+    circular: bool,
     capsule_segment: Option<CapsuleSegmentSpec>,
 }
 impl Button {
@@ -132,10 +133,22 @@ impl Button {
             transparent_chrome: false,
             fill_width: false,
             toolbar_icon_slot: false,
+            circular: false,
             capsule_segment: None,
         };
         button.set_contents(contents);
         button
+    }
+    /// Render hover/press/focus chrome as a circle/pill (`min(w, h) / 2` corner radius).
+    pub fn with_circular(mut self, circular: bool) -> Self {
+        self.set_circular(circular);
+        self
+    }
+    pub fn set_circular(&mut self, circular: bool) {
+        self.circular = circular;
+    }
+    pub fn is_circular(&self) -> bool {
+        self.circular
     }
     pub(crate) fn set_toolbar_presentation(&mut self, toolbar: bool) {
         self.toolbar_presentation = toolbar;
@@ -1049,6 +1062,12 @@ impl Component for Button {
         if (self.fill_width || theme.surface_declared) && variant == ButtonVariant::Quiet {
             self.button.set_transparent_rest(true);
         }
+        let prev_radii = self.button.corner_radii;
+        if self.circular {
+            let r = frame.size.width.min(frame.size.height) * 0.5;
+            self.button
+                .set_corner_radii(Some(tekes_ui_scene::CornerRadii::uniform(r)));
+        }
         if self.image.is_none()
             && self.icon.is_none()
             && self.content.is_empty()
@@ -1082,6 +1101,7 @@ impl Component for Button {
                 if suppress_focus_ink && self.button.state.focused {
                     self.button.state.focus_visible = focus_visible;
                 }
+                self.button.set_corner_radii(prev_radii);
                 self.button.set_transparent_rest(prev_transparent_rest);
                 self.button.set_horizontal_inset_override(prev_insets);
                 return;
@@ -1097,6 +1117,7 @@ impl Component for Button {
             theme.palette,
             variant,
         );
+        self.button.set_corner_radii(prev_radii);
         self.button.set_transparent_rest(prev_transparent_rest);
         self.button.set_horizontal_inset_override(prev_insets);
         if !self.content.is_empty() {

@@ -1640,6 +1640,7 @@ pub struct FloatingSurface {
     padding: Option<crate::Insets>,
     max_width: Option<f32>,
     viewport_margin: f32,
+    circular: bool,
     backing_scale: f32,
     arranged_frame: Rect,
 }
@@ -1651,9 +1652,20 @@ impl FloatingSurface {
             padding: None,
             max_width: None,
             viewport_margin: tekes_ui_tokens::Spacing::Snug.value(),
+            circular: false,
             backing_scale: 1.0,
             arranged_frame: Rect::default(),
         }
+    }
+    pub fn with_circular(mut self, circular: bool) -> Self {
+        self.set_circular(circular);
+        self
+    }
+    pub fn set_circular(&mut self, circular: bool) {
+        self.circular = circular;
+    }
+    pub fn is_circular(&self) -> bool {
+        self.circular
     }
     pub fn with_padding(mut self, padding: crate::Insets) -> Self {
         self.set_padding(Some(padding));
@@ -1840,15 +1852,29 @@ impl Component for FloatingSurface {
             "rest",
         )
         .expect("validated FloatingSurface surface");
-        crate::paint::surface_kind_with_elevation_colors_at_scale(
-            scene,
-            rect,
-            theme.palette,
-            crate::paint::SurfaceKind::Floating,
-            self.backing_scale,
-            "popover",
-            colors,
-        );
+        if self.circular {
+            let radius = rect.size.width.min(rect.size.height) * 0.5;
+            crate::paint::surface_kind_with_elevation_colors_radius_value_at_scale(
+                scene,
+                rect,
+                theme.palette,
+                crate::paint::SurfaceKind::Floating,
+                self.backing_scale,
+                "popover",
+                colors,
+                radius,
+            );
+        } else {
+            crate::paint::surface_kind_with_elevation_colors_at_scale(
+                scene,
+                rect,
+                theme.palette,
+                crate::paint::SurfaceKind::Floating,
+                self.backing_scale,
+                "popover",
+                colors,
+            );
+        }
     }
     fn semantic_frame(&self, frame: Rect) -> Rect {
         if self.arranged_frame.is_empty() {

@@ -83,6 +83,8 @@ mod notice;
 pub use notice::{BannerContent, ToastContent};
 mod empty_state;
 pub use empty_state::EmptyStateContent;
+mod floating_overlay;
+pub use floating_overlay::{FloatingOverlayContent, OverlayAnchor};
 mod hover_reveal;
 pub use hover_reveal::HoverRevealContent;
 mod action_preparation;
@@ -810,6 +812,11 @@ pub trait Component: Debug + Any {
     /// Layout, hit geometry, and keyboard focus remain intact for un-painted slots.
     fn paints_child(&self, _index: usize) -> bool {
         true
+    }
+    /// Allows an anchored overlay container to forward unconsumed scroll-wheel
+    /// events past its floating overlay child to siblings beneath it.
+    fn forwards_unhandled_scroll_to_siblings(&self) -> bool {
+        false
     }
     /// Whether this original owner accepted a wheel that can update reading intent.
     fn reading_scroll_source(&self) -> bool {
