@@ -139,6 +139,7 @@ pub(crate) struct ViewIvars {
     live_resizing: Cell<bool>,
     vibrant: Cell<bool>,
     pub(crate) scrolling_active: Cell<bool>,
+    scroll_settle_scheduled: Cell<bool>,
     cursor_tracking_dirty: Cell<bool>,
 }
 
@@ -511,6 +512,42 @@ define_class!(
             });
         }
 
+        #[unsafe(method(tekesScrollCursorSettle))]
+        fn scroll_cursor_settle(&self) {
+            crate::ffi_boundary("TekesView::tekesScrollCursorSettle", || {
+                self.ivars().scroll_settle_scheduled.set(false);
+                self.ivars().scrolling_active.set(false);
+                self.ivars().cursor_tracking_dirty.set(true);
+                let Some(shared) = self.shared() else {
+                    return;
+                };
+                if shared.is_inactive_surface() {
+                    return;
+                }
+                shared.dispatch(Event::ScrollSettled);
+                self.flush_cursor_tracking_if_needed();
+                if let Some(window) = self.window()
+                    && window.isKeyWindow()
+                {
+                    let p = self
+                        .convertPoint_fromView(window.mouseLocationOutsideOfEventStream(), None);
+                    let bounds = self.bounds();
+                    if p.x >= bounds.origin.x
+                        && p.x < bounds.origin.x + bounds.size.width
+                        && p.y >= bounds.origin.y
+                        && p.y < bounds.origin.y + bounds.size.height
+                    {
+                        let modifiers = crate::event::Modifiers::NONE;
+                        self.dispatch_mouse_event(MouseEvent {
+                            kind: MouseEventKind::Moved,
+                            position: Point { x: p.x, y: p.y },
+                            modifiers,
+                        });
+                    }
+                }
+            });
+        }
+
         /// `request_redraw` 排进主 runloop（common modes）的一次性回调，合并后只投递一次 `Redraw`。
         /// 没有定时器，也没有 display link：runloop 在没有排队回调时停在 `mach_msg`。
         #[unsafe(method(tekesPerformRedraw))]
@@ -676,6 +713,10 @@ define_class!(
         #[unsafe(method(cursorUpdate:))]
         fn cursor_update(&self, event: &NSEvent) {
             crate::ffi_boundary("TekesView::cursorUpdate:", || {
+                if self.ivars().scrolling_active.get() {
+                    self.ivars().cursor_tracking_dirty.set(true);
+                    return;
+                }
                 let point = self.view_point(event);
                 let (icon, cursor) = self.cursor_for_point(point);
                 cursor.set();
@@ -779,21 +820,36 @@ define_class!(
                 {
                     eprintln!("OTHERS_SCROLL_NATIVE window={} event={ev:?}", e.windowNumber());
                 }
-                let active_scroll = matches!(
+                let active_phase = matches!(
                     ev.phase,
                     ScrollPhase::Began | ScrollPhase::Changed | ScrollPhase::MayBegin
                 ) || matches!(
                     ev.momentum_phase,
                     ScrollPhase::Began | ScrollPhase::Changed
                 );
-                self.ivars().scrolling_active.set(active_scroll);
+                let ended_phase =
+                    matches!(ev.phase, ScrollPhase::Ended | ScrollPhase::Cancelled);
+                let momentum_ended = matches!(
+                    ev.momentum_phase,
+                    ScrollPhase::Ended | ScrollPhase::Cancelled
+                );
+                let discrete_wheel = ev.phase == ScrollPhase::None
+                    && ev.momentum_phase == ScrollPhase::None
+                    && (ev.delta.x != 0.0 || ev.delta.y != 0.0);
+                if active_phase {
+                    self.ivars().scrolling_active.set(true);
+                    self.cancel_scroll_cursor_settle();
+                } else if momentum_ended {
+                    self.ivars().scrolling_active.set(true);
+                    self.schedule_scroll_cursor_settle(0.06);
+                } else if ended_phase || discrete_wheel {
+                    self.ivars().scrolling_active.set(true);
+                    self.schedule_scroll_cursor_settle(0.15);
+                }
                 let Some(shared) = self.shared() else {
                     return;
                 };
                 shared.dispatch(Event::Scroll(ev));
-                if !active_scroll && !shared.animating.get() {
-                    self.flush_cursor_tracking_if_needed();
-                }
             });
         }
 
@@ -1179,7 +1235,40 @@ impl TekesView {
         }
     }
 
+    pub(crate) fn is_scrolling(&self) -> bool {
+        self.ivars().scrolling_active.get()
+    }
+
+    fn cancel_scroll_cursor_settle(&self) {
+        if self.ivars().scroll_settle_scheduled.replace(false) {
+            // SAFETY: `self` inherits from `NSObject`; cancelling a matching delayed selector is safe on main thread.
+            unsafe {
+                let target: &objc2_foundation::NSObject = self;
+                objc2_foundation::NSObject::cancelPreviousPerformRequestsWithTarget_selector_object(
+                    target,
+                    sel!(tekesScrollCursorSettle),
+                    None,
+                );
+            }
+        }
+    }
+
+    fn schedule_scroll_cursor_settle(&self, delay_secs: f64) {
+        self.cancel_scroll_cursor_settle();
+        self.ivars().scroll_settle_scheduled.set(true);
+        // SAFETY: zero-arg selector on this MainThreadOnly view scheduled in common modes.
+        unsafe {
+            self.performSelector_withObject_afterDelay_inModes(
+                sel!(tekesScrollCursorSettle),
+                None,
+                delay_secs,
+                &NSArray::from_slice(&[NSRunLoopCommonModes]),
+            );
+        }
+    }
+
     pub(crate) fn flush_cursor_tracking_if_needed(&self) {
+        self.cancel_scroll_cursor_settle();
         self.ivars().scrolling_active.set(false);
         if self.ivars().cursor_tracking_dirty.replace(false) {
             self.ivars().last_cursor_icon.set(None);
@@ -1388,6 +1477,7 @@ impl TekesView {
             live_resizing: Cell::new(false),
             vibrant: Cell::new(false),
             scrolling_active: Cell::new(false),
+            scroll_settle_scheduled: Cell::new(false),
             cursor_tracking_dirty: Cell::new(false),
         });
         // SAFETY: NSView 的指定初始化方法 initWithFrame: 签名正确。
@@ -1575,6 +1665,7 @@ impl TekesView {
             objc2_foundation::NSObject::cancelPreviousPerformRequestsWithTarget(target);
         }
         self.ivars().metal_start_pending.set(false);
+        self.ivars().scroll_settle_scheduled.set(false);
         self.ivars().mouse_move_coalescer.borrow_mut().clear();
         if let Some(shared) = self.shared() {
             shared.redraw_pending.set(false);
@@ -1679,13 +1770,17 @@ impl TekesView {
     }
 
     fn enqueue_mouse_move(&self, e: &NSEvent) {
-        self.flush_cursor_tracking_if_needed();
         let ev = MouseEvent {
             kind: MouseEventKind::Moved,
             position: self.view_point(e),
             modifiers: modifiers_of(e),
         };
-        self.apply_cursor_for_point(ev.position);
+        if self.ivars().scrolling_active.get() {
+            self.ivars().cursor_tracking_dirty.set(true);
+        } else {
+            self.flush_cursor_tracking_if_needed();
+            self.apply_cursor_for_point(ev.position);
+        }
         let should_schedule = self.ivars().mouse_move_coalescer.borrow_mut().push(ev);
         if should_schedule && self.shared().is_some_and(|s| !s.is_inactive_surface()) {
             // SAFETY: zero-arg selector on this MainThreadOnly view; common modes
@@ -1704,7 +1799,9 @@ impl TekesView {
 
     fn mouse(&self, e: &NSEvent, kind: MouseEventKind) {
         self.flush_pending_mouse_move();
-        self.flush_cursor_tracking_if_needed();
+        if matches!(kind, MouseEventKind::Down { .. } | MouseEventKind::Entered) {
+            self.flush_cursor_tracking_if_needed();
+        }
         // Track the original native type, independently of a synthesized
         // object's buttonNumber (AppKit's object factory may leave it at zero).
         match e.r#type() {

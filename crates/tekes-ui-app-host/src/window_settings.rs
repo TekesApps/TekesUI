@@ -60,6 +60,7 @@ pub(super) struct SettingsHostState {
     pub(super) settings_owner: Option<crate::settings::SettingsOwner>,
     pub(super) settings_display: Option<SettingsDisplayBinding>,
     pub(super) settings_loading: Option<SettingsLoad>,
+    pub(super) last_cursor_clips: Option<(Rect, Option<Rect>, bool, bool)>,
 }
 impl SettingsHostState {
     pub(super) fn new() -> Self {
@@ -76,6 +77,7 @@ impl SettingsHostState {
             settings_owner: None,
             settings_display: None,
             settings_loading: None,
+            last_cursor_clips: None,
         }
     }
 }
@@ -252,6 +254,129 @@ fn settings_columns(
     ]
 }
 impl Host {
+    pub(super) fn sync_settings_cursor_regions(&self, w: &Window) {
+        let Some((form_content, sidebar_content_rect, input_open, transitioning)) =
+            self.settings_mgr.last_cursor_clips
+        else {
+            return;
+        };
+        let Some(shared_settings) = &self.settings_mgr.settings else {
+            return;
+        };
+        let active = w.is_active();
+        let mut cursor_regions = Vec::new();
+        let push = |out: &mut Vec<tekes_ui_platform_macos::CursorRegion>,
+                    r: Rect,
+                    icon: tekes_ui_platform_macos::CursorIcon| {
+            out.push(tekes_ui_platform_macos::CursorRegion {
+                origin: tekes_ui_platform_macos::Point {
+                    x: r.min_x().into(),
+                    y: r.min_y().into(),
+                },
+                size: WindowSize {
+                    width: r.size.width.into(),
+                    height: r.size.height.into(),
+                },
+                icon,
+            });
+        };
+        if active && input_open {
+            if let Some(target) = self.open_toolbar()
+                && let Some(index) = self.toolbar_container(target)
+            {
+                let host = self.panel_mgr.panels[index]
+                    .mounted_toolbar
+                    .host
+                    .content_host();
+                for r in host.text_cursor_regions() {
+                    push(
+                        &mut cursor_regions,
+                        r,
+                        tekes_ui_platform_macos::CursorIcon::IBeam,
+                    );
+                }
+                for r in host.pointer_hand_cursor_regions() {
+                    push(
+                        &mut cursor_regions,
+                        r,
+                        tekes_ui_platform_macos::CursorIcon::PointingHand,
+                    );
+                }
+            } else {
+                let state = shared_settings.borrow();
+                for r in state
+                    .form
+                    .host()
+                    .text_cursor_regions()
+                    .into_iter()
+                    .filter_map(|r| r.intersection(&form_content))
+                {
+                    push(
+                        &mut cursor_regions,
+                        r,
+                        tekes_ui_platform_macos::CursorIcon::IBeam,
+                    );
+                }
+                if let Some(sidebar_rect) = sidebar_content_rect {
+                    for r in state
+                        .sidebar
+                        .host()
+                        .text_cursor_regions()
+                        .into_iter()
+                        .filter_map(|r| r.intersection(&sidebar_rect))
+                    {
+                        push(
+                            &mut cursor_regions,
+                            r,
+                            tekes_ui_platform_macos::CursorIcon::IBeam,
+                        );
+                    }
+                }
+                for r in state
+                    .form
+                    .host()
+                    .pointer_hand_cursor_regions()
+                    .into_iter()
+                    .filter_map(|r| r.intersection(&form_content))
+                {
+                    push(
+                        &mut cursor_regions,
+                        r,
+                        tekes_ui_platform_macos::CursorIcon::PointingHand,
+                    );
+                }
+                if let Some(sidebar_rect) = sidebar_content_rect {
+                    for r in state
+                        .sidebar
+                        .host()
+                        .pointer_hand_cursor_regions()
+                        .into_iter()
+                        .filter_map(|r| r.intersection(&sidebar_rect))
+                    {
+                        push(
+                            &mut cursor_regions,
+                            r,
+                            tekes_ui_platform_macos::CursorIcon::PointingHand,
+                        );
+                    }
+                }
+            }
+        }
+        let resize_regions = if self.layout.leading_visible && !transitioning {
+            self.layout.outer_view.resize_regions(&self.layout.outer)
+        } else {
+            vec![]
+        };
+        for (r, _) in resize_regions {
+            push(
+                &mut cursor_regions,
+                r,
+                tekes_ui_platform_macos::CursorIcon::ResizeHorizontal,
+            );
+        }
+        w.set_cursor_regions(cursor_regions);
+    }
+
     pub(super) fn sync_settings_display(&mut self, w: &Window) -> Result<()> {
         if let Some(binding) = &mut self.settings_mgr.settings_display {
             binding.poll(w)?;
@@ -1550,71 +1675,15 @@ impl Host {
         } else {
             None
         });
-        let mut cursor_regions = if !active || !input_open {
-            Vec::new()
-        } else if let Some(target) = self.open_toolbar()
-            && let Some(index) = self.toolbar_container(target)
-        {
-            self.panel_mgr.panels[index]
-                .mounted_toolbar
-                .host
-                .content_host()
-                .text_cursor_regions()
-        } else {
-            let mut regions = Vec::new();
-            let state = shared_settings.borrow();
-            regions.extend(
-                state
-                    .form
-                    .host()
-                    .text_cursor_regions()
-                    .into_iter()
-                    .filter_map(|r| r.intersection(&form_content)),
-            );
-            if let Some(sidebar_rect) = sidebar_content_rect {
-                regions.extend(
-                    state
-                        .sidebar
-                        .host()
-                        .text_cursor_regions()
-                        .into_iter()
-                        .filter_map(|r| r.intersection(&sidebar_rect)),
-                );
-            }
-            regions
+        self.settings_mgr.last_cursor_clips = Some((
+            form_content,
+            sidebar_content_rect,
+            input_open,
+            transitioning,
+        ));
+        if !w.is_scrolling() {
+            self.sync_settings_cursor_regions(w);
         }
-        .into_iter()
-        .map(|r| tekes_ui_platform_macos::CursorRegion {
-            origin: tekes_ui_platform_macos::Point {
-                x: r.min_x().into(),
-                y: r.min_y().into(),
-            },
-            size: WindowSize {
-                width: r.size.width.into(),
-                height: r.size.height.into(),
-            },
-            icon: tekes_ui_platform_macos::CursorIcon::IBeam,
-        })
-        .collect::<Vec<_>>();
-        let resize_regions = if self.layout.leading_visible && !transitioning {
-            self.layout.outer_view.resize_regions(&self.layout.outer)
-        } else {
-            vec![]
-        };
-        cursor_regions.extend(resize_regions.into_iter().map(|(r, _)| {
-            tekes_ui_platform_macos::CursorRegion {
-                origin: tekes_ui_platform_macos::Point {
-                    x: r.min_x().into(),
-                    y: r.min_y().into(),
-                },
-                size: WindowSize {
-                    width: r.size.width.into(),
-                    height: r.size.height.into(),
-                },
-                icon: tekes_ui_platform_macos::CursorIcon::ResizeHorizontal,
-            }
-        }));
-        w.set_cursor_regions(cursor_regions);
         let acceptance_animating = {
             #[cfg(feature = "window-acceptance")]
             {

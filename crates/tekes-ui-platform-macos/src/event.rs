@@ -861,6 +861,9 @@ pub enum Event {
     AnimationFrame(AnimationFrame),
     Mouse(MouseEvent),
     Scroll(ScrollEvent),
+    /// Fired once after scroll gesture, momentum, or discrete wheel activity settles,
+    /// allowing hosts to refresh cursor regions and hover state without redrawing.
+    ScrollSettled,
     Key(KeyEvent),
     /// Opt-in ordered provenance markers around the existing text callbacks.
     TextKey(crate::TextKeyEvent),

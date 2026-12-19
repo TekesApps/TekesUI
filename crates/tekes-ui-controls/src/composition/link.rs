@@ -77,6 +77,12 @@ impl Component for LinkContent {
         }
         Ok(())
     }
+    fn pointer_hand_cursor_regions(&self) -> Vec<Rect> {
+        self.pointer_hand_rect()
+            .filter(|rect| !rect.is_empty())
+            .into_iter()
+            .collect()
+    }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
         let role = proposal::TextRole::UiBody;
         let scale = crate::button_typography_scale(text, role);

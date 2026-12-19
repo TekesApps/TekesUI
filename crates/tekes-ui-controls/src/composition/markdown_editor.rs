@@ -836,6 +836,20 @@ impl Component for MarkdownEditorContent {
     fn text_surface(&self) -> Option<&TextSurface> {
         Some(&self.field.surface)
     }
+    fn pointer_hand_cursor_regions(&self) -> Vec<Rect> {
+        if self.projection.links().is_empty() || self.field.surface.visible_frame().is_none() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for link in self.projection.links() {
+            for rect in surface_link_rects(&self.field.surface, &link.display()) {
+                if !rect.is_empty() {
+                    out.push(rect);
+                }
+            }
+        }
+        out
+    }
     fn text_input_snapshot(&self) -> Option<ContentTextInput> {
         let mut input = ContentTextInput::from_surface(&self.field.surface);
         order_document_carets(&mut input.carets);

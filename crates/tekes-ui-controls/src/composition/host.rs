@@ -451,25 +451,17 @@ impl ContentHost {
         Ok(regions)
     }
     /// Visible text hit regions for the platform's native text cursor. Uses
-    /// each original TextSurface viewport, including ancestor and scroll clips;
+    /// each component's visible text geometry, including ancestor and scroll clips;
     /// it does not focus a field or modify its editing state.
     pub fn text_cursor_regions(&self) -> Vec<Rect> {
-        if !self.window_active || self.requires_curve_geometry() {
+        if !self.window_active {
             return Vec::new();
         }
         fn collect(node: &Content, regions: &mut Vec<Rect>) {
-            if !node.active() {
+            if !node.active() || node.component.semantic_subtree_hidden() {
                 return;
             }
-            // Compound inputs retain their own semantic role while exposing
-            // the same original text viewport (for example editable ComboBox).
-            if let Some(surface) = node.component.text_surface()
-                && !surface.input.disabled
-                && let Some(region) = surface.visible_content()
-                && !region.is_empty()
-            {
-                regions.push(region);
-            }
+            regions.extend(node.component.text_cursor_regions());
             for child in node.component.children() {
                 collect(child, regions);
             }
@@ -498,7 +490,7 @@ impl ContentHost {
         collect(self.scope(), &mut regions);
         regions
     }
-    /// Visible pointer-hand hit regions for mounted enabled `LinkContent` controls in the active scope.
+    /// Visible pointer-hand hit regions for mounted enabled links in the active scope.
     pub fn pointer_hand_cursor_regions(&self) -> Vec<Rect> {
         if !self.window_active {
             return Vec::new();
@@ -507,12 +499,8 @@ impl ContentHost {
             if !node.active() || node.component.semantic_subtree_hidden() {
                 return;
             }
-            if node.visible().is_some()
-                && let Some(link) = node.component::<LinkContent>()
-                && let Some(rect) = link.pointer_hand_rect()
-                && !rect.is_empty()
-            {
-                regions.push(rect);
+            if node.visible().is_some() {
+                regions.extend(node.component.pointer_hand_cursor_regions());
             }
             for child in node.component.children() {
                 collect(child, regions);
@@ -1091,7 +1079,8 @@ impl ContentHost {
             self.root.refresh_focus_flags();
             self.focus_flags_dirty = false;
         }
-        self.root.paint_except(scene, text, theme, paint_id);
+        self.root
+            .paint_except(scene, text, theme, paint_id, self.focused);
         if overlays.is_some()
             && let Some(error) = scene.composition_error()
         {

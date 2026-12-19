@@ -658,7 +658,19 @@ impl Content {
         text: &mut dyn ButtonTextRenderer,
         theme: ContentTheme,
     ) {
-        self.paint_except(scene, text, theme, None);
+        self.paint_except(scene, text, theme, None, None);
+    }
+    pub(super) fn contains_focused(&self, focused: Option<ComponentId>) -> bool {
+        let Some(target) = focused else {
+            return false;
+        };
+        if self.id == target {
+            return true;
+        }
+        self.component
+            .children()
+            .iter()
+            .any(|child| child.contains_focused(Some(target)))
     }
     pub(super) fn paint_except(
         &mut self,
@@ -666,6 +678,7 @@ impl Content {
         text: &mut dyn ButtonTextRenderer,
         theme: ContentTheme,
         skip: Option<ComponentId>,
+        focused: Option<ComponentId>,
     ) {
         if skip == Some(self.id) {
             return;
@@ -719,6 +732,13 @@ impl Content {
         }
         let child_theme = self.child_theme(theme);
         let has_raised_focus = self.has_raised_focus_decoration();
+        let child_paint_allowed: Vec<bool> = self
+            .component
+            .children()
+            .iter()
+            .enumerate()
+            .map(|(idx, child)| self.component.paints_child(idx) || child.contains_focused(focused))
+            .collect();
         if let Some(children) = self.component.children_mut() {
             // Exact compact actions can be adjacent with no gap. Keep their
             // existing outsetting keyboard ring above sibling chrome by drawing
@@ -726,16 +746,19 @@ impl Content {
             // Layout, hit order, semantics and overlay ordering stay unchanged.
             if has_raised_focus {
                 for focused_layer in [false, true] {
-                    for child in children
-                        .iter_mut()
-                        .filter(|child| child.has_raised_focus_decoration() == focused_layer)
-                    {
-                        child.paint_except(scene, text, child_theme, skip);
+                    for (idx, child) in children.iter_mut().enumerate() {
+                        if child_paint_allowed[idx]
+                            && child.has_raised_focus_decoration() == focused_layer
+                        {
+                            child.paint_except(scene, text, child_theme, skip, focused);
+                        }
                     }
                 }
             } else {
-                for child in children.iter_mut() {
-                    child.paint_except(scene, text, child_theme, skip);
+                for (idx, child) in children.iter_mut().enumerate() {
+                    if child_paint_allowed[idx] {
+                        child.paint_except(scene, text, child_theme, skip, focused);
+                    }
                 }
             }
         }
@@ -1355,8 +1378,9 @@ impl Content {
         actions: &mut Option<Vec<actions::PendingAction>>,
     ) -> (Option<(ComponentId, ContentResponse, bool)>, bool) {
         if !self.active() {
+            let hover_changed = self.component.passive_hover_changed(false);
             self.pointer_hovered_subtree = false;
-            return (None, false);
+            return (None, hover_changed);
         }
         let bounds_valid = (self.paint_flags & PAINT_FLAG_VALID) != 0;
         let within_subtree = !bounds_valid
@@ -1398,8 +1422,13 @@ impl Content {
                 }
             }
         }
-        self.pointer_hovered_subtree =
-            any_child_hovered || (inside && self_delivered) || hit.is_some();
+        if self.component.observes_passive_hover() {
+            let passive_hovered = inside || any_child_hovered;
+            changed |= self.component.passive_hover_changed(passive_hovered);
+        }
+        self.pointer_hovered_subtree = any_child_hovered
+            || (inside && (self_delivered || self.component.observes_passive_hover()))
+            || hit.is_some();
         (hit, changed)
     }
     pub(super) fn reveal(&mut self, id: ComponentId, frame: Rect) -> Option<Rect> {
