@@ -15,6 +15,7 @@ pub struct HoverRevealContent {
     children: Vec<Content>,
     gap: f32,
     hovered: bool,
+    arranged: bool,
     content_height: f32,
 }
 
@@ -27,6 +28,7 @@ impl HoverRevealContent {
             children: vec![content, accessory],
             gap,
             hovered: false,
+            arranged: false,
             content_height: 0.0,
         }
     }
@@ -50,6 +52,14 @@ impl Component for HoverRevealContent {
     }
 
     fn fixed_slots(&self) -> bool {
+        true
+    }
+
+    fn host_reveal_passthrough(&self) -> bool {
+        self.arranged
+    }
+
+    fn ignores_pointer_actions(&self) -> bool {
         true
     }
 
@@ -83,6 +93,7 @@ impl Component for HoverRevealContent {
     fn lifecycle(&mut self, event: Lifecycle) {
         if event == Lifecycle::Unmounted {
             self.hovered = false;
+            self.arranged = false;
         }
     }
 
@@ -113,6 +124,7 @@ impl Component for HoverRevealContent {
     }
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
+        self.arranged = true;
         let w = frame.size.width.max(0.0);
         let h0 = self.children[0]
             .measure(text, Size::new(w, frame.size.height.max(0.0)))
@@ -251,7 +263,10 @@ mod tests {
         );
 
         // Keyboard focus inside accessory keeps it painted even when not hovered.
-        let _ = host.focus(Some(BTN), true);
+        assert!(
+            host.focus(Some(BTN), true),
+            "focus must pass through HoverRevealContent"
+        );
         let mut focus_scene = Scene::new();
         host.render(
             &mut focus_scene,
@@ -274,6 +289,26 @@ mod tests {
                 .is_hovered()
         );
         host.set_window_active(false);
+        assert!(
+            !host
+                .get(WRAP)
+                .unwrap()
+                .component::<HoverRevealContent>()
+                .unwrap()
+                .is_hovered()
+        );
+
+        // Host cancellation clears passive hover so state cannot get stuck.
+        host.set_window_active(true);
+        let _ = host.event(&ContentEvent::PointerMove(inside));
+        assert!(
+            host.get(WRAP)
+                .unwrap()
+                .component::<HoverRevealContent>()
+                .unwrap()
+                .is_hovered()
+        );
+        host.cancel();
         assert!(
             !host
                 .get(WRAP)
