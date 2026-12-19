@@ -467,6 +467,8 @@ pub struct Host {
     diagnostics: HostDiagnostics,
     last_ax_publication_key: Option<u64>,
     last_cursor_regions_key: Option<u64>,
+    last_cursor_resize_regions: Vec<(Rect, Axis)>,
+    last_cursor_transitioning: bool,
     ax_publication_rebuild_count: u64,
 }
 impl Host {
@@ -524,6 +526,29 @@ impl Host {
                     clip_rect(r).map(|r| Self::cursor_region(r, Self::axis_cursor_icon(axis)))
                 },
             ));
+        }
+    }
+
+    fn sync_cursor_regions(
+        &mut self,
+        w: &Window,
+        transitioning: bool,
+        resize_regions: &[(Rect, Axis)],
+    ) {
+        let ax_key = self.ax_publication_key(w.is_active());
+        let cursor_key = self.cursor_regions_key(ax_key, transitioning, resize_regions);
+        if self.last_cursor_regions_key != Some(cursor_key) {
+            let mut cursor_regions = self.visible_content_cursor_regions(!transitioning);
+            // Native lookup is back-to-front: top-level splitters retain priority over
+            // panel splitters, links, and text.
+            cursor_regions.extend(
+                resize_regions
+                    .iter()
+                    .copied()
+                    .map(|(r, axis)| Self::cursor_region(r, Self::axis_cursor_icon(axis))),
+            );
+            w.set_cursor_regions(cursor_regions);
+            self.last_cursor_regions_key = Some(cursor_key);
         }
     }
 
@@ -755,6 +780,8 @@ impl Host {
             diagnostics: HostDiagnostics::new(acceptance),
             last_ax_publication_key: None,
             last_cursor_regions_key: None,
+            last_cursor_resize_regions: Vec::new(),
+            last_cursor_transitioning: false,
             ax_publication_rebuild_count: 0,
         }
     }
@@ -1563,19 +1590,10 @@ impl Host {
         if self.layout.presentation.is_some() {
             resize_regions.extend(self.presentation_resize_regions());
         }
-        let ax_key = self.ax_publication_key(w.is_active());
-        let cursor_key = self.cursor_regions_key(ax_key, transitioning, &resize_regions);
-        if self.last_cursor_regions_key != Some(cursor_key) {
-            let mut cursor_regions = self.visible_content_cursor_regions(!transitioning);
-            // Native lookup is back-to-front: top-level splitters retain priority over
-            // panel splitters, links, and text.
-            cursor_regions.extend(
-                resize_regions
-                    .into_iter()
-                    .map(|(r, axis)| Self::cursor_region(r, Self::axis_cursor_icon(axis))),
-            );
-            w.set_cursor_regions(cursor_regions);
-            self.last_cursor_regions_key = Some(cursor_key);
+        self.last_cursor_resize_regions = resize_regions.clone();
+        self.last_cursor_transitioning = transitioning;
+        if !w.is_scrolling() {
+            self.sync_cursor_regions(w, transitioning, &resize_regions);
         }
         w.set_external_input_enabled(self.panel_mgr.panels.iter().any(|panel| {
             !panel.retired
@@ -2078,6 +2096,16 @@ impl Host {
         false
     }
     fn event(&mut self, event: Event, w: &mut Window) -> Result<()> {
+        if matches!(event, Event::ScrollSettled) {
+            if self.settings_mgr.is_settings_window {
+                self.sync_settings_cursor_regions(w);
+            } else {
+                let resize_regions = self.last_cursor_resize_regions.clone();
+                let transitioning = self.last_cursor_transitioning;
+                self.sync_cursor_regions(w, transitioning, &resize_regions);
+            }
+            return Ok(());
+        }
         // Apply before Settings or any input handler borrows its current host.
         // Do not depend on redraw: resign-active need not produce another frame.
         let active = match &event {

@@ -83,6 +83,8 @@ mod notice;
 pub use notice::{BannerContent, ToastContent};
 mod empty_state;
 pub use empty_state::EmptyStateContent;
+mod hover_reveal;
+pub use hover_reveal::HoverRevealContent;
 mod action_preparation;
 mod content_reveal_plan;
 pub use content_reveal_plan::{
@@ -781,6 +783,33 @@ pub trait Component: Debug + Any {
     }
     fn text_surface(&self) -> Option<&crate::TextSurface> {
         None
+    }
+    /// Visible `IBeam` text cursor rectangles for this component in host coordinates.
+    fn text_cursor_regions(&self) -> Vec<Rect> {
+        self.text_surface()
+            .filter(|surface| !surface.input.disabled)
+            .and_then(|surface| surface.visible_content())
+            .filter(|rect| !rect.is_empty())
+            .into_iter()
+            .collect()
+    }
+    /// Visible `PointingHand` cursor rectangles for links owned by this component.
+    fn pointer_hand_cursor_regions(&self) -> Vec<Rect> {
+        Vec::new()
+    }
+    /// Passive containers that observe whether the pointer is inside their subtree
+    /// without becoming interactive owners (avoids `NestedInteractive` errors).
+    fn observes_passive_hover(&self) -> bool {
+        false
+    }
+    /// Called when passive subtree hover state updates; returns true if visuals changed.
+    fn passive_hover_changed(&mut self, _hovered: bool) -> bool {
+        false
+    }
+    /// Controls whether the given child slot is painted during normal traversal.
+    /// Layout, hit geometry, and keyboard focus remain intact for un-painted slots.
+    fn paints_child(&self, _index: usize) -> bool {
+        true
     }
     /// Whether this original owner accepted a wheel that can update reading intent.
     fn reading_scroll_source(&self) -> bool {

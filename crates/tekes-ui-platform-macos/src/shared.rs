@@ -965,6 +965,11 @@ impl Window {
         self.view.set_cursor_regions(regions);
     }
 
+    /// Whether a scroll gesture, momentum phase, or wheel settle window is active.
+    pub fn is_scrolling(&self) -> bool {
+        self.view.is_scrolling()
+    }
+
     pub fn is_key_window(&self) -> bool {
         self.window.isKeyWindow()
     }

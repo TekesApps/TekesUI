@@ -407,6 +407,7 @@ pub struct RichContent {
     identity: String,
     revision: u64,
     links: Vec<RichLinkAction>,
+    pressed_link: Option<(usize, Point)>,
     link_part_base: usize,
     next_link_part: usize,
 }
@@ -452,6 +453,7 @@ impl RichContent {
             identity,
             revision,
             links: Vec::new(),
+            pressed_link: None,
             link_part_base: 0,
             next_link_part,
         })
@@ -789,13 +791,83 @@ impl Component for RichContent {
     fn set_focus(&mut self, f: bool, k: bool) {
         self.field.set_focus(f, k)
     }
+    fn text_cursor_regions(&self) -> Vec<Rect> {
+        if self.field.surface.input.disabled {
+            return Vec::new();
+        }
+        let Some(clip) = self.field.surface.visible_frame() else {
+            return Vec::new();
+        };
+        let Some(p) = self
+            .field
+            .surface
+            .paragraph
+            .as_ref()
+            .filter(|_| self.field.surface.shaped == self.field.surface.input.text)
+        else {
+            return self
+                .field
+                .surface
+                .visible_content()
+                .filter(|r| !r.is_empty())
+                .into_iter()
+                .collect();
+        };
+        let origin = self.field.surface.origin();
+        let mut out = Vec::new();
+        for line in &p.lines {
+            let y = origin.y + line.top as f32;
+            let h = line.height as f32;
+            if h <= 0.0 || y + h <= clip.min_y() || y >= clip.max_y() {
+                continue;
+            }
+            if line.width_trimmed <= 0.0 {
+                continue;
+            }
+            let x_min = line
+                .graphemes
+                .first()
+                .map_or(0.0, |g| g.x_start.min(g.x_end) as f32);
+            let x_max = (x_min + line.width_trimmed as f32).max(x_min);
+            if x_max <= x_min {
+                continue;
+            }
+            let line_rect = Rect::new(origin.x + x_min, y, x_max - x_min, h);
+            if let Some(vis) = line_rect.intersection(&clip)
+                && !vis.is_empty()
+            {
+                out.push(vis);
+            }
+        }
+        out
+    }
+    fn pointer_hand_cursor_regions(&self) -> Vec<Rect> {
+        if self.document.links().is_empty() || self.field.surface.visible_frame().is_none() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for link in self.document.links() {
+            for rect in surface_link_rects(&self.field.surface, &link.display) {
+                if !rect.is_empty() {
+                    out.push(rect);
+                }
+            }
+        }
+        out
+    }
     fn window_active_changed(&mut self, active: bool) {
+        if !active {
+            self.pressed_link = None;
+        }
         self.field.window_active_changed(active);
     }
     fn presentation_runnable_changed(&mut self, runnable: bool) {
         self.field.presentation_runnable_changed(runnable);
     }
     fn lifecycle(&mut self, event: Lifecycle) {
+        if event == Lifecycle::Unmounted {
+            self.pressed_link = None;
+        }
         self.field.lifecycle(event);
     }
     fn semantics(&self) -> ContentSemantics {
@@ -852,28 +924,79 @@ impl Component for RichContent {
         self.field.key_event(key)
     }
     fn pointer_event(&mut self, p: &PointerEvent) -> ContentResponse {
-        // Cmd-click opens a host callback; plain pointer gestures keep the
-        // original text selection/capture behavior, including cross-block drag.
-        if p.is_primary()
-            && p.phase == PointerPhase::Down
-            && p.modifiers.command
-            && let Some(index) = self
-                .document
+        let hit_link = |this: &Self, pos: Point| {
+            this.document
                 .links()
                 .iter()
                 .enumerate()
                 .find_map(|(index, _)| {
-                    self.link_rects(index)
+                    this.link_rects(index)
                         .iter()
-                        .any(|r| r.contains(p.position))
+                        .any(|r| r.contains(pos))
                         .then_some(index)
                 })
+        };
+        let plain_mods =
+            !p.modifiers.command && !p.modifiers.shift && !p.modifiers.alt && !p.modifiers.control;
+        // Cmd-click opens a host callback immediately.
+        if p.is_primary()
+            && p.phase == PointerPhase::Down
+            && p.modifiers.command
+            && let Some(index) = hit_link(self, p.position)
         {
+            self.pressed_link = None;
             return ContentResponse::consumed(self.emit_link(index, ContentActionSource::Pointer));
+        }
+        // Plain non-drag click opens links on pointer-up while preserving drag selection.
+        match p.phase {
+            PointerPhase::Down if p.is_primary() && plain_mods => {
+                self.pressed_link = hit_link(self, p.position).map(|idx| (idx, p.position));
+            }
+            PointerPhase::Down => {
+                self.pressed_link = None;
+            }
+            PointerPhase::Move | PointerPhase::Drag => {
+                if let Some((_, down_pos)) = self.pressed_link {
+                    let dx = p.position.x - down_pos.x;
+                    let dy = p.position.y - down_pos.y;
+                    if dx * dx + dy * dy > 16.0 {
+                        self.pressed_link = None;
+                    }
+                }
+            }
+            PointerPhase::Up if p.is_primary() => {
+                let armed = self.pressed_link.take();
+                let mut resp = self.field.pointer_event(p);
+                if let Some((index, down_pos)) = armed {
+                    let dx = p.position.x - down_pos.x;
+                    let dy = p.position.y - down_pos.y;
+                    let no_selection =
+                        self.field.surface.input.anchor == self.field.surface.input.caret;
+                    if dx * dx + dy * dy <= 16.0
+                        && no_selection
+                        && self
+                            .link_rects(index)
+                            .iter()
+                            .any(|r| r.contains(p.position))
+                    {
+                        let emitted = self.emit_link(index, ContentActionSource::Pointer);
+                        resp.consumed = true;
+                        resp.changed |= emitted;
+                    }
+                }
+                return resp;
+            }
+            PointerPhase::Exit => {
+                self.pressed_link = None;
+            }
+            _ => {}
         }
         self.field.pointer_event(p)
     }
     fn event(&mut self, event: &ContentEvent) -> ContentResponse {
+        if matches!(event, ContentEvent::Cancel) {
+            self.pressed_link = None;
+        }
         self.field.event(event)
     }
 }
@@ -2080,6 +2203,99 @@ mod tests {
         assert_eq!(
             code_inset(RichBlockKind::Code, MarkdownStyle::default().code_inset),
             12.0
+        );
+    }
+
+    #[test]
+    fn rich_content_emits_tight_text_and_link_cursor_regions_even_with_panel_content() {
+        const ROOT: ComponentId = ComponentId(700);
+        const RICH: ComponentId = ComponentId(701);
+        const PANEL: ComponentId = ComponentId(702);
+        let doc = RichDocument::from_styled_markdown("Visit jalan.net now");
+        let panel = Content::new(
+            PANEL,
+            PanelContent::new(Content::new(ComponentId(703), TextContent::new("composer")))
+                .unwrap(),
+        );
+        let rich = Content::new(RICH, RichContent::new("cursor-doc", 1, doc).unwrap());
+        let mut host = ContentHost::new(Content::new(
+            ROOT,
+            StackContent::vertical(8.0, vec![rich, panel]),
+        ))
+        .unwrap();
+        let mut text = RecordingTextHost::new(1.0);
+        let bounds = Rect::new(0., 0., 400., 200.);
+        host.render(
+            &mut Scene::new(),
+            &mut text,
+            bounds,
+            bounds,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+
+        let text_regions = host.text_cursor_regions();
+        assert!(
+            !text_regions.is_empty(),
+            "IBeam regions must work even when PanelContent is in the same host"
+        );
+        assert!(
+            text_regions.iter().all(|r| r.size.width < 380.0),
+            "RichContent IBeam rects must tightly bound line text, got {text_regions:?}"
+        );
+        let hand_regions = host.pointer_hand_cursor_regions();
+        assert!(
+            !hand_regions.is_empty(),
+            "autolinked domain must emit PointingHand cursor region"
+        );
+
+        // Plain non-drag click opens the link on pointer-up.
+        let link_pt = hand_regions[0].center();
+        let down = PointerEvent {
+            phase: PointerPhase::Down,
+            position: link_pt,
+            button: Some(PointerButton::Primary),
+            click_count: 1,
+            modifiers: InputModifiers::default(),
+        };
+        let up = PointerEvent {
+            phase: PointerPhase::Up,
+            ..down
+        };
+        let _ = host.event(&ContentEvent::Pointer(down));
+        let _ = host.event(&ContentEvent::Pointer(up));
+        let actions = host
+            .get_mut(RICH)
+            .unwrap()
+            .component_mut::<RichContent>()
+            .unwrap()
+            .drain_link_actions();
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].target, "https://jalan.net");
+
+        // Dragging past threshold cancels link click and selects text instead.
+        let _ = host.event(&ContentEvent::Pointer(down));
+        let drag = PointerEvent {
+            phase: PointerPhase::Drag,
+            position: Point::new(link_pt.x + 25.0, link_pt.y),
+            ..down
+        };
+        let drag_up = PointerEvent {
+            phase: PointerPhase::Up,
+            position: drag.position,
+            ..down
+        };
+        let _ = host.event(&ContentEvent::Pointer(drag));
+        let _ = host.event(&ContentEvent::Pointer(drag_up));
+        let drag_actions = host
+            .get_mut(RICH)
+            .unwrap()
+            .component_mut::<RichContent>()
+            .unwrap()
+            .drain_link_actions();
+        assert!(
+            drag_actions.is_empty(),
+            "dragging across a link must not trigger navigation"
         );
     }
 }
