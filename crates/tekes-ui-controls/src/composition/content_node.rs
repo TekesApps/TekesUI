@@ -1184,11 +1184,20 @@ impl Content {
             return None;
         }
         let action = self.component.semantics().role.is_action_owner();
+        let forward_scroll = matches!(event.routing_event().as_ref(), ContentEvent::Scroll { .. })
+            && self.component.forwards_unhandled_scroll_to_siblings();
         let child = if !action && let Some(children) = self.component.children_mut() {
-            children
-                .iter_mut()
-                .rev()
-                .find_map(|c| c.route(event, position, actions))
+            if forward_scroll {
+                children.iter_mut().rev().find_map(|c| {
+                    c.route(event, position, actions)
+                        .filter(|(_, response, _)| response.consumed)
+                })
+            } else {
+                children
+                    .iter_mut()
+                    .rev()
+                    .find_map(|c| c.route(event, position, actions))
+            }
         } else {
             None
         };

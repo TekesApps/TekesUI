@@ -318,4 +318,314 @@ mod tests {
                 .is_hovered()
         );
     }
+
+    #[test]
+    fn hover_reveal_accessory_button_activates_on_real_pointer_clicks_inside_scroll_with_focused_siblings()
+     {
+        use crate::composition::{
+            ContentActionKind, PointerButton, PointerEvent, PointerPhase, RichContent,
+            RichDocument, ScrollContent, StackContent, TextFieldContent,
+        };
+        use crate::{ScrollArea, TextSurfaceHost, TextSurfaceTextRenderer};
+        use std::rc::Rc;
+        use tekes_ui_scene::FontKey;
+        use tekes_ui_text::{FontInfo, Line, Paragraph, ShapedGlyph, ShapedRun};
+
+        #[derive(Default)]
+        struct FullDummyText;
+        impl TextSurfaceTextRenderer for FullDummyText {
+            fn push_visible(
+                &mut self,
+                _: &mut Scene,
+                _: &Paragraph,
+                _: Point,
+                _: tekes_ui_tokens::Rgba,
+                _: Rect,
+            ) {
+            }
+        }
+        impl TextSurfaceHost for FullDummyText {
+            fn shape_surface(
+                &mut self,
+                text: &str,
+                role: tekes_ui_tokens::proposal::TextRole,
+                _width: Option<f32>,
+            ) -> Rc<Paragraph> {
+                let lh = f64::from(role.style().line_height.max(14.0));
+                let ascent = lh * 0.8;
+                let descent = lh - ascent;
+                let mut lines = Vec::new();
+                let mut y = 0.0;
+                let mut utf16 = 0usize;
+                let mut byte = 0usize;
+                let mut max_w = 0.0_f64;
+                for seg in text.split_inclusive('\n') {
+                    let has_nl = seg.ends_with('\n');
+                    let len_u16 = seg.encode_utf16().count();
+                    let end_u16 = utf16 + len_u16;
+                    let end_byte = byte + seg.len();
+                    let mut glyphs = Vec::new();
+                    let mut carets = Vec::new();
+                    let mut x = 0.0;
+                    let mut cur = utf16;
+                    for ch in seg.chars() {
+                        carets.push((cur, x));
+                        if ch != '\n' {
+                            glyphs.push(ShapedGlyph {
+                                id: ch as u16,
+                                x,
+                                y: 0.0,
+                                utf16_index: cur,
+                                cluster_utf16: cur..cur + ch.len_utf16(),
+                            });
+                            x += 7.0;
+                        }
+                        cur += ch.len_utf16();
+                    }
+                    carets.push((end_u16, x));
+                    max_w = max_w.max(x);
+                    lines.push(Line {
+                        index: lines.len(),
+                        utf16: utf16..end_u16,
+                        bytes: byte..end_byte,
+                        ascent,
+                        descent,
+                        leading: 0.0,
+                        height: lh,
+                        top: y,
+                        baseline_y: y + ascent,
+                        width: x,
+                        width_trimmed: x,
+                        runs: if glyphs.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![ShapedRun {
+                                font: FontKey(1),
+                                utf16: utf16..end_u16,
+                                glyphs,
+                            }]
+                        },
+                        carets,
+                        graphemes: Vec::new(),
+                        has_newline: has_nl,
+                    });
+                    y += lh;
+                    utf16 = end_u16;
+                    byte = end_byte;
+                }
+                if lines.is_empty() || text.ends_with('\n') {
+                    lines.push(Line {
+                        index: lines.len(),
+                        utf16: utf16..utf16,
+                        bytes: byte..byte,
+                        ascent,
+                        descent,
+                        leading: 0.0,
+                        height: lh,
+                        top: y,
+                        baseline_y: y + ascent,
+                        width: 0.0,
+                        width_trimmed: 0.0,
+                        runs: Vec::new(),
+                        carets: vec![(utf16, 0.0)],
+                        graphemes: Vec::new(),
+                        has_newline: false,
+                    });
+                    y += lh;
+                }
+                Rc::new(Paragraph {
+                    lines,
+                    height: y.max(lh),
+                    width: max_w,
+                    default_line_height: lh,
+                    fonts: vec![FontInfo {
+                        key: FontKey(1),
+                        post_script_name: "Test".into(),
+                        size: f64::from(role.style().size),
+                        is_color: false,
+                    }],
+                    utf16_len: text.encode_utf16().count(),
+                })
+            }
+        }
+        impl ButtonTextRenderer for FullDummyText {
+            fn measure(
+                &mut self,
+                text: &str,
+                _role: tekes_ui_tokens::proposal::TextRole,
+                _: f32,
+            ) -> Size {
+                Size::new((text.len() as f32 * 7.0).max(20.0), 20.0)
+            }
+            fn draw(
+                &mut self,
+                scene: &mut Scene,
+                _text: &str,
+                _role: tekes_ui_tokens::proposal::TextRole,
+                frame: Rect,
+                _align: crate::ButtonTextAlign,
+                ink: tekes_ui_tokens::Rgba,
+            ) {
+                scene.push_quad(tekes_ui_scene::Quad::new(frame, ink));
+            }
+            fn text_surface_host(&mut self) -> Option<&mut dyn TextSurfaceHost> {
+                Some(self)
+            }
+        }
+
+        const ROOT: ComponentId = ComponentId(1);
+        const SCROLL: ComponentId = ComponentId(2);
+        const INNER: ComponentId = ComponentId(3);
+        const WRAP: ComponentId = ComponentId(4);
+        const RICH: ComponentId = ComponentId(5);
+        const FOOTNOTE_ROW: ComponentId = ComponentId(6);
+        const COPY_BTN: ComponentId = ComponentId(7);
+        const PRESERVE_BTN: ComponentId = ComponentId(8);
+        const EDITOR: ComponentId = ComponentId(9);
+
+        let rich = Content::new(
+            RICH,
+            RichContent::new(
+                "doc",
+                1,
+                RichDocument::from_markdown("Assistant answer text"),
+            )
+            .expect("rich content"),
+        );
+        let mut copy_btn = Button::new("Copy").with_help("Copy");
+        copy_btn.set_toolbar_icon_slot(true);
+        let mut preserve_btn = Button::new("Fork").with_help("Fork");
+        preserve_btn.set_toolbar_icon_slot(true);
+        let footnote = Content::new(
+            FOOTNOTE_ROW,
+            StackContent::horizontal(
+                4.0,
+                vec![
+                    Content::new(COPY_BTN, copy_btn),
+                    Content::new(PRESERVE_BTN, preserve_btn).preserving_focus(),
+                ],
+            ),
+        );
+        let mut items = vec![Content::new(
+            WRAP,
+            HoverRevealContent::new(rich, footnote, 2.0),
+        )];
+        for i in 0..30 {
+            items.push(Content::new(
+                ComponentId(100 + i),
+                crate::composition::TextContent::new(format!("Filler line {i}")),
+            ));
+        }
+        let scroll = Content::new(
+            SCROLL,
+            ScrollContent::new(
+                ScrollArea::default(),
+                Content::new(INNER, StackContent::vertical(6.0, items)),
+            )
+            .scrollbar(true),
+        );
+        let editor = Content::new(EDITOR, TextFieldContent::multiline("Composer", "draft"));
+        let root = Content::new(
+            ROOT,
+            StackContent::vertical(8.0, vec![scroll, editor]).with_flexible_child(SCROLL),
+        );
+
+        let mut host = ContentHost::with_actions(root).expect("host");
+        let mut text = FullDummyText;
+        let bounds = Rect::new(0.0, 0.0, 500.0, 300.0);
+        let render = |h: &mut ContentHost, t: &mut FullDummyText| {
+            let mut scene = Scene::new();
+            h.render(&mut scene, t, bounds, bounds, Theme::LIGHT.into())
+                .expect("render");
+        };
+        let click = |h: &mut ContentHost, target: ComponentId| {
+            let pt = h.get(target).unwrap().frame().center();
+            let _ = h.event(&ContentEvent::Pointer(PointerEvent {
+                position: pt,
+                phase: PointerPhase::Move,
+                button: None,
+                click_count: 0,
+                modifiers: Default::default(),
+            }));
+            assert!(
+                h.get(WRAP)
+                    .unwrap()
+                    .component::<HoverRevealContent>()
+                    .unwrap()
+                    .is_hovered(),
+                "HoverRevealContent must be hovered before clicking {target:?}"
+            );
+            let down = h.event(&ContentEvent::Pointer(PointerEvent {
+                position: pt,
+                phase: PointerPhase::Down,
+                button: Some(PointerButton::Primary),
+                click_count: 1,
+                modifiers: Default::default(),
+            }));
+            assert!(down.consumed, "PointerDown must be consumed by {target:?}");
+            let up = h.event(&ContentEvent::Pointer(PointerEvent {
+                position: pt,
+                phase: PointerPhase::Up,
+                button: Some(PointerButton::Primary),
+                click_count: 1,
+                modifiers: Default::default(),
+            }));
+            assert!(up.activated, "PointerUp must activate {target:?}");
+            assert!(
+                h.get(WRAP)
+                    .unwrap()
+                    .component::<HoverRevealContent>()
+                    .unwrap()
+                    .is_hovered(),
+                "HoverRevealContent must stay hovered after click on {target:?}"
+            );
+            h.drain_actions()
+        };
+
+        render(&mut host, &mut text);
+        // Ensure scrollbar is visible.
+        assert!(
+            host.get(SCROLL)
+                .unwrap()
+                .component::<ScrollContent>()
+                .unwrap()
+                .scroll
+                .scrollbar_visible(true)
+        );
+
+        // Case 1: focused == None
+        for btn in [COPY_BTN, PRESERVE_BTN] {
+            let actions = click(&mut host, btn);
+            assert_eq!(actions.len(), 1, "focused=None {btn:?}");
+            assert_eq!(actions[0].target, btn);
+            assert_eq!(actions[0].kind, ContentActionKind::Activate);
+            render(&mut host, &mut text);
+        }
+
+        // Case 2: focused == Some(EDITOR)
+        assert!(host.focus(Some(EDITOR), true));
+        render(&mut host, &mut text);
+        let actions = click(&mut host, PRESERVE_BTN);
+        assert_eq!(actions.len(), 1, "focused=EDITOR preserve button");
+        assert_eq!(actions[0].target, PRESERVE_BTN);
+        assert_eq!(
+            host.focused(),
+            Some(EDITOR),
+            "preserving_focus keeps editor focus"
+        );
+
+        let actions = click(&mut host, COPY_BTN);
+        assert_eq!(actions.len(), 1, "focused=EDITOR ordinary button");
+        assert_eq!(actions[0].target, COPY_BTN);
+
+        // Case 3: focused == Some(RICH)
+        assert!(host.focus(Some(RICH), true));
+        render(&mut host, &mut text);
+        for btn in [COPY_BTN, PRESERVE_BTN] {
+            let actions = click(&mut host, btn);
+            assert_eq!(actions.len(), 1, "focused=RICH {btn:?}");
+            assert_eq!(actions[0].target, btn);
+            render(&mut host, &mut text);
+        }
+    }
 }
