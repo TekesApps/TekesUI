@@ -684,6 +684,7 @@ impl ContentHost {
         }
         fn cancel(node: &mut Content) {
             node.pointer_hovered_subtree = false;
+            let _ = node.component.passive_hover_changed(false);
             node.component.event(&ContentEvent::Cancel);
             node.component
                 .event(&ContentEvent::PointerMove(Point::new(f32::MIN, f32::MIN)));
@@ -1109,6 +1110,7 @@ impl ContentHost {
         self.modal_focus_pending = false;
         fn cancel(c: &mut Content) {
             c.pointer_hovered_subtree = false;
+            let _ = c.component.passive_hover_changed(false);
             if let Some(popover) = c.component_mut::<PopoverContent>() {
                 popover.close(PopoverCloseReason::Cancelled);
             }
