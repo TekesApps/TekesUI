@@ -130,6 +130,7 @@ pub struct LocalContainer {
     pub(crate) header_id: Option<ComponentId>,
     pub(crate) header_regions: Vec<Rect>,
     pub(crate) header_frames: Option<[Rect; 2]>,
+    pub(crate) inherited_surface: Option<&'static str>,
     pub(crate) options: ContainerOptions,
 }
 impl std::fmt::Debug for LocalContainer {
@@ -169,12 +170,16 @@ impl LocalContainer {
             header_id: None,
             header_regions: Vec::new(),
             header_frames: None,
+            inherited_surface: None,
             options: ContainerOptions::default(),
         }
     }
     pub fn options(mut self, options: ContainerOptions) -> Self {
         self.options = options;
         self
+    }
+    pub(crate) fn set_inherited_surface(&mut self, surface: &'static str) {
+        self.inherited_surface = Some(surface);
     }
     /// Allow a [`crate::WindowHeaderContent`] in the original local tree to
     /// use the free title band when this is the visible presentation focus.
@@ -532,6 +537,9 @@ impl LocalContainer {
         let mut result = Ok(());
         self.source.with_host(&mut |h| {
             h.set_window_active(self.active);
+            if let Some(surface) = self.inherited_surface {
+                let _ = h.set_inherited_surface(surface);
+            }
             if let Some(id) = self.header_id {
                 let Some(wrapper) = h
                     .get(id)

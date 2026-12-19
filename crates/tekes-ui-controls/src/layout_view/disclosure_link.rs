@@ -235,6 +235,14 @@ impl ButtonRuntime {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum DisclosureHeaderStyle {
+    #[default]
+    Default,
+    SectionHeader,
+    GroupRow,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DisclosureInsets {
     pub(crate) scale: f32,
@@ -242,6 +250,7 @@ pub(crate) struct DisclosureInsets {
     pub(crate) icon_gap: f32,
     pub(crate) icon_side: f32,
     pub(crate) row_height: f32,
+    pub(crate) group_row_height: f32,
     pub(crate) section_inset: f32,
 }
 
@@ -336,16 +345,32 @@ impl DisclosureView {
             && !model.disabled
             && !self.runtime.button.state.loading
     }
-    pub(crate) fn content_inks(
+    pub(crate) fn content_inks_for_style(
         &self,
         palette: Palette,
         surface: &str,
+        style: DisclosureHeaderStyle,
     ) -> (tekes_ui_tokens::Rgba, tekes_ui_tokens::Rgba) {
+        if style == DisclosureHeaderStyle::SectionHeader && !self.runtime.button.state.disabled {
+            let usage = if self.runtime.button.state.hovered {
+                "content"
+            } else {
+                "selection"
+            };
+            if let Ok(colors) =
+                tekes_ui_tokens::surface_palette::resolve_surface(palette, surface, usage, "rest")
+            {
+                return (colors.text, colors.icon);
+            }
+        }
         let colors = self
             .runtime
             .button
             .surface_colors(palette, ButtonVariant::Quiet, surface);
         (colors.text, colors.icon)
+    }
+    pub(crate) fn is_hovered(&self) -> bool {
+        self.runtime.button.state.hovered
     }
     pub(crate) fn content_insets(text: &mut impl ButtonTextRenderer) -> DisclosureInsets {
         let scale = crate::button_typography_scale(text, proposal::TextRole::UiBody);
@@ -357,8 +382,10 @@ impl DisclosureView {
             icon_side: proposal::metric("size", "size-icon-standard").expect("Disclosure icon")
                 * scale,
             row_height: proposal::metric("size", "size-button-sm").expect("Disclosure row") * scale,
-            section_inset: proposal::metric("spacing", "space-loose")
-                .expect("Disclosure section inset"),
+            group_row_height: tekes_ui_tokens::ControlSize::RowHeight.value() * scale,
+            section_inset: proposal::metric("spacing", "space-relaxed")
+                .expect("Disclosure section inset")
+                * scale,
         }
     }
     /// Shared arranged/painted geometry for the original passive title slot.
@@ -367,21 +394,22 @@ impl DisclosureView {
         size: Size,
         frame: Rect,
         rtl: bool,
-        section_header: bool,
+        style: DisclosureHeaderStyle,
     ) -> (Rect, Rect) {
         let m = Self::content_insets(text);
-        let inset = if section_header {
+        let plain_header = style != DisclosureHeaderStyle::Default;
+        let inset = if plain_header {
             m.section_inset
         } else {
             m.inset
         };
         let width = (frame.size.width - inset * 2.).max(0.);
-        let side = if section_header {
+        let side = if plain_header {
             0.
         } else {
             m.icon_side.min(width).min(frame.size.height)
         };
-        let slot = if section_header {
+        let slot = if plain_header {
             0.
         } else {
             (side + m.icon_gap).min(width)
@@ -415,24 +443,48 @@ impl DisclosureView {
         clip: Rect,
         palette: Palette,
         rtl: bool,
-        section_header: bool,
+        style: DisclosureHeaderStyle,
     ) -> ButtonComponentLayout {
         self.sync_model(model);
         self.runtime.button.state.focused = self.runtime.focused && self.runtime.window_active;
-        let l = self.runtime.button.render_with_radius(
-            scene,
-            text,
-            "",
-            frame,
-            Some(clip),
-            palette,
-            ButtonVariant::Quiet,
-            ButtonSize::Body,
-            proposal::TextRole::UiBody,
-            ButtonTextAlign::Leading,
-            Some(proposal::metric("radius", "radius-row").expect("Disclosure radius token")),
-        );
-        let (content, icon) = Self::content_frames(text, size, frame, rtl, section_header);
+        let transparent_rest = self.runtime.button.surface().is_some();
+        self.runtime.button.set_transparent_rest(transparent_rest);
+        let row_radius = proposal::metric("radius", "radius-row").expect("Disclosure radius token");
+        let l = if style == DisclosureHeaderStyle::SectionHeader {
+            let context = text.motion_context();
+            self.runtime.button.render_with_motion_context(
+                scene,
+                text,
+                "",
+                frame,
+                Some(clip),
+                palette,
+                ButtonVariant::Quiet,
+                ButtonSize::Body,
+                proposal::TextRole::UiBody,
+                ButtonTextAlign::Leading,
+                context,
+                None,
+                Some(row_radius),
+                None,
+                true,
+            )
+        } else {
+            self.runtime.button.render_with_radius(
+                scene,
+                text,
+                "",
+                frame,
+                Some(clip),
+                palette,
+                ButtonVariant::Quiet,
+                ButtonSize::Body,
+                proposal::TextRole::UiBody,
+                ButtonTextAlign::Leading,
+                Some(row_radius),
+            )
+        };
+        let (content, icon) = Self::content_frames(text, size, frame, rtl, style);
         self.icon_frame = icon;
         self.runtime.layout = ButtonComponentLayout {
             frame: l.frame,
@@ -443,6 +495,31 @@ impl DisclosureView {
             self.runtime.cancel();
         }
         self.runtime.layout
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render_inline_indicator(
+        &mut self,
+        scene: &mut Scene,
+        renderer: &mut impl IconRenderer,
+        model: &Disclosure,
+        frame: Rect,
+        clip: Rect,
+        colors: (Palette, tekes_ui_tokens::Rgba),
+    ) {
+        self.icon.render_tinted(
+            scene,
+            renderer,
+            if model.open {
+                "tekes-expand"
+            } else {
+                "tekes-forward"
+            },
+            frame,
+            frame.size.width,
+            Some(clip),
+            colors.0,
+            colors.1,
+        );
     }
     pub(crate) fn render_content_indicator(
         &mut self,

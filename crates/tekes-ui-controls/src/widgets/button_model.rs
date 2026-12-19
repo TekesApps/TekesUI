@@ -660,7 +660,7 @@ impl ButtonModel {
             ))
     }
     #[allow(clippy::too_many_arguments)]
-    fn render_with_motion_context(
+    pub(crate) fn render_with_motion_context(
         &mut self,
         scene: &mut Scene,
         text: &mut impl ButtonTextRenderer,

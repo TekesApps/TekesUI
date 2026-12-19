@@ -558,11 +558,15 @@ impl ListView {
             .partition_point(|item| item.frame.max_y() <= own.min_y());
         let end = start
             + self.layout.items[start..].partition_point(|item| item.frame.min_y() < own.max_y());
+        let row_radius = tekes_ui_scene::CornerRadii::uniform(
+            proposal::metric("radius", "radius-row").expect("List row radius token"),
+        );
         scene.push_clip(own);
         for (offset, row) in self.layout.items[start..end].iter().enumerate() {
             let ordinal = start + offset;
             let button = &mut self.buttons[ordinal];
             button.set_selection_fill_only(self.navigation_selection_fill_only);
+            button.set_corner_radii(Some(row_radius));
             button.state = control_state(
                 model.selected == Some(row.id),
                 self.state.hovered == Some(row.id),
