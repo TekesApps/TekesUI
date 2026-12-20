@@ -125,6 +125,7 @@ pub(super) struct HelpState {
     request: Option<Request>,
     since: Option<Duration>,
     last_now: Option<Duration>,
+    last_shown_at: Option<Duration>,
     ready: bool,
     blocked: bool,
     view: TooltipView,
@@ -136,6 +137,7 @@ impl Default for HelpState {
             request: None,
             since: None,
             last_now: None,
+            last_shown_at: None,
             ready: false,
             blocked: false,
             view: Default::default(),
@@ -151,6 +153,7 @@ impl HelpState {
         self.blocked = true;
         self.ready = false;
         self.since = None;
+        self.last_shown_at = None;
         self.view.set_window_active(false);
     }
     fn arm(&mut self, request: Option<Request>) {
@@ -161,7 +164,10 @@ impl HelpState {
         {
             return;
         }
+        // Preserve warm-scrub continuity when moving directly across sibling owners.
+        let warm = self.last_shown_at;
         self.clear();
+        self.last_shown_at = warm;
         self.request = request;
     }
     pub(super) fn needs_frame(&self) -> bool {
@@ -432,16 +438,23 @@ impl ContentHost {
         };
         if self.help.last_now.is_some_and(|t| context.now < t) {
             self.help.since = None;
+            self.help.last_shown_at = None;
             self.help.ready = false;
             self.help.view = Default::default();
         }
         self.help.last_now = Some(context.now);
+        let warm_scrub = self
+            .help
+            .last_shown_at
+            .is_some_and(|shown| context.now.saturating_sub(shown).as_secs_f32() <= 0.30);
+        let effective_delay = if warm_scrub { delay.min(0.08) } else { delay };
         let start = *self.help.since.get_or_insert(context.now);
-        self.help.ready = context.now.saturating_sub(start).as_secs_f32() >= delay;
+        self.help.ready = context.now.saturating_sub(start).as_secs_f32() >= effective_delay;
         if !self.help.ready {
             text.request_animation_frame();
             return;
         }
+        self.help.last_shown_at = Some(context.now);
         // The caller's clip is the overlay viewport, not the anchor's layout
         // row. A toolbar may be one row inside a whole-window clip.
         let viewport = clip;

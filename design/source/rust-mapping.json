@@ -1307,6 +1307,14 @@
     "text-selection": {
       "default": "alpha-solid",
       "increased": "alpha-selection-ic"
+    },
+    "border-focused": {
+      "default": "alpha-focus-stroke",
+      "increased": "alpha-solid"
+    },
+    "focus-ring-halo": {
+      "default": "alpha-faint",
+      "increased": "alpha-none"
     }
   },
   "unmatched_text_roles": [

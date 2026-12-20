@@ -2235,11 +2235,21 @@ impl TextSurface {
                 if is_increased {
                     proposal::metric("stroke", "c-focus-width").expect("input focus width")
                 } else {
-                    crate::paint::FOCUS_STROKE_WIDTH
+                    crate::paint::focus_stroke_width()
                 }
             } else {
                 Stroke::Rule.value()
             };
+            if editing_focus && !is_increased && !self.error {
+                crate::paint::push_focus_halo(
+                    scene,
+                    self.outer,
+                    tekes_ui_scene::CornerRadii::uniform(radius),
+                    0.0,
+                    crate::paint::focus_halo_width(),
+                    crate::paint::focus_halo_ink(theme),
+                );
+            }
             scene.push_quad(
                 Quad::new(self.outer, fill)
                     .with_corner_radius(radius)
@@ -2460,12 +2470,20 @@ mod tests {
                             let editing_focus = focused && !disabled;
                             let is_increased =
                                 theme.contrast == tekes_ui_tokens::Contrast::Increased;
+                            let expect_halo = editing_focus && !is_increased && !error;
                             assert_eq!(
                                 quads.len(),
-                                1,
-                                "focused and unfocused fields render cleanly as a single quad without an outer halo"
+                                if expect_halo { 2 } else { 1 },
+                                "normal focused non-error fields emit an outer halo quad plus the field quad"
                             );
-                            let quad = quads[0];
+                            if expect_halo {
+                                let halo = quads[0];
+                                assert_eq!(halo.fill.a, 0.);
+                                assert_eq!(halo.rect, frame.inset(-crate::paint::focus_halo_width()));
+                                assert_eq!(halo.border_width, crate::paint::focus_halo_width());
+                                assert_eq!(halo.border_color, crate::paint::focus_halo_ink(theme.into()));
+                            }
+                            let quad = quads.last().unwrap();
                             assert_eq!(quad.rect, frame);
                             assert_eq!(
                                 quad.corner_radii,

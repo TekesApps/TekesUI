@@ -3069,6 +3069,118 @@
       "since": "0.5.7",
       "source": "this-proposal",
       "owner_role": "design-maintainer"
+    },
+    "opacity:p-opacity-0_28": {
+      "tier": "primitive",
+      "unit": "ratio",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "opacity:alpha-focus-stroke": {
+      "tier": "semantic",
+      "unit": "ratio",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:p-focus-ring-halo": {
+      "tier": "primitive",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "color:focus-ring-halo": {
+      "tier": "semantic",
+      "unit": "sRGB",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "stroke:p-stroke-2_5": {
+      "tier": "primitive",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "stroke:c-focus-stroke-width": {
+      "tier": "component",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "stroke:c-focus-halo-width": {
+      "tier": "component",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "size:size-nav-row-height": {
+      "tier": "semantic",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "size:size-nav-section-height": {
+      "tier": "semantic",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "spacing:space-nav-container-inset": {
+      "tier": "semantic",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "spacing:space-nav-row-inset": {
+      "tier": "semantic",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "spacing:space-nav-row-gap": {
+      "tier": "semantic",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "spacing:space-nav-group-gap": {
+      "tier": "semantic",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
+    "spacing:space-nav-indent-step": {
+      "tier": "semantic",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
     }
   }
 }

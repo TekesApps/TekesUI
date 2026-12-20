@@ -209,10 +209,10 @@
       },
       {
         "name": "p-border-focused",
-        "usage": "普通主题焦点接近必要边界的中性明度并保留小幅色差，兼容仅以颜色表达焦点的控件；高对比主题保留",
+        "usage": "普通主题 F1 柔和中性焦点内边（经 render_opacity alpha-focus-stroke 渲染）；高对比主题保留实心高对比",
         "value": {
-          "light": "#6B6B6B",
-          "dark": "#8B8B8B",
+          "light": "#000000",
+          "dark": "#FFFFFF",
           "light-ic": "#111111",
           "dark-ic": "#FFFFFF"
         }
@@ -1261,6 +1261,21 @@
         "name": "c-status-dot-label-failed",
         "usage": "Dot status badge label for Failed/Error state",
         "value": "{primary-text}"
+      },
+      {
+        "name": "p-focus-ring-halo",
+        "usage": "普通主题 F1 柔和中性焦点外晕圈基底色（经 render_opacity alpha-faint 渲染）；高对比主题透明",
+        "value": {
+          "light": "#000000",
+          "dark": "#FFFFFF",
+          "light-ic": "#000000",
+          "dark-ic": "#000000"
+        }
+      },
+      {
+        "name": "focus-ring-halo",
+        "usage": "统一中性焦点外晕圈语义角色；普通主题柔和羽化，高对比主题禁用",
+        "value": "{p-focus-ring-halo}"
       }
     ]
   },
@@ -1325,6 +1340,16 @@
         "name": "alpha-solid",
         "usage": "alpha-solid",
         "value": "{p-opacity-1}"
+      },
+      {
+        "name": "p-opacity-0_28",
+        "usage": "基础数值；只由语义 token 引用",
+        "value": 0.28
+      },
+      {
+        "name": "alpha-focus-stroke",
+        "usage": "普通主题中性焦点细边不透明度",
+        "value": "{p-opacity-0_28}"
       }
     ]
   },
@@ -1848,6 +1873,16 @@
         "name": "c-settings-content-max-width",
         "usage": "Settings form readable width; scales with body typography",
         "value": "{p-size-560}"
+      },
+      {
+        "name": "size-nav-row-height",
+        "usage": "导航列表 / 树 / 侧边栏分组行缺省最小高度（不随正文缩放盲目撑高空白）",
+        "value": "{p-size-28}"
+      },
+      {
+        "name": "size-nav-section-height",
+        "usage": "导航列表 / 侧边栏分组标题行缺省高度",
+        "value": "{p-size-24}"
       }
     ]
   },
@@ -2022,6 +2057,31 @@
         "name": "space-grouped-form-row-block",
         "usage": "Grouped form row vertical inset around its label/control; natural content height and the shared row minimum still apply",
         "value": "{space-relaxed}"
+      },
+      {
+        "name": "space-nav-container-inset",
+        "usage": "侧边栏 / 文件树 / 导航面板外层水平内边距（与行内 8pt 合计 16pt 原生 macOS 内容边缘）",
+        "value": "{space-regular}"
+      },
+      {
+        "name": "space-nav-row-inset",
+        "usage": "导航列表 / 树 / 披露分组行内水平内边距",
+        "value": "{space-regular}"
+      },
+      {
+        "name": "space-nav-row-gap",
+        "usage": "导航列表 / 树行间垂直间距",
+        "value": "{space-micro}"
+      },
+      {
+        "name": "space-nav-group-gap",
+        "usage": "侧边栏 / 分组导航列表组间垂直间距",
+        "value": "{space-snug}"
+      },
+      {
+        "name": "space-nav-indent-step",
+        "usage": "树形导航每级水平缩进步进",
+        "value": "{space-loose}"
       }
     ]
   },
@@ -2061,6 +2121,21 @@
         "name": "c-focus-width",
         "usage": "c-focus-width",
         "value": "{stroke-emphasis}"
+      },
+      {
+        "name": "p-stroke-2_5",
+        "usage": "基础数值；只由语义 token 引用",
+        "value": 2.5
+      },
+      {
+        "name": "c-focus-stroke-width",
+        "usage": "普通主题 F1 焦点细边宽度（IC 主题继续使用 c-focus-width=2pt）",
+        "value": "{p-stroke-1}"
+      },
+      {
+        "name": "c-focus-halo-width",
+        "usage": "普通主题 F1 焦点外晕圈宽度（IC 主题为 0）",
+        "value": "{p-stroke-2_5}"
       }
     ]
   },

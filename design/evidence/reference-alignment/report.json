@@ -1,7 +1,7 @@
 {
   "format": "tekesui-reference-alignment-report/1",
   "date": "2026-10-16",
-  "source_commit": "73c572f4a1593bff3ac932183a7d003b03543830",
+  "source_commit": "e4e9b0acf27d0218946a5d27bfa15ac29c34eb3a",
   "source_state": "working-tree; hashes identify audited inputs, not a clean commit",
   "inputs_sha256": {
     "design/behavior/reference-alignment.json": "b1449690ebcd239c3f3e57c0b3d5bedac6e137b7305e6556efb82578a74a315e",
@@ -20,17 +20,17 @@
     "design/brand/warm-stone.json": "39dd02e76b0617babeef0f89081ea94536f1d3b13466370978b5201f8c18df5c",
     "design/brand/warm-taupe.json": "e4ee17d8634f49c2e8f78c33df87d6048a604023e32d1e8eb98dabafb440cd10",
     "design/brand/wheat.json": "a998867d0ea6926465d7f82a3e0e03239ac358b93a76e5edadc51a8ad672b11a",
-    "design/gallery/brands.json": "2d5eaec4469bbaa7ac7ea7b1089af0e61e1b9179873eeb1245cf17c7412dfcbb",
+    "design/gallery/brands.json": "02f91357a0599f53359c590615c8b98c7034651621f1b363f5a592713e0d4728",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-blue.json": "e89eb95c16e4e2c964588b2a7eab7e24364e183b493cf3859f7bc7da7ab230bd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-clay.json": "c5a2160d582d90e0488810e66a6b7185c6bb3ff84876eed468c84a1d7e85ca52",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/registry/components.json": "07e807d924ea0109023be25224b48763b59eb81f98ac3552bac9750b0f3059cd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/registry/recipes.json": "7bd98d2b288e4ea41499234231b98ad7200cb1fc13c25b8bb8b84b5fb01a4476",
-    "design/source/base.tokens.json": "8a4278d604ec44eb49460eae073d5eb805733a8fba00ea989c17de4cdcee6d1e",
+    "design/source/base.tokens.json": "dd9dfb510523877f88acf0d52a51695751beea3c8f35518bdc93667fd7fdc880",
     "design/source/contrast-pairs.json": "bc993aa85becd40078092dd688f1376cd68611009ba4a4d1a14ee86287e6aa44",
     "design/source/layout.json": "9fb18acbbf001eb2b55f864b1710f619a14c31faaf313c75bd16e10e729f1bb5",
-    "design/source/token-metadata.json": "8de0c41deaf1a7d490397fa50cf21aebf500606c5271233f4a952f95c583ce78",
+    "design/source/token-metadata.json": "506c9daadb4a83a2a1f4d11c188a491142c0799f2d7db14c6d0bdd66928ed2e3",
     "design/source/tokens.schema.json": "629e8e76a0a7c1cfddae735c6af6806e846eb32026009a9c20e902b207346429",
-    "design/tokens.json": "a1e07bad4128a0fe9227031c486106c55eecb9563cb8b6e56eec620a4c582f84",
+    "design/tokens.json": "06da00df5eea51d50ead4ff63ff401a8d4cdb84568028a01631348e0928ad4f2",
     "docs/archive/design-logs/reference-alignment-20261016.md": "7d3da18b3656794b1025966ecd1a71dce943eca58aaa26e5bf6e567f14561cb8",
     "scripts/check-reference-alignment.py": "e2c7cab2392143136ec0b3a1df958b6bd09884aa596ce89d956d90a349b6125a",
     "scripts/tekesui_design/__init__.py": "d4f549768dce0cad51bdf939603ebf822990d35846044c6a65eb06fa1d626713",
@@ -120,7 +120,7 @@
       "contrast_failures": 0
     }
   ],
-  "brand_independent_role_count": 153,
+  "brand_independent_role_count": 155,
   "components": [
     {
       "id": "button",
@@ -3012,7 +3012,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -3022,7 +3022,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -3092,7 +3092,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -3102,7 +3102,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -3172,7 +3172,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -3182,7 +3182,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -3252,7 +3252,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -3262,7 +3262,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -3332,7 +3332,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -3342,7 +3342,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -3412,7 +3412,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -3422,7 +3422,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -5044,7 +5044,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -5054,7 +5054,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -5516,7 +5516,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -5526,7 +5526,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -5988,7 +5988,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -5998,7 +5998,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -6460,7 +6460,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -6470,7 +6470,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -6932,7 +6932,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -6942,7 +6942,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -7404,7 +7404,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -7414,7 +7414,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -7876,7 +7876,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -7886,7 +7886,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -8348,7 +8348,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -8358,7 +8358,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -13832,7 +13832,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -13842,7 +13842,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -13912,7 +13912,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -13922,7 +13922,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -13992,7 +13992,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -14002,7 +14002,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -14072,7 +14072,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -14082,7 +14082,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -14152,7 +14152,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -14162,7 +14162,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -14232,7 +14232,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -14242,7 +14242,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -15864,7 +15864,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -15874,7 +15874,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -16336,7 +16336,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -16346,7 +16346,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -16808,7 +16808,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -16818,7 +16818,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -17280,7 +17280,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -17290,7 +17290,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -17752,7 +17752,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -17762,7 +17762,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -18224,7 +18224,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -18234,7 +18234,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -18696,7 +18696,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -18706,7 +18706,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -19168,7 +19168,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -19178,7 +19178,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -24652,7 +24652,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -24662,7 +24662,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -24732,7 +24732,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -24742,7 +24742,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -24812,7 +24812,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -24822,7 +24822,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -24892,7 +24892,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -24902,7 +24902,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -24972,7 +24972,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -24982,7 +24982,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -25052,7 +25052,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -25062,7 +25062,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -26684,7 +26684,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -26694,7 +26694,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -27156,7 +27156,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -27166,7 +27166,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -27628,7 +27628,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -27638,7 +27638,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -28100,7 +28100,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -28110,7 +28110,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -28572,7 +28572,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -28582,7 +28582,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -29044,7 +29044,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -29054,7 +29054,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -29516,7 +29516,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -29526,7 +29526,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -29988,7 +29988,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -29998,7 +29998,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -35472,7 +35472,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -35482,7 +35482,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -35552,7 +35552,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -35562,7 +35562,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -35632,7 +35632,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -35642,7 +35642,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -35712,7 +35712,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -35722,7 +35722,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -35792,7 +35792,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -35802,7 +35802,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -35872,7 +35872,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -35882,7 +35882,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -37504,7 +37504,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -37514,7 +37514,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -37976,7 +37976,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -37986,7 +37986,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -38448,7 +38448,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -38458,7 +38458,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -38920,7 +38920,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -38930,7 +38930,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -39392,7 +39392,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -39402,7 +39402,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -39864,7 +39864,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -39874,7 +39874,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -40336,7 +40336,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -40346,7 +40346,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -40808,7 +40808,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -40818,7 +40818,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -46292,7 +46292,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -46302,7 +46302,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -46372,7 +46372,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -46382,7 +46382,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -46452,7 +46452,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -46462,7 +46462,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -46532,7 +46532,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -46542,7 +46542,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -46612,7 +46612,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -46622,7 +46622,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -46692,7 +46692,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -46702,7 +46702,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -48324,7 +48324,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -48334,7 +48334,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -48796,7 +48796,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -48806,7 +48806,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -49268,7 +49268,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -49278,7 +49278,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -49740,7 +49740,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -49750,7 +49750,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -50212,7 +50212,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -50222,7 +50222,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -50684,7 +50684,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -50694,7 +50694,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -51156,7 +51156,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -51166,7 +51166,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -51628,7 +51628,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -51638,7 +51638,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -57112,7 +57112,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -57122,7 +57122,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -57192,7 +57192,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -57202,7 +57202,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -57272,7 +57272,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -57282,7 +57282,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -57352,7 +57352,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -57362,7 +57362,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -57432,7 +57432,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -57442,7 +57442,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -57512,7 +57512,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -57522,7 +57522,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -59144,7 +59144,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -59154,7 +59154,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -59616,7 +59616,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -59626,7 +59626,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -60088,7 +60088,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -60098,7 +60098,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -60560,7 +60560,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -60570,7 +60570,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -61032,7 +61032,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -61042,7 +61042,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -61504,7 +61504,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -61514,7 +61514,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -61976,7 +61976,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -61986,7 +61986,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -62448,7 +62448,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -62458,7 +62458,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -67932,7 +67932,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -67942,7 +67942,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -68012,7 +68012,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -68022,7 +68022,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -68092,7 +68092,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -68102,7 +68102,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -68172,7 +68172,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -68182,7 +68182,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -68252,7 +68252,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -68262,7 +68262,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -68332,7 +68332,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -68342,7 +68342,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -69964,7 +69964,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -69974,7 +69974,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -70436,7 +70436,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -70446,7 +70446,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -70908,7 +70908,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -70918,7 +70918,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -71380,7 +71380,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -71390,7 +71390,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -71852,7 +71852,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -71862,7 +71862,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -72324,7 +72324,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -72334,7 +72334,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -72796,7 +72796,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -72806,7 +72806,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -73268,7 +73268,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -73278,7 +73278,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -78752,7 +78752,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -78762,7 +78762,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -78832,7 +78832,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -78842,7 +78842,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -78912,7 +78912,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -78922,7 +78922,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -78992,7 +78992,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -79002,7 +79002,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -79072,7 +79072,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -79082,7 +79082,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -79152,7 +79152,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -79162,7 +79162,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -80784,7 +80784,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -80794,7 +80794,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -81256,7 +81256,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -81266,7 +81266,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -81728,7 +81728,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -81738,7 +81738,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -82200,7 +82200,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -82210,7 +82210,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -82672,7 +82672,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -82682,7 +82682,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -83144,7 +83144,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -83154,7 +83154,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -83616,7 +83616,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -83626,7 +83626,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -84088,7 +84088,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -84098,7 +84098,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -89572,7 +89572,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -89582,7 +89582,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -89652,7 +89652,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -89662,7 +89662,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -89732,7 +89732,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -89742,7 +89742,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -89812,7 +89812,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -89822,7 +89822,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -89892,7 +89892,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -89902,7 +89902,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -89972,7 +89972,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -89982,7 +89982,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -91604,7 +91604,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -91614,7 +91614,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -92076,7 +92076,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -92086,7 +92086,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -92548,7 +92548,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -92558,7 +92558,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -93020,7 +93020,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -93030,7 +93030,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -93492,7 +93492,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -93502,7 +93502,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -93964,7 +93964,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -93974,7 +93974,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -94436,7 +94436,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -94446,7 +94446,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -94908,7 +94908,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -94918,7 +94918,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -100392,7 +100392,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -100402,7 +100402,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -100472,7 +100472,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -100482,7 +100482,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -100552,7 +100552,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -100562,7 +100562,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -100632,7 +100632,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -100642,7 +100642,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -100712,7 +100712,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -100722,7 +100722,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -100792,7 +100792,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -100802,7 +100802,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -102424,7 +102424,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -102434,7 +102434,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -102896,7 +102896,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -102906,7 +102906,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -103368,7 +103368,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -103378,7 +103378,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -103840,7 +103840,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -103850,7 +103850,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -104312,7 +104312,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -104322,7 +104322,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -104784,7 +104784,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -104794,7 +104794,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -105256,7 +105256,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -105266,7 +105266,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -105728,7 +105728,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -105738,7 +105738,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -111212,7 +111212,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -111222,7 +111222,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -111292,7 +111292,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -111302,7 +111302,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -111372,7 +111372,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -111382,7 +111382,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -111452,7 +111452,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -111462,7 +111462,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -111532,7 +111532,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -111542,7 +111542,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -111612,7 +111612,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -111622,7 +111622,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -113244,7 +113244,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -113254,7 +113254,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -113716,7 +113716,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -113726,7 +113726,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -114188,7 +114188,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -114198,7 +114198,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -114660,7 +114660,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -114670,7 +114670,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -115132,7 +115132,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -115142,7 +115142,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -115604,7 +115604,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -115614,7 +115614,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -116076,7 +116076,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -116086,7 +116086,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -116548,7 +116548,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -116558,7 +116558,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -122032,7 +122032,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -122042,7 +122042,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -122112,7 +122112,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -122122,7 +122122,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -122192,7 +122192,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -122202,7 +122202,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -122272,7 +122272,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -122282,7 +122282,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -122352,7 +122352,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -122362,7 +122362,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -122432,7 +122432,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -122442,7 +122442,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -124064,7 +124064,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -124074,7 +124074,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -124536,7 +124536,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -124546,7 +124546,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -125008,7 +125008,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -125018,7 +125018,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -125480,7 +125480,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -125490,7 +125490,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -125952,7 +125952,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -125962,7 +125962,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -126424,7 +126424,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -126434,7 +126434,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -126896,7 +126896,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -126906,7 +126906,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -127368,7 +127368,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -127378,7 +127378,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -132852,7 +132852,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -132862,7 +132862,7 @@
       "foreground": "border-focused",
       "background": "input-surface",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -132932,7 +132932,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -132942,7 +132942,7 @@
       "foreground": "border-focused",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -133012,7 +133012,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.389476581540341,
+      "ratio": 17.296931444322023,
       "minimum": 3,
       "status": "pass"
     },
@@ -133022,7 +133022,7 @@
       "foreground": "border-focused",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 4.499005292888327,
+      "ratio": 15.328417894601541,
       "minimum": 3,
       "status": "pass"
     },
@@ -133092,7 +133092,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 4.037026060807155,
+      "ratio": 15.908084190807749,
       "minimum": 3,
       "status": "pass"
     },
@@ -133102,7 +133102,7 @@
       "foreground": "border-focused",
       "background": "button-pressed",
       "overlay": null,
-      "ratio": 3.985764343745002,
+      "ratio": 13.579770974464187,
       "minimum": 3,
       "status": "pass"
     },
@@ -133172,7 +133172,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.666716641813157,
+      "ratio": 14.44886313915375,
       "minimum": 3,
       "status": "pass"
     },
@@ -133182,7 +133182,7 @@
       "foreground": "border-focused",
       "background": "row-selection",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },
@@ -133252,7 +133252,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5247897121846297,
+      "ratio": 13.889593639411643,
       "minimum": 3,
       "status": "pass"
     },
@@ -133262,7 +133262,7 @@
       "foreground": "border-focused",
       "background": "row-selection-hover",
       "overlay": null,
-      "ratio": 3.5468385574883796,
+      "ratio": 12.08432088306438,
       "minimum": 3,
       "status": "pass"
     },
@@ -134884,7 +134884,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 4.8027329932317615,
+      "ratio": 18.925387067485325,
       "minimum": 3,
       "status": "pass"
     },
@@ -134894,7 +134894,7 @@
       "foreground": "border-focused",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.359792016844953,
+      "ratio": 18.26117697443392,
       "minimum": 3,
       "status": "pass"
     },
@@ -135356,7 +135356,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 4.888149081666192,
+      "ratio": 19.261973035868383,
       "minimum": 3,
       "status": "pass"
     },
@@ -135366,7 +135366,7 @@
       "foreground": "border-focused",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.055485198050951,
+      "ratio": 17.224382887077635,
       "minimum": 3,
       "status": "pass"
     },
@@ -135828,7 +135828,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.105757041305578,
+      "ratio": 20.119467064985724,
       "minimum": 3,
       "status": "pass"
     },
@@ -135838,7 +135838,7 @@
       "foreground": "border-focused",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 4.66969942106863,
+      "ratio": 15.909984431773273,
       "minimum": 3,
       "status": "pass"
     },
@@ -136300,7 +136300,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -136310,7 +136310,7 @@
       "foreground": "border-focused",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 4.32725547988567,
+      "ratio": 14.743254567235402,
       "minimum": 3,
       "status": "pass"
     },
@@ -136772,7 +136772,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -136782,7 +136782,7 @@
       "foreground": "border-focused",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.042207683222002,
+      "ratio": 13.772077281869057,
       "minimum": 3,
       "status": "pass"
     },
@@ -137244,7 +137244,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.6763432065888395,
+      "ratio": 18.427342383975944,
       "minimum": 3,
       "status": "pass"
     },
@@ -137254,7 +137254,7 @@
       "foreground": "border-focused",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 4.7261136931116425,
+      "ratio": 16.102191704447957,
       "minimum": 3,
       "status": "pass"
     },
@@ -137716,7 +137716,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.152476770302722,
+      "ratio": 16.36302294495014,
       "minimum": 3,
       "status": "pass"
     },
@@ -137726,7 +137726,7 @@
       "foreground": "border-focused",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 5.311373557108819,
+      "ratio": 18.096211979655724,
       "minimum": 3,
       "status": "pass"
     },
@@ -138188,7 +138188,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 5.32921162976606,
+      "ratio": 21.0,
       "minimum": 3,
       "status": "pass"
     },
@@ -138198,7 +138198,7 @@
       "foreground": "border-focused",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 3.8182344683630243,
+      "ratio": 13.008985262399184,
       "minimum": 3,
       "status": "pass"
     },

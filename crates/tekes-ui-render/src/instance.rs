@@ -23,6 +23,9 @@ pub(crate) struct QuadInstance {
     pub shadow_params: [f32; 4],
     /// Exact integer identity/inner-empty flag for the analytic clip path.
     pub clip_meta: [u32; 4],
+    /// Vertical linear gradient bottom edge color (non-premultiplied sRGB RGBA).
+    /// Equals `fill` for solid quads.
+    pub fill_bottom: [f32; 4],
 }
 
 impl QuadInstance {
@@ -46,6 +49,7 @@ impl QuadInstance {
             shadow_color: [0.0; 4],
             shadow_params: [0.0; 4],
             clip_meta: [0; 4],
+            fill_bottom: c(q.fill_bottom.unwrap_or(q.fill)),
         }
     }
 
@@ -67,6 +71,7 @@ impl QuadInstance {
             params: [0.0; 4],
             shadow_color: [color.r, color.g, color.b, color.a],
             clip_meta: [0; 4],
+            fill_bottom: [0.0; 4],
             shadow_params: [
                 finite(shadow.offset.x),
                 finite(shadow.offset.y),
@@ -107,8 +112,8 @@ mod tests {
     use tekes_ui_tokens::Rgba;
 
     #[test]
-    fn instance_is_128_bytes() {
-        assert_eq!(size_of::<QuadInstance>(), 128);
+    fn instance_is_144_bytes() {
+        assert_eq!(size_of::<QuadInstance>(), 144);
     }
 
     #[test]
@@ -189,5 +194,19 @@ mod tests {
 
         let squircle = base.with_corner_curve(CornerCurve::Continuous);
         assert_eq!(QuadInstance::from_quad(&squircle).params[1], 1.0);
+    }
+
+    #[test]
+    fn vertical_gradient_populates_fill_bottom() {
+        let top = Rgba::new(0.1, 0.2, 0.3, 0.0);
+        let bottom = Rgba::new(0.4, 0.5, 0.6, 0.9);
+        let solid = Quad::new(Rect::new(0.0, 0.0, 10.0, 20.0), top);
+        let solid_inst = QuadInstance::from_quad(&solid);
+        assert_eq!(solid_inst.fill_bottom, solid_inst.fill);
+
+        let grad = solid.with_vertical_gradient(bottom);
+        let grad_inst = QuadInstance::from_quad(&grad);
+        assert_eq!(grad_inst.fill, [0.1, 0.2, 0.3, 0.0]);
+        assert_eq!(grad_inst.fill_bottom, [0.4, 0.5, 0.6, 0.9]);
     }
 }

@@ -662,7 +662,7 @@ fn issue_526_embedded_content_delegated_focus_and_standalone_concentric_focus() 
         let expected_outset = if theme.contrast == Contrast::Increased {
             4.0
         } else {
-            1.5
+            1.0
         };
         let focus_quads: Vec<_> = scene
             .primitives()
@@ -733,7 +733,7 @@ fn issue_526_embedded_content_delegated_focus_and_standalone_concentric_focus() 
         let expected_outset = if theme.contrast == Contrast::Increased {
             4.0
         } else {
-            1.5
+            1.0
         };
         let ring = scene
             .primitives()
@@ -805,22 +805,33 @@ fn issue_526_input_resting_border_rebalance_and_accent_focus_halo_vs_ic() {
             })
             .collect();
 
-        assert_eq!(
-            quads.len(),
-            1,
-            "focused field renders cleanly as a single quad"
-        );
         if theme.contrast == Contrast::Increased {
+            assert_eq!(
+                quads.len(),
+                1,
+                "IC focused field renders as a single crisp opaque quad"
+            );
             assert_eq!(quads[0].border_width, 2.0);
             assert_eq!(
                 quads[0].border_color,
                 palette.color("border-focused").unwrap()
             );
         } else {
+            let stroke_w = proposal::metric("stroke", "c-focus-stroke-width").unwrap();
+            let halo_w = proposal::metric("stroke", "c-focus-halo-width").unwrap();
             let focus_ink = palette.color("border-focused").unwrap();
-            assert_eq!(quads[0].rect, frame);
-            assert_eq!(quads[0].border_width, 1.5);
-            assert_eq!(quads[0].border_color, focus_ink);
+            let halo_ink = palette.color("focus-ring-halo").unwrap();
+            assert_eq!(
+                quads.len(),
+                2,
+                "F1 focused field renders soft cushion halo behind crisp neutral stroke"
+            );
+            assert_eq!(quads[0].rect, frame.inset(-halo_w));
+            assert_eq!(quads[0].border_width, halo_w);
+            assert_eq!(quads[0].border_color, halo_ink);
+            assert_eq!(quads[1].rect, frame);
+            assert_eq!(quads[1].border_width, stroke_w);
+            assert_eq!(quads[1].border_color, focus_ink);
         }
     }
 }

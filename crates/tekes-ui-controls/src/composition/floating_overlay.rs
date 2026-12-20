@@ -14,10 +14,12 @@ pub enum OverlayAnchor {
     TopLeading,
     TopCenter,
     TopTrailing,
+    TopFill,
     BottomLeading,
     #[default]
     BottomCenter,
     BottomTrailing,
+    BottomFill,
 }
 
 /// Two-slot container: `children[0]` occupies the full bounds, while `children[1]`
@@ -71,24 +73,32 @@ impl FloatingOverlayContent {
     fn compute_overlay_rect(&self, frame: Rect, measured: Size) -> Rect {
         let avail_w = (frame.size.width - self.insets.left - self.insets.right).max(0.0);
         let avail_h = (frame.size.height - self.insets.top - self.insets.bottom).max(0.0);
-        let w = measured.width.max(0.0).min(avail_w);
+        let w = match self.anchor {
+            OverlayAnchor::TopFill | OverlayAnchor::BottomFill => avail_w,
+            _ => measured.width.max(0.0).min(avail_w),
+        };
         let h = measured.height.max(0.0).min(avail_h);
         let inner_x = frame.min_x() + self.insets.left;
         let inner_y = frame.min_y() + self.insets.top;
         let x = match self.anchor {
-            OverlayAnchor::TopLeading | OverlayAnchor::BottomLeading => inner_x,
+            OverlayAnchor::TopLeading
+            | OverlayAnchor::BottomLeading
+            | OverlayAnchor::TopFill
+            | OverlayAnchor::BottomFill => inner_x,
             OverlayAnchor::TopCenter | OverlayAnchor::BottomCenter => {
                 inner_x + ((avail_w - w) * 0.5).floor().max(0.0)
             }
             OverlayAnchor::TopTrailing | OverlayAnchor::BottomTrailing => inner_x + (avail_w - w),
         };
         let y = match self.anchor {
-            OverlayAnchor::TopLeading | OverlayAnchor::TopCenter | OverlayAnchor::TopTrailing => {
-                inner_y
-            }
+            OverlayAnchor::TopLeading
+            | OverlayAnchor::TopCenter
+            | OverlayAnchor::TopTrailing
+            | OverlayAnchor::TopFill => inner_y,
             OverlayAnchor::BottomLeading
             | OverlayAnchor::BottomCenter
-            | OverlayAnchor::BottomTrailing => inner_y + (avail_h - h),
+            | OverlayAnchor::BottomTrailing
+            | OverlayAnchor::BottomFill => inner_y + (avail_h - h),
         };
         Rect::new(x, y, w, h)
     }
@@ -178,6 +188,137 @@ impl Component for FloatingOverlayContent {
         _clip: Rect,
         _theme: ContentTheme,
     ) {
+    }
+}
+
+/// Passive backdrop container that paints a vertical linear gradient fade using the
+/// resolved inherited surface ground color (for example, fading scrolled content
+/// smoothly behind a floating composer bar).
+///
+/// The gradient spans the top `fade_height` points from `top_alpha` to `bottom_alpha`;
+/// any remaining height below `fade_height` is filled uniformly with `bottom_alpha`.
+/// All pointer events pass straight through to siblings/base layers.
+#[derive(Debug)]
+pub struct GradientFadeContent {
+    children: Vec<Content>,
+    fade_height: f32,
+    top_alpha: f32,
+    bottom_alpha: f32,
+}
+
+impl GradientFadeContent {
+    /// Wrap `child` in a passive vertical gradient backdrop using the inherited surface ground.
+    pub fn new(child: Content, fade_height: f32, top_alpha: f32, bottom_alpha: f32) -> Self {
+        let clamp01 = |v: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+        Self {
+            children: vec![child],
+            fade_height: if fade_height.is_finite() {
+                fade_height.max(0.0)
+            } else {
+                0.0
+            },
+            top_alpha: clamp01(top_alpha),
+            bottom_alpha: clamp01(bottom_alpha),
+        }
+    }
+}
+
+impl Component for GradientFadeContent {
+    fn has_stable_hooks(&self) -> bool {
+        true
+    }
+
+    fn supports_prepared_lifecycle(&self) -> bool {
+        true
+    }
+
+    fn fixed_slots(&self) -> bool {
+        true
+    }
+
+    fn ignores_pointer_actions(&self) -> bool {
+        true
+    }
+
+    fn forwards_unhandled_scroll_to_siblings(&self) -> bool {
+        true
+    }
+
+    fn curve_subtree_capability(&self) -> CurveSubtreeCapability {
+        CurveSubtreeCapability::Recursive
+    }
+
+    fn validate(&self) -> Result<(), super::CompositionError> {
+        if self.children.len() != 1 {
+            Err(super::CompositionError::InvalidSlotCount)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn children(&self) -> &[Content] {
+        &self.children
+    }
+
+    fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
+        Some(&mut self.children)
+    }
+
+    fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
+        self.children[0].measure(text, available)
+    }
+
+    fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
+        self.children[0].arrange(text, frame, clip);
+    }
+
+    fn paint(
+        &mut self,
+        scene: &mut tekes_ui_scene::Scene,
+        _text: &mut dyn ButtonTextRenderer,
+        frame: Rect,
+        clip: Rect,
+        theme: ContentTheme,
+    ) {
+        if frame.size.width <= 0.0 || frame.size.height <= 0.0 {
+            return;
+        }
+        let Some(visible) = frame.intersection(&clip) else {
+            return;
+        };
+        let ground = tekes_ui_tokens::surface_palette::resolve_surface(
+            theme.palette,
+            theme.surface(),
+            "ground",
+            "rest",
+        )
+        .ok()
+        .map(|c| c.background)
+        .or_else(|| theme.palette.color("document-canvas"))
+        .unwrap_or_else(|| tekes_ui_tokens::Rgba::new(1.0, 1.0, 1.0, 1.0));
+        let fade_h = self.fade_height.min(frame.size.height);
+        scene.push_clip(visible);
+        if fade_h > 0.0 {
+            let fade_rect = Rect::new(frame.min_x(), frame.min_y(), frame.size.width, fade_h);
+            scene.push_quad(
+                tekes_ui_scene::Quad::new(fade_rect, ground.with_alpha(self.top_alpha))
+                    .with_vertical_gradient(ground.with_alpha(self.bottom_alpha)),
+            );
+        }
+        let solid_h = frame.size.height - fade_h;
+        if solid_h > 0.0 && self.bottom_alpha > 0.0 {
+            let solid_rect = Rect::new(
+                frame.min_x(),
+                frame.min_y() + fade_h,
+                frame.size.width,
+                solid_h,
+            );
+            scene.push_quad(tekes_ui_scene::Quad::new(
+                solid_rect,
+                ground.with_alpha(self.bottom_alpha),
+            ));
+        }
+        scene.pop_clip();
     }
 }
 
@@ -372,5 +513,39 @@ mod tests {
         assert_eq!(actions.len(), 1);
         assert_eq!(actions[0].target, BTN_ID);
         assert_eq!(actions[0].kind, ContentActionKind::Activate);
+    }
+
+    #[test]
+    fn bottom_fill_and_gradient_fade_span_full_width_and_emit_vertical_gradient() {
+        const ROOT: ComponentId = ComponentId(1);
+        const BASE: ComponentId = ComponentId(2);
+        const FADE: ComponentId = ComponentId(3);
+        const CHILD: ComponentId = ComponentId(4);
+
+        let base = Content::new(BASE, TextContent::new("Base content"));
+        let child = Content::new(CHILD, TextContent::new("Floating bar"));
+        let overlay = Content::new(FADE, GradientFadeContent::new(child, 28.0, 0.0, 0.94));
+        let root = Content::new(
+            ROOT,
+            FloatingOverlayContent::new(base, overlay, OverlayAnchor::BottomFill, Insets::ZERO),
+        );
+        let mut host = ContentHost::new(root).expect("host");
+        let mut text = DummyText;
+        let bounds = Rect::new(0.0, 0.0, 320.0, 200.0);
+        let mut scene = Scene::new();
+        host.render(&mut scene, &mut text, bounds, bounds, Theme::LIGHT.into())
+            .unwrap();
+        let fade_frame = host.get(FADE).unwrap().frame();
+        assert_eq!(fade_frame.size.width, bounds.size.width);
+        assert_eq!(fade_frame.max_y(), bounds.max_y());
+        assert!(
+            scene.primitives().iter().any(|p| matches!(
+                p,
+                tekes_ui_scene::Primitive::Quad(q)
+                    if q.fill.a == 0.0
+                        && q.fill_bottom.is_some_and(|b| (b.a - 0.94).abs() < 0.001)
+            )),
+            "GradientFadeContent must emit a vertical gradient quad"
+        );
     }
 }
