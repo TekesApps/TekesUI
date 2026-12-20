@@ -1886,7 +1886,21 @@ impl Component for MenuContent {
         self.trigger.focus_decoration_above_siblings()
     }
     fn help(&self) -> Option<(&str, u64)> {
-        self.trigger.help()
+        if let Some(help) = self.trigger.help() {
+            return Some(help);
+        }
+        let has_trigger_content = self
+            .menu
+            .content_state
+            .as_ref()
+            .is_some_and(|s| !s.trigger_content.is_empty());
+        if (self.trigger.is_toolbar_icon_slot() || has_trigger_content)
+            && !self.trigger.label.trim().is_empty()
+        {
+            Some((self.trigger.label.as_str(), 0))
+        } else {
+            None
+        }
     }
     fn requires_icon_services(&self) -> bool {
         self.trigger.requires_icon_services()

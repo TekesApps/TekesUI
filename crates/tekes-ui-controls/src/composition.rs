@@ -84,7 +84,7 @@ pub use notice::{BannerContent, ToastContent};
 mod empty_state;
 pub use empty_state::EmptyStateContent;
 mod floating_overlay;
-pub use floating_overlay::{FloatingOverlayContent, OverlayAnchor};
+pub use floating_overlay::{FloatingOverlayContent, GradientFadeContent, OverlayAnchor};
 mod hover_reveal;
 pub use hover_reveal::HoverRevealContent;
 mod action_preparation;

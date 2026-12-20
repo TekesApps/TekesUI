@@ -472,8 +472,18 @@ pub(crate) fn decorative_border(theme: impl Into<Palette>, backing_scale: f32) -
     };
     (width, color(theme, "separator"))
 }
-pub(crate) const FOCUS_STROKE_WIDTH: f32 = 1.5;
-pub(crate) const FOCUS_OUTSET: f32 = 1.5;
+pub(crate) const FOCUS_STROKE_WIDTH: f32 = 1.0;
+pub(crate) const FOCUS_OUTSET: f32 = 1.0;
+
+/// Normal-theme focus inner stroke width read from `c-focus-stroke-width` (default 1.0pt).
+pub(crate) fn focus_stroke_width() -> f32 {
+    proposal::metric("stroke", "c-focus-stroke-width").unwrap_or(FOCUS_STROKE_WIDTH)
+}
+
+/// Normal-theme focus outer soft cushion halo width read from `c-focus-halo-width` (default 2.5pt).
+pub(crate) fn focus_halo_width() -> f32 {
+    proposal::metric("stroke", "c-focus-halo-width").unwrap_or(2.5)
+}
 
 /// Primary focus stroke color for the current theme: neutral `border-focused`
 /// across ordinary and increased-contrast themes.
@@ -481,12 +491,50 @@ pub(crate) fn focus_ring_ink(palette: Palette) -> Rgba {
     color(palette, "border-focused")
 }
 
+/// Outer soft cushion halo color for normal themes (`focus-ring-halo`).
+/// Returns fully transparent when the token is absent or zero-alpha (e.g. `*-ic`).
+pub(crate) fn focus_halo_ink(palette: Palette) -> Rgba {
+    palette
+        .color("focus-ring-halo")
+        .or_else(|| proposal::render_color("focus-ring-halo", palette.theme))
+        .unwrap_or(Rgba::new(0., 0., 0., 0.))
+}
+
+/// Push the optional soft outer cushion halo quad outside `rect.inset(-inner_outset)`
+/// (no-op when width or alpha is 0).
+pub(crate) fn push_focus_halo(
+    scene: &mut Scene,
+    rect: Rect,
+    radii: CornerRadii,
+    inner_outset: f32,
+    halo_w: f32,
+    halo_ink: Rgba,
+) {
+    if halo_w <= 0.0 || halo_ink.a <= 0.0 {
+        return;
+    }
+    let total = inner_outset + halo_w;
+    let expand = |r: f32| if r > 0.0 { r + total } else { 0.0 };
+    let halo_radii = CornerRadii {
+        top_left: expand(radii.top_left),
+        top_right: expand(radii.top_right),
+        bottom_right: expand(radii.bottom_right),
+        bottom_left: expand(radii.bottom_left),
+    };
+    scene.push_quad(
+        Quad::new(rect.inset(-total), Rgba::new(0., 0., 0., 0.))
+            .with_corner_radii(halo_radii)
+            .with_border(halo_w, halo_ink),
+    );
+}
+
 /// Independent keyboard/editing focus ring.
-/// - When `palette.focus_ring_visible()` is `false`: no focus border is drawn.
-/// - In normal light/dark themes: paints a single crisp 1.5pt neutral stroke (`border-focused`)
-///   tightly surrounding the control at `rect.inset(-1.5)`.
+/// - When `palette.focus_ring_visible()` is `false`: no focus border or halo is drawn.
+/// - In normal light/dark themes (F1): paints a crisp translucent `c-focus-stroke-width` (1pt)
+///   neutral stroke (`border-focused`) at `rect.inset(-1.0)` plus an outer soft
+///   `c-focus-halo-width` (2.5pt) halo (`focus-ring-halo`) at `rect.inset(-3.5)`.
 /// - In increased-contrast themes (`*-ic`): paints the strict 2pt opaque `border-focused`
-///   ring at `rect.inset(-4.0)`.
+///   ring at `rect.inset(-4.0)` with no halo.
 ///
 /// Hosts keep their ancestor viewport clip; this never changes layout or hit targets.
 pub(crate) fn focus_ring(scene: &mut Scene, rect: Rect, theme: impl Into<Palette>, radius: f32) {
@@ -506,22 +554,32 @@ pub(crate) fn focus_ring_for_palette(
     if palette.theme.contrast == tekes_ui_tokens::Contrast::Increased {
         focus_ring_with_radii(scene, rect, ink, radii);
     } else {
+        push_focus_halo(
+            scene,
+            rect,
+            radii,
+            FOCUS_OUTSET,
+            focus_halo_width(),
+            focus_halo_ink(palette),
+        );
         focus_crisp_with_radii(scene, rect, ink, radii);
     }
 }
 
 pub(crate) fn focus_crisp_with_radii(scene: &mut Scene, rect: Rect, ink: Rgba, radii: CornerRadii) {
+    let outset = FOCUS_OUTSET;
+    let stroke_w = focus_stroke_width();
     let expand = |r: f32, outset: f32| if r > 0.0 { r + outset } else { 0.0 };
     let ring_radii = CornerRadii {
-        top_left: expand(radii.top_left, FOCUS_OUTSET),
-        top_right: expand(radii.top_right, FOCUS_OUTSET),
-        bottom_right: expand(radii.bottom_right, FOCUS_OUTSET),
-        bottom_left: expand(radii.bottom_left, FOCUS_OUTSET),
+        top_left: expand(radii.top_left, outset),
+        top_right: expand(radii.top_right, outset),
+        bottom_right: expand(radii.bottom_right, outset),
+        bottom_left: expand(radii.bottom_left, outset),
     };
     scene.push_quad(
-        Quad::new(rect.inset(-FOCUS_OUTSET), Rgba::new(0., 0., 0., 0.))
+        Quad::new(rect.inset(-outset), Rgba::new(0., 0., 0., 0.))
             .with_corner_radii(ring_radii)
-            .with_border(FOCUS_STROKE_WIDTH, ink),
+            .with_border(stroke_w, ink),
     );
 }
 
@@ -1865,12 +1923,17 @@ mod focus_tests {
                         assert_eq!(frame.min_x() - (ring.rect.min_x() + ring.border_width), 2.);
                         assert_eq!(ring.border_color, color(palette, "border-focused"));
                     } else {
-                        assert_eq!(quads.len(), 2);
-                        let crisp = quads[1];
+                        assert_eq!(quads.len(), 3);
+                        let halo = quads[1];
+                        let crisp = quads[2];
                         let focus_ink = color(palette, "border-focused");
+                        assert_eq!(halo.fill.a, 0.);
+                        assert_eq!(halo.rect, frame.inset(-(FOCUS_OUTSET + focus_halo_width())));
+                        assert_eq!(halo.border_width, focus_halo_width());
+                        assert_eq!(halo.border_color, focus_halo_ink(palette));
                         assert_eq!(crisp.fill.a, 0.);
                         assert_eq!(crisp.rect, frame.inset(-FOCUS_OUTSET));
-                        assert_eq!(crisp.border_width, FOCUS_STROKE_WIDTH);
+                        assert_eq!(crisp.border_width, focus_stroke_width());
                         assert_eq!(crisp.border_color, focus_ink);
                     }
                 }
@@ -1928,7 +1991,15 @@ mod focus_tests {
                     } else {
                         assert_eq!(q.border_width, 0.);
                     }
-                    let expected_len = if focused { 2 } else { 1 };
+                    let expected_len = if focused {
+                        if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                            2
+                        } else {
+                            3
+                        }
+                    } else {
+                        1
+                    };
                     assert_eq!(scene.primitives().len(), expected_len);
                     if focused {
                         let tekes_ui_scene::Primitive::Quad(ring) =

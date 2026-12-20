@@ -189,24 +189,28 @@ fn input_states_preserve_draft_selection_geometry_and_editability() {
                                 if is_increased {
                                     proposal::metric("stroke", "c-focus-width").unwrap()
                                 } else {
-                                    1.5
+                                    proposal::metric("stroke", "c-focus-stroke-width").unwrap()
                                 }
                             } else {
                                 proposal::metric("stroke", "stroke-rule").unwrap()
                             }
                         );
+                        let halo_w = proposal::metric("stroke", "c-focus-halo-width").unwrap();
+                        let halo_ink = palette.color("focus-ring-halo").unwrap();
                         let has_outer_halo = blink_on.primitives().iter().any(|p| {
                             matches!(
                                 p,
                                 Primitive::Quad(q)
                                     if q.fill.a == 0.
-                                        && q.border_width > 0.
-                                        && q.rect.center() == frame.center()
+                                        && q.border_width == halo_w
+                                        && q.border_color == halo_ink
+                                        && q.rect == frame.inset(-halo_w)
                             )
                         });
-                        assert!(
-                            !has_outer_halo,
-                            "Field editing focus renders cleanly on its own border without a protruding outer halo"
+                        let expect_halo = editing_focus && !is_increased && !surface.error();
+                        assert_eq!(
+                            has_outer_halo, expect_halo,
+                            "F1 Field editing focus emits soft cushion halo only in non-error normal themes"
                         );
                         assert_eq!(surface.text(), draft);
                         assert_eq!(surface.input().selection(), selection);

@@ -537,6 +537,7 @@ impl LocalContainer {
         let mut result = Ok(());
         self.source.with_host(&mut |h| {
             h.set_window_active(self.active);
+            h.set_help_overlay_deferred(true);
             if let Some(surface) = self.inherited_surface {
                 let _ = h.set_inherited_surface(surface);
             }
@@ -584,6 +585,17 @@ impl LocalContainer {
             }
         });
         result
+    }
+    pub(crate) fn paint_help_overlay(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut dyn ButtonTextRenderer,
+        viewport: Rect,
+        palette: Palette,
+    ) {
+        self.source.with_host(&mut |h| {
+            h.paint_help_overlay(scene, text, viewport, palette);
+        });
     }
     pub(crate) fn window_event(
         &mut self,

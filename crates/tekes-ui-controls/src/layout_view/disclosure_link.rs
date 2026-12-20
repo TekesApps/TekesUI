@@ -251,6 +251,7 @@ pub(crate) struct DisclosureInsets {
     pub(crate) icon_side: f32,
     pub(crate) row_height: f32,
     pub(crate) group_row_height: f32,
+    pub(crate) section_row_height: f32,
     pub(crate) section_inset: f32,
 }
 
@@ -382,10 +383,9 @@ impl DisclosureView {
             icon_side: proposal::metric("size", "size-icon-standard").expect("Disclosure icon")
                 * scale,
             row_height: proposal::metric("size", "size-button-sm").expect("Disclosure row") * scale,
-            group_row_height: tekes_ui_tokens::ControlSize::RowHeight.value() * scale,
-            section_inset: proposal::metric("spacing", "space-relaxed")
-                .expect("Disclosure section inset")
-                * scale,
+            group_row_height: proposal::metric("size", "size-nav-row-height").unwrap_or(28.0),
+            section_row_height: proposal::metric("size", "size-nav-section-height").unwrap_or(24.0),
+            section_inset: proposal::metric("spacing", "space-nav-row-inset").unwrap_or(8.0),
         }
     }
     /// Shared arranged/painted geometry for the original passive title slot.

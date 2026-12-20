@@ -1606,6 +1606,16 @@ impl Host {
         self.sync_navigation_recovery_surface(whole, content_boundary)?;
         let mut recovery_scene = Scene::new();
         self.paint_navigation_recovery(&mut recovery_scene, w.is_active(), palette)?;
+        for panel in &mut self.panel_mgr.panels {
+            if panel.bounds.size.width > 0.
+                && let Some(local) = &mut panel.local
+            {
+                self.layout
+                    .with_panel_text(local, &mut self.text, |local, text| {
+                        local.paint_help_overlay(&mut toolbar_overlays, text, whole, palette);
+                    });
+            }
+        }
         self.append_toolbar_layers(
             &mut scene,
             &toolbar_scene,

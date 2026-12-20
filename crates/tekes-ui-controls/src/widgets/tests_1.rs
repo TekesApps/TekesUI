@@ -412,7 +412,7 @@ fn button_sizes_consume_their_own_radius_roles_for_base_and_focus() {
             tekes_ui_scene::CornerRadii::uniform(expected)
         );
         assert_eq!(
-            quads[1].corner_radii,
+            quads.last().unwrap().corner_radii,
             tekes_ui_scene::CornerRadii::uniform(expected + crate::paint::FOCUS_OUTSET)
         );
         assert!(layout.hit_test(layout.frame.center()));

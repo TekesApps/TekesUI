@@ -85,15 +85,17 @@ impl Trigger {
         self.size = self.title[0]
             .measure_intrinsic(text, Size::new(width, available.height))
             .size;
-        let min_h = if self.header_style == DisclosureHeaderStyle::GroupRow {
-            m.group_row_height
-        } else {
-            m.row_height
+        let min_h = match self.header_style {
+            DisclosureHeaderStyle::GroupRow => m.group_row_height,
+            DisclosureHeaderStyle::SectionHeader => m.section_row_height,
+            DisclosureHeaderStyle::Default => m.row_height,
         };
-        Size::new(
-            available.width,
-            min_h.max(self.size.height + m.icon_gap * 2.),
-        )
+        let v_pad = if self.header_style == DisclosureHeaderStyle::Default {
+            m.icon_gap * 2.
+        } else {
+            tekes_ui_tokens::Spacing::Tight.value() * 2.
+        };
+        Size::new(available.width, min_h.max(self.size.height + v_pad))
     }
 }
 impl Component for Trigger {
@@ -855,11 +857,11 @@ mod header_style_tests {
 
     #[test]
     fn section_header_and_group_row_styles_align_with_list_insets_and_transparent_rest() {
-        let relaxed = proposal::metric("spacing", "space-relaxed").unwrap();
-        let row_h = tekes_ui_tokens::ControlSize::RowHeight.value();
+        let nav_inset = proposal::metric("spacing", "space-nav-row-inset").unwrap();
+        let row_h = proposal::metric("size", "size-nav-row-height").unwrap();
         let bounds = Rect::new(0., 0., 240., 120.);
 
-        // SectionHeader: no resting or hover fill slab, 12pt inset, secondary -> primary ink on hover.
+        // SectionHeader: no resting or hover fill slab, nav inset, secondary -> primary ink on hover.
         let sec = DisclosureContent::new(
             ComponentId(2),
             Content::new(ComponentId(3), TextContent::caption("Pinned")),
@@ -892,7 +894,7 @@ mod header_style_tests {
             0,
             "section header must paint zero quads at rest"
         );
-        assert!((h.get(ComponentId(3)).unwrap().frame().min_x() - relaxed).abs() < 0.01);
+        assert!((h.get(ComponentId(3)).unwrap().frame().min_x() - nav_inset).abs() < 0.01);
         let sec_trigger = h
             .get(ComponentId(2))
             .unwrap()
@@ -934,7 +936,7 @@ mod header_style_tests {
         );
         assert_ne!(rest_ink, hov_ink, "section header ink must shift on hover");
 
-        // GroupRow: 32pt height, 12pt inset, transparent at rest, hover wash on pointer enter.
+        // GroupRow: nav row height & inset, transparent at rest, hover wash on pointer enter.
         let grp = DisclosureContent::new(
             ComponentId(12),
             Content::new(ComponentId(13), TextContent::new("Tekes")),
@@ -968,7 +970,7 @@ mod header_style_tests {
             "group row must stay transparent at rest"
         );
         assert!((gh.get(ComponentId(12)).unwrap().frame().size.height - row_h).abs() < 0.01);
-        assert!((gh.get(ComponentId(13)).unwrap().frame().min_x() - relaxed).abs() < 0.01);
+        assert!((gh.get(ComponentId(13)).unwrap().frame().min_x() - nav_inset).abs() < 0.01);
         let _ = gh.event(&ContentEvent::PointerMove(Point::new(40., 16.)));
         let mut g_hov = Scene::new();
         gh.render(

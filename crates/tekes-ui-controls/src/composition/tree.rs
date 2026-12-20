@@ -1867,9 +1867,9 @@ mod tree_content_counters {
         )
         .unwrap();
 
-        // Flat tree reserves 0 leading chevron offset -> custom content starts at space-relaxed (12pt).
+        // Flat tree reserves 0 leading chevron offset -> custom content starts at space-nav-row-inset (8pt).
         let row_slot = h.get(ComponentId(211)).unwrap().frame();
-        let expected_inset = proposal::metric("spacing", "space-relaxed").unwrap();
+        let expected_inset = proposal::metric("spacing", "space-nav-row-inset").unwrap();
         assert!(
             (row_slot.min_x() - expected_inset).abs() < 0.01,
             "flat tree must not reserve chevron column: got {}, expected {}",

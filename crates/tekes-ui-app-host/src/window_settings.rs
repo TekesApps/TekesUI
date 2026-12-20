@@ -1592,6 +1592,13 @@ impl Host {
         } else if let Some(local) = &mut self.panel_mgr.panels[0].local {
             local.set_active(false);
         }
+        for panel in &mut self.panel_mgr.panels {
+            if panel.bounds.size.width > 0.
+                && let Some(local) = &mut panel.local
+            {
+                local.paint_help_overlay(&mut scene, &mut self.text, whole, palette);
+            }
+        }
         let row = Rect::new(whole.min_x(), row_y, whole.size.width, paint);
         let mut toolbar_controls = self
             .panel_mgr
@@ -2629,12 +2636,12 @@ mod pinned_header_tests {
         assert!(!items.is_empty());
         assert_eq!(
             items[0].frame.size.height,
-            tekes_ui_tokens::ControlSize::RowHeight.value()
+            tekes_ui_tokens::proposal::metric("size", "size-nav-row-height").unwrap()
         );
         if items.len() > 1 {
             assert_eq!(
                 items[1].frame.min_y() - items[0].frame.max_y(),
-                tekes_ui_tokens::Spacing::Micro.value()
+                tekes_ui_tokens::proposal::metric("spacing", "space-nav-row-gap").unwrap()
             );
         }
         sidebar.with_host_mut(|host| {

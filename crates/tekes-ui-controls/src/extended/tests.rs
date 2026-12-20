@@ -444,7 +444,10 @@ fn stateful_control_painters_use_brand_tokens_for_all_themes() {
                     _ => None,
                 })
                 .collect();
-            let switch_quads: Vec<_> = quads.iter().filter(|q| q.rect.max_x() <= 42.0).collect();
+            let switch_quads: Vec<_> = quads
+                .iter()
+                .filter(|q| q.rect.max_x() <= 42.0 && q.fill.a > 0.0)
+                .collect();
             assert_eq!(switch_quads.len(), 2);
             let boundary = tekes_ui_tokens::surface_palette::resolve_toggle_surface(
                 palette,
@@ -508,7 +511,7 @@ fn stateful_control_painters_use_brand_tokens_for_all_themes() {
             let switch_focus_width = if theme.contrast == tekes_ui_tokens::Contrast::Increased {
                 proposal::metric("stroke", "c-focus-width").unwrap()
             } else {
-                crate::paint::FOCUS_STROKE_WIDTH
+                crate::paint::focus_stroke_width()
             };
             let focus_rings = scene
                 .primitives()

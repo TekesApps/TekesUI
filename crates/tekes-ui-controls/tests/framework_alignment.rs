@@ -273,13 +273,14 @@ fn markdown_editor_delegates_focus_parity_and_sibling_button_avoids_panel_double
 
     let palette = Palette::from(Theme::LIGHT);
     let accent = palette.color("border-focused").unwrap();
+    let stroke_w = proposal::metric("stroke", "c-focus-stroke-width").unwrap();
     let count_focus_crisp = |scene: &Scene| {
         scene
             .primitives()
             .iter()
             .filter_map(|p| match p {
                 Primitive::Quad(q)
-                    if q.fill.a == 0.0 && q.border_color == accent && q.border_width == 1.5 =>
+                    if q.fill.a == 0.0 && q.border_color == accent && q.border_width == stroke_w =>
                 {
                     Some(q.rect)
                 }
@@ -294,7 +295,7 @@ fn markdown_editor_delegates_focus_parity_and_sibling_button_avoids_panel_double
     host.render(&mut md_scene, &mut text, frame, frame, palette)
         .expect("md render");
     let md_rings = count_focus_crisp(&md_scene);
-    assert_eq!(md_rings, vec![frame.inset(-1.5)]);
+    assert_eq!(md_rings, vec![frame.inset(-1.0)]);
 
     // 2. Programmatic pointer-modality focus paints the exact same single outer Panel ring (no inner box).
     let _ = host.focus(None, false);
@@ -306,7 +307,7 @@ fn markdown_editor_delegates_focus_parity_and_sibling_button_avoids_panel_double
         .expect("pointer render");
     assert_eq!(
         count_focus_crisp(&pointer_scene),
-        vec![frame.inset(-1.5)],
+        vec![frame.inset(-1.0)],
         "editable delegated MarkdownEditorContent paints identical outer Panel ring on pointer focus"
     );
 
@@ -317,7 +318,7 @@ fn markdown_editor_delegates_focus_parity_and_sibling_button_avoids_panel_double
         .expect("btn render");
     let btn_frame = host.get(ComponentId(4)).unwrap().frame();
     let btn_rings = count_focus_crisp(&btn_scene);
-    assert_eq!(btn_rings, vec![btn_frame.inset(-1.5)]);
+    assert_eq!(btn_rings, vec![btn_frame.inset(-1.0)]);
 }
 
 #[test]
@@ -502,13 +503,14 @@ fn custom_token_table_and_chromatic_accent_keep_expected_framework_boundaries() 
     host.render(&mut scene, &mut text, frame, frame, blue_palette)
         .expect("render focused field under chromatic seed");
     let neutral_focus = Palette::from(Theme::LIGHT).color("border-focused").unwrap();
+    let stroke_w = proposal::metric("stroke", "c-focus-stroke-width").unwrap();
     let blue_accent = blue_palette.color("accent-outline").unwrap();
     assert!(
         scene.primitives().iter().any(|p| matches!(
             p,
             Primitive::Quad(q)
                 if q.fill.a > 0.0
-                    && q.border_width == 1.5
+                    && q.border_width == stroke_w
                     && q.border_color == neutral_focus
         )),
         "Field focus stroke stays neutral border-focused under AccentSeed"
@@ -537,12 +539,17 @@ fn custom_token_table_and_chromatic_accent_keep_expected_framework_boundaries() 
     let mut custom_scene = Scene::new();
     host.render(&mut custom_scene, &mut text, frame, frame, custom)
         .expect("render focused field under custom palette");
+    let expected_custom_focus = custom.color("border-focused").unwrap();
+    assert_eq!(expected_custom_focus.r, Rgba::rgb8(90, 90, 90).r);
+    assert_eq!(expected_custom_focus.g, Rgba::rgb8(90, 90, 90).g);
+    assert_eq!(expected_custom_focus.b, Rgba::rgb8(90, 90, 90).b);
+    assert_eq!(expected_custom_focus.a, neutral_focus.a);
     assert!(custom_scene.primitives().iter().any(|p| matches!(
         p,
         Primitive::Quad(q)
             if q.fill.a > 0.0
-                && q.border_width == 1.5
-                && q.border_color == Rgba::rgb8(90, 90, 90)
+                && q.border_width == stroke_w
+                && q.border_color == expected_custom_focus
     )));
     assert_eq!(
         custom.color("c-status-dot-succeeded"),

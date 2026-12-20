@@ -87,6 +87,9 @@ pub enum CornerCurve {
 pub struct Quad {
     pub rect: Rect,
     pub fill: Rgba,
+    /// Optional bottom edge color for a vertical linear gradient fill.
+    /// When `None`, the quad renders a uniform solid `fill`.
+    pub fill_bottom: Option<Rgba>,
     pub corner_radii: CornerRadii,
     pub corner_curve: CornerCurve,
     pub border_width: f32,
@@ -99,11 +102,18 @@ impl Quad {
         Quad {
             rect,
             fill,
+            fill_bottom: None,
             corner_radii: CornerRadii::ZERO,
             corner_curve: CornerCurve::Circular,
             border_width: 0.0,
             border_color: Rgba::new(0.0, 0.0, 0.0, 0.0),
         }
+    }
+
+    /// Set the bottom color of a vertical linear gradient from `self.fill` (top) to `bottom`.
+    pub fn with_vertical_gradient(mut self, bottom: Rgba) -> Quad {
+        self.fill_bottom = Some(bottom);
+        self
     }
 
     /// 设置四角相同的圆角半径。
@@ -167,5 +177,16 @@ mod tests {
 
         let continuous = q.with_corner_curve(CornerCurve::Continuous);
         assert_eq!(continuous.corner_curve, CornerCurve::Continuous);
+    }
+
+    #[test]
+    fn vertical_gradient_sets_bottom_color() {
+        let top = Rgba::new(1.0, 1.0, 1.0, 0.0);
+        let bottom = Rgba::new(1.0, 1.0, 1.0, 0.94);
+        let q = Quad::new(Rect::new(0.0, 0.0, 100.0, 28.0), top);
+        assert_eq!(q.fill_bottom, None);
+        let grad = q.with_vertical_gradient(bottom);
+        assert_eq!(grad.fill, top);
+        assert_eq!(grad.fill_bottom, Some(bottom));
     }
 }

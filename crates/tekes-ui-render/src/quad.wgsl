@@ -19,6 +19,8 @@ struct Instance {
     @location(5) shadow_color: vec4<f32>,
     @location(6) shadow_params: vec4<f32>,
     @location(7) clip_meta: vec4<u32>,
+    // 垂直线性渐变底边颜色（非预乘 sRGB RGBA）。纯色时等于 fill。
+    @location(8) fill_bottom: vec4<f32>,
 }
 
 struct VsOut {
@@ -35,6 +37,7 @@ struct VsOut {
     @location(9) @interpolate(flat) shadow_sigma_px: f32,
     @location(10) @interpolate(flat) shadow_color: vec4<f32>,
     @location(11) @interpolate(flat) clip_meta: vec3<u32>,
+    @location(12) @interpolate(flat) fill_bottom: vec4<f32>,
 }
 
 // 包围盒向外多画 1 个设备像素，给抗锯齿的外侧半个像素留位置。
@@ -68,6 +71,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VsOut {
     out.radii_px = inst.radii * s;
     out.border_params = vec2<f32>(inst.params.x * s, inst.params.y);
     out.fill = inst.fill;
+    out.fill_bottom = inst.fill_bottom;
     out.border_color = inst.border_color;
     out.shadow_center_px = center_px + shadow_offset_px;
     out.shadow_half_px = max(half_px + vec2<f32>(shadow_outset_px), vec2<f32>(0.0));
@@ -209,7 +213,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // Ring coverage is the difference between outer and inner coverage.
     // Multiplying the two AA ramps makes subpixel hairlines pulse in brightness
     // during scrolling. Composite the ring exactly once over the covered fill.
-    let fill = premultiply(in.fill);
+    let grad_t = clamp((p.y + in.half_px.y) / max(in.half_px.y * 2.0, 1.0), 0.0, 1.0);
+    let fill = premultiply(mix(in.fill, in.fill_bottom, grad_t));
     var foreground: vec4<f32>;
     if globals.clip_mode!=0u {
         // Shadow instances have no foreground. Do not traverse the chain here;

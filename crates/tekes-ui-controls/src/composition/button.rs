@@ -354,6 +354,9 @@ impl Button {
     }
     /// Use the original ToolbarControl icon-button chrome metrics. Decorative
     /// content can add its measured width (for example a menu chevron).
+    pub(super) fn is_toolbar_icon_slot(&self) -> bool {
+        self.toolbar_icon_slot
+    }
     pub fn set_toolbar_icon_slot(&mut self, icon_slot: bool) {
         self.toolbar_icon_slot = icon_slot;
         self.button.frame_policy = if icon_slot {
@@ -1000,7 +1003,19 @@ impl Component for Button {
         action_child_theme(self, theme)
     }
     fn help(&self) -> Option<(&str, u64)> {
-        self.help.as_deref().map(|text| (text, self.help_revision))
+        if let Some(help) = self.help.as_deref() {
+            return Some((help, self.help_revision));
+        }
+        let is_icon_only = self.toolbar_icon_slot
+            || (self.label.trim().is_empty() && !self.content.is_empty());
+        if is_icon_only {
+            self.accessible_name
+                .as_deref()
+                .filter(|name| !name.trim().is_empty())
+                .map(|name| (name, self.help_revision))
+        } else {
+            None
+        }
     }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
         self.measure_button(text, available)
@@ -1985,5 +2000,15 @@ mod tests {
         let regular_inset =
             ButtonSize::Body.scaled_horizontal_inset(&mut label_text, proposal::TextRole::UiBody);
         assert_eq!(leading_w, default_w - regular_inset + 28.0);
+    }
+
+    #[test]
+    fn icon_only_button_defaults_help_to_accessible_name() {
+        let icon = Content::new(
+            ComponentId(99),
+            super::IconContent::new("tekes-search").expect("search icon"),
+        );
+        let button = Button::new(icon).with_accessible_name("Search");
+        assert_eq!(button.help().map(|(text, _)| text), Some("Search"));
     }
 }

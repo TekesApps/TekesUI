@@ -345,7 +345,7 @@ impl TreeView {
     ) -> Vec<(usize, tekes_ui_scene::Size, bool)> {
         let slot =
             proposal::metric("size", "size-inline-action").expect("Tree expand action slot token");
-        let per_level = tree_indent_step();
+        let per_level = tree_indent_step(false);
         let depths = compute_tree_depths(model);
         let min_row = row_height_for(compact);
         let inset = ButtonSize::Body.scaled_horizontal_inset(text, proposal::TextRole::UiBody);
@@ -381,30 +381,39 @@ impl TreeView {
         navigation_layout: bool,
     ) -> f32 {
         let min_row = if navigation_layout {
-            tekes_ui_tokens::ControlSize::RowHeight.value()
+            proposal::metric("size", "size-nav-row-height").unwrap_or(28.0)
         } else {
             row_height_for(compact)
         };
         if custom {
-            ButtonModel::measure_content(
-                text,
-                size,
-                width,
-                ButtonSize::Body,
-                proposal::TextRole::UiBody,
-            )
-            .height
-            .max(min_row)
+            if navigation_layout {
+                let v_pad = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
+                (size.height + v_pad).max(min_row)
+            } else {
+                ButtonModel::measure_content(
+                    text,
+                    size,
+                    width,
+                    ButtonSize::Body,
+                    proposal::TextRole::UiBody,
+                )
+                .height
+                .max(min_row)
+            }
         } else {
-            let v_pad = tekes_ui_tokens::Spacing::Tight.value()
-                * 2.0
-                * button_typography_scale(text, proposal::TextRole::UiBody);
+            let v_pad = if navigation_layout {
+                tekes_ui_tokens::Spacing::Tight.value() * 2.0
+            } else {
+                tekes_ui_tokens::Spacing::Tight.value()
+                    * 2.0
+                    * button_typography_scale(text, proposal::TextRole::UiBody)
+            };
             (size.height + v_pad).max(min_row)
         }
     }
     fn effective_row_gap(navigation_layout: bool) -> f32 {
         if navigation_layout {
-            tekes_ui_tokens::Spacing::Micro.value()
+            proposal::metric("spacing", "space-nav-row-gap").unwrap_or(2.0)
         } else {
             row_gap()
         }
@@ -485,7 +494,10 @@ impl TreeView {
         }
         let any_branch = self.has_children.iter().any(|&b| b);
         let depths = compute_tree_depths(model);
-        let per_level = tree_indent_step();
+        let per_level = tree_indent_step(self.navigation_layout);
+        let nav_inset = self
+            .navigation_layout
+            .then(|| proposal::metric("spacing", "space-nav-row-inset").unwrap_or(8.0));
         let slot = if any_branch {
             proposal::metric("size", "size-inline-action").expect("Tree expand action slot token")
         } else {
@@ -509,7 +521,7 @@ impl TreeView {
             if dir.is_rtl() {
                 r = dir.mirror_rect(frame, r);
             }
-            let button = crate::ButtonLayout::resolve_with_text(
+            let button = crate::ButtonLayout::resolve_with_text_and_insets(
                 text,
                 r,
                 own,
@@ -522,6 +534,7 @@ impl TreeView {
                 proposal::TextRole::UiBody,
                 ButtonTextAlign::Leading,
                 crate::ButtonFramePolicy::Minimum,
+                nav_inset.map(|i| (i, i)),
             );
             let content = button.content;
             let side = slot.min(content.size.width);
@@ -602,6 +615,10 @@ impl TreeView {
         let row_radius = tekes_ui_scene::CornerRadii::uniform(
             proposal::metric("radius", "radius-row").expect("Tree row radius token"),
         );
+        let nav_insets = self.navigation_layout.then(|| {
+            let i = proposal::metric("spacing", "space-nav-row-inset").unwrap_or(8.0);
+            (i, i)
+        });
         scene.push_clip(own);
         for (item, row) in self.layout.items[start..end]
             .iter()
@@ -614,6 +631,7 @@ impl TreeView {
             button.set_selection_fill_only(self.navigation_selection_fill_only);
             button.set_corner_radii(Some(row_radius));
             button.set_transparent_rest(true);
+            button.set_horizontal_inset_override(nav_insets);
             button.state = control_state(
                 model.selected == Some(id),
                 self.state.hovered == Some(id),
@@ -927,9 +945,13 @@ impl TreeView {
     }
 }
 
-fn tree_indent_step() -> f32 {
-    proposal::metric("size", "size-icon-standard").expect("tree indent icon")
-        + tekes_ui_tokens::Spacing::Tight.value()
+fn tree_indent_step(navigation_layout: bool) -> f32 {
+    if navigation_layout {
+        proposal::metric("spacing", "space-nav-indent-step").unwrap_or(16.0)
+    } else {
+        proposal::metric("size", "size-icon-standard").expect("tree indent icon")
+            + tekes_ui_tokens::Spacing::Tight.value()
+    }
 }
 fn compute_tree_depths(tree: &Tree) -> Vec<usize> {
     let nodes = tree.nodes();

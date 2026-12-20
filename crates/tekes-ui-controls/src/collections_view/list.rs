@@ -164,11 +164,46 @@ impl ListView {
     fn metrics(&self) -> (f32, f32) {
         if self.navigation_layout {
             (
-                tekes_ui_tokens::ControlSize::RowHeight.value(),
-                tekes_ui_tokens::Spacing::Micro.value(),
+                proposal::metric("size", "size-nav-row-height").unwrap_or(28.0),
+                proposal::metric("spacing", "space-nav-row-gap").unwrap_or(2.0),
             )
         } else {
             (row_height_for(self.compact), row_gap())
+        }
+    }
+    fn nav_horizontal_insets(&self) -> Option<(f32, f32)> {
+        self.navigation_layout.then(|| {
+            let inset = proposal::metric("spacing", "space-nav-row-inset").unwrap_or(8.0);
+            (inset, inset)
+        })
+    }
+    fn effective_content_width(&self, text: &mut impl ButtonTextRenderer, width: f32) -> f32 {
+        if let Some((left, right)) = self.nav_horizontal_insets() {
+            (width - left - right).max(0.0)
+        } else {
+            Self::content_width(text, width)
+        }
+    }
+    fn measure_row_height(
+        &self,
+        text: &mut impl ButtonTextRenderer,
+        extent: tekes_ui_scene::Size,
+        width: f32,
+        minimum: f32,
+    ) -> f32 {
+        if self.navigation_layout {
+            let v_pad = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
+            (extent.height + v_pad).max(minimum)
+        } else {
+            ButtonModel::measure_content(
+                text,
+                extent,
+                width,
+                ButtonSize::Body,
+                proposal::TextRole::UiBody,
+            )
+            .height
+            .max(minimum)
         }
     }
     pub fn measure_rows(
@@ -378,7 +413,7 @@ impl ListView {
         let labels = ListLabels::Keyed(&model.snapshot().items);
         let ids = model.display_indices();
         let width = width.max(0.);
-        let content_width = Self::content_width(text, width);
+        let content_width = self.effective_content_width(text, width);
         let mut extents = Vec::with_capacity(ids.len());
         let mut heights = Vec::with_capacity(ids.len());
         for &id in ids {
@@ -391,15 +426,7 @@ impl ListView {
                     text.measure(label, proposal::TextRole::UiBody, content_width)
                 }
             });
-            let h = ButtonModel::measure_content(
-                text,
-                extent,
-                width,
-                ButtonSize::Body,
-                proposal::TextRole::UiBody,
-            )
-            .height
-            .max(minimum);
+            let h = self.measure_row_height(text, extent, width, minimum);
             extents.push(extent);
             heights.push(h);
         }
@@ -465,7 +492,7 @@ impl ListView {
         let (extents, heights, content_height) = if let Some(cache) = cached {
             (cache.extents, cache.heights, cache.content_height)
         } else {
-            let content_width = Self::content_width(text, frame_width);
+            let content_width = self.effective_content_width(text, frame_width);
             let mut extents = Vec::with_capacity(ids.len());
             let mut heights = Vec::with_capacity(ids.len());
             for &id in ids {
@@ -478,15 +505,7 @@ impl ListView {
                         text.measure(label, proposal::TextRole::UiBody, content_width)
                     }
                 });
-                let h = ButtonModel::measure_content(
-                    text,
-                    extent,
-                    frame_width,
-                    ButtonSize::Body,
-                    proposal::TextRole::UiBody,
-                )
-                .height
-                .max(rh);
+                let h = self.measure_row_height(text, extent, frame_width, rh);
                 extents.push(extent);
                 heights.push(h);
             }
@@ -511,11 +530,12 @@ impl ListView {
         self.buttons.resize_with(ids.len(), ButtonModel::default);
         self.buttons.truncate(ids.len());
         let mut y = frame.min_y();
+        let nav_insets = self.nav_horizontal_insets();
         for (ordinal, &id) in ids.iter().enumerate() {
             let custom = sizes.get(id).copied().flatten();
             let extent = extents[ordinal];
             let r = Rect::new(frame.min_x(), y, frame.size.width, heights[ordinal]);
-            let mut layout = crate::ButtonLayout::resolve_with_text(
+            let mut layout = crate::ButtonLayout::resolve_with_text_and_insets(
                 text,
                 r,
                 self.layout.visible,
@@ -524,6 +544,7 @@ impl ListView {
                 proposal::TextRole::UiBody,
                 ButtonTextAlign::Leading,
                 crate::ButtonFramePolicy::Minimum,
+                nav_insets,
             );
             // None is absence of viewport authority, not an unbounded clip.
             layout.visible = visible(layout.frame, self.layout.visible);
@@ -561,12 +582,14 @@ impl ListView {
         let row_radius = tekes_ui_scene::CornerRadii::uniform(
             proposal::metric("radius", "radius-row").expect("List row radius token"),
         );
+        let nav_insets = self.nav_horizontal_insets();
         scene.push_clip(own);
         for (offset, row) in self.layout.items[start..end].iter().enumerate() {
             let ordinal = start + offset;
             let button = &mut self.buttons[ordinal];
             button.set_selection_fill_only(self.navigation_selection_fill_only);
             button.set_corner_radii(Some(row_radius));
+            button.set_horizontal_inset_override(nav_insets);
             button.state = control_state(
                 model.selected == Some(row.id),
                 self.state.hovered == Some(row.id),

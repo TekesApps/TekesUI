@@ -37,6 +37,7 @@ impl QuadPass {
             5 => Float32x4,
             6 => Float32x4,
             7 => Uint32x4,
+            8 => Float32x4,
         ];
         QuadPass {
             pipeline: instanced_pipeline(
