@@ -1285,14 +1285,24 @@ pub(super) fn action_content_frame(
     } else {
         layout.content
     };
-    let width = measured.width.min(bounds.size.width).max(0.);
+    let stretch_custom = !action.content.is_empty()
+        && action.content_alignment == MainAxisDistribution::SpaceBetween;
+    let width = if stretch_custom {
+        bounds.size.width.max(0.)
+    } else {
+        measured.width.min(bounds.size.width).max(0.)
+    };
     let height = measured.height.min(bounds.size.height).max(0.);
-    let offset = match action.content_alignment {
-        MainAxisDistribution::Start => 0.,
-        MainAxisDistribution::Center | MainAxisDistribution::SpaceBetween => {
-            (bounds.size.width - width) * 0.5
+    let offset = if stretch_custom {
+        0.
+    } else {
+        match action.content_alignment {
+            MainAxisDistribution::Start => 0.,
+            MainAxisDistribution::Center | MainAxisDistribution::SpaceBetween => {
+                (bounds.size.width - width) * 0.5
+            }
+            MainAxisDistribution::End => bounds.size.width - width,
         }
-        MainAxisDistribution::End => bounds.size.width - width,
     };
     Rect::new(
         bounds.min_x() + offset,
@@ -2010,5 +2020,58 @@ mod tests {
         );
         let button = Button::new(icon).with_accessible_name("Search");
         assert_eq!(button.help().map(|(text, _)| text), Some("Search"));
+    }
+
+    #[test]
+    fn fill_width_space_between_button_stretches_custom_content() {
+        let row = super::StackContent::horizontal(
+            4.0,
+            vec![
+                Content::new(ComponentId(101), super::TextContent::new("New")),
+                Content::new(ComponentId(102), super::TextContent::new("⌘N")),
+            ],
+        )
+        .into_content_with_distribution(ComponentId(100), MainAxisDistribution::SpaceBetween);
+        let mut button = Button::new(row).with_accessible_name("New thread");
+        button.set_variant(ButtonVariant::Quiet);
+        button.set_fill_width(true);
+        button.set_content_alignment(MainAxisDistribution::SpaceBetween);
+
+        let mut host = super::ContentHost::new(Content::new(ComponentId(99), button))
+            .expect("space-between button host");
+        struct TestText;
+        impl ButtonTextRenderer for TestText {
+            fn measure(&mut self, value: &str, role: proposal::TextRole, width: f32) -> Size {
+                Size::new(
+                    (value.chars().count() as f32 * 8.).min(width),
+                    role.style().line_height,
+                )
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+        }
+        let mut text = TestText;
+        let bounds = Rect::new(0.0, 0.0, 240.0, 32.0);
+        host.render(
+            &mut Scene::new(),
+            &mut text,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .expect("render");
+        let trailing_max_x = host.get(ComponentId(102)).unwrap().frame().max_x();
+        assert!(
+            trailing_max_x > 200.0,
+            "trailing shortcut must pin to button right edge (got max_x={trailing_max_x})"
+        );
     }
 }
