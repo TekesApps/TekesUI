@@ -204,6 +204,7 @@ pub struct GradientFadeContent {
     fade_height: f32,
     top_alpha: f32,
     bottom_alpha: f32,
+    arranged: bool,
 }
 
 impl GradientFadeContent {
@@ -219,6 +220,7 @@ impl GradientFadeContent {
             },
             top_alpha: clamp01(top_alpha),
             bottom_alpha: clamp01(bottom_alpha),
+            arranged: false,
         }
     }
 }
@@ -234,6 +236,10 @@ impl Component for GradientFadeContent {
 
     fn fixed_slots(&self) -> bool {
         true
+    }
+
+    fn host_reveal_passthrough(&self) -> bool {
+        self.arranged
     }
 
     fn ignores_pointer_actions(&self) -> bool {
@@ -256,6 +262,12 @@ impl Component for GradientFadeContent {
         }
     }
 
+    fn lifecycle(&mut self, event: Lifecycle) {
+        if event == Lifecycle::Unmounted {
+            self.arranged = false;
+        }
+    }
+
     fn children(&self) -> &[Content] {
         &self.children
     }
@@ -269,6 +281,7 @@ impl Component for GradientFadeContent {
     }
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
+        self.arranged = true;
         self.children[0].arrange(text, frame, clip);
     }
 
@@ -547,5 +560,124 @@ mod tests {
             )),
             "GradientFadeContent must emit a vertical gradient quad"
         );
+    }
+
+    #[test]
+    fn focus_succeeds_for_text_field_inside_floating_overlay_and_gradient_fade() {
+        use std::rc::Rc;
+        use tekes_ui_text::{FontInfo, Line, Paragraph};
+
+        struct TextDummy;
+        impl crate::TextSurfaceTextRenderer for TextDummy {
+            fn push_visible(
+                &mut self,
+                _: &mut Scene,
+                _: &Paragraph,
+                _: tekes_ui_scene::Point,
+                _: tekes_ui_tokens::Rgba,
+                _: Rect,
+            ) {
+            }
+        }
+        impl crate::TextSurfaceHost for TextDummy {
+            fn shape_surface(
+                &mut self,
+                _: &str,
+                role: tekes_ui_tokens::proposal::TextRole,
+                _: Option<f32>,
+            ) -> Rc<Paragraph> {
+                let lh = f64::from(role.style().line_height.max(14.0));
+                Rc::new(Paragraph {
+                    lines: vec![Line {
+                        index: 0,
+                        utf16: 0..0,
+                        bytes: 0..0,
+                        ascent: lh * 0.8,
+                        descent: lh * 0.2,
+                        leading: 0.0,
+                        height: lh,
+                        top: 0.0,
+                        baseline_y: lh * 0.8,
+                        width: 0.0,
+                        width_trimmed: 0.0,
+                        runs: Vec::new(),
+                        carets: vec![(0, 0.0)],
+                        graphemes: Vec::new(),
+                        has_newline: false,
+                    }],
+                    height: lh,
+                    width: 0.0,
+                    default_line_height: lh,
+                    fonts: vec![FontInfo {
+                        key: tekes_ui_scene::FontKey(1),
+                        post_script_name: "Test".into(),
+                        size: f64::from(role.style().size),
+                        is_color: false,
+                    }],
+                    utf16_len: 0,
+                })
+            }
+        }
+        impl ButtonTextRenderer for TextDummy {
+            fn measure(
+                &mut self,
+                text: &str,
+                _role: tekes_ui_tokens::proposal::TextRole,
+                _: f32,
+            ) -> Size {
+                Size::new((text.len() as f32 * 7.0).max(20.0), 20.0)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: tekes_ui_tokens::proposal::TextRole,
+                _: Rect,
+                _: crate::ButtonTextAlign,
+                _: tekes_ui_tokens::Rgba,
+            ) {
+            }
+            fn text_surface_host(&mut self) -> Option<&mut dyn crate::TextSurfaceHost> {
+                Some(self)
+            }
+        }
+
+        const ROOT: ComponentId = ComponentId(1);
+        const BASE: ComponentId = ComponentId(2);
+        const FADE: ComponentId = ComponentId(3);
+        const FIELD: ComponentId = ComponentId(4);
+
+        let base = Content::new(BASE, TextContent::new("Base content"));
+        let field = Content::new(FIELD, super::super::TextFieldContent::new("Prompt", ""));
+        let overlay = Content::new(FADE, GradientFadeContent::new(field, 28.0, 0.0, 0.94));
+        let root = Content::new(
+            ROOT,
+            FloatingOverlayContent::new(base, overlay, OverlayAnchor::BottomFill, Insets::ZERO),
+        );
+        let mut host = ContentHost::new(root).expect("host");
+        host.set_window_active(true);
+        let mut text = TextDummy;
+        let bounds = Rect::new(0.0, 0.0, 320.0, 200.0);
+        host.render(
+            &mut Scene::new(),
+            &mut text,
+            bounds,
+            bounds,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert!(
+            host.get(FADE)
+                .unwrap()
+                .component::<GradientFadeContent>()
+                .unwrap()
+                .host_reveal_passthrough(),
+            "GradientFadeContent must expose host_reveal_passthrough once arranged"
+        );
+        assert!(
+            host.focus(Some(FIELD), true),
+            "TextField inside GradientFadeContent must accept focus"
+        );
+        assert_eq!(host.focused(), Some(FIELD));
     }
 }
