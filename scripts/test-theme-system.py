@@ -268,7 +268,7 @@ class ThemeSystemTests(unittest.TestCase):
     def test_default_preserved_and_brand_semantics_stay_isolated(self):
         output=json.loads(g.generate()['design/theme/generated/instances.json'])
         instances=output['instances'];self.assertEqual([i['id'] for i in instances],['default','blue','clay','blue-inputs'])
-        # Pin the released v0.5.20 monochrome palette (4997ba54), independent of this generator.
+        # Pin v0.5.20 (4997ba54) with only the ordinary chart focus rebound to its existing border.
         fixture=json.loads((ROOT/'scripts/fixtures/theme-v1.10.0-color-baseline.json').read_text())
         canonical=lambda x:json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
         self.assertEqual(fixture['schema_version'],'1.10.0')

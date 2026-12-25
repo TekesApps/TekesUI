@@ -707,7 +707,12 @@ def scan_components(root: Path = ROOT) -> dict[str, Any]:
             continue
         # Resolve direct dictionary fields (including overrides) for gate check.
         serialized = json.dumps(body)
-        uses_border = '"border"' in serialized
+        # #104's owner focus is an essential single stroke, not resting chrome.
+        # Keep scanning every other channel, including the plot boundary.
+        chrome = body
+        if profile_name == "data-plot" and "rest" in body:
+            chrome = {**body, "rest": {k: v for k, v in body["rest"].items() if k != "focus"}}
+        uses_border = '"border"' in json.dumps(chrome)
         uses_secondary = '"secondary-text"' in serialized
         if uses_border or uses_secondary:
             advisory_profiles.append(

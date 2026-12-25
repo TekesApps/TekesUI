@@ -187,6 +187,19 @@ class Gold7CalmAuditTests(unittest.TestCase):
         after = {p: hashlib.sha256(p.read_bytes()).hexdigest() for p in tracked}
         self.assertEqual(before, after)
 
+    def test_plot_focus_is_separate_from_decorative_boundary(self):
+        root = self.staged_root()
+        path = root / "design/theme/rules.json"
+        rules = json.loads(path.read_text())
+        plot = rules["profiles"]["data-plot"]["rest"]
+        self.assertEqual(plot["focus"], "border")
+        self.assertEqual(plot["boundary"], "separator")
+        self.assertEqual(AUDITOR.scan_components(root)["violations"], [])
+        plot["boundary"] = "border"
+        path.write_text(json.dumps(rules))
+        violations = AUDITOR.scan_components(root)["violations"]
+        self.assertIn("NON_INPUT_PROFILE_BORDER", {v["code"] for v in violations})
+
     def test_scan_components_rejects_non_input_border_and_controls_bypass(self):
         root = self.staged_root()
         rules_path = root / "design/theme/rules.json"

@@ -41,7 +41,8 @@ pub fn resolve_surface(
     usage: &str,
     state: &str,
 ) -> Result<SurfaceColors, SurfaceError> {
-    let roles = surface_roles(surface, usage, state).ok_or(SurfaceError::UnknownCombination)?;
+    let roles = surface_roles(surface, usage, state, palette.theme.is_increased())
+        .ok_or(SurfaceError::UnknownCombination)?;
     let required = |i: usize| {
         roles[i]
             .and_then(|r| palette.color(r))
@@ -162,6 +163,26 @@ pub fn resolve_range_surface(
         thumb: resolve_surface(palette, surface, "range-thumb", state)?,
         label: resolve_surface(palette, surface, "control-label", state)?,
     })
+}
+
+#[test]
+fn plot_uses_an_opaque_owner_ring_without_changing_field_focus() {
+    for mode in crate::Theme::ALL {
+        for palette in range_tests::test_palettes(mode) {
+            for surface in surface_names() {
+                let plot = resolve_data_plot_surface(palette, surface).unwrap().plot;
+                let role = if mode.is_increased() {
+                    "border-focused"
+                } else {
+                    "border"
+                };
+                assert_eq!(plot.focus, palette.color(role));
+                assert_eq!(plot.focus.unwrap().a, 1.0);
+                let field = resolve_surface(palette, surface, "input", "rest").unwrap();
+                assert_eq!(field.focus, palette.color("border-focused"));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
