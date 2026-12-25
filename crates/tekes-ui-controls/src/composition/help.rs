@@ -118,8 +118,6 @@ impl Request {
             && self.keyboard == other.keyboard
     }
 }
-#[derive(PartialEq)]
-pub(super) struct HelpStateKey(Option<Request>, Option<Duration>, bool, bool);
 #[derive(Debug)]
 pub(super) struct HelpState {
     request: Option<Request>,
@@ -173,13 +171,14 @@ impl HelpState {
     pub(super) fn needs_frame(&self) -> bool {
         self.request.is_some() && self.since.is_some() && !self.ready && !self.blocked
     }
-    pub(super) fn state_key(&self) -> HelpStateKey {
-        HelpStateKey(
-            self.request,
-            self.since,
-            self.ready,
-            self.blocked && (self.request.is_some() || self.since.is_some() || self.ready),
-        )
+    // Cancelling a pending or suppressed tooltip schedules no paint. Its
+    // timer must not retire the published AX geometry while it is hidden.
+    pub(super) fn visible_request(&self) -> Option<Request> {
+        if self.ready && !self.blocked {
+            self.request
+        } else {
+            None
+        }
     }
 }
 impl ContentHost {

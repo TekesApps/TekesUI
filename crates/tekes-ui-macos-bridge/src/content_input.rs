@@ -242,6 +242,11 @@ fn utf16_boundary(text: &str, index: usize) -> bool {
 
 /// Window adapters publish one original Host query, without branching by component.
 pub fn content_text_input_state(host: &ContentHost) -> Option<TextInputState> {
+    // Do not offer this owner to AppKit's ordinary text input context.
+    // TekesView sends raw key events when no text state is published.
+    if host.focused_sensitive_text_input() {
+        return None;
+    }
     let state = host.text_input_snapshot()?;
     let valid_range = |r: &std::ops::Range<usize>| {
         r.start <= r.end
@@ -487,6 +492,21 @@ fn dispatch_content_event(
         }
         _ => None,
     };
+    if host.focused_sensitive_text_input()
+        && (matches!(
+            command,
+            Some(ClipboardCommand::Copy | ClipboardCommand::Cut)
+        ) || matches!(
+            event,
+            Event::TextCommit { .. }
+                | Event::TextPreedit { .. }
+                | Event::TextUnmark
+                | Event::TextKey(TextKeyEvent::Started(_))
+        ))
+    {
+        // A stale input-method callback cannot edit a newly focused secret.
+        return Some(ContentResponse::consumed(false));
+    }
     if let Some(command) = command {
         let Some(snapshot) = host.claim_clipboard_input() else {
             return Some(ContentResponse::consumed(false));
@@ -538,6 +558,90 @@ fn dispatch_content_event(
 mod tests {
     use super::*;
     use tekes_ui_platform_macos::{Modifiers, Vec2};
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sensitive_owner_blocks_export_and_ime_but_accepts_local_paste() {
+        use std::{cell::Cell, rc::Rc};
+        use tekes_ui_controls::composition::{Component, ComponentId, Content, ContentTextInput};
+        use tekes_ui_controls::layout::MeasuredChild;
+        use tekes_ui_scene::Size as SceneSize;
+        struct Clipboard;
+        impl ContentClipboard for Clipboard {
+            fn clipboard_text(&self) -> Option<String> {
+                Some("local-paste".into())
+            }
+            fn set_clipboard_text(&self, _: &str) {
+                panic!("unexpected clipboard export")
+            }
+        }
+        #[derive(Debug)]
+        struct Owner(Rc<Cell<usize>>);
+        impl Component for Owner {
+            fn measure(&mut self, _: &mut dyn ButtonTextRenderer, _: SceneSize) -> MeasuredChild {
+                MeasuredChild::new(SceneSize::new(100., 40.))
+            }
+            fn sensitive_text_input(&self) -> bool {
+                true
+            }
+            fn focusable(&self) -> bool {
+                true
+            }
+            fn text_input_snapshot(&self) -> Option<ContentTextInput> {
+                Some(ContentTextInput {
+                    binding: vec![1],
+                    text: "•".into(),
+                    caret_index: 1,
+                    selection: 0..1,
+                    marked: None,
+                    read_only: false,
+                    caret: None,
+                    clip: None,
+                    carets: vec![],
+                })
+            }
+            fn event(&mut self, event: &ContentEvent) -> ContentResponse {
+                match event {
+                    ContentEvent::Commit { text, .. } if text == "local-paste" => {
+                        self.0.set(self.0.get() + 1)
+                    }
+                    ContentEvent::Commit { .. } | ContentEvent::Preedit { .. } => {
+                        panic!("unexpected input callback")
+                    }
+                    _ => {}
+                }
+                ContentResponse::consumed(false)
+            }
+        }
+        let pasted = Rc::new(Cell::new(0));
+        let id = ComponentId(570);
+        let mut host = ContentHost::new(Content::new(id, Owner(pasted.clone()))).unwrap();
+        host.focus(Some(id), true);
+        assert!(host.text_input_snapshot().is_some());
+        assert!(content_text_input_state(&host).is_none());
+        for event in [
+            Event::TextCommand(NativeTextEditCommand::Copy),
+            Event::TextCommand(NativeTextEditCommand::Cut),
+            Event::TextCommit {
+                text: "stale".into(),
+                replacement: None,
+            },
+            Event::TextPreedit {
+                text: "stale".into(),
+                selection: 0..0,
+                clauses: vec![],
+                replacement: None,
+            },
+            Event::TextCommand(NativeTextEditCommand::Paste),
+        ] {
+            assert!(
+                dispatch_content_event(&mut host, &event, &Clipboard)
+                    .unwrap()
+                    .consumed
+            );
+        }
+        assert_eq!(pasted.get(), 1);
+    }
 
     #[test]
     fn wheel_translation_keeps_units_phases_and_invalid_finiteness_rejections() {

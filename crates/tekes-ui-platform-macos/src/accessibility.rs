@@ -115,7 +115,7 @@ pub struct AccessibilityNode {
     pub can_show_menu: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum AccessibilityAction {
     Increment,
     Decrement,
@@ -126,6 +126,23 @@ pub enum AccessibilityAction {
     SetSelection(std::ops::Range<usize>),
     ReplaceSelectedText(String),
     SetExpanded(bool),
+}
+
+// These events precede focus routing. Keep text and printable key provenance out of diagnostics.
+impl std::fmt::Debug for AccessibilityAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Increment => f.write_str("Increment"),
+            Self::Decrement => f.write_str("Decrement"),
+            Self::Focus => f.write_str("Focus"),
+            Self::Press => f.write_str("Press"),
+            Self::ShowMenu => f.write_str("ShowMenu"),
+            Self::SetValue(_) => f.write_str("SetValue([redacted])"),
+            Self::SetSelection(value) => f.debug_tuple("SetSelection").field(value).finish(),
+            Self::ReplaceSelectedText(_) => f.write_str("ReplaceSelectedText([redacted])"),
+            Self::SetExpanded(value) => f.debug_tuple("SetExpanded").field(value).finish(),
+        }
+    }
 }
 
 /// Complete shaped text layout for one semantic owner, including unfocused and

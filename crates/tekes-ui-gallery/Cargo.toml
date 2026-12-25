@@ -16,7 +16,9 @@ tekes-ui-module-runtime.workspace = true
 anyhow = "1"
 tekes-ui-app-host.workspace = true
 tekes-ui-app-protocol.workspace = true
+tekes-ui-a2ui.workspace = true
 tekes-ui-controls = { workspace = true, features = ["inspection", "syntax-highlighting"] }
+tekes-ui-dynamic.workspace = true
 tekes-ui-scene3d.workspace = true
 tekes-ui-icons.workspace = true
 tekes-ui-motion.workspace = true

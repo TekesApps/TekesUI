@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/*",
+    "examples/a2ui-consumer",
     "examples/app-host-demo",
     "examples/brand-consumer",
     "examples/composition-consumer",
@@ -27,7 +28,9 @@ rust-version = "1.95"
 [workspace.dependencies]
 tekes-ui-controls = { version = "0.5.20", path = "crates/tekes-ui-controls" }
 tekes-ui-tokens = { version = "0.5.20", path = "crates/tekes-ui-tokens" }
+tekes-ui-a2ui = { version = "0.5.20", path = "crates/tekes-ui-a2ui" }
 tekes-ui-design-export = { version = "0.5.20", path = "crates/tekes-ui-design-export" }
+tekes-ui-dynamic = { version = "0.5.20", path = "crates/tekes-ui-dynamic" }
 tekes-ui-scene = { version = "0.5.20", path = "crates/tekes-ui-scene" }
 tekes-ui-render = { version = "0.5.20", path = "crates/tekes-ui-render" }
 tekes-ui-text = { version = "0.5.20", path = "crates/tekes-ui-text" }

@@ -44,6 +44,7 @@ pub struct Content {
     pub(super) bubble_handled_events: Option<bool>,
     pub(super) padding_focus: Option<PaddingFocusBinding>,
     pub(super) label: Option<label::LabelState>,
+    pub(super) live_region: Option<ContentLiveRegion>,
     pub(super) help: Option<String>,
     pub(super) help_revision: u64,
     pub(super) surface: Option<&'static str>,
@@ -88,6 +89,7 @@ impl Content {
             bubble_handled_events: None,
             padding_focus: None,
             label: None,
+            live_region: None,
             help: None,
             help_revision: 0,
             surface: None,
@@ -106,6 +108,12 @@ impl Content {
             inspection_paint: None,
         }
     }
+    /// Set the priority queried through [`SemanticScope::live_region`].
+    /// Passing None removes the declaration without changing component state.
+    pub fn set_live_region(&mut self, live: Option<ContentLiveRegion>) {
+        self.live_region = live;
+    }
+
     /// Hide a decorative slot from AX while preserving mount, layout and paint.
     pub(super) fn suppress_semantics(&mut self) {
         self.semantic_suppressed = true;

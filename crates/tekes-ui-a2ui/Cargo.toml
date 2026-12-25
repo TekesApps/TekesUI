@@ -1,0 +1,34 @@
+[package]
+name = "tekes-ui-a2ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Optional A2UI v1.0 protocol adapter, validator, function engine, and security boundary over tekes-ui-dynamic."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tekes-ui-controls = { workspace = true, features = ["bitmap-images"] }
+tekes-ui-dynamic.workspace = true
+tekes-ui-icons.workspace = true
+tekes-ui-render.workspace = true
+tekes-ui-scene.workspace = true
+tekes-ui-text.workspace = true
+tekes-ui-tokens.workspace = true
+unicode-ident = "1.0.27"
+unicode-segmentation = "1.13.3"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = [
+    "NSArray", "NSCalendar", "NSDate", "NSDateFormatter", "NSFormatter", "NSLocale",
+    "NSNumberFormatter", "NSString", "NSTimeZone", "NSValue",
+] }
+
+[dev-dependencies]
+tekes-ui-controls = { workspace = true, features = ["svg-icons"] }
+
+[lints]
+workspace = true

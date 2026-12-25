@@ -35,6 +35,29 @@ pub enum ImageFit {
     Cover,
 }
 
+/// CSS object-fit modes. Separate from [`ImageFit`] so existing exhaustive matches stay valid.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImageObjectFit {
+    #[default]
+    Contain,
+    Cover,
+    /// Stretch both dimensions independently to fill the frame.
+    Fill,
+    /// Keep the host's logical size and crop overflow at the frame edges.
+    None,
+    /// Contain without enlarging the source.
+    ScaleDown,
+}
+
+impl From<ImageFit> for ImageObjectFit {
+    fn from(value: ImageFit) -> Self {
+        match value {
+            ImageFit::Contain => Self::Contain,
+            ImageFit::Cover => Self::Cover,
+        }
+    }
+}
+
 /// Normalized position used to place a contained image or choose its cover crop.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImageAlignment {
@@ -147,7 +170,7 @@ fn ready_state(state: &State) -> Option<&ReadyImage> {
 fn image_layout(
     frame: Rect,
     source: Size,
-    fit: ImageFit,
+    fit: ImageObjectFit,
     alignment: ImageAlignment,
 ) -> Option<ImageLayout> {
     if !valid_size(source)
@@ -168,8 +191,28 @@ fn image_layout(
     let destination;
     let uv;
     match fit {
-        ImageFit::Contain => {
-            let scale = (fw / sw).min(fh / sh);
+        ImageObjectFit::Fill => {
+            destination = frame;
+            uv = Rect::new(0.0, 0.0, 1.0, 1.0);
+        }
+        ImageObjectFit::None => {
+            let width = frame.size.width.min(source.width);
+            let height = frame.size.height.min(source.height);
+            destination = Rect::new(
+                frame.origin.x + (frame.size.width - width) * alignment.x,
+                frame.origin.y + (frame.size.height - height) * alignment.y,
+                width,
+                height,
+            );
+            let u = width / source.width;
+            let v = height / source.height;
+            uv = Rect::new((1.0 - u) * alignment.x, (1.0 - v) * alignment.y, u, v);
+        }
+        ImageObjectFit::Contain | ImageObjectFit::ScaleDown => {
+            let mut scale = (fw / sw).min(fh / sh);
+            if fit == ImageObjectFit::ScaleDown {
+                scale = scale.min(1.0);
+            }
             let width = (sw * scale) as f32;
             let height = (sh * scale) as f32;
             let x = frame.origin.x + ((fw - f64::from(width)) * f64::from(alignment.x)) as f32;
@@ -177,7 +220,7 @@ fn image_layout(
             destination = Rect::new(x, y, width, height);
             uv = Rect::new(0.0, 0.0, 1.0, 1.0);
         }
-        ImageFit::Cover => {
+        ImageObjectFit::Cover => {
             let frame_aspect = fw / fh;
             let source_aspect = sw / sh;
             if source_aspect > frame_aspect {
@@ -216,7 +259,7 @@ fn image_layout(
 pub struct ImageContent {
     semantics: ImageSemantics,
     logical_size: Size,
-    fit: ImageFit,
+    fit: ImageObjectFit,
     alignment: ImageAlignment,
     state: State,
     source_owner: Arc<()>,
@@ -259,7 +302,7 @@ impl ImageContent {
         Ok(Self {
             semantics,
             logical_size,
-            fit: ImageFit::Contain,
+            fit: ImageObjectFit::Contain,
             alignment: ImageAlignment::CENTER,
             state,
             source_owner: Arc::new(()),
@@ -268,7 +311,11 @@ impl ImageContent {
             arranged: None,
         })
     }
-    pub fn with_fit(mut self, fit: ImageFit) -> Self {
+    pub fn with_fit(self, fit: ImageFit) -> Self {
+        self.with_object_fit(fit.into())
+    }
+    /// Select an object-fit mode without changing the host-provided source size.
+    pub fn with_object_fit(mut self, fit: ImageObjectFit) -> Self {
         self.fit = fit;
         self.arranged = None;
         self
@@ -500,11 +547,58 @@ mod tests {
         ));
     }
     #[test]
+    fn object_fit_uses_logical_size_for_each_axis_and_never_upscales_scale_down() {
+        let frame = Rect::new(10.0, 20.0, 80.0, 60.0);
+        let layout =
+            |fit, source| image_layout(frame, source, fit, ImageAlignment::CENTER).unwrap();
+        let wide = Size::new(160.0, 40.0);
+        let full = Rect::new(0.0, 0.0, 1.0, 1.0);
+        assert_eq!(
+            layout(ImageObjectFit::Fill, wide),
+            ImageLayout {
+                destination: frame,
+                uv: full
+            }
+        );
+        assert_eq!(
+            layout(ImageObjectFit::None, wide),
+            ImageLayout {
+                destination: Rect::new(10.0, 30.0, 80.0, 40.0),
+                uv: Rect::new(0.25, 0.0, 0.5, 1.0),
+            }
+        );
+        assert_eq!(
+            image_layout(
+                frame,
+                Size::new(40.0, 120.0),
+                ImageObjectFit::None,
+                ImageAlignment::new(1., 1.)
+            )
+            .unwrap(),
+            ImageLayout {
+                destination: Rect::new(50.0, 20.0, 40.0, 60.0),
+                uv: Rect::new(0.0, 0.5, 1.0, 0.5),
+            }
+        );
+        assert_eq!(
+            layout(ImageObjectFit::ScaleDown, wide),
+            layout(ImageObjectFit::Contain, wide)
+        );
+        assert_eq!(
+            layout(ImageObjectFit::ScaleDown, Size::new(40.0, 20.0)),
+            ImageLayout {
+                destination: Rect::new(30.0, 40.0, 40.0, 20.0),
+                uv: full,
+            }
+        );
+    }
+
+    #[test]
     fn contain_preserves_source_and_cover_crops_according_to_alignment() {
         let contain = image_layout(
             Rect::new(0.0, 0.0, 100.0, 100.0),
             Size::new(200.0, 100.0),
-            ImageFit::Contain,
+            ImageObjectFit::Contain,
             ImageAlignment::CENTER,
         )
         .unwrap();
@@ -513,7 +607,7 @@ mod tests {
         let cover = image_layout(
             Rect::new(0.0, 0.0, 100.0, 100.0),
             Size::new(200.0, 100.0),
-            ImageFit::Cover,
+            ImageObjectFit::Cover,
             ImageAlignment::new(1.0, 0.5),
         )
         .unwrap();

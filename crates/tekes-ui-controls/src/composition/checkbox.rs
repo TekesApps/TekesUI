@@ -371,6 +371,28 @@ impl CheckboxContent {
         }
     }
 }
+// A decorator still owns one host node. Publish and revoke its original
+// checkbox using that same node's scope, mount and capture identity.
+impl Content {
+    pub(super) fn checkbox_owner(&self) -> Option<&CheckboxContent> {
+        let mut owner = self.component.as_ref();
+        while let Some(inner) = owner.delegated_owner() {
+            owner = inner;
+        }
+        (owner as &dyn std::any::Any).downcast_ref()
+    }
+
+    fn checkbox_owner_mut(&mut self) -> Option<&mut CheckboxContent> {
+        fn find(owner: &mut dyn Component) -> Option<&mut CheckboxContent> {
+            if (owner as &dyn std::any::Any).is::<CheckboxContent>() {
+                return (owner as &mut dyn std::any::Any).downcast_mut();
+            }
+            find(owner.delegated_owner_mut()?)
+        }
+        find(self.component.as_mut())
+    }
+}
+
 impl ContentHost {
     // Reserve the complete batch on the original allocator before publishing
     // any root. Exhaustion leaves all revoked owners pending and cannot wrap.
@@ -383,7 +405,7 @@ impl ContentHost {
             retired: &mut Vec<ComponentId>,
         ) {
             let inside = inside || node.id == scope;
-            if !inside && let Some(check) = node.component_mut::<CheckboxContent>() {
+            if !inside && let Some(check) = node.checkbox_owner_mut() {
                 check.revoke();
                 check.model.button.blur();
                 retired.push(node.id);
@@ -404,7 +426,7 @@ impl ContentHost {
     }
     pub(super) fn publish_checkbox_exposures(&mut self) -> Result<(), CompositionError> {
         fn collect(
-            node: &Content,
+            node: &mut Content,
             scope: ComponentId,
             inside: bool,
             out: &mut Vec<(ComponentId, bool)>,
@@ -413,19 +435,23 @@ impl ContentHost {
                 return;
             }
             let inside = inside || node.id == scope;
-            if let Some(check) = node.component::<CheckboxContent>()
-                && inside
+            let id = node.id;
+            if inside
+                && let Some(check) = node.checkbox_owner_mut()
                 && check.ready()
                 && (check.exposure.pending() || check.published_mount.is_none())
             {
-                out.push((node.id, check.exposure.pending()));
+                out.push((id, check.exposure.pending()));
             }
-            for child in node.component.children() {
-                collect(child, scope, inside, out);
+            if let Some(children) = node.component.children_mut() {
+                for child in children {
+                    collect(child, scope, inside, out);
+                }
             }
         }
         let mut roots = Vec::new();
-        collect(&self.root, self.scope().id, false, &mut roots);
+        let scope = self.scope().id;
+        collect(&mut self.root, scope, false, &mut roots);
         let count = roots.iter().filter(|(_, renew)| *renew).count();
         let mut tickets = actions::reserve_mounts(count).ok_or(CompositionError::MountExhausted)?;
         for (id, renew) in roots {
@@ -437,9 +463,7 @@ impl ContentHost {
                 node.mount = tickets.take();
             }
             let mount = node.mount;
-            let check = node
-                .component_mut::<CheckboxContent>()
-                .expect("collected Checkbox");
+            let check = node.checkbox_owner_mut().expect("collected Checkbox");
             check.published_mount = Some(mount);
             check.exposure.published();
         }

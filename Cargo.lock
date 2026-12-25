@@ -1154,6 +1154,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "tekes-ui-a2ui"
+version = "0.5.20"
+dependencies = [
+ "objc2",
+ "objc2-foundation",
+ "serde",
+ "serde_json",
+ "tekes-ui-controls",
+ "tekes-ui-dynamic",
+ "tekes-ui-icons",
+ "tekes-ui-render",
+ "tekes-ui-scene",
+ "tekes-ui-text",
+ "tekes-ui-tokens",
+ "unicode-ident",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "tekes-ui-a2ui-consumer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "png 0.17.16",
+ "serde_json",
+ "tekes-ui-a2ui",
+ "tekes-ui-app-host",
+ "tekes-ui-controls",
+ "tekes-ui-dynamic",
+ "tekes-ui-icons",
+ "tekes-ui-render",
+ "tekes-ui-scene",
+ "tekes-ui-text",
+ "tekes-ui-tokens",
+]
+
+[[package]]
 name = "tekes-ui-app-host"
 version = "0.5.20"
 dependencies = [
@@ -1278,6 +1315,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tekes-ui-dynamic"
+version = "0.5.20"
+dependencies = [
+ "tekes-ui-controls",
+ "tekes-ui-scene",
+ "tekes-ui-text",
+ "tekes-ui-tokens",
+]
+
+[[package]]
 name = "tekes-ui-gallery"
 version = "0.5.20"
 dependencies = [
@@ -1287,10 +1334,12 @@ dependencies = [
  "resvg",
  "serde_json",
  "sha2",
+ "tekes-ui-a2ui",
  "tekes-ui-app-host",
  "tekes-ui-app-protocol",
  "tekes-ui-controls",
  "tekes-ui-design-export",
+ "tekes-ui-dynamic",
  "tekes-ui-icons",
  "tekes-ui-macos-bridge",
  "tekes-ui-module-runtime",
