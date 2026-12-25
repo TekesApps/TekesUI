@@ -268,6 +268,7 @@ class ThemeSystemTests(unittest.TestCase):
     def test_default_preserved_and_brand_semantics_stay_isolated(self):
         output=json.loads(g.generate()['design/theme/generated/instances.json'])
         instances=output['instances'];self.assertEqual([i['id'] for i in instances],['default','blue','clay','blue-inputs'])
+        # Pin the released v0.5.20 monochrome palette (4997ba54), independent of this generator.
         fixture=json.loads((ROOT/'scripts/fixtures/theme-v1.10.0-color-baseline.json').read_text())
         canonical=lambda x:json.dumps(x,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode()
         self.assertEqual(fixture['schema_version'],'1.10.0')
@@ -299,7 +300,7 @@ class ThemeSystemTests(unittest.TestCase):
 
     def test_quiet_disabled_readability_and_ordinary_emphasis_across_instances(self):
         instances=json.loads(g.generate()['design/theme/generated/instances.json'])['instances']
-        expected={'light':'#6F6C66','dark':'#87847D','light-ic':'#37352F','dark-ic':'#F4EEE2'}
+        expected={'light':'#6D6D6D','dark':'#858585','light-ic':'#37352F','dark-ic':'#F4EEE2'}
         for instance in instances:
             for mode,surfaces in instance['modes'].items():
                 tertiary=instance['compiled_color_roles'][mode]['tertiary-text']
