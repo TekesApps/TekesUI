@@ -18,12 +18,21 @@ fn field_mut(host: &mut ContentHost) -> &mut NumberFieldContent {
         .component_mut::<NumberFieldContent>()
         .unwrap()
 }
-fn contrast(a: Rgba, b: Rgba) -> f32 {
+fn contrast(ink: Rgba, ground: Rgba) -> f32 {
+    // Match the renderer: composite in encoded sRGB before computing luminance.
+    assert_eq!(ground.a, 1.);
+    let blend = |fg: f32, bg: f32| fg * ink.a + bg * (1. - ink.a);
+    let visible = Rgba::new(
+        blend(ink.r, ground.r),
+        blend(ink.g, ground.g),
+        blend(ink.b, ground.b),
+        1.,
+    );
     let luminance = |c: Rgba| {
         let c = c.to_linear();
         0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
     };
-    let (a, b) = (luminance(a), luminance(b));
+    let (a, b) = (luminance(visible), luminance(ground));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 #[test]
@@ -106,10 +115,7 @@ fn number_field_retained_themes_keep_draft_committed_value_and_actual_numeric_in
                     })
                     .unwrap()
             );
-            assert!(
-                contrast(background.border_color, background.fill) >= 3.,
-                "{theme:?}: original numeric input boundary"
-            );
+            let edge_contrast = contrast(background.border_color, background.fill);
             assert_eq!(
                 background.border_width,
                 proposal::metric(
@@ -140,8 +146,23 @@ fn number_field_retained_themes_keep_draft_committed_value_and_actual_numeric_in
                 assert_eq!(halo.border_width, 2.5);
                 assert_eq!(halo.border_color, palette.color("focus-ring-halo").unwrap());
                 assert_eq!(halo.border_color.a, 0.07);
+                let rest = palette.color("input-border").unwrap();
+                assert!(
+                    edge_contrast > contrast(rest, background.fill),
+                    "{theme:?}: the composited F1 edge must be clearer than the resting input border"
+                );
+                // The halo is outside the field on the surrounding canvas.
+                let canvas = palette.color("document-canvas").unwrap();
+                let halo_contrast = contrast(halo.border_color, canvas);
+                assert!(
+                    halo_contrast > 1. && halo_contrast < contrast(background.border_color, canvas)
+                );
             } else {
                 assert_eq!(background.border_color.a, 1.);
+                assert!(
+                    edge_contrast >= 3.,
+                    "{theme:?}: opaque error or increased-contrast boundary"
+                );
             }
             assert!(
                 halos.next().is_none(),

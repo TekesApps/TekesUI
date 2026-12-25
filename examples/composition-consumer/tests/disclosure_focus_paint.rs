@@ -105,18 +105,34 @@ fn quads(scene: &Scene) -> Vec<PaintedQuad> {
     assert_eq!(clips.len(), 1);
     quads
 }
-fn focus_quad(quads: &[PaintedQuad], frame: Rect) -> &PaintedQuad {
-    let width = proposal::metric("stroke", "c-focus-width").unwrap();
-    let gap = proposal::metric("spacing", "c-focus-offset").unwrap();
-    quads
-        .iter()
-        .find(|p| {
-            p.quad.rect == frame.inset(-(gap + width))
-                && p.quad.fill.a == 0.
-                && p.quad.border_width == width
-                && p.quad.border_color.a > 0.
-        })
-        .expect("original runtime must emit its real outsetting focus-border quad")
+fn focus_layers(quads: &[PaintedQuad], frame: Rect) -> [&PaintedQuad; 2] {
+    let mut layers = quads.iter().filter(|p| {
+        p.quad.fill.a == 0.
+            && p.quad.border_width > 0.
+            && p.quad.rect.center() == frame.center()
+            && p.quad.rect.size.width > frame.size.width
+    });
+    let halo = layers.next().expect("F1 outer halo");
+    let edge = layers.next().expect("F1 crisp stroke above the halo");
+    assert!(layers.next().is_none());
+    assert_eq!(halo.quad.rect, frame.inset(-3.5));
+    assert_eq!(halo.quad.border_width, 2.5);
+    assert_eq!(
+        halo.quad.border_color,
+        proposal::render_color("focus-ring-halo", Theme::LIGHT).unwrap()
+    );
+    assert_eq!(halo.quad.border_color.a, 0.07);
+    assert_eq!(edge.quad.rect, frame.inset(-1.));
+    assert_eq!(edge.quad.border_width, 1.);
+    assert_eq!(
+        edge.quad.border_color,
+        proposal::render_color("border-focused", Theme::LIGHT).unwrap()
+    );
+    assert_eq!(edge.quad.border_color.a, 0.28);
+    [halo, edge]
+}
+fn body_clearance() -> f32 {
+    proposal::metric("spacing", "space-snug").unwrap()
 }
 fn opaque_quad(quads: &[PaintedQuad], frame: Rect) -> &PaintedQuad {
     quads
@@ -131,20 +147,25 @@ fn assert_header_above_body(host: &ContentHost, scene: &Scene) {
         tekes_ui_controls::extended::ControlFrame::new(header, Some(VIEWPORT)).focus_bounds(1.);
     assert_eq!(
         body.min_y(),
-        bounds.max_y(),
-        "body uses the original fixed focus-clearance extent"
+        header.max_y() + body_clearance(),
+        "the fixed Disclosure inset is independent of the focus paint bounds"
     );
     let quads = quads(scene);
-    let focus = focus_quad(&quads, header);
     let ground = opaque_quad(&quads, body);
-    let width = proposal::metric("stroke", "c-focus-width").unwrap();
-    let gap = proposal::metric("spacing", "c-focus-offset").unwrap();
-    // The original lower stroke stays visible in the wide ancestor viewport.
-    // The fixed inset keeps actual body ground out of that stroke. Its ancestor
-    // clip also retains the allocated inset for the body's own focus decoration.
-    // The original focused-branch-last ordering remains independent below.
-    let lower_stroke = Rect::new(header.center().x - 4., header.max_y() + gap, 8., width);
-    assert_eq!(focus.clip.intersection(&lower_stroke), Some(lower_stroke));
+    for focus in focus_layers(&quads, header) {
+        let width = focus.quad.border_width;
+        let lower_stroke = Rect::new(
+            header.center().x - 4.,
+            focus.quad.rect.max_y() - width,
+            8.,
+            width,
+        );
+        assert_eq!(focus.clip.intersection(&lower_stroke), Some(lower_stroke));
+        assert!(
+            ground.index < focus.index,
+            "each header focus layer must paint after the opaque body; focus={focus:?}, ground={ground:?}"
+        );
+    }
     let block = host
         .get(DISCLOSURE)
         .unwrap()
@@ -153,10 +174,6 @@ fn assert_header_above_body(host: &ContentHost, scene: &Scene) {
         .body_layout();
     assert_eq!(ground.clip, block.visible_clip.unwrap());
     assert!(ground.quad.rect.intersection(&bounds).is_none());
-    assert!(
-        ground.index < focus.index,
-        "the original header focus stroke must paint after the original opaque body; focus={focus:?}, ground={ground:?}"
-    );
     assert_eq!(host.focused(), Some(TRIGGER));
 }
 #[test]
@@ -242,42 +259,46 @@ fn original_nested_body_focus_ring_stays_above_header_ground() {
         );
         assert!(host.focus(Some(BODY_BUTTON), true));
         let mount = host.semantic_mount(BODY_BUTTON);
+        // The header rests transparent. Complete a real hover transition so its
+        // opaque chrome can expose a regression in focused-branch paint order.
+        host.event(&ContentEvent::PointerMove(header.center()));
+        paint(&mut host, &mut text, &mut gpu, &mut cache);
+        text.now = Duration::from_millis(500);
         let scene = paint(&mut host, &mut text, &mut gpu, &mut cache);
         let quads = quads(&scene);
-        let focus = focus_quad(&quads, body);
         let ground = opaque_quad(&quads, header);
-        let width = proposal::metric("stroke", "c-focus-width").unwrap();
-        let gap = proposal::metric("spacing", "c-focus-offset").unwrap();
-        // Full straight upper stroke, between the original rounded corners.
-        let upper_stroke = Rect::new(
-            focus.quad.rect.min_x() + focus.quad.corner_radii.top_left,
-            body.min_y() - gap - width,
-            focus.quad.rect.size.width
-                - focus.quad.corner_radii.top_left
-                - focus.quad.corner_radii.top_right,
-            width,
-        );
         let block = host
             .get(DISCLOSURE)
             .unwrap()
             .component::<DisclosureContent>()
             .unwrap()
             .body_layout();
-        assert_eq!(
-            block.visible_clip.unwrap().intersection(&upper_stroke),
-            Some(upper_stroke)
-        );
-        assert_eq!(
-            focus.clip.intersection(&upper_stroke),
-            Some(upper_stroke),
-            "original body-root/descendant focus stroke must use its allocated ancestor block, root_button={root_button}"
-        );
-        for x in [focus.quad.rect.min_x(), focus.quad.rect.max_x() - width] {
-            let side_stroke = Rect::new(x, body.center().y - 2., width, 4.);
-            assert_eq!(focus.clip.intersection(&side_stroke), Some(side_stroke));
+        for focus in focus_layers(&quads, body) {
+            let width = focus.quad.border_width;
+            let upper_stroke = Rect::new(
+                focus.quad.rect.min_x() + focus.quad.corner_radii.top_left,
+                focus.quad.rect.min_y(),
+                focus.quad.rect.size.width
+                    - focus.quad.corner_radii.top_left
+                    - focus.quad.corner_radii.top_right,
+                width,
+            );
+            assert_eq!(
+                block.visible_clip.unwrap().intersection(&upper_stroke),
+                Some(upper_stroke)
+            );
+            assert_eq!(
+                focus.clip.intersection(&upper_stroke),
+                Some(upper_stroke),
+                "original body-root/descendant focus stroke must use its allocated ancestor block, root_button={root_button}"
+            );
+            for x in [focus.quad.rect.min_x(), focus.quad.rect.max_x() - width] {
+                let side_stroke = Rect::new(x, body.center().y - 2., width, 4.);
+                assert_eq!(focus.clip.intersection(&side_stroke), Some(side_stroke));
+            }
+            assert_eq!(ground.clip.intersection(&upper_stroke), Some(upper_stroke));
+            assert!(ground.index < focus.index);
         }
-        assert_eq!(ground.clip.intersection(&upper_stroke), Some(upper_stroke));
-        assert!(ground.index < focus.index);
         assert_eq!(host.focused(), Some(BODY_BUTTON));
         assert_eq!(host.semantic_mount(BODY_BUTTON), mount);
         assert_eq!(
@@ -464,9 +485,9 @@ fn clearance_is_focus_independent_and_part_of_one_reversible_reveal_block() {
                 let header = host.get(TRIGGER).unwrap().frame();
                 let child = host.get(BODY).unwrap().frame();
                 let bounds = ControlFrame::new(header, Some(VIEWPORT)).focus_bounds(backing);
-                let clearance = bounds.max_y() - header.max_y();
-                assert_eq!(child.min_y(), bounds.max_y());
-                assert!(clearance > 0.);
+                let clearance = body_clearance();
+                assert_eq!(child.min_y(), header.max_y() + clearance);
+                assert!(child.min_y() >= bounds.max_y());
                 let mount = host.semantic_mount(BODY_BUTTON);
                 let trigger_mount = host.semantic_mount(TRIGGER);
                 let initial = host
@@ -590,10 +611,7 @@ fn reveal_block_and_child_clip_stay_inside_the_actual_height_allocation() {
     let mut cache = SvgIconCache::default();
     paint(&mut host, &mut text, &mut gpu, &mut cache);
     let header = host.get(TRIGGER).unwrap().frame();
-    let clearance = tekes_ui_controls::extended::ControlFrame::new(header, None)
-        .focus_bounds(text.backing)
-        .max_y()
-        - header.max_y();
+    let clearance = body_clearance();
     let short = Rect::new(
         FRAME.min_x(),
         FRAME.min_y(),
