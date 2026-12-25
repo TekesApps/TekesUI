@@ -57721,7 +57721,7 @@
                 "expected": "cc3c0331b69a863940f6ed56b8c0c86338737eb3f0834d86a35b9d02a3eb1d5d"
               },
               "examples/composition-consumer/tests/number_field_theme.rs": {
-                "actual": "38f9fd0f21a483515ec5ad761ca906d415a650a7c859bea9fadcdfb87f428608",
+                "actual": "e55b71dcbd52a9b0e2ff58a0bdc88cfc1a26b591fe1bd4fc1b112f7f70ecf362",
                 "expected": "e24cab838a65de38b396f0e90e43a3ff60fdc08d741b1fcba9bf7e7c8eeff84a"
               }
             },
@@ -95351,7 +95351,7 @@
     "examples/composition-consumer/tests/list_theme.rs": "419c5904e3c120d312e103f6c346627120747f1ebac5c283e0719fe0196c4c7f",
     "examples/composition-consumer/tests/markdown_theme.rs": "2455d46477d27ca08517164b06f830df9ab92362858fcad85114e02dfa8bfe89",
     "examples/composition-consumer/tests/menu_theme.rs": "b334b60466dfae0e30aaa80ac410830b5393d55344a51f1935e12ae7d6c95d98",
-    "examples/composition-consumer/tests/number_field_theme.rs": "38f9fd0f21a483515ec5ad761ca906d415a650a7c859bea9fadcdfb87f428608",
+    "examples/composition-consumer/tests/number_field_theme.rs": "e55b71dcbd52a9b0e2ff58a0bdc88cfc1a26b591fe1bd4fc1b112f7f70ecf362",
     "examples/composition-consumer/tests/radio_group_theme.rs": "74dcdf3d2faf1906b96bc1a00a3f931b9fbfdc1d551e27d0fc81cdbed48aadba",
     "examples/composition-consumer/tests/scroll_area_theme.rs": "753e7dd161393e9e4cf40b74f957f89aa0244543485cf6f38f65abdaaee74455",
     "examples/composition-consumer/tests/search_theme.rs": "114e3cbc7f7073b206913f5a3ea731005a24b961454c0acf7a599c4c2d709d14",
