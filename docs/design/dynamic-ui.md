@@ -2,7 +2,7 @@
 
 | 字段 | 内容 |
 | --- | --- |
-| 文档状态 | 隔离候选已接入 v1、v2、v3 和可选目录。当前能力边界见 §4.1，分层实测见 §12。未合并、未发布，未宣告完整官方 Basic Catalog。 |
+| 文档状态 | 已接入 v1、v2、v3 和可选目录。当前能力边界见 §4.1，分层实测见 §12。未宣告完整官方 Basic Catalog。 |
 | 仓库基线 | `4997ba54c3490f9f9eff62648c6a160f3a9000f4`（隔离开发起点，workspace `v0.5.20`） |
 | 协议基准 | [A2UI v1.0 Protocol Specification](https://a2ui.org/specification/v1.0-a2ui/)、[Catalogs](https://a2ui.org/concepts/catalogs/)、`catalogs/basic/v1/catalog.json` |
 | 官方 Schema | `agent_to_renderer.json`、`renderer_to_agent.json`、`common_types.json`、`catalog_definition.json`、`renderer_capabilities.json`、`agent_capabilities.json`、`renderer_data_model.json`（均取自 `specification/v1_0/json/`） |
@@ -10,7 +10,7 @@
 | 交付子单 | [#571](https://github.com/TekesApps/TekesUI/issues/571) · [#572](https://github.com/TekesApps/TekesUI/issues/572) · [#573](https://github.com/TekesApps/TekesUI/issues/573) · [#574](https://github.com/TekesApps/TekesUI/issues/574) |
 | 体验核对基准 | [Gold7 七项体验基准](gold7.md)（G1–G7）与 [架构与平台边界](../platform-boundary.md) |
 
-> 本文档尚未提交至远端分支，相关 GitHub Issues 统一引用仓库相对路径 `docs/design/dynamic-ui.md`，不使用尚不存在的远端 `blob` 链接。
+> §12 的各批记录反映当时的隔离候选。集成与发布状态以总单 [#570](https://github.com/TekesApps/TekesUI/issues/570) 和对应发布记录为准。
 
 ---
 
