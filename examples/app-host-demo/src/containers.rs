@@ -429,22 +429,30 @@ mod tests {
                     );
                     if let Some(other) = state.others_ids().first().cloned() {
                         state.promote(&other).unwrap();
+                        assert_eq!(state.focus_id(), other.as_str());
                         assert_eq!(
                             state.navigation_toolbar_presenter_id(),
                             Some(owner.as_str())
                         );
                         assert_eq!(state.navigation_targets(), targets);
                     }
+                    // Hiding NavBar moves the controls to Focus without retargeting history.
+                    let focus = state.focus_id().to_owned();
                     state.toggle_nav_bar().unwrap();
+                    assert!(!state.nav_bar_visible());
+                    assert_eq!(state.navigation_toolbar_id(), Some(owner.as_str()));
+                    assert_eq!(
+                        state.navigation_toolbar_presenter_id(),
+                        Some(focus.as_str())
+                    );
+                    assert_eq!(state.navigation_targets(), targets);
+                    state.toggle_nav_bar().unwrap();
+                    assert!(state.nav_bar_visible());
                     assert_eq!(
                         state.navigation_toolbar_presenter_id(),
                         Some(owner.as_str())
                     );
-                    state.toggle_nav_bar().unwrap();
-                    assert_eq!(
-                        state.navigation_toolbar_presenter_id(),
-                        Some(owner.as_str())
-                    );
+                    assert_eq!(state.navigation_targets(), targets);
                 }
                 AppWindow::from_containers(containers, options).unwrap();
             }
