@@ -2135,13 +2135,13 @@
     "crates/tekes-ui-controls/src/toolbar.rs": "0f2e99aa0fd3ddb2f320989f7ea2cd0773de4efa9229a81a49992b208e164e11",
     "crates/tekes-ui-controls/src/widgets.rs": "a779929b05ca3e459277e600b8ec9fe4aed29e46aca4cf6cacb2748b524669c0",
     "crates/tekes-ui-controls/tests/choice_contract.rs": "6328803289eb92fdd12e433e75ba44b3f6658a3eefebcc9d6b649a8e94bb30ce",
-    "crates/tekes-ui-controls/tests/choice_selection_states.rs": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
-    "crates/tekes-ui-controls/tests/choice_trigger_states.rs": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+    "crates/tekes-ui-controls/tests/choice_selection_states.rs": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
+    "crates/tekes-ui-controls/tests/choice_trigger_states.rs": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
     "crates/tekes-ui-controls/tests/collection_focus_availability.rs": "04d448f87094b3bad192bd4e4ee615e1103271a80d8857e495174150d89ca1b9",
     "crates/tekes-ui-controls/tests/collection_focus_ink.rs": "95c2c5e93cb3bc1648f33107225fc9c1426cf727bf76cb3e0f26c58a725471d6",
     "crates/tekes-ui-controls/tests/collection_live_input.rs": "57f318912758da06f666641f865c63e95afeba24e7390105cc5e3c6b11325937",
     "crates/tekes-ui-controls/tests/collection_navigation_live.rs": "dd358b0475fe719e1e5cecd95b936c1df66930298fb33872f9ddd4562db83e43",
-    "crates/tekes-ui-controls/tests/command_result_states.rs": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+    "crates/tekes-ui-controls/tests/command_result_states.rs": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
     "crates/tekes-ui-controls/tests/component_registry_api.rs": "012214a08ca90aad64ea713e61624b90bbf90054182ca5ff677beb929479e797",
     "crates/tekes-ui-controls/tests/composition.rs": "4cd4bc0bc6fc329108e71c1820f9a1437c45b5506f5061608b860d88e9c7d245",
     "crates/tekes-ui-controls/tests/content_reading.rs": "778cafd29c70bb808773216c2739d45e7b1cb670ab3b2b3618ba18b9d725a4e8",
@@ -5399,6 +5399,16 @@
         "crates/tekes-ui-controls/src/text_surface.rs"
       ],
       "validation": "Reviewed rustfmt-only diffs against 4997ba54. Rechecked the source and evidence anchors."
+    },
+    {
+      "issue": 561,
+      "scope": "Reconcile choice and command focus evidence with the F1 stroke and halo. No runtime changes.",
+      "source_paths": [
+        "crates/tekes-ui-controls/tests/choice_selection_states.rs",
+        "crates/tekes-ui-controls/tests/choice_trigger_states.rs",
+        "crates/tekes-ui-controls/tests/command_result_states.rs"
+      ],
+      "validation": "Compared the ordinary and increased-contrast assertions with the token-driven paint paths. Retained the selection, geometry and query checks."
     }
   ]
 }

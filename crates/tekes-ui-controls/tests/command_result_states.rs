@@ -204,9 +204,24 @@ fn command_results_use_the_production_query_and_menu_without_button_selected_pai
                         if is_increased {
                             proposal::metric("stroke", "c-focus-width").unwrap()
                         } else {
-                            1.5
+                            proposal::metric("stroke", "c-focus-stroke-width").unwrap()
                         }
                     );
+                    let halo_width = proposal::metric("stroke", "c-focus-halo-width").unwrap();
+                    let mut halos = scene.primitives().iter().filter_map(|p| match p {
+                        Primitive::Quad(q) if q.rect == input.inset(-halo_width) => Some(q),
+                        _ => None,
+                    });
+                    if !is_increased {
+                        let halo = halos.next().expect("focused input needs an outer F1 halo");
+                        assert_eq!(halo.fill.a, 0.);
+                        assert_eq!(halo.border_width, halo_width);
+                        assert_eq!(
+                            halo.border_color,
+                            proposal::render_color("focus-ring-halo", theme).unwrap()
+                        );
+                    }
+                    assert!(halos.next().is_none());
                 }
                 cases.push(serde_json::json!({"component":"tui.command-palette","choice_state":state,"state_asserted":true,"theme":format!("{theme:?}"),"brand":brand,"lookups":reads}));
             }

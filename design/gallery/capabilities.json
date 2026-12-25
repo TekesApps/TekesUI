@@ -29117,7 +29117,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -29584,7 +29584,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -30051,7 +30051,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -30518,7 +30518,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -30985,7 +30985,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -31452,7 +31452,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -31913,7 +31913,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -32374,7 +32374,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -32841,7 +32841,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -33308,7 +33308,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -33763,7 +33763,7 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+            "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
             "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
             "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
           },
@@ -34242,7 +34242,7 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+              "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
               "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
               "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
             },
@@ -52057,7 +52057,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -52524,7 +52524,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -52991,7 +52991,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -53458,7 +53458,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -53925,7 +53925,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -54392,7 +54392,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -54853,7 +54853,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -55314,7 +55314,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -55781,7 +55781,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -56248,7 +56248,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+                "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
                 "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
                 "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
               },
@@ -56703,7 +56703,7 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+            "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
             "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
             "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
           },
@@ -57182,7 +57182,7 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
+              "actual_sha256": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
               "expected_sha256": "f3677639bcb21f1312db3a08d35a804884ba06fe04510ff128a1953fcd100649",
               "path": "crates/tekes-ui-controls/tests/choice_selection_states.rs"
             },
@@ -69666,12 +69666,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -70128,12 +70128,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -70590,12 +70590,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -71052,12 +71052,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -71514,12 +71514,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -71976,12 +71976,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -72432,12 +72432,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -72888,12 +72888,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -73350,12 +73350,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -73812,12 +73812,12 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+                "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
                 "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
                 "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
               },
               {
-                "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+                "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
                 "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
                 "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
               },
@@ -74262,12 +74262,12 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+            "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
             "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
             "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
           },
           {
-            "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+            "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
             "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
             "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
           },
@@ -74735,12 +74735,12 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+              "actual_sha256": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
               "expected_sha256": "39ee0437dae7b2af56247c91cc3de2db4f091ea0c9e82c1234b2efdafac88aa0",
               "path": "crates/tekes-ui-controls/tests/choice_trigger_states.rs"
             },
             {
-              "actual_sha256": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+              "actual_sha256": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
               "expected_sha256": "edb45a43138cd0ea757ea6905455d318ab15deabf15433e8a78311f61638087d",
               "path": "crates/tekes-ui-controls/tests/command_result_states.rs"
             },
@@ -94895,13 +94895,13 @@
     "crates/tekes-ui-controls/tests/audit_overlay_theme_ax.rs": "06df58d1b65cd77fe94259ca7e2c3f23346385e8505d5cd42becdb4c029cbfe5",
     "crates/tekes-ui-controls/tests/bitmap_content_consumer.rs": "f8aec27f46490064666d324392d2ec854f331b708ba05e354cf2b0bd75a67d10",
     "crates/tekes-ui-controls/tests/choice_contract.rs": "6328803289eb92fdd12e433e75ba44b3f6658a3eefebcc9d6b649a8e94bb30ce",
-    "crates/tekes-ui-controls/tests/choice_selection_states.rs": "8efca8dcaf67ee7b572b0dae593ae9a8340665be01cc08d2347ab3b150f15455",
-    "crates/tekes-ui-controls/tests/choice_trigger_states.rs": "aeab6ea4c073ca8f863b54af22a2d27e1b58ef701585d5eb117528c5f35af860",
+    "crates/tekes-ui-controls/tests/choice_selection_states.rs": "54c298892fa9f298df9053fffd67c3a830f726c3039f87f849dba7dbe2587d44",
+    "crates/tekes-ui-controls/tests/choice_trigger_states.rs": "9c0520f4a917d3e1fa70640bfdb1e0900702c016f1f6d6429a443394636867d5",
     "crates/tekes-ui-controls/tests/collection_focus_availability.rs": "04d448f87094b3bad192bd4e4ee615e1103271a80d8857e495174150d89ca1b9",
     "crates/tekes-ui-controls/tests/collection_focus_ink.rs": "95c2c5e93cb3bc1648f33107225fc9c1426cf727bf76cb3e0f26c58a725471d6",
     "crates/tekes-ui-controls/tests/collection_live_input.rs": "57f318912758da06f666641f865c63e95afeba24e7390105cc5e3c6b11325937",
     "crates/tekes-ui-controls/tests/collection_navigation_live.rs": "dd358b0475fe719e1e5cecd95b936c1df66930298fb33872f9ddd4562db83e43",
-    "crates/tekes-ui-controls/tests/command_result_states.rs": "433d130bd3b19a3c941176bc028a42a1cdd22727c1c60b240380c38dfd80e9d4",
+    "crates/tekes-ui-controls/tests/command_result_states.rs": "6a17a7681d476df468faf1fb785d3d046f7f9af94c2b9abb710be41c8beb5a94",
     "crates/tekes-ui-controls/tests/component_registry_api.rs": "012214a08ca90aad64ea713e61624b90bbf90054182ca5ff677beb929479e797",
     "crates/tekes-ui-controls/tests/composition.rs": "4cd4bc0bc6fc329108e71c1820f9a1437c45b5506f5061608b860d88e9c7d245",
     "crates/tekes-ui-controls/tests/composition_adapters.rs": "e4b13118d49b69b308af06cffd5f7e7f6c6f7be67a9f8eaf491b2c15cd4eaad0",
@@ -94925,7 +94925,7 @@
     "crates/tekes-ui-controls/tests/layout_surface_tokens.rs": "261258bf77c3bd83650408fb53cbed12852e0af359bc2eea18a18a0f4e27b01e",
     "crates/tekes-ui-controls/tests/list_identity.rs": "d1854b5f2a13213cc613c7f157af482e963651aaa5c76360e4cf092af8aa4702",
     "crates/tekes-ui-controls/tests/list_layout_probe.rs": "fee54d9c5b6e2ada182f4582b38be9e42dd903c7071d5ccfa8a6a86650e10794",
-    "crates/tekes-ui-controls/tests/list_scrollbar_composition.rs": "eb54846b90fb3d43940ab73e61d4ef399731338cc73ca177a178e8606603d893",
+    "crates/tekes-ui-controls/tests/list_scrollbar_composition.rs": "9b31668a5e9b568d99337f9fdcad5d0c657c155cbe52dcd9392ee9e4f65d79fd",
     "crates/tekes-ui-controls/tests/markdown_projected_editing.rs": "44df7e43911d104d103ae22d9783b6f837ba9f9347d1c1e4e41a7b02281c32f3",
     "crates/tekes-ui-controls/tests/menu_content_contract.rs": "b2ee9716acd38f162639004dbfc8e4cf2ebeb386da4d02b4ca16c0254d730023",
     "crates/tekes-ui-controls/tests/navigation_contract.rs": "41b1ec064dbb9feedeadb1d2cab734bf0c9a5655f209cbad68664ed01dbec23d",

@@ -337,7 +337,10 @@ fn navigation_row_measurement_and_real_hits_use_gallery_tokens_without_changing_
             .unwrap();
         let layouts = &current.view.layout().items;
         let (height, gap) = if navigation {
-            (ControlSize::RowHeight.value(), Spacing::Micro.value())
+            (
+                proposal::metric("size", "size-nav-row-height").unwrap(),
+                proposal::metric("spacing", "space-nav-row-gap").unwrap(),
+            )
         } else {
             (ControlSize::RowHeight.value(), Spacing::Tight.value())
         };

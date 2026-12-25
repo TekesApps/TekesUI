@@ -120,11 +120,33 @@ fn command_trigger_states_use_production_roles_without_changing_query_or_geometr
                     palette.color(expected).unwrap(),
                     "{theme:?}/{brand}/{scenario}"
                 );
-                let focus_quads = 2;
-                assert_eq!(
-                    quads.len(),
-                    if scenario == "focus" { focus_quads } else { 1 }
-                );
+                if scenario == "focus" {
+                    let increased = theme.contrast == tekes_ui_tokens::Contrast::Increased;
+                    assert_eq!(quads.len(), if increased { 2 } else { 3 });
+                    let ring = quads.last().unwrap();
+                    assert_eq!(ring.fill.a, 0.);
+                    assert_eq!(ring.border_color, palette.color("border-focused").unwrap());
+                    if increased {
+                        assert_eq!(ring.rect, frame.inset(-4.));
+                        assert_eq!(ring.border_width, 2.);
+                        assert_eq!(ring.border_color.a, 1.);
+                    } else {
+                        assert_eq!(ring.rect, frame.inset(-1.));
+                        assert_eq!(ring.border_width, 1.);
+                        assert_eq!(ring.border_color.a, 0.28);
+                        let halo = quads[1];
+                        assert_eq!(halo.fill.a, 0.);
+                        assert_eq!(halo.rect, frame.inset(-3.5));
+                        assert_eq!(halo.border_width, 2.5);
+                        assert_eq!(
+                            halo.border_color,
+                            proposal::render_color("focus-ring-halo", theme).unwrap()
+                        );
+                        assert_eq!(halo.border_color.a, 0.07);
+                    }
+                } else {
+                    assert_eq!(quads.len(), 1);
+                }
                 assert_eq!(layout.frame, frame);
                 assert!(!model.combo.open);
                 assert_eq!(model.combo.query, "preserved");
