@@ -2088,7 +2088,7 @@
     "crates/tekes-ui-controls/src/composition.rs": "32b930624ddbec9698b4f8595c426c2008b5dc8c538d4e188ced661f4a2e5280",
     "crates/tekes-ui-controls/src/composition/actions.rs": "a3fa6b9aec434f3f3bfe713b0115e962817475581def9521b79311fd71ea36d9",
     "crates/tekes-ui-controls/src/composition/adapters.rs": "93d3421377cb8a22c0b28062e1853ac3d1dfbcb6ef0b8ce1416e5b812c4083ed",
-    "crates/tekes-ui-controls/src/composition/button.rs": "6f65b2d7cea580d61585f128f979cd731b6050bfb19fa2d71025e80fd3abf81a",
+    "crates/tekes-ui-controls/src/composition/button.rs": "d04be24764f2a73bafe1dfadc0baeafe97a01247fc1a58f1c30b783c9d7536e1",
     "crates/tekes-ui-controls/src/composition/chart_content.rs": "4992049a606475fa91cff7105b71901034b9dd713a1a62426d88b2bd4b5e58c1",
     "crates/tekes-ui-controls/src/composition/checkbox.rs": "53647c12c4140fe4038e680ea23619c963e5a8175ccc6435eb4a372ad1dd170f",
     "crates/tekes-ui-controls/src/composition/combobox.rs": "4661f9a6f3b36322e81105daef7e1badc5bcf81a7104b9352e4285f9b5c65d79",
@@ -2131,7 +2131,7 @@
     "crates/tekes-ui-controls/src/selection.rs": "380a89a7fc3f729df08f5c366d377f8a9a903d1e7b60ed0a7809706c71d2deda",
     "crates/tekes-ui-controls/src/text_input.rs": "5394dee44e0ac623a5c1e52b3df0551d48e514f0925e52975db144c6b031c247",
     "crates/tekes-ui-controls/src/text_input/external.rs": "872c6a58fc112c17f7711ce3fe88c868a6ecb0e2ee32fc394ed8877fa30626ca",
-    "crates/tekes-ui-controls/src/text_surface.rs": "00b491ad57f2ddf2efe765ce2ba68d1e182f77febdd1088250c9cd35dc5ed041",
+    "crates/tekes-ui-controls/src/text_surface.rs": "1dd3a14feb0e0a4a2d0fa1e17ca55c9a45f2b2f7bf47e3942765c2d48049e5fe",
     "crates/tekes-ui-controls/src/toolbar.rs": "0f2e99aa0fd3ddb2f320989f7ea2cd0773de4efa9229a81a49992b208e164e11",
     "crates/tekes-ui-controls/src/widgets.rs": "a779929b05ca3e459277e600b8ec9fe4aed29e46aca4cf6cacb2748b524669c0",
     "crates/tekes-ui-controls/tests/choice_contract.rs": "6328803289eb92fdd12e433e75ba44b3f6658a3eefebcc9d6b649a8e94bb30ce",
@@ -5390,6 +5390,15 @@
         "crates/tekes-ui-controls/src/composition/help.rs"
       ],
       "validation": "2026-12-25. Reproduced stale geometry on blank movement after hover. Verified the regression, visible dismissal, repaint and reveal tests in codex-20261225-0932/repair."
+    },
+    {
+      "issue": 570,
+      "scope": "Format existing button help and focused text surface assertions for the pinned Rust toolchain. No changes to rendering or contrast policy.",
+      "source_paths": [
+        "crates/tekes-ui-controls/src/composition/button.rs",
+        "crates/tekes-ui-controls/src/text_surface.rs"
+      ],
+      "validation": "Reviewed rustfmt-only diffs against 4997ba54. Rechecked the source and evidence anchors."
     }
   ]
 }

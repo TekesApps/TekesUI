@@ -210,7 +210,13 @@ pub struct GradientFadeContent {
 impl GradientFadeContent {
     /// Wrap `child` in a passive vertical gradient backdrop using the inherited surface ground.
     pub fn new(child: Content, fade_height: f32, top_alpha: f32, bottom_alpha: f32) -> Self {
-        let clamp01 = |v: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+        let clamp01 = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
         Self {
             children: vec![child],
             fade_height: if fade_height.is_finite() {

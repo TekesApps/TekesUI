@@ -1006,8 +1006,8 @@ impl Component for Button {
         if let Some(help) = self.help.as_deref() {
             return Some((help, self.help_revision));
         }
-        let is_icon_only = self.toolbar_icon_slot
-            || (self.label.trim().is_empty() && !self.content.is_empty());
+        let is_icon_only =
+            self.toolbar_icon_slot || (self.label.trim().is_empty() && !self.content.is_empty());
         if is_icon_only {
             self.accessible_name
                 .as_deref()
