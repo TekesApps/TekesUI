@@ -127,6 +127,99 @@ fn publish(state: &SharedWorkbench, page: &str) {
     });
 }
 #[test]
+fn gallery_a2ui_docs_route_renders_guidance_and_history_preserves_edits() {
+    fn assert_docs(host: &ContentHost) {
+        let reader = host
+            .get(DOCUMENT_READER)
+            .unwrap()
+            .component::<RichContent>()
+            .unwrap();
+        let source = reader.document().source();
+        assert!(source.contains("basic-core-v1"));
+        assert!(source.contains("OpsStatusBadge"));
+        assert!(source.contains("@checks"));
+        let guidance = document_body(&Selection::new("dynamic-a2ui", None));
+        assert_ne!(source, guidance);
+        assert!(!source.contains('`') && !guidance.contains('`'));
+        assert!(
+            !host
+                .semantics()
+                .iter()
+                .any(|n| n.semantics.name == "工单摘要")
+        );
+    }
+
+    let mut text = super::super::text::TextEngine::new();
+    let state = state("apphost");
+    let (_, mut docs) = open_route_host("dynamic-a2ui/docs", &state.borrow().palette).unwrap();
+    render_text_host(&mut docs, &mut text);
+    assert_docs(&docs);
+
+    publish(&state, "dynamic-a2ui");
+    let mut focus = focus_container(state.clone());
+    let mut summary = None;
+    focus.with_host(&mut |host| {
+        render_text_host(host, &mut text);
+        let id = host
+            .semantics()
+            .into_iter()
+            .find(|n| n.semantics.name == "工单摘要")
+            .unwrap()
+            .id;
+        summary = Some(id);
+        assert!(host.focus(Some(id), true));
+        host.event(&ContentEvent::Commit {
+            text: "保留草稿".into(),
+            replacement: None,
+        });
+    });
+    let summary = summary.unwrap();
+    publish(&state, "dynamic-a2ui/docs");
+    focus.with_host(&mut |host| {
+        assert!(host.is_window_active());
+        render_text_host(host, &mut text);
+        assert_docs(host);
+    });
+    publish(&state, "dynamic-a2ui");
+    focus.with_host(&mut |host| {
+        assert!(host.is_window_active());
+        assert_eq!(host.text_surface(summary).unwrap().text(), "保留草稿");
+    });
+    state.borrow_mut().navigate("dynamic-a2ui");
+    assert!(state.borrow().pending.is_empty());
+    focus.with_host(&mut |host| {
+        render_text_host(host, &mut text);
+        let field = host
+            .semantics()
+            .into_iter()
+            .find(|n| n.id == summary)
+            .unwrap()
+            .frame;
+        let point = tekes_ui_scene::Point::new(
+            field.min_x() + field.size.width * 0.5,
+            field.min_y() + field.size.height * 0.5,
+        );
+        host.event(&ContentEvent::PointerDown(point));
+        assert_eq!(host.pointer_capture().map(|(id, _)| id), Some(summary));
+    });
+    publish(&state, "dynamic-a2ui/docs");
+    publish(&state, "dynamic-a2ui/playground");
+    focus.with_host(&mut |host| {
+        render_text_host(host, &mut text);
+        assert!(host.pointer_capture().is_none());
+        assert_eq!(host.text_surface(summary).unwrap().text(), "保留草稿");
+        state.borrow_mut().restore(COMMAND + 2).unwrap();
+    });
+    focus.with_host(&mut |host| {
+        assert_docs(host);
+        state.borrow_mut().restore(COMMAND + 1).unwrap();
+    });
+    focus.with_host(&mut |host| {
+        assert_eq!(host.text_surface(summary).unwrap().text(), "保留草稿");
+    });
+}
+
+#[test]
 fn apphost_workbench_history_retains_each_visit_and_live_input() {
     let state = state(FORM_ROUTE);
     state.borrow_mut().select(Some("name"));
@@ -1269,6 +1362,7 @@ fn apphost_workbench_link_reader_focus_waits_for_host_layout_then_accepts_keyboa
         inspector_target: None,
         inspector_snapshot: None,
         document_focus: document_focus.clone(),
+        message: None,
     };
     let mut text = super::super::text::TextEngine::new();
     panel.with_host(&mut |host| {

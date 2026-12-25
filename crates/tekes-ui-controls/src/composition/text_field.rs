@@ -7,6 +7,8 @@ use crate::{
     TextEditBaseline, TextInput, TextSurface, TextSurfaceAlignment, TextSurfacePresentation,
 };
 
+#[cfg(feature = "syntax-highlighting")]
+mod code;
 mod component_impl;
 pub(super) use component_impl::PreparedFieldAction;
 #[cfg(test)]
@@ -96,6 +98,8 @@ pub struct TextFieldContent {
     pub(crate) field: Field,
     pub(crate) view: FieldView,
     pub(crate) surface: TextSurface,
+    #[cfg(feature = "syntax-highlighting")]
+    code: Option<Box<code::CodeHighlight>>,
     field_presentation: crate::feedback_view::FieldPresentation,
     max_width: Option<f32>,
     /// Optional explicit reading intent; ordinary editor instances leave this None.
@@ -166,6 +170,8 @@ impl TextFieldContent {
             },
             view: FieldView::default(),
             surface,
+            #[cfg(feature = "syntax-highlighting")]
+            code: None,
             field_presentation: crate::feedback_view::FieldPresentation::default(),
             max_width: None,
             reading: None,
@@ -194,6 +200,24 @@ impl TextFieldContent {
         };
         content.sync_clear();
         content
+    }
+
+    /// Highlight the existing editable text using a syntax name or extension.
+    /// An empty or unknown language, a parser error, or a build without
+    /// `syntax-highlighting` keeps the field's ordinary text rendering.
+    /// This changes ink only, preserving typography, editing and wrapping.
+    pub fn with_code_language(self, language: impl Into<String>) -> Self {
+        #[cfg(feature = "syntax-highlighting")]
+        {
+            let mut field = self;
+            field.code = code::CodeHighlight::new(language.into());
+            field
+        }
+        #[cfg(not(feature = "syntax-highlighting"))]
+        {
+            let _ = language;
+            self
+        }
     }
 
     /// Show or hide the horizontal overflow indicator without changing text
@@ -1345,6 +1369,20 @@ impl TextFieldContent {
                 presentation,
             );
         }
+        #[cfg(feature = "syntax-highlighting")]
+        if let Some(code) = &self.code
+            && let Some(mut renderer) = code.renderer(t, &self.surface, theme.palette)
+        {
+            let caret_visible = renderer.caret_visible;
+            self.surface.draw(
+                &mut renderer,
+                s,
+                theme.palette,
+                self.has_focus(),
+                caret_visible,
+            );
+            return;
+        }
         if let Some(host) = t.text_surface_host() {
             let caret_visible = host.caret_visible();
             self.surface
@@ -1408,6 +1446,9 @@ impl TextFieldContent {
         if let Some(host) = t.text_surface_host() {
             let type_scale = host.type_scale();
             let role = self.surface.role;
+            // Compare before layout replaces the surface's existing shaped text.
+            #[cfg(feature = "syntax-highlighting")]
+            let changed = self.code.is_some() && self.surface.shaped() != self.surface.text();
             if let Some(reading) = &mut self.reading {
                 reading.layout_with(
                     &mut self.surface,
@@ -1422,6 +1463,10 @@ impl TextFieldContent {
                     .layout_with(slot, Some(c), scale, type_scale, |s, w| {
                         host.shape_surface(s, role, w)
                     });
+            }
+            #[cfg(feature = "syntax-highlighting")]
+            if let Some(code) = &mut self.code {
+                code.prepare(&self.surface, changed);
             }
             // Keep focus coverage on the same arranged surface and actual scale.
             self.backing_scale = scale;

@@ -1900,19 +1900,41 @@ mod tests {
                     _ => None,
                 })
                 .expect("real attached Field focus edge");
-            assert_eq!(edge.border_width, 1.5);
+            let stroke_width = proposal::metric("stroke", "c-focus-stroke-width").unwrap();
+            assert_eq!(stroke_width, 1.);
+            assert_eq!(edge.border_width, stroke_width);
+            assert_eq!(edge.border_color.a, 0.28);
             let ring = edge.rect;
             assert_eq!(
                 ring, outer,
-                "Field focus uses its original contour for the 1.5pt crisp edge"
+                "Field focus keeps its crisp edge on the original contour"
             );
+            let halo_width = proposal::metric("stroke", "c-focus-halo-width").unwrap();
+            assert_eq!(halo_width, 2.5);
+            let mut halos = scene
+                .primitives()
+                .iter()
+                .filter_map(|primitive| match primitive {
+                    Primitive::Quad(quad) if quad.rect == outer.inset(-halo_width) => Some(quad),
+                    _ => None,
+                });
+            let halo = halos.next().expect("F1 halo outside the focused Field");
+            assert!(halos.next().is_none(), "only one outer halo");
+            assert_eq!(halo.fill.a, 0.);
+            assert_eq!(halo.border_width, halo_width);
+            assert_eq!(
+                halo.border_color,
+                proposal::render_color("focus-ring-halo", Theme::LIGHT).unwrap()
+            );
+            assert_eq!(halo.border_color.a, 0.07);
+            assert_eq!(viewport.intersection(&halo.rect), Some(halo.rect));
             assert!(
                 !scene.primitives().iter().any(|primitive| matches!(
                     primitive,
                     Primitive::Quad(quad)
                         if quad.fill.a == 0. && quad.border_width > 0. && quad.rect == outer.inset(-2.0)
                 )),
-                "standard-theme Field focus stays flat without an outer halo"
+                "no additional 2pt outline beneath the F1 halo"
             );
             assert!(viewport.contains(Point::new(ring.min_x(), ring.min_y())));
             assert!(viewport.contains(Point::new(ring.max_x(), ring.max_y())));

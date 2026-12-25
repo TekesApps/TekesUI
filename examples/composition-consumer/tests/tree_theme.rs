@@ -60,26 +60,40 @@ fn retained_tree_theme_preserves_hierarchy_disabled_rows_and_original_navigation
             } else {
                 original_rows = Some(rows);
             }
+            let (index, ground) = scene
+                .primitives()
+                .iter()
+                .enumerate()
+                .find_map(|(index, p)| match p {
+                    Primitive::Quad(q) if q.rect == root_frame => Some((index, q)),
+                    _ => None,
+                })
+                .expect("selected Tree root keeps its own ground");
+            let colors = tekes_ui_tokens::surface_palette::resolve_surface(
+                palette,
+                "canvas",
+                "action-quiet",
+                if disabled {
+                    "selected-disabled"
+                } else if hovered {
+                    "selected-hover"
+                } else {
+                    "selected"
+                },
+            )
+            .unwrap();
+            assert_eq!(ground.fill, colors.background);
+            for item in layout.items.iter().filter(|item| item.id != root) {
+                assert!(
+                    !scene.primitives().iter().any(|p| matches!(p,
+                        Primitive::Quad(q) if q.rect == item.frame && q.fill.a > 0.
+                    )),
+                    "unselected resting Tree rows, including disabled nodes, must stay transparent"
+                );
+            }
             for id in [root, blocked] {
                 let row = layout.items.iter().find(|row| row.id == id).unwrap().frame;
                 let unavailable = disabled || id == blocked;
-                let (index, ground) = scene
-                    .primitives()
-                    .iter()
-                    .enumerate()
-                    .find_map(|(index, p)| match p {
-                        Primitive::Quad(q) if q.rect == row => Some((index, q)),
-                        _ => None,
-                    })
-                    .expect("own real Tree row ground");
-                let role = if unavailable {
-                    "surface-2"
-                } else if hovered {
-                    "row-selection-hover"
-                } else {
-                    "row-selection"
-                };
-                assert_eq!(ground.fill, palette.color(role).unwrap());
                 let labels: Vec<_> = scene.primitives()[index + 1..]
                     .iter()
                     .filter_map(|p| match p {

@@ -104,11 +104,15 @@ fn append(
             .iter()
             .any(|scope| scope == prefix || scope.starts_with(&format!("{prefix}.")))
     };
+    let json = scopes.first().is_some_and(|scope| scope == "source.json");
     let token = if has("comment") {
         "c-code-comment"
+    } else if json && has("meta.structure.dictionary.key.json") {
+        // Syntect also assigns string.quoted.double.json to the entire key.
+        "c-code-keyword"
     } else if has("string") {
         "c-code-string"
-    } else if has("constant.numeric") {
+    } else if has("constant.numeric") || (json && has("constant.language.json")) {
         "c-code-number"
     } else if has("entity.name.function") || has("support.function") {
         "c-code-function"
@@ -173,6 +177,43 @@ mod tests {
 
     #[cfg(feature = "syntax-highlighting")]
     #[test]
+    fn json_keys_and_literals_preserve_escaped_and_nested_utf16_ranges() {
+        let source = r#"{
+  "项目🦀": [{"a\"b": "值🧭: true, \"x\" \\ \u0041", "n": -12.5e+3}],
+  "flags": [true, false, null, "null", 0]
+}"#;
+        let start = "前缀🧪".encode_utf16().count();
+        let spans = parse_code_slice("json", source, start).unwrap();
+        let expected = [
+            ("c-code-keyword", r#""项目🦀""#),
+            ("c-code-keyword", r#""a\"b""#),
+            ("c-code-string", r#""值🧭: true, \"x\" \\ \u0041""#),
+            ("c-code-keyword", r#""n""#),
+            ("c-code-number", "-12.5e+3"),
+            ("c-code-keyword", r#""flags""#),
+            ("c-code-number", "true"),
+            ("c-code-number", "false"),
+            ("c-code-number", "null"),
+            ("c-code-string", r#""null""#),
+            ("c-code-number", "0"),
+        ];
+        assert_eq!(spans.len(), expected.len(), "{spans:?}");
+        let mut cursor = 0;
+        for (span, (token, text)) in spans.iter().zip(expected) {
+            let byte = cursor + source[cursor..].find(text).unwrap();
+            let from = start + source[..byte].encode_utf16().count();
+            assert_eq!(span.token, token, "{text}");
+            assert_eq!(
+                span.display,
+                from..from + text.encode_utf16().count(),
+                "{text}"
+            );
+            cursor = byte + text.len();
+        }
+    }
+
+    #[cfg(feature = "syntax-highlighting")]
+    #[test]
     fn unknown_or_omitted_languages_are_plain_and_each_fence_resets_parser_state() {
         for language in ["", "not-a-real-language"] {
             let document = RichDocument::from_markdown(&format!("```{language}\nlet n = 12;\n```"));
@@ -192,6 +233,11 @@ mod tests {
     #[cfg(not(feature = "syntax-highlighting"))]
     #[test]
     fn plain_text_fallback_emits_no_syntax_spans_when_feature_disabled() {
+        assert!(
+            parse_code_slice("json", r#"{"ok": true}"#, 4)
+                .unwrap()
+                .is_empty()
+        );
         let source = "```rust\nlet n = 12;\n```";
         let document = RichDocument::from_markdown(source);
         assert!(parse(&document).unwrap().is_empty());

@@ -516,6 +516,13 @@ impl ContentHost {
         }
         owner.component.native_key_binding()
     }
+    /// Query the active owner before constructing native or clipboard events.
+    pub fn focused_sensitive_text_input(&self) -> bool {
+        self.focused
+            .and_then(|id| self.scope().find_active(id))
+            .is_some_and(|node| node.component.sensitive_text_input())
+    }
+
     /// Current UTF-16 editing/geometry source for a platform's text query bridge.
     pub fn focused_text(&self) -> Option<&crate::TextSurface> {
         self.focused.and_then(|id| self.text_surface(id))
@@ -604,10 +611,7 @@ impl ContentHost {
                             .component::<ComboBoxContent>()
                             .is_none_or(|combo| combo.capture_current(self.captured_overlay))
                 })
-                .filter(|node| {
-                    node.component::<CheckboxContent>()
-                        .is_none_or(|check| check.focusable())
-                })
+                .filter(|node| node.checkbox_owner().is_none_or(|check| check.focusable()))
                 .map(|node| (id, node.mount))
         })
     }
@@ -1411,6 +1415,7 @@ impl ContentHost {
             scope,
             by_id,
             split_hidden,
+            live_owners: std::cell::OnceCell::new(),
             parts_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
         }
     }
@@ -1433,6 +1438,7 @@ pub struct SemanticScope<'a> {
     scope: &'a Content,
     by_id: std::collections::HashMap<ComponentId, &'a Content>,
     split_hidden: std::collections::HashSet<ComponentId>,
+    live_owners: std::cell::OnceCell<std::collections::HashSet<ComponentId>>,
     parts_cache: std::cell::RefCell<std::collections::HashMap<ComponentId, CachedSemanticParts>>,
 }
 impl<'a> SemanticScope<'a> {
@@ -1464,6 +1470,30 @@ impl<'a> SemanticScope<'a> {
             .get(&owner.id)
             .and_then(|cached| cached.roles.get(&part).copied())
     }
+    /// Declared live-region priority for an exposed semantic owner in this scope.
+    /// Missing, inactive, suppressed, decorative and hidden nodes return Off.
+    /// This query does not request a platform announcement.
+    pub fn live_region(&self, id: ComponentId) -> ContentLiveRegion {
+        let live = self
+            .by_id
+            .get(&id)
+            .and_then(|node| node.live_region)
+            .unwrap_or_default();
+        if live == ContentLiveRegion::Off || self.split_hidden.contains(&id) {
+            return ContentLiveRegion::Off;
+        }
+        // Active nodes can still be excluded by a hidden ancestor or action owner.
+        // Follow the original projection once per scope, only for live queries.
+        let owners = self
+            .live_owners
+            .get_or_init(|| self.semantics().into_iter().map(|node| node.id).collect());
+        if owners.contains(&id) {
+            live
+        } else {
+            ContentLiveRegion::Off
+        }
+    }
+
     pub fn semantics(&self) -> Vec<SemanticNode> {
         let mut nodes = Vec::new();
         self.scope

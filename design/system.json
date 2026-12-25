@@ -10,7 +10,7 @@
       "$ref": "./baseline/manifest.json"
     },
     "design_baseline_name": "v0.3.0-proposal1 integration over approved Gallery foundation",
-    "release_tag": "v0.5.20",
+    "release_tag": "v0.6.0",
     "change_policy": "Package definitions take precedence where present; existing definitions survive only where absent. The earlier a8 baseline remains historical evidence. Integration is not a release or blanket native-component acceptance.",
     "proposal": {
       "$ref": "./integration.json"
@@ -324,10 +324,10 @@
         "design/system.schema.json": "f21ca873c5b035d2e09da924bc1cb20e73e76e54987edff66d58a6cdb598001c",
         "design/theme/artifact-lock.schema.json": "642653ddc482c053402ad6abe2f14c6d836ea282e16c709ca85792f8a435b32a",
         "design/theme/data-plot-pairs.json": "b75e6e57c155d596ba60a086406aa91cfa087009e6200847db1bbd25c2d442c7",
-        "design/theme/rules.json": "2d6e66e26ea10f9f472bf19032e2c4246ca281e5de1b8eddadcee1029199ed9a",
+        "design/theme/rules.json": "71d2712752ac3950b01951c5afa57300c75d916e80d9e7ba77bb23fc278124dc",
         "design/theme/rules.schema.json": "01c7c08a6ebd48db78e3e0a59f2f67b5f978b80b4acf8fcd00680cb254718dd6",
         "design/theme/theme.schema.json": "4c7d0f7195088487c4bf02b4b01a500baf1958caf6f6f62a436d9b5b37ea8f68",
-        "scripts/generate-theme-system.py": "1529eabe116459606d8ae5894a6bd5e7e4dab65c1847e3e0fac76dbd0848fbe4",
+        "scripts/generate-theme-system.py": "d724092b4a32fe8dd29b5d7986371ea272492c18b5b4fb606ee168db6e42755c",
         "scripts/merge-design-system.py": "01b36f8d61156aa001fb3bb50ab9689489040ad939b00973ee0858accc71cfd2",
         "scripts/requirements-design.txt": "756cc9e506ae4ee1a6f6c0507088b5cfc0dc8ba350fb2d2d46f1ffa72033adb6",
         "scripts/tekesui_design/__init__.py": "d4f549768dce0cad51bdf939603ebf822990d35846044c6a65eb06fa1d626713",

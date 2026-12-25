@@ -51,6 +51,13 @@ pub(super) fn resolve_route(raw: &str) -> anyhow::Result<(String, usize)> {
     let (slug, story) = raw.split_once('/').unwrap_or((raw, "playground"));
     let section =
         story_section(story).ok_or_else(|| anyhow::anyhow!("unknown Gallery route: {raw}"))?;
+    if slug == workbench::apphost_a2ui::ROUTE {
+        anyhow::ensure!(
+            matches!(story, "docs" | "playground"),
+            "unknown Gallery route: {raw}"
+        );
+        return Ok((slug.to_owned(), section));
+    }
     if workbench::apphost_quality::category_for_slug(slug).is_some() {
         anyhow::ensure!(
             matches!(story, "docs" | "playground"),
@@ -183,7 +190,11 @@ impl WorkbenchState {
         };
         let page = canonical.as_str();
         if self.selection().page == page && section.is_none() {
-            return;
+            let leaving_docs = page == workbench::apphost_a2ui::ROUTE
+                && self.visit_sections.get(self.current as usize) == Some(&Some(0));
+            if !leaving_docs {
+                return;
+            }
         }
         // Each visit retains its own chooser selection, including repeated routes.
         let previous = self
@@ -224,7 +235,14 @@ impl WorkbenchState {
                 Rc::new(RefCell::new(page_host(&page, &self.palette)?)),
             );
         }
-        if let Some(Some(section)) = self.visit_sections.get(visit as usize).copied() {
+        // The A2UI launcher opens the live exhibit, even after a docs visit.
+        let section = self
+            .visit_sections
+            .get(visit as usize)
+            .copied()
+            .flatten()
+            .or_else(|| (page == workbench::apphost_a2ui::ROUTE).then_some(1));
+        if let Some(section) = section {
             if let Ok(mut mounted) = self.pages[&page].try_borrow_mut() {
                 mounted.select_section(section);
                 self.pending_section = None;
@@ -291,6 +309,7 @@ pub(super) fn stack(id: u64, children: Vec<Content>) -> Content {
 /// Original hosted stories keep their owning StoryState; plain pages keep the
 /// previously accepted Host. Both expose exactly one Host to AppHost.
 pub(crate) enum MountedPage {
+    A2ui(Box<workbench::apphost_a2ui::AppHostA2ui>),
     Brand(Box<workbench::apphost_brand::BrandStory>),
     Feedback(Box<workbench::apphost_feedback::FeedbackStory>),
     Patterns(Box<workbench::apphost_patterns::AppHostPatterns>),
@@ -307,6 +326,7 @@ impl std::ops::Deref for MountedPage {
     type Target = ContentHost;
     fn deref(&self) -> &ContentHost {
         match self {
+            Self::A2ui(story) => story,
             Self::Brand(story) => &story.host,
             Self::Feedback(story) => &story.host,
             Self::Patterns(story) => story.host(),
@@ -324,6 +344,7 @@ impl std::ops::Deref for MountedPage {
 impl std::ops::DerefMut for MountedPage {
     fn deref_mut(&mut self) -> &mut ContentHost {
         match self {
+            Self::A2ui(story) => story,
             Self::Brand(story) => &mut story.host,
             Self::Feedback(story) => &mut story.host,
             Self::Patterns(story) => story.host_mut(),
@@ -348,6 +369,7 @@ impl MountedPage {
             Self::Scene3D(story) => story.select_section(section),
             Self::Icons(story) => story.select_section(section),
             Self::Documents(story) => story.select_section(section),
+            Self::A2ui(story) => story.select_section(section),
             Self::Brand(_) | Self::Plain(_) | Self::Motion(_) | Self::Foundations(_) => {}
         }
     }
@@ -455,6 +477,11 @@ pub(super) fn composition_fixture() -> Content {
     )
 }
 fn page_host(page: &str, palette: &Rc<Cell<Palette>>) -> anyhow::Result<MountedPage> {
+    if page == workbench::apphost_a2ui::ROUTE {
+        return Ok(MountedPage::A2ui(Box::new(
+            workbench::apphost_a2ui::AppHostA2ui::new()?,
+        )));
+    }
     if page == "lab-matrix" {
         return Ok(MountedPage::Brand(Box::new(
             workbench::apphost_brand::BrandStory::new(palette.clone()),
@@ -536,6 +563,12 @@ fn page_host(page: &str, palette: &Rc<Cell<Palette>>) -> anyhow::Result<MountedP
                     Content::new(
                         ComponentId(124020),
                         tekes_ui_controls::composition::Button::new("Open AppHost demonstration"),
+                    ),
+                    Content::new(
+                        ComponentId(124021),
+                        tekes_ui_controls::composition::Button::new(
+                            "Open Dynamic UI / A2UI 1.0 exhibit",
+                        ),
                     ),
                 ],
             )),
@@ -681,6 +714,9 @@ impl ContainerContent for FocusContent {
         let launcher_page = visited_page == "apphost";
         let host = self.current_page();
         let mut page = host.borrow_mut();
+        if let MountedPage::A2ui(story) = &mut *page {
+            story.before_host_visit();
+        }
         visit(&mut page);
         let pending_section = self.0.borrow_mut().pending_section.take();
         if let Some((target_page, section)) = pending_section {
@@ -696,6 +732,7 @@ impl ContainerContent for FocusContent {
             page.set_window_active(false);
         }
         match &mut *page {
+            MountedPage::A2ui(story) => story.after_host_visit(),
             MountedPage::Brand(story) => story.after_host_visit(),
             MountedPage::Feedback(story) => story.after_host_visit(),
             MountedPage::Patterns(story) => story.after_host_visit(),
@@ -717,6 +754,8 @@ impl ContainerContent for FocusContent {
                 if launcher_page {
                     if record.action.target == ComponentId(124020) {
                         self.0.borrow_mut().window_requests += 1;
+                    } else if record.action.target == ComponentId(124021) {
+                        self.0.borrow_mut().navigate(workbench::apphost_a2ui::ROUTE);
                     }
                 } else if consistency_page {
                     if let Some(destination) =
@@ -1029,6 +1068,7 @@ fn assemble_for_route_internal(
             }),
     )
     .app_name("TekesUI Gallery")
+    .extension_icons(tekes_ui_a2ui::BASIC_V3_ICON_EXTENSIONS.to_vec())?
     .window_title("TekesUI Gallery")
     .palette_source(palette)
     .shared_settings(settings);

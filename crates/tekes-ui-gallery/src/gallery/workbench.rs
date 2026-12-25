@@ -1,6 +1,7 @@
 //! Registry-driven AppHost workbench. Fixtures orchestrate production control models;
 //! no duplicate component implementation lives in a story.
 mod accessibility;
+pub(crate) mod apphost_a2ui;
 mod apphost_actions;
 pub(super) mod apphost_basic;
 pub(super) mod apphost_brand;

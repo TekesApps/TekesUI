@@ -301,12 +301,27 @@ fn existing_choice_states_preserve_values_and_use_actual_production_tokens() {
                                 if is_increased {
                                     proposal::metric("stroke", "c-focus-width").unwrap()
                                 } else {
-                                    1.5
+                                    proposal::metric("stroke", "c-focus-stroke-width").unwrap()
                                 }
                             } else {
                                 proposal::metric("stroke", "stroke-rule").unwrap()
                             }
                         );
+                        let halo_width = proposal::metric("stroke", "c-focus-halo-width").unwrap();
+                        let mut halos = scene.primitives().iter().filter_map(|p| match p {
+                            Primitive::Quad(q) if q.rect == frame.inset(-halo_width) => Some(q),
+                            _ => None,
+                        });
+                        if focused && !is_increased {
+                            let halo = halos.next().expect("focused input needs an outer F1 halo");
+                            assert_eq!(halo.fill.a, 0.);
+                            assert_eq!(halo.border_width, halo_width);
+                            assert_eq!(
+                                halo.border_color,
+                                proposal::render_color("focus-ring-halo", theme).unwrap()
+                            );
+                        }
+                        assert!(halos.next().is_none());
                         if state != "open" {
                             assert!(
                                 !reads.iter().any(|(family, token)| family == "color"

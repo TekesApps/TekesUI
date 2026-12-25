@@ -939,7 +939,7 @@
         "text": "primary-text",
         "icon": "primary-text",
         "boundary": "separator",
-        "focus": "border-focused",
+        "focus": "border",
         "marker": "c-chart-series-1",
         "helper": null
       }

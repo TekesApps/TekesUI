@@ -327,6 +327,7 @@ class CapabilityTests(unittest.TestCase):
             prefix + 'ImageContent': image_owner,
             prefix + 'ImageContentError': image_owner,
             prefix + 'ImageFit': image_owner,
+            prefix + 'ImageObjectFit': image_owner,
             prefix + 'ImageLoadOutcome': image_owner,
             prefix + 'ImageLoadRequest': image_owner,
             prefix + 'ImageLoadStatus': image_owner,

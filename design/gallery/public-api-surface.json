@@ -917,6 +917,12 @@
       "reason": "Shared input metadata, editor policy and once-only text-key acknowledgement at existing Component/ContentHost boundary; no editor state machine or additional component."
     },
     {
+      "api": "tekes_ui_controls::composition::ContentLiveRegion",
+      "category": "composition",
+      "components": [],
+      "reason": "Live update priority exposed by SemanticScope for an existing Content owner."
+    },
+    {
       "api": "tekes_ui_controls::composition::ContentReadingAnchorUpdate",
       "category": "component-support",
       "components": [
@@ -1123,6 +1129,12 @@
       "reason": "Public Content adapter mounts the original EmptyState View and sole action owner; retains the existing registered identity."
     },
     {
+      "api": "tekes_ui_controls::composition::FloatingOverlayContent",
+      "category": "composition",
+      "components": [],
+      "reason": "Two-slot composition wrapper that anchors a floating child over an existing base without changing its measured size."
+    },
+    {
       "api": "tekes_ui_controls::composition::FloatingSurface",
       "category": "component-adapter",
       "components": [
@@ -1135,6 +1147,12 @@
       "category": "composition",
       "components": [],
       "reason": "Host-owned input focus modality (Pointer vs Keyboard) for consistent programmatic focus restoration via ContentHost::focus_preserving_modality."
+    },
+    {
+      "api": "tekes_ui_controls::composition::GradientFadeContent",
+      "category": "composition",
+      "components": [],
+      "reason": "Passive overlay gradient for the floating composition layer. Pointer events pass through to the underlying content."
     },
     {
       "api": "tekes_ui_controls::composition::GridContent",
@@ -1209,6 +1227,12 @@
         "tui.popover"
       ],
       "reason": "Opaque original anchor/preview mount and data version for passive Content replacement and stale completion refusal."
+    },
+    {
+      "api": "tekes_ui_controls::composition::HoverRevealContent",
+      "category": "composition",
+      "components": [],
+      "reason": "Two-slot composition wrapper that preserves layout while revealing an accessory on hover or descendant focus."
     },
     {
       "api": "tekes_ui_controls::composition::IconContent",
@@ -1293,6 +1317,14 @@
       "components": [],
       "feature": "bitmap-images",
       "reason": "Host-managed load status for the optional ImageContent owner.",
+      "owner_api": "tekes_ui_controls::composition::ImageContent"
+    },
+    {
+      "api": "tekes_ui_controls::composition::ImageObjectFit",
+      "category": "optional-component-support",
+      "components": [],
+      "reason": "Image sizing policy applied by ImageContent to its existing bitmap lease.",
+      "feature": "bitmap-images",
       "owner_api": "tekes_ui_controls::composition::ImageContent"
     },
     {
@@ -1697,6 +1729,12 @@
         "tui.number-field"
       ],
       "reason": "Numeric format, parsing, editing and committed-value contract for the existing NumberField family; no independent control lifecycle."
+    },
+    {
+      "api": "tekes_ui_controls::composition::OverlayAnchor",
+      "category": "composition",
+      "components": [],
+      "reason": "Position of a floating child in the existing overlay wrapper."
     },
     {
       "api": "tekes_ui_controls::composition::OverlayScope",

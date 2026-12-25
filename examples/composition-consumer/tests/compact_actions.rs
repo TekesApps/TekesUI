@@ -195,32 +195,64 @@ fn pointer_cancel_and_window_deactivation_clear_committed_press_without_replay()
 fn exact_keyboard_focus_ring_is_not_overpainted_by_adjacent_actions() {
     let mut h = build();
     paint(&mut h);
-    h.focus(Some(RELEASE), true);
+    assert!(h.focus(Some(RELEASE), true));
     let f = Rect::new(20., 30., 200., 140.);
-    let mut scene = Scene::new();
-    h.render(&mut scene, &mut Text, f, f, Theme::LIGHT.into())
-        .unwrap();
     let frame = h.get(RELEASE).unwrap().frame();
     let next = h.get(PRESS).unwrap().frame();
-    let bleed = 3.0;
-    let quads = scene
-        .primitives()
-        .iter()
-        .filter_map(|p| {
-            if let tekes_ui_scene::Primitive::Quad(q) = p {
-                Some(q)
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-    let ring = quads
-        .iter()
-        .position(|q| q.rect == frame.inset(-bleed) && q.fill.a == 0. && q.border_width > 0.)
-        .unwrap();
-    let neighbour = quads.iter().position(|q| q.rect == next).unwrap();
-    assert!(
-        ring > neighbour,
-        "adjacent action chrome must not cover original focus ring"
-    );
+    assert_eq!(frame.max_y(), next.min_y());
+    for theme in Theme::ALL {
+        let mut scene = Scene::new();
+        h.render(&mut scene, &mut Text, f, f, theme.into()).unwrap();
+        assert_eq!(h.get(RELEASE).unwrap().frame(), frame);
+        assert_eq!(h.get(PRESS).unwrap().frame(), next);
+        let quads: Vec<_> = scene
+            .primitives()
+            .iter()
+            .filter_map(|p| match p {
+                tekes_ui_scene::Primitive::Quad(q) => Some(q),
+                _ => None,
+            })
+            .collect();
+        let neighbour = quads.iter().rposition(|q| q.rect == next).unwrap();
+        let layers: Vec<_> = quads
+            .iter()
+            .enumerate()
+            .filter(|(_, q)| {
+                q.rect.center() == frame.center()
+                    && q.fill.a == 0.
+                    && q.border_width > 0.
+                    && q.rect.size.width > frame.size.width
+            })
+            .collect();
+        assert_eq!(layers.len(), if theme.is_increased() { 1 } else { 2 });
+        for (index, layer) in &layers {
+            assert!(layer.rect.intersection(&next).is_some());
+            assert!(
+                *index > neighbour,
+                "adjacent action chrome must not cover any focus layer: {theme:?}"
+            );
+        }
+        let ring = layers.last().unwrap().1;
+        assert_eq!(
+            ring.border_color,
+            proposal::render_color("border-focused", theme).unwrap()
+        );
+        if theme.is_increased() {
+            assert_eq!(ring.rect, frame.inset(-4.));
+            assert_eq!(ring.border_width, 2.);
+            assert_eq!(ring.border_color.a, 1.);
+        } else {
+            let halo = layers[0].1;
+            assert_eq!(halo.rect, frame.inset(-3.5));
+            assert_eq!(halo.border_width, 2.5);
+            assert_eq!(
+                halo.border_color,
+                proposal::render_color("focus-ring-halo", theme).unwrap()
+            );
+            assert_eq!(halo.border_color.a, 0.07);
+            assert_eq!(ring.rect, frame.inset(-1.));
+            assert_eq!(ring.border_width, 1.);
+            assert_eq!(ring.border_color.a, 0.28);
+        }
+    }
 }

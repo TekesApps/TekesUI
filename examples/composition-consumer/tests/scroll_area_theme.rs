@@ -5,7 +5,8 @@ mod coretext;
 use tekes_ui_controls::{
     ScrollArea,
     composition::{
-        Button, ComponentId, Content, ContentHost, ScrollContent, StackContent, TextContent,
+        Button, ComponentId, Content, ContentEvent, ContentHost, ScrollContent, StackContent,
+        TextContent,
     },
 };
 use tekes_ui_scene::{Point, Primitive, Quad, Rect, Scene};
@@ -124,15 +125,11 @@ fn scroll_area_retained_themes_keep_offset_viewport_clip_and_real_leaf_context()
             .model()
             .layout()
             .unwrap();
-        let fill = scene
-            .primitives()
-            .iter()
-            .find_map(|p| match p {
-                Primitive::Quad(q) if q.rect == button.frame => Some(q.fill),
-                _ => None,
-            })
-            .unwrap();
-        assert_eq!(fill, packet.background);
+        assert!(
+            !scene.primitives().iter().any(|p| matches!(p,
+                Primitive::Quad(q) if q.rect == button.frame && q.fill.a > 0.)),
+            "declared panel Quiet button has transparent rest"
+        );
         for (region, expected) in [
             (heading.frame(), palette.color("primary-text").unwrap()),
             (button.content, packet.text),
@@ -155,7 +152,33 @@ fn scroll_area_retained_themes_keep_offset_viewport_clip_and_real_leaf_context()
                 "{theme:?} {region:?}: {inks:?} expected={expected:?}"
             );
         }
+        // The pointer must enter the visible portion of the scrolled leaf.
+        let button_frame = button.frame;
+        let point = action.visible().unwrap().center();
+        host.event(&ContentEvent::PointerMove(point));
+        assert!(
+            host.get(ACTION)
+                .unwrap()
+                .component::<Button>()
+                .unwrap()
+                .is_hovered()
+        );
+        text.atlas.begin_frame();
+        let mut hovered = Scene::new();
+        host.render(&mut hovered, &mut text, frame, clip, palette)
+            .unwrap();
+        let hover_packet = resolve_surface(palette, "panel", "action-quiet", "hover").unwrap();
+        let fill = hovered
+            .primitives()
+            .iter()
+            .find_map(|p| match p {
+                Primitive::Quad(q) if q.rect == button_frame => Some(q.fill),
+                _ => None,
+            })
+            .expect("hovered original scrolled Button background");
+        assert_eq!(fill, hover_packet.background);
         observed.push(fill);
+        host.event(&ContentEvent::PointerMove(Point::new(-100., -100.)));
     }
     assert!(
         observed.windows(2).any(|w| w[0] != w[1]),

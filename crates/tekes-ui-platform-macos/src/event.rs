@@ -312,7 +312,7 @@ pub enum KeyEventKind {
     Up,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct KeyEvent {
     pub kind: KeyEventKind,
     /// 硬件键码（`NSEvent.keyCode`），与键盘布局无关。
@@ -324,6 +324,16 @@ pub struct KeyEvent {
     pub modifiers: Modifiers,
     /// 长按产生的重复事件。`Up` 事件永远是 false。
     pub is_repeat: bool,
+}
+
+// These events precede focus routing. Keep text and printable key provenance out of diagnostics.
+impl std::fmt::Debug for KeyEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KeyEvent")
+            .field("kind", &self.kind)
+            .field("is_repeat", &self.is_repeat)
+            .finish_non_exhaustive()
+    }
 }
 
 /// 显示链接（`CADisplayLink`）一次回调携带的时间信息，随 [`Event::AnimationFrame`] 投递。
@@ -833,7 +843,7 @@ pub enum ExternalInput {
     Rejected(String),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Event {
     /// 窗口、视图和 CAMetalLayer 已经创建。此后 `Window::metal_layer` 可用。
@@ -921,9 +931,110 @@ pub enum Event {
     CloseRequested,
 }
 
+// These events precede focus routing. Keep text and printable key provenance out of diagnostics.
+impl std::fmt::Debug for Event {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Created => f.write_str("Created"),
+            Self::Resized {
+                size,
+                scale,
+                drawable_size,
+            } => f
+                .debug_struct("Resized")
+                .field("size", size)
+                .field("scale", scale)
+                .field("drawable_size", drawable_size)
+                .finish(),
+            Self::Redraw => f.write_str("Redraw"),
+            Self::Wake => f.write_str("Wake"),
+            Self::AnimationFrame(value) => f.debug_tuple("AnimationFrame").field(value).finish(),
+            Self::Mouse(value) => f.debug_tuple("Mouse").field(value).finish(),
+            Self::Scroll(value) => f.debug_tuple("Scroll").field(value).finish(),
+            Self::ScrollSettled => f.write_str("ScrollSettled"),
+            Self::Key(value) => f.debug_tuple("Key").field(value).finish(),
+            Self::TextKey(value) => f.debug_tuple("TextKey").field(value).finish(),
+            Self::TextCommit { .. } => f.write_str("TextCommit { [redacted] }"),
+            Self::TextPreedit { .. } => f.write_str("TextPreedit { [redacted] }"),
+            Self::TextUnmark => f.write_str("TextUnmark"),
+            Self::CaretBlink => f.write_str("CaretBlink"),
+            Self::TextCommand(value) => f.debug_tuple("TextCommand").field(value).finish(),
+            Self::ExternalInput { position, items } => f
+                .debug_struct("ExternalInput")
+                .field("position", position)
+                .field("items", items)
+                .finish(),
+            Self::ModifiersChanged(value) => {
+                f.debug_tuple("ModifiersChanged").field(value).finish()
+            }
+            Self::Focus(value) => f.debug_tuple("Focus").field(value).finish(),
+            Self::QuitRequested => f.write_str("QuitRequested"),
+            Self::Command(value) => f.debug_tuple("Command").field(value).finish(),
+            Self::Accessibility { target, action } => f
+                .debug_struct("Accessibility")
+                .field("target", target)
+                .field("action", action)
+                .finish(),
+            Self::SystemMotionChanged(value) => {
+                f.debug_tuple("SystemMotionChanged").field(value).finish()
+            }
+            Self::SystemReduceTransparencyChanged(value) => f
+                .debug_tuple("SystemReduceTransparencyChanged")
+                .field(value)
+                .finish(),
+            Self::SystemFontScaleChanged(value) => f
+                .debug_tuple("SystemFontScaleChanged")
+                .field(value)
+                .finish(),
+            Self::SystemAccentColorChanged(value) => f
+                .debug_tuple("SystemAccentColorChanged")
+                .field(value)
+                .finish(),
+            Self::SystemAppearanceChanged {
+                dark,
+                increase_contrast,
+            } => f
+                .debug_struct("SystemAppearanceChanged")
+                .field("dark", dark)
+                .field("increase_contrast", increase_contrast)
+                .finish(),
+            Self::CloseRequested => f.write_str("CloseRequested"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn text_input_diagnostics_do_not_include_raw_payloads() {
+        let marker = "test-input-042";
+        let key = KeyEvent {
+            kind: KeyEventKind::Down,
+            key_code: 42,
+            characters: marker.into(),
+            characters_ignoring_modifiers: marker.into(),
+            modifiers: Modifiers::default(),
+            is_repeat: false,
+        };
+        for event in [
+            Event::Key(key),
+            Event::TextCommit {
+                text: marker.into(),
+                replacement: None,
+            },
+            Event::TextPreedit {
+                text: marker.into(),
+                selection: 0..0,
+                replacement: None,
+                clauses: vec![],
+            },
+        ] {
+            assert!(!format!("{event:?}").contains(marker));
+            assert!(!format!("{event:#?}").contains(marker));
+        }
+    }
+
     #[test]
     fn conversion_discard_tracks_cleared_marked_text_and_owner_removal() {
         let idle = TextInputState::default();

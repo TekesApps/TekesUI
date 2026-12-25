@@ -3,10 +3,12 @@
 #[path = "support/coretext.rs"]
 mod coretext;
 use tekes_ui_controls::{
-    composition::{Button, ComponentId, Content, ContentHost, StackContent, TextContent},
+    composition::{
+        Button, ComponentId, Content, ContentEvent, ContentHost, StackContent, TextContent,
+    },
     extended::Axis,
 };
-use tekes_ui_scene::{Primitive, Quad, Rect, Scene};
+use tekes_ui_scene::{Point, Primitive, Quad, Rect, Scene};
 use tekes_ui_tokens::{Palette, Theme, surface_palette::resolve_surface};
 #[test]
 fn stack_retained_theme_changes_preserve_measured_children_and_forward_semantic_context() {
@@ -83,17 +85,10 @@ fn stack_retained_theme_changes_preserve_measured_children_and_forward_semantic_
                 .model()
                 .layout()
                 .unwrap();
-            let fill = scene
-                .primitives()
-                .iter()
-                .find_map(|p| match p {
-                    Primitive::Quad(q) if q.rect == button.frame => Some(q.fill),
-                    _ => None,
-                })
-                .expect("original child Button background");
-            assert_eq!(
-                fill, packet.background,
-                "Stack's declared panel Surface reaches its child"
+            assert!(
+                !scene.primitives().iter().any(|p| matches!(p,
+                    Primitive::Quad(q) if q.rect == button.frame && q.fill.a > 0.)),
+                "declared panel Quiet button has transparent rest"
             );
             for (child_frame, expected_ink) in [
                 (label.frame(), palette.color("primary-text").unwrap()),
@@ -125,7 +120,32 @@ fn stack_retained_theme_changes_preserve_measured_children_and_forward_semantic_
                 vec![ACTION],
                 "Stack introduces no focus target"
             );
-            observed.push(palette.color("primary-text").unwrap());
+            let button_frame = button.frame;
+            let point = action.visible().unwrap().center();
+            host.event(&ContentEvent::PointerMove(point));
+            assert!(
+                host.get(ACTION)
+                    .unwrap()
+                    .component::<Button>()
+                    .unwrap()
+                    .is_hovered()
+            );
+            text.atlas.begin_frame();
+            let mut hovered = Scene::new();
+            host.render(&mut hovered, &mut text, frame, clip, palette)
+                .unwrap();
+            let hover_packet = resolve_surface(palette, "panel", "action-quiet", "hover").unwrap();
+            let fill = hovered
+                .primitives()
+                .iter()
+                .find_map(|p| match p {
+                    Primitive::Quad(q) if q.rect == button_frame => Some(q.fill),
+                    _ => None,
+                })
+                .expect("hovered original Stack child Button background");
+            assert_eq!(fill, hover_packet.background);
+            observed.push(fill);
+            host.event(&ContentEvent::PointerMove(Point::new(-100., -100.)));
         }
     }
     assert!(

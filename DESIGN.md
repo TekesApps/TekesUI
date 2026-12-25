@@ -134,3 +134,7 @@ Theme/Palette/Surface 基础 API 已交付；controls 中仍有直接 proposal/P
 
 - [#516](https://github.com/TekesApps/TekesUI/issues/516) 允许焦点容器在原生按钮、工具栏命令和保留命令之外的空白区放置标题和可编辑搜索框。输入、焦点、选区和辅助功能仍归原容器。空白区域可拖动窗口，菜单绘制在页头上方。见[工具栏布局](docs/toolbar-mount.md)。
 - [#517](https://github.com/TekesApps/TekesUI/issues/517) 为紧凑表单提供 36 × 16 点开关，保留至少 32 点高的交互区域。常规开关保留原尺寸。指针、空格键和辅助功能的成功操作都产生一次激活事件。见[开关](docs/components/switch.md)。
+
+### 动态 UI 与 A2UI 1.0 设计与候选实施索引（已授权实施，候选中）
+
+- 用户已授权按 [动态 UI 与 A2UI 1.0 架构设计](docs/design/dynamic-ui.md)（跟踪总单 [#570](https://github.com/TekesApps/TekesUI/issues/570)）开展实施，当前处于候选验收阶段：包含可选协议无关运行时 `crates/tekes-ui-dynamic`、首个 A2UI v1.0 适配器与 `basic-core-v1` 原生目录 `crates/tekes-ui-a2ui`、离线消费端 `examples/a2ui-consumer` 及 Gallery `dynamic-a2ui` 展品。该能力保持独立可选，不强迫普通控件或 `AppHost` 依赖；首期精简目录 `basic-core-v1` 不宣告官方 Basic ID，系统 AX、键鼠、实体 IME、离屏/实机 GPU 与性能各自独立验收，VoiceOver 已由用户明确延期（恢复需用户另行安排）。

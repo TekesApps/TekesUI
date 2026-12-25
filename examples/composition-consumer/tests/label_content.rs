@@ -421,10 +421,19 @@ fn opt_in_label_keeps_original_pointer_chrome_frame_and_focus_ring() {
             Theme::LIGHT.into(),
         )
         .unwrap();
-        let bleed = 3.0;
-        assert!(scene.primitives().iter().any(|p| matches!(p,
-            tekes_ui_scene::Primitive::Quad(q) if q.rect == frame.inset(-bleed)
-                && q.fill.a == 0. && q.border_width > 0.)));
+        // Standard themes paint the crisp stroke and outer soft halo separately.
+        let palette: tekes_ui_tokens::Palette = Theme::LIGHT.into();
+        let metric = |name| tekes_ui_tokens::proposal::metric("stroke", name).unwrap();
+        let stroke = metric("c-focus-stroke-width");
+        let halo = metric("c-focus-halo-width");
+        for (outset, width, ink) in [
+            (1., stroke, palette.color("border-focused").unwrap()),
+            (1. + halo, halo, palette.color("focus-ring-halo").unwrap()),
+        ] {
+            assert!(scene.primitives().iter().any(|p| matches!(p,
+                tekes_ui_scene::Primitive::Quad(q) if q.rect == frame.inset(-outset)
+                    && q.fill.a == 0. && q.border_width == width && q.border_color == ink)));
+        }
         let semantics = host.semantics();
         assert_eq!(semantics.len(), 1);
         assert_eq!(semantics[0].frame, frame);

@@ -889,7 +889,9 @@ fn quality_specimens(page: &str) -> Option<&'static [Specimen]> {
 }
 /// Virtual showcase children remain under the original consistency directory row.
 pub(super) fn directory_page(page: &str) -> &str {
-    if workbench::apphost_quality::category_for_slug(page).is_some() {
+    if page == workbench::apphost_a2ui::ROUTE {
+        "apphost"
+    } else if workbench::apphost_quality::category_for_slug(page).is_some() {
         "lab-consistency"
     } else {
         page
@@ -926,6 +928,7 @@ pub fn specimens(page: &str) -> &'static [Specimen] {
         "component-menu" => FEEDBACK_MENU,
         "component-dialog" => FEEDBACK_DIALOG,
         "apphost" => LAUNCHER,
+        "dynamic-a2ui" => &[],
         "component-split-view" => SPLIT,
         "component-icon-button" => ICON_BUTTON,
         "lab-matrix" => BRAND,

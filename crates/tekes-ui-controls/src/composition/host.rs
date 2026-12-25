@@ -59,7 +59,7 @@ struct PassiveEventSnapshot {
     text_wheel_retired: bool,
     item_reveal: bool,
     list_navigation_reveal: bool,
-    help: help::HelpStateKey,
+    help: Option<help::Request>,
 }
 #[derive(Debug)]
 pub struct ContentHost {
@@ -1666,7 +1666,7 @@ impl ContentHost {
             text_wheel_retired: self.text_wheel_retired,
             item_reveal: self.item_reveal.is_some(),
             list_navigation_reveal: self.list_navigation_reveal.is_some(),
-            help: self.help.state_key(),
+            help: self.help.visible_request(),
         }
     }
     pub(super) fn retire_text_wheel(&mut self) {
@@ -2261,6 +2261,32 @@ mod perf_527_528_tests {
             .unwrap();
         assert!(host.label_layout_reset_count() >= 2);
         assert!(text.label_shapes >= shapes_before_scale + 20);
+    }
+
+    #[test]
+    fn leaving_pending_help_preserves_published_geometry_without_redraw() {
+        let id = ComponentId(50);
+        let label = Content::new(id, TextContent::new("Summary")).with_help("Details");
+        let mut host = ContentHost::new(label).unwrap();
+        let mut text = CountingLabelText::new();
+        let frame = Rect::new(0., 0., 220., 120.);
+        let palette: Palette = Theme::LIGHT.into();
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        let center = host.get(id).unwrap().frame().center();
+        host.event(&ContentEvent::PointerMove(center));
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        assert!(host.help.needs_frame());
+        assert!(host.help_tooltip().is_none());
+        let geometry = host.geometry_snapshot().unwrap();
+        let stamp = host.ax_publication_stamp();
+
+        let response = host.event(&ContentEvent::PointerMove(Point::new(-1., -1.)));
+        assert!(!response.changed);
+        assert!(!host.has_visual_changes());
+        assert!(geometry.is_current());
+        assert_eq!(host.ax_publication_stamp(), stamp);
     }
 
     #[test]

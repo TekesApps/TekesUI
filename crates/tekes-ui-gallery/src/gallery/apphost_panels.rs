@@ -1,18 +1,19 @@
 //! Documents and Inspector panel hosts for the AppHost Gallery workbench.
 
 use super::apphost_specimens::{Selection, specimens};
-use super::apphost_workbench::{CHOOSER, SharedWorkbench, list, rows, text};
+use super::apphost_workbench::{CHOOSER, MountedPage, SharedWorkbench, list, rows, text};
 use super::workbench;
 use std::{cell::Cell, rc::Rc};
 use tekes_ui_app_host::{ContainerContent, LocalContainer};
 use tekes_ui_controls::{
     ScrollArea,
     composition::{
-        ComponentId, Content, ContentActionPayload, ContentActionRecord, ContentHost,
-        InspectionSnapshot, KeyValueTableContent, ListIntentKind, RichContent, RichDocument,
-        ScrollContent, StackContent, TextContent, TextFieldContent,
+        Button, ComponentId, Content, ContentActionKind, ContentActionPayload, ContentActionRecord,
+        ContentHost, InspectionSnapshot, KeyValueTableContent, KeyedSelectableListContent,
+        ListIntentKind, RichContent, RichDocument, ScrollContent, StackContent, TextContent,
+        TextFieldContent, TextViewport,
     },
-    extended::{KeyedListItem, KeyedListSnapshot, ListDatasetKey, ListItemKey},
+    extended::{CodeBlock, KeyedListItem, KeyedListSnapshot, ListDatasetKey, ListItemKey},
     layout::Insets,
 };
 use tekes_ui_tokens::{Spacing, proposal::TextRole};
@@ -61,6 +62,15 @@ pub(super) fn document_body(selection: &Selection) -> String {
             Some(source) => source.into(),
             None => format!("Component manual not provided: {id}"),
         },
+        None if selection.page == workbench::apphost_a2ui::ROUTE => "# 试用动态界面\n\n\
+             点击案例行，或用方向键定位后按回车。切换案例时，已填写的内容会保留。\n\n\
+             ## 试试看\n\n\
+             工单处理 · 在右栏写下处理方案，再点加宽按钮，观察两栏如何交换宽度。\n\n\
+             库存补货 · 选择 24 包，查看库存和采购总额。\n\n\
+             差旅报销 · 分别在勾选凭证前后核对报销，比较两次提示。\n\n\
+             ## 运行方式\n\n\
+             案例使用 A2UI 1.0 和本地示例数据。预约、提交和报销只在当前窗口演示。"
+            .into(),
         None if workbench::apphost_quality::category_for_slug(&selection.page).is_some() => {
             let category = workbench::apphost_quality::category_for_slug(&selection.page).unwrap();
             let group = super::catalog::group(category);
@@ -98,6 +108,10 @@ pub(super) fn document_key(selection: &Selection) -> String {
 }
 
 pub(super) fn document_scroll(key: &str, source: &str) -> Content {
+    reader_scroll(key, RichDocument::from_markdown(source))
+}
+
+fn reader_scroll(key: &str, document: RichDocument) -> Content {
     let inset = Spacing::Loose.value();
     Content::new(
         DOCUMENT_SCROLL,
@@ -105,8 +119,7 @@ pub(super) fn document_scroll(key: &str, source: &str) -> Content {
             ScrollArea::default(),
             Content::new(
                 DOCUMENT_READER,
-                RichContent::new(key, 1, RichDocument::from_markdown(source))
-                    .expect("nonempty Gallery document identity"),
+                RichContent::new(key, 1, document).expect("nonempty Gallery document identity"),
             ),
         )
         .content_insets(Insets::new(Spacing::Regular.value(), inset, inset, inset))
@@ -122,11 +135,13 @@ pub(super) fn publish_document(
     source: &str,
     pending_focus: &Cell<Option<u64>>,
 ) {
-    let current = host
+    let Some(current) = host
         .get(DOCUMENT_READER)
-        .unwrap()
-        .component::<RichContent>()
-        .unwrap();
+        .and_then(|c| c.component::<RichContent>())
+    else {
+        replace_reader(host, document_scroll(key, source), pending_focus);
+        return;
+    };
     let expected = current.version();
     if expected.identity() == key {
         if current.document().source() == source {
@@ -143,18 +158,21 @@ pub(super) fn publish_document(
             )
             .expect("synchronous Gallery document publication");
     } else {
-        let replacement = document_scroll(key, source);
-        let focused = host.focused() == Some(DOCUMENT_READER);
-        host.remove(DOCUMENT_SCROLL)
-            .expect("mounted Gallery document scroll");
-        host.insert(ComponentId(20), replacement)
-            .expect("Gallery document slot");
-        pending_focus.set(if focused {
-            host.semantic_mount(DOCUMENT_READER)
-        } else {
-            None
-        });
+        replace_reader(host, document_scroll(key, source), pending_focus);
     }
+}
+
+fn replace_reader(host: &mut ContentHost, replacement: Content, pending_focus: &Cell<Option<u64>>) {
+    let focused = host.focused() == Some(DOCUMENT_READER);
+    host.remove(DOCUMENT_SCROLL)
+        .expect("mounted Gallery document scroll");
+    host.insert(ComponentId(20), replacement)
+        .expect("Gallery document slot");
+    pending_focus.set(if focused {
+        host.semantic_mount(DOCUMENT_READER)
+    } else {
+        None
+    });
 }
 
 /// A replacement has no focusable geometry until the original Host arranges it.
@@ -403,6 +421,66 @@ fn inspector_sections(groups: &[InspectorGroup], mut next_id: u64) -> Vec<Conten
     }
     sections
 }
+const JSON_MODE: ComponentId = ComponentId(27);
+const JSON_RESET: ComponentId = ComponentId(28);
+pub(super) struct MessageView {
+    revision: u64,
+    index: usize,
+    read_only: bool,
+    text: String,
+}
+
+fn message_body(view: &MessageView) -> Content {
+    let inset = Spacing::Loose.value();
+    let gap = Spacing::Regular.value();
+    let toolbar = Content::new(
+        ComponentId(26),
+        StackContent::horizontal(
+            gap,
+            vec![
+                Content::new(
+                    JSON_MODE,
+                    Button::new(if view.read_only {
+                        "编辑 JSON"
+                    } else {
+                        "只读查看"
+                    }),
+                ),
+                Content::new(JSON_RESET, Button::new("还原示例")),
+            ],
+        ),
+    );
+    let body = if view.read_only {
+        let doc = RichDocument::from_code(&CodeBlock {
+            language: "json".into(),
+            source: view.text.clone(),
+        });
+        let key = format!("a2ui:{}:{}", view.revision, view.index);
+        Content::new(
+            ComponentId(29),
+            ScrollContent::new(
+                ScrollArea::default(),
+                Content::new(DOCUMENT_READER, RichContent::new(&key, 1, doc).unwrap()),
+            )
+            .scrollbar(true),
+        )
+    } else {
+        Content::new(
+            DOCUMENT_READER,
+            TextFieldContent::multiline("A2UI JSON", &view.text)
+                .with_role(TextRole::Code)
+                .with_code_language("json")
+                .clear_button(false)
+                .with_show_metadata(false)
+                .with_viewport(TextViewport::Fill),
+        )
+    };
+    let fill = body.id();
+    StackContent::vertical(gap, vec![toolbar, body])
+        .with_flexible_child(fill)
+        .into_content_with_padding(DOCUMENT_SCROLL, Insets::new(0., inset, inset, inset))
+}
+
 /// Both panels retain their own content and Gallery-owned chooser.
 pub(super) struct PanelContent {
     pub(super) host: ContentHost,
@@ -413,11 +491,124 @@ pub(super) struct PanelContent {
     pub(super) inspector_target: Option<(ComponentId, u64)>,
     pub(super) inspector_snapshot: Option<InspectionSnapshot>,
     pub(super) document_focus: Rc<Cell<Option<u64>>>,
+    pub(super) message: Option<MessageView>,
 }
 impl PanelContent {
+    // These entries choose one complete JSON message, not a Gallery specimen.
+    fn publish_messages(&mut self, story: &mut workbench::apphost_a2ui::AppHostA2ui) {
+        let revision = story.message_revision();
+        let (_, initial, updates) = story.case_messages();
+        let changed = self.message.as_ref().is_none_or(|v| v.revision != revision);
+        let index = if changed {
+            let mut labels = if initial.len() == 2 {
+                vec![
+                    "反例 1 · 不支持的密码框".to_owned(),
+                    "反例 2 · 文本属性类型错误".to_owned(),
+                ]
+            } else {
+                vec!["首次创建 · createSurface".to_owned()]
+            };
+            for (i, message) in updates.iter().enumerate() {
+                let kind = if message.get("updateComponents").is_some() {
+                    "updateComponents"
+                } else {
+                    "updateDataModel"
+                };
+                labels.push(format!("更新 {} · {kind}", i + 1));
+            }
+            let items: Vec<_> = labels
+                .into_iter()
+                .enumerate()
+                .map(|(i, name)| KeyedListItem {
+                    key: ListItemKey(i as u64 + 1),
+                    name,
+                })
+                .collect();
+            let snapshot = KeyedListSnapshot {
+                dataset: ListDatasetKey(3),
+                display_items: items.iter().map(|item| item.key).collect(),
+                items,
+            };
+            self.host
+                .replace_keyed_list(CHOOSER, &snapshot, &mut rows(&snapshot, 2000), None)
+                .expect("Gallery message chooser");
+            let selected = if updates.is_empty() {
+                0
+            } else {
+                initial.len() + updates.len() - 1
+            };
+            self.host
+                .set_keyed_list_selection(CHOOSER, Some(ListItemKey(selected as u64 + 1)))
+                .expect("Gallery message selection");
+            selected
+        } else {
+            let Some(key) = self
+                .host
+                .get(CHOOSER)
+                .unwrap()
+                .component::<KeyedSelectableListContent>()
+                .unwrap()
+                .selected_key()
+            else {
+                return;
+            };
+            key.0 as usize - 1
+        };
+        let read_only = story.read_only();
+        if !changed && let Some(current) = &self.message {
+            if current.index != index {
+                story.select_message(index);
+            } else if current.read_only == read_only {
+                return;
+            }
+        }
+        let view = MessageView {
+            revision,
+            index,
+            read_only,
+            text: story.message_text(index),
+        };
+        replace_reader(&mut self.host, message_body(&view), &self.document_focus);
+        self.message = Some(view);
+        document_notice(&mut self.host, &story.message_notice(index));
+    }
+
+    fn sync_editor(&mut self) {
+        let Some(view) = self.message.as_mut() else {
+            return;
+        };
+        if view.read_only {
+            return;
+        }
+        let field = self.host.text_surface(DOCUMENT_READER).unwrap();
+        if field.marked().is_some() || field.text() == view.text {
+            return;
+        }
+        view.text = field.text().to_owned();
+        self.state.borrow_mut().with_current_page(|page| {
+            if let MountedPage::A2ui(story) = page
+                && story.message_revision() == view.revision
+            {
+                story.edit_message(view.index, &view.text);
+                document_notice(&mut self.host, &story.message_notice(view.index));
+            }
+        });
+    }
+
     fn publish(&mut self) {
         self.state.borrow_mut().sync_inspection();
         let selection = self.state.borrow().selection().clone();
+        if !self.inspector && selection.page == workbench::apphost_a2ui::ROUTE {
+            let state = self.state.clone();
+            state.borrow_mut().with_current_page(|page| {
+                if let MountedPage::A2ui(story) = page {
+                    self.publish_messages(story);
+                }
+            });
+            self.selection = Some(selection);
+            return;
+        }
+        self.message = None;
         let selection_changed = self.selection.as_ref() != Some(&selection);
         if selection_changed {
             let snapshot = chooser_snapshot(&selection);
@@ -602,6 +793,7 @@ impl ContainerContent for PanelContent {
         }
         visit(&mut self.host);
         if !self.inspector {
+            self.sync_editor();
             finish_document_focus(&mut self.host, &self.document_focus);
         }
     }
@@ -682,6 +874,7 @@ pub(super) fn panel_source(
         inspector_target: None,
         inspector_snapshot: None,
         document_focus: Rc::new(Cell::new(None)),
+        message: None,
     })
 }
 pub(super) fn panel(
@@ -696,6 +889,22 @@ pub(super) fn panel(
         .title(title)
         .on_action(move |host, records| {
             if !inspector {
+                if state.borrow().selection().page == workbench::apphost_a2ui::ROUTE {
+                    for record in records {
+                        if record.action.kind == ContentActionKind::Activate {
+                            state.borrow_mut().with_current_page(|page| {
+                                if let MountedPage::A2ui(story) = page {
+                                    match record.action.target {
+                                        JSON_MODE => story.toggle_read_only(),
+                                        JSON_RESET => story.reset_example(),
+                                        _ => {}
+                                    }
+                                }
+                            });
+                        }
+                    }
+                    return;
+                }
                 consume_document_links(host, &document_focus);
             }
             consume_chooser_actions(&state, records);

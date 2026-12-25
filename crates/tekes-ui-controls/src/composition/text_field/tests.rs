@@ -367,7 +367,9 @@ mod placeholder_tests {
     use tekes_ui_scene::FontKey;
     use tekes_ui_text::{FontInfo, Line, Paragraph, ShapedGlyph, ShapedRun};
 
+    #[derive(Default)]
     struct PlaceholderTestRenderer {
+        inks: Vec<(tekes_ui_tokens::Rgba, Vec<usize>)>,
         shapes: Rc<Cell<usize>>,
         pushes: Vec<(Point, Rect)>,
     }
@@ -405,6 +407,21 @@ mod placeholder_tests {
             let h = f64::from(role.style().line_height);
             let w = (text.chars().count() as f64 * 8.).min(width.map_or(f64::MAX, f64::from));
             let u16 = text.encode_utf16().count();
+            let mut glyphs = Vec::new();
+            let mut carets = vec![(0, 0.)];
+            let mut start = 0;
+            for (index, ch) in text.chars().enumerate() {
+                let end = start + ch.len_utf16();
+                glyphs.push(ShapedGlyph {
+                    id: ch as u16,
+                    x: index as f64 * 8.,
+                    y: 0.,
+                    utf16_index: start,
+                    cluster_utf16: start..end,
+                });
+                carets.push((end, ((index + 1) as f64 * 8.).min(w)));
+                start = end;
+            }
             Rc::new(Paragraph {
                 lines: vec![Line {
                     index: 0,
@@ -424,16 +441,10 @@ mod placeholder_tests {
                         vec![ShapedRun {
                             font: FontKey(1),
                             utf16: 0..u16,
-                            glyphs: vec![ShapedGlyph {
-                                id: 1,
-                                x: 0.,
-                                y: 0.,
-                                utf16_index: 0,
-                                cluster_utf16: 0..1.min(u16),
-                            }],
+                            glyphs,
                         }]
                     },
-                    carets: vec![(0, 0.), (u16, w)],
+                    carets,
                     graphemes: vec![],
                     has_newline: false,
                 }],
@@ -455,13 +466,129 @@ mod placeholder_tests {
         fn push_visible(
             &mut self,
             _: &mut Scene,
-            _: &Paragraph,
+            paragraph: &Paragraph,
             origin: Point,
-            _: tekes_ui_tokens::Rgba,
+            ink: tekes_ui_tokens::Rgba,
             clip: Rect,
         ) {
             self.pushes.push((origin, clip));
+            let offsets = paragraph
+                .lines
+                .iter()
+                .flat_map(|line| &line.runs)
+                .flat_map(|run| &run.glyphs)
+                .map(|glyph| glyph.utf16_index)
+                .collect();
+            self.inks.push((ink, offsets));
         }
+    }
+
+    fn paint_code_field(
+        field: &mut TextFieldContent,
+        text: &mut PlaceholderTestRenderer,
+        width: f32,
+        palette: Palette,
+    ) {
+        let frame = Rect::new(0., 0., width, 120.);
+        text.inks.clear();
+        text.pushes.clear();
+        field.arrange(text, frame, frame);
+        field.prepare_text_input(text, frame, frame);
+        field.paint(&mut Scene::new(), text, frame, frame, palette.into());
+    }
+
+    #[test]
+    fn code_language_plain_fallback_preserves_editable_text() {
+        let palette = Palette::from(tekes_ui_tokens::Theme::LIGHT);
+        let mut text = PlaceholderTestRenderer::default();
+        for language in ["", "unknown-test-language", "rust"] {
+            let mut field =
+                TextFieldContent::multiline("Source", "let n = 1;").with_code_language(language);
+            assert!(field.insert_text("2", Some(8..9)));
+            assert_eq!(field.text(), "let n = 2;");
+            paint_code_field(&mut field, &mut text, 320., palette);
+            if !cfg!(feature = "syntax-highlighting") || language != "rust" {
+                assert_eq!(text.inks.len(), 1);
+                assert_eq!(text.inks[0].0, palette.color("primary-text").unwrap());
+            }
+            field.set_disabled(true);
+            paint_code_field(&mut field, &mut text, 320., palette);
+            assert_eq!(text.inks.len(), 1);
+            assert_eq!(text.inks[0].0, palette.color("disabled-text").unwrap());
+        }
+    }
+
+    #[cfg(feature = "syntax-highlighting")]
+    #[test]
+    fn code_language_recolors_retained_utf16_glyphs_on_edit_and_keeps_selection_and_ime() {
+        let mut text = PlaceholderTestRenderer::default();
+        let source = r#"let x = "🦀"; let y = 42;"#;
+        let number = source.split_once("42").unwrap().0.encode_utf16().count();
+        let mut field = TextFieldContent::multiline("Source", source).with_code_language("rust");
+        field.set_focus(true, true);
+        field.set_selection(0, 3);
+        for theme in tekes_ui_tokens::Theme::ALL {
+            let palette = Palette::from(theme);
+            paint_code_field(&mut field, &mut text, 320., palette);
+            for (token, start) in [
+                ("c-code-keyword", 0),
+                ("c-code-string", 9),
+                ("c-code-number", number),
+            ] {
+                assert!(
+                    text.inks
+                        .iter()
+                        .any(|(ink, offsets)| *ink == palette.color(token).unwrap()
+                            && offsets.contains(&start)),
+                    "{token} {:?}",
+                    text.inks
+                );
+            }
+            assert_eq!(
+                text.inks.last().unwrap().0,
+                palette.color("selected-text").unwrap()
+            );
+            assert_eq!(
+                text.pushes.last().unwrap().1,
+                field.surface.selection_rects(0..3)[0]
+            );
+            assert_eq!(field.input().selection(), 0..3);
+            assert_eq!(field.code.as_ref().unwrap().parses, 1);
+        }
+        let palette = Palette::from(tekes_ui_tokens::Theme::LIGHT);
+        let original = field.surface.paragraph().unwrap().clone();
+        field.set_selection(0, 0);
+        field.invalidate_text_layout();
+        paint_code_field(&mut field, &mut text, 360., palette);
+        assert!(!Rc::ptr_eq(&original, field.surface.paragraph().unwrap()));
+        assert_eq!(field.code.as_ref().unwrap().parses, 1);
+        assert!(
+            text.inks
+                .iter()
+                .any(|(ink, _)| *ink == palette.color("c-code-number").unwrap())
+        );
+        assert!(field.insert_text("// ", Some(0..0)));
+        paint_code_field(&mut field, &mut text, 360., palette);
+        assert_eq!(field.text(), format!("// {source}"));
+        assert_eq!(field.code.as_ref().unwrap().parses, 2);
+        assert!(text.inks.iter().any(|(ink, offsets)| *ink
+            == palette.color("c-code-comment").unwrap()
+            && offsets.contains(&(number + 3))));
+        assert!(field.set_composition_preview(
+            "中",
+            1..1,
+            Some(3..3),
+            std::iter::once(0..1).collect()
+        ));
+        let before = field.input().action_snapshot();
+        paint_code_field(&mut field, &mut text, 360., palette);
+        assert_eq!(field.input().action_snapshot(), before);
+        assert_eq!(field.input().marked(), Some(3..4));
+        assert_eq!(field.code.as_ref().unwrap().parses, 3);
+        field.unmark();
+        paint_code_field(&mut field, &mut text, 360., palette);
+        assert_eq!(field.code.as_ref().unwrap().parses, 3);
+        assert_eq!(field.text(), format!("// 中{source}"));
     }
 
     #[test]
@@ -469,7 +596,7 @@ mod placeholder_tests {
         let shapes = Rc::new(Cell::new(0));
         let mut renderer = PlaceholderTestRenderer {
             shapes: shapes.clone(),
-            pushes: Vec::new(),
+            ..Default::default()
         };
         let mut inline = TextFieldContent::inline("Inline", "hi", 4.0);
         let wide = Rect::new(10., 20., 300., 40.);

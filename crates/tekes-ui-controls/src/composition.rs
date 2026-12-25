@@ -10,7 +10,7 @@ mod bitmap;
 #[cfg(feature = "bitmap-images")]
 pub use bitmap::{
     ImageAlignment, ImageContent, ImageContentError, ImageFit, ImageLoadOutcome, ImageLoadRequest,
-    ImageLoadStatus, ImageSemantics,
+    ImageLoadStatus, ImageObjectFit, ImageSemantics,
 };
 #[cfg(feature = "bitmap-images")]
 mod media_viewer;
@@ -225,7 +225,7 @@ pub enum FocusModality {
 pub struct ComponentId(pub u64);
 
 /// Platform-neutral events. Native adapters retain IME clause/candidate handling.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum ContentEvent {
     /// Lossless native pointer input. Position-only variants remain primary/single-click shorthand.
     Pointer(PointerEvent),
@@ -274,6 +274,62 @@ pub enum ContentEvent {
     TextCommand(crate::TextEditCommand),
     Cancel,
 }
+
+// These events precede focus routing. Keep text and printable key provenance out of diagnostics.
+impl std::fmt::Debug for ContentEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Pointer(value) => f.debug_tuple("Pointer").field(value).finish(),
+            Self::KeyInput(value) => f.debug_tuple("KeyInput").field(value).finish(),
+            Self::TextKeyStart { id, key, composing } => f
+                .debug_struct("TextKeyStart")
+                .field("id", id)
+                .field("key", key)
+                .field("composing", composing)
+                .finish(),
+            Self::TextKeyEnd {
+                id,
+                input_context_consumed,
+            } => f
+                .debug_struct("TextKeyEnd")
+                .field("id", id)
+                .field("input_context_consumed", input_context_consumed)
+                .finish(),
+            Self::PointerMove(value) => f.debug_tuple("PointerMove").field(value).finish(),
+            Self::PointerDown(value) => f.debug_tuple("PointerDown").field(value).finish(),
+            Self::PointerUp(value) => f.debug_tuple("PointerUp").field(value).finish(),
+            Self::Key { key, down } => f
+                .debug_struct("Key")
+                .field("key", key)
+                .field("down", down)
+                .finish(),
+            Self::Scroll {
+                position,
+                delta,
+                precise,
+                begin,
+                end,
+                momentum,
+                time,
+            } => f
+                .debug_struct("Scroll")
+                .field("position", position)
+                .field("delta", delta)
+                .field("precise", precise)
+                .field("begin", begin)
+                .field("end", end)
+                .field("momentum", momentum)
+                .field("time", time)
+                .finish(),
+            Self::Commit { .. } => f.write_str("Commit { [redacted] }"),
+            Self::Preedit { .. } => f.write_str("Preedit { [redacted] }"),
+            Self::Unmark => f.write_str("Unmark"),
+            Self::TextCommand(value) => f.debug_tuple("TextCommand").field(value).finish(),
+            Self::Cancel => f.write_str("Cancel"),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ContentResponse {
     /// At least one recipient handled the event; propagation is independent.
@@ -373,6 +429,16 @@ impl ContentRole {
         )
     }
 }
+/// Live-region priority exposed to accessibility consumers. The platform
+/// bridge decides whether and how to announce a change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ContentLiveRegion {
+    #[default]
+    Off,
+    Polite,
+    Assertive,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContentSemantics {
     pub role: ContentRole,
@@ -428,7 +494,7 @@ impl ContentSemantics {
         }
     }
 }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum AccessibilityAction {
     Increment,
     Decrement,
@@ -442,6 +508,24 @@ pub enum AccessibilityAction {
     SetSelection(std::ops::Range<usize>),
     ReplaceSelectedText(String),
 }
+
+// These events precede focus routing. Keep text and printable key provenance out of diagnostics.
+impl std::fmt::Debug for AccessibilityAction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Increment => f.write_str("Increment"),
+            Self::Decrement => f.write_str("Decrement"),
+            Self::Focus => f.write_str("Focus"),
+            Self::Press => f.write_str("Press"),
+            Self::SetExpanded(value) => f.debug_tuple("SetExpanded").field(value).finish(),
+            Self::ShowMenu => f.write_str("ShowMenu"),
+            Self::SetValue(_) => f.write_str("SetValue([redacted])"),
+            Self::SetSelection(value) => f.debug_tuple("SetSelection").field(value).finish(),
+            Self::ReplaceSelectedText(_) => f.write_str("ReplaceSelectedText([redacted])"),
+        }
+    }
+}
+
 /// Semantic descendants owned by a component model (for example menu items),
 /// identified by a stable component-local index rather than another UI instance.
 #[derive(Clone, Debug, PartialEq)]
@@ -562,6 +646,13 @@ pub(crate) enum TableTransactionCompatibility {
     StableHooks,
 }
 pub trait Component: Debug + Any {
+    /// Local exclusive input. A host must bypass ordinary input-method publication
+    /// and clipboard export while the original owner requests this mode.
+    fn sensitive_text_input(&self) -> bool {
+        self.delegated_owner()
+            .is_some_and(Component::sensitive_text_input)
+    }
+
     /// Opt in to the original Host's exact curve-clip geometry. Unknown owners
     /// remain rejected inside a curved Panel subtree.
     fn curve_subtree_capability(&self) -> CurveSubtreeCapability {

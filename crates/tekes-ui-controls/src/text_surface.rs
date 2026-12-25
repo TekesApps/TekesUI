@@ -2479,9 +2479,15 @@ mod tests {
                             if expect_halo {
                                 let halo = quads[0];
                                 assert_eq!(halo.fill.a, 0.);
-                                assert_eq!(halo.rect, frame.inset(-crate::paint::focus_halo_width()));
+                                assert_eq!(
+                                    halo.rect,
+                                    frame.inset(-crate::paint::focus_halo_width())
+                                );
                                 assert_eq!(halo.border_width, crate::paint::focus_halo_width());
-                                assert_eq!(halo.border_color, crate::paint::focus_halo_ink(theme.into()));
+                                assert_eq!(
+                                    halo.border_color,
+                                    crate::paint::focus_halo_ink(theme.into())
+                                );
                             }
                             let quad = quads.last().unwrap();
                             assert_eq!(quad.rect, frame);

@@ -6,7 +6,7 @@ use crate::ControlKey;
 
 /// Lossless host key data. `key` is the portable control-key interpretation;
 /// native code/characters remain available even when it is None.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ContentKeyEvent {
     pub key: Option<ControlKey>,
     pub down: bool,
@@ -16,6 +16,17 @@ pub struct ContentKeyEvent {
     pub characters: String,
     pub characters_ignoring_modifiers: String,
 }
+
+// These events precede focus routing. Keep text and printable key provenance out of diagnostics.
+impl std::fmt::Debug for ContentKeyEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ContentKeyEvent")
+            .field("down", &self.down)
+            .field("repeat", &self.repeat)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextKeyDisposition {
     /// The original delegated key has not finished; no fallback may run yet.

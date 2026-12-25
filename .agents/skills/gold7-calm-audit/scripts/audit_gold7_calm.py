@@ -155,6 +155,29 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
     def color(role: str, mode: str) -> str:
         return resolve_token(tokens, role, mode)
 
+    # Match proposal::render_color and the sRGB premultiplied quad pass.
+    # Compare the stroke itself, without counting the optional outer halo.
+    opacity = {entry["name"]: entry for entry in base["opacity"]["tokens"]}
+    mapping = json.loads((root / "design/source/rust-mapping.json").read_text())["render_opacity"]
+
+    strokes = {entry["name"]: entry for entry in base["stroke"]["tokens"]}
+    soft_focus = "alpha-focus-stroke" in opacity or "focus-ring-halo" in tokens
+
+    def render_alpha(role: str, mode: str) -> float:
+        if role not in mapping:
+            return 1.0
+        key = "increased" if mode.endswith("-ic") else "default"
+        alpha = float(resolve_token(opacity, mapping[role][key], mode))
+        if not 0 <= alpha <= 1:
+            raise ValueError(f"Invalid opacity for {role}: {alpha}")
+        return alpha
+
+    def boundary(role: str, mode: str, background: str) -> str:
+        ink = color(role, mode)
+        alpha = render_alpha(role, mode)
+        channels = zip(parse_bytes(ink), parse_bytes(background))
+        return "#" + "".join(f"{round(fg * alpha + bg * (1 - alpha)):02X}" for fg, bg in channels)
+
     # Verify localized contrast-pairs keeps IC untouched.
     for pair in contrast_pairs["pairs"]:
         if pair["kind"] == "text" and pair["ic"] < ic_text_min:
@@ -470,28 +493,35 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                     ">= 3.0",
                 )
 
-        focus_hex = color("border-focused", mode)
+        focus_hex = boundary("border-focused", mode, s1)
         focus_s1 = contrast_ratio(focus_hex, s1)
-        if focus_s1 > 5.2:
-            _record(
-                violations,
-                "HARSH_FOCUS",
-                mode,
-                "border-focused/surface-1",
-                "Focus ring contrast exceeds calm ceiling on surface-1",
-                round(focus_s1, 3),
-                "3.2 <= ratio <= 5.2",
-            )
-        elif focus_s1 < 3.2:
-            _record(
-                violations,
-                "LOW_FOCUS",
-                mode,
-                "border-focused/surface-1",
-                "Focus ring contrast below 3.2:1 on surface-1",
-                round(focus_s1, 3),
-                "3.2 <= ratio <= 5.2",
-            )
+        if soft_focus:
+            # F1 (#561) replaced a solid line with two separately painted layers.
+            # Keep the stroke stronger than the resting input, below the solid border.
+            ink = "#000000" if mode == "light" else "#FFFFFF"
+            halo_s1 = contrast_ratio(boundary("focus-ring-halo", mode, s1), s1)
+            alpha = render_alpha("border-focused", mode)
+            halo_alpha = render_alpha("focus-ring-halo", mode)
+            widths = [float(resolve_token(strokes, name, mode))
+                      for name in ("c-focus-stroke-width", "c-focus-halo-width")]
+            mode_metrics["soft_focus"] = {"stroke_alpha": alpha, "halo_alpha": halo_alpha,
+                                          "widths_pt": widths, "halo_s1": round(halo_s1, 3)}
+            if (color("border-focused", mode) != ink or color("focus-ring-halo", mode) != ink
+                    or widths != [1, 2.5] or halo_alpha != 0.07 or not 1 < halo_s1 < focus_s1):
+                _record(violations, "F1_FOCUS_LAYERS", mode, "focus-ring-halo",
+                        "Soft focus needs a neutral stroke and visible, softer outer halo",
+                        mode_metrics["soft_focus"], f"{ink}, 1pt stroke + 2.5pt halo at 7%")
+            rest = contrast_ratio(input_border_hex, s1)
+            if alpha != 0.28 or not rest < focus_s1 < border_s1:
+                code = "HARSH_FOCUS" if alpha > 0.28 or focus_s1 >= border_s1 else "LOW_FOCUS"
+                _record(violations, code, mode, "border-focused/surface-1",
+                        "Soft focus stroke outside the F1 contract",
+                        {"alpha": alpha, "ratio": round(focus_s1, 3)},
+                        f"28% stroke, {rest:.3f} < ratio < {border_s1:.3f}")
+        elif not 3.2 <= focus_s1 <= 5.2:
+            _record(violations, "HARSH_FOCUS" if focus_s1 > 5.2 else "LOW_FOCUS", mode,
+                    "border-focused/surface-1", "Solid focus outside the calm range",
+                    round(focus_s1, 3), "3.2 <= ratio <= 5.2")
 
         focus_delta = delta_ok(border_hex, focus_hex)
         if focus_delta < 0.012:
@@ -608,11 +638,20 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
                     {"ic": round(ic_r, 3), "ordinary": round(ord_r, 3)},
                     "ic > ordinary",
                 )
+        if soft_focus:
+            layers = [render_alpha("border-focused", ic_mode),
+                      float(resolve_token(strokes, "c-focus-width", ic_mode)),
+                      render_alpha("focus-ring-halo", ic_mode)]
+            if layers != [1, 2, 0]:
+                _record(violations, "IC_FOCUS_LAYERS", ic_mode, "border-focused",
+                        "Increased contrast requires a solid ring without a halo",
+                        layers, "opaque, 2pt, no halo")
         for role in ("border", "border-focused", "input-border"):
-            ic_r = contrast_ratio(color(role, ic_mode), ic_s1)
-            ord_r = contrast_ratio(color(role, ord_mode), ord_s1)
+            ic_r = contrast_ratio(boundary(role, ic_mode, ic_s1), ic_s1)
+            ord_r = contrast_ratio(boundary(role, ord_mode, ord_s1), ord_s1)
             for surface in SURFACES:
-                sr = contrast_ratio(color(role, ic_mode), color(surface, ic_mode))
+                bg = color(surface, ic_mode)
+                sr = contrast_ratio(boundary(role, ic_mode, bg), bg)
                 if sr < 3.0:
                     _record(
                         violations,
@@ -668,7 +707,12 @@ def scan_components(root: Path = ROOT) -> dict[str, Any]:
             continue
         # Resolve direct dictionary fields (including overrides) for gate check.
         serialized = json.dumps(body)
-        uses_border = '"border"' in serialized
+        # #104's owner focus is an essential single stroke, not resting chrome.
+        # Keep scanning every other channel, including the plot boundary.
+        chrome = body
+        if profile_name == "data-plot" and "rest" in body:
+            chrome = {**body, "rest": {k: v for k, v in body["rest"].items() if k != "focus"}}
+        uses_border = '"border"' in json.dumps(chrome)
         uses_secondary = '"secondary-text"' in serialized
         if uses_border or uses_secondary:
             advisory_profiles.append(

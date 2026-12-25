@@ -280,7 +280,9 @@ fn markdown_editor_delegates_focus_parity_and_sibling_button_avoids_panel_double
             .iter()
             .filter_map(|p| match p {
                 Primitive::Quad(q)
-                    if q.fill.a == 0.0 && q.border_color == accent && q.border_width == stroke_w =>
+                    if q.fill.a == 0.0
+                        && q.border_color == accent
+                        && q.border_width == stroke_w =>
                 {
                     Some(q.rect)
                 }
