@@ -26,6 +26,7 @@ class Gold7CalmAuditTests(unittest.TestCase):
         root = Path(tmp.name)
         for rel in (
             "design/source/base.tokens.json",
+            "design/source/rust-mapping.json",
             "design/brand/policy.json",
             "design/source/contrast-pairs.json",
             "design/theme/rules.json",
@@ -48,6 +49,66 @@ class Gold7CalmAuditTests(unittest.TestCase):
         report = AUDITOR.audit(ROOT)
         self.assertEqual(report["status"], "pass", report["violations"])
         self.assertEqual(report["violations"], [])
+
+    def test_focus_resolves_alpha_per_mode_before_measuring(self):
+        root = self.staged_root()
+        path = root / "design/source/rust-mapping.json"
+        mapping = json.loads(path.read_text())
+        rule = mapping["render_opacity"]["border-focused"]
+        for token, expected in [("alpha-solid", "HARSH_FOCUS"), ("alpha-faint", "LOW_FOCUS")]:
+            rule["default"] = token
+            path.write_text(json.dumps(mapping))
+            codes = {v["code"] for v in AUDITOR.audit(root)["violations"]}
+            self.assertIn(expected, codes)
+            self.assertNotIn("IC_BOUNDARY_FLOOR", codes)
+        rule["increased"] = "alpha-faint"
+        path.write_text(json.dumps(mapping))
+        codes = {v["code"] for v in AUDITOR.audit(root)["violations"]}
+        self.assertIn("IC_BOUNDARY_FLOOR", codes)
+
+    def test_f1_composites_stroke_and_checks_halo_and_widths(self):
+        report = AUDITOR.audit(ROOT)
+        for mode, ratio in [("light", 1.989), ("dark", 2.536)]:
+            metrics = report["metrics"][mode]
+            self.assertEqual(metrics["boundaries_on_s1"]["border-focused"], ratio)
+            self.assertLess(1, metrics["soft_focus"]["halo_s1"])
+            self.assertLess(metrics["soft_focus"]["halo_s1"], ratio)
+
+        root = self.staged_root()
+        path = root / "design/source/base.tokens.json"
+        original = path.read_text()
+        for group, name, value, expected in [
+            ("opacity", "alpha-focus-stroke", 0.27, "LOW_FOCUS"),
+            ("opacity", "alpha-focus-stroke", 0.29, "HARSH_FOCUS"),
+            ("opacity", "alpha-faint", 0.0, "F1_FOCUS_LAYERS"),
+            ("stroke", "c-focus-halo-width", 0, "F1_FOCUS_LAYERS"),
+            ("stroke", "c-focus-stroke-width", 2, "F1_FOCUS_LAYERS"),
+            ("stroke", "c-focus-width", 1, "IC_FOCUS_LAYERS"),
+        ]:
+            with self.subTest(name=name, value=value):
+                base = json.loads(original)
+                token = next(x for x in base[group]["tokens"] if x["name"] == name)
+                token["value"] = value
+                path.write_text(json.dumps(base))
+                self.assertIn(expected, {v["code"] for v in AUDITOR.audit(root)["violations"]})
+
+    def test_legacy_solid_ring_keeps_its_contrast_range(self):
+        root = self.staged_root()
+        mapping_path = root / "design/source/rust-mapping.json"
+        mapping = json.loads(mapping_path.read_text())
+        path = root / "design/source/base.tokens.json"
+        base = json.loads(path.read_text())
+        for key in ("border-focused", "focus-ring-halo"):
+            del mapping["render_opacity"][key]
+        mapping_path.write_text(json.dumps(mapping))
+        for group, role in [("opacity", "alpha-focus-stroke"), ("color", "focus-ring-halo")]:
+            base[group]["tokens"] = [t for t in base[group]["tokens"] if t["name"] != role]
+        path.write_text(json.dumps(base))
+        self.mutate_base(root, {"p-border-focused": {"light": "#6B6B6B", "dark": "#8B8B8B"}})
+        self.assertEqual(AUDITOR.audit(root)["violations"], [])
+        self.mutate_base(root, {"p-border-focused": {"light": "#B0B0B0", "dark": "#E0E0E0"}})
+        codes = {v["code"] for v in AUDITOR.audit(root)["violations"]}
+        self.assertTrue({"LOW_FOCUS", "HARSH_FOCUS"} <= codes)
 
     def test_rejects_glare_primary_text(self):
         root = self.staged_root()

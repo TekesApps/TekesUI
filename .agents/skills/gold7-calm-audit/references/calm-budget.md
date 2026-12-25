@@ -18,7 +18,8 @@ All ratios use unrounded WCAG 2.2 relative luminance contrast; perceptual lightn
 | Warm-neutral guard (`surface-0`, `surface-1`, text roles, `border`, `separator`) | `R_byte >= B_byte` | `COLD_NEUTRAL_DRIFT` |
 | `separator` vs `surface-1` | `1.08 <= ratio <= 1.35` | `NOISY_SEPARATOR` / `INVISIBLE_SEPARATOR` |
 | `border` vs `surface-1` & `control_backgrounds` + `row-selection-hover` + `segmented-thumb` | `3.0 <= ratio <= 4.0` on `surface-1`; `>= 3.0` on control bgs | `HARSH_BORDER` / `LOW_BORDER` |
-| `border-focused` vs `surface-1` | `3.2 <= ratio <= 4.4`, `delta_ok(border, border-focused) >= 0.012` | `HARSH_FOCUS` / `COLLAPSED_FOCUS` |
+| F1 soft focus (#561) on `surface-1` | Neutral black (light) or white (dark), 1pt at 28% with a 2.5pt halo at 7%. Compare each layer separately after sRGB composition. Require `input-border < stroke < border` by contrast, `1 < halo < stroke` and `delta_ok(border, stroke) >= 0.012`. | `F1_FOCUS_LAYERS` / `LOW_FOCUS` / `HARSH_FOCUS` / `COLLAPSED_FOCUS` |
+| Legacy solid `border-focused` vs `surface-1` | `3.2 <= ratio <= 5.2`, `delta_ok(border, border-focused) >= 0.012` | `LOW_FOCUS` / `HARSH_FOCUS` / `COLLAPSED_FOCUS` |
 | `status-*` & `warning-foreground` vs `surface-1` | `4.5 <= ratio <= 8.0`, `C_oklch <= 0.15` | `OVEREXPOSED_STATUS` / `HIGH_CHROMA_STATUS` |
 | `policy.json` ordinary targets | `dark.link <= 0.76`, `dark.outline <= 0.72`, `dark.subtle_text <= 0.80`, `light.action >= 0.50`, `light.link >= 0.44` | `HARSH_BRAND_POLICY` |
 
@@ -26,6 +27,7 @@ All ratios use unrounded WCAG 2.2 relative luminance contrast; perceptual lightn
 
 - `primary-text`, `secondary-text`, `tertiary-text` vs `surface-0..3`: `ratio >= 7.0`, and strictly higher on `surface-1` than ordinary mode.
 - `border`, `border-focused` vs `surface-0..3`: `ratio >= 3.0`, and strictly higher on `surface-1` than ordinary mode.
+- F1 increased contrast keeps an opaque 2pt ring with no halo.
 - Never lower `-ic` thresholds in `design/source/contrast-pairs.json` or `design/brand/policy.json`.
 
 ## 3. Official Token Regeneration Sequence
