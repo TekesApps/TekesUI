@@ -150,15 +150,11 @@ fn split_view_retained_themes_preserve_drag_capture_geometry_and_pane_context() 
                 .model()
                 .layout()
                 .unwrap();
-            let fill = scene
-                .primitives()
-                .iter()
-                .find_map(|p| match p {
-                    Primitive::Quad(q) if q.rect == action.frame => Some(q.fill),
-                    _ => None,
-                })
-                .unwrap();
-            assert_eq!(fill, action_packet.background);
+            assert!(
+                !scene.primitives().iter().any(|p| matches!(p,
+                    Primitive::Quad(q) if q.rect == action.frame && q.fill.a > 0.)),
+                "declared panel Quiet button has transparent rest during divider capture"
+            );
             for (region, expected) in [
                 (label.frame(), palette.color("primary-text").unwrap()),
                 (action.content, action_packet.text),

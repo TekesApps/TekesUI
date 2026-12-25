@@ -3,9 +3,9 @@
 #[path = "support/coretext.rs"]
 mod coretext;
 use tekes_ui_controls::composition::{
-    Button, ComponentId, Content, ContentHost, GridContent, TextContent,
+    Button, ComponentId, Content, ContentEvent, ContentHost, GridContent, TextContent,
 };
-use tekes_ui_scene::{Primitive, Quad, Rect, Scene};
+use tekes_ui_scene::{Point, Primitive, Quad, Rect, Scene};
 use tekes_ui_tokens::{Palette, Theme, surface_palette::resolve_surface};
 #[test]
 fn grid_retained_themes_keep_measured_rows_clips_and_original_leaf_semantics() {
@@ -86,17 +86,10 @@ fn grid_retained_themes_keep_measured_rows_clips_and_original_leaf_semantics() {
             .model()
             .layout()
             .unwrap();
-        let fill = scene
-            .primitives()
-            .iter()
-            .find_map(|p| match p {
-                Primitive::Quad(q) if q.rect == button.frame => Some(q.fill),
-                _ => None,
-            })
-            .expect("real Grid child Button background");
-        assert_eq!(
-            fill, packet.background,
-            "Grid forwards declared panel Surface to the original Button"
+        assert!(
+            !scene.primitives().iter().any(|p| matches!(p,
+                Primitive::Quad(q) if q.rect == button.frame && q.fill.a > 0.)),
+            "declared panel Quiet button has transparent rest"
         );
         for (child_frame, expected_ink) in [
             (title.frame(), palette.color("primary-text").unwrap()),
@@ -129,7 +122,33 @@ fn grid_retained_themes_keep_measured_rows_clips_and_original_leaf_semantics() {
             vec![ACTION],
             "Grid has no container focus/action target"
         );
+        // Hover paints the original button's Surface-dependent fill.
+        let button_frame = button.frame;
+        let point = button_frame.center();
+        host.event(&ContentEvent::PointerMove(point));
+        assert!(
+            host.get(ACTION)
+                .unwrap()
+                .component::<Button>()
+                .unwrap()
+                .is_hovered()
+        );
+        text.atlas.begin_frame();
+        let mut hovered = Scene::new();
+        host.render(&mut hovered, &mut text, frame, clip, palette)
+            .unwrap();
+        let hover_packet = resolve_surface(palette, "panel", "action-quiet", "hover").unwrap();
+        let fill = hovered
+            .primitives()
+            .iter()
+            .find_map(|p| match p {
+                Primitive::Quad(q) if q.rect == button_frame => Some(q.fill),
+                _ => None,
+            })
+            .expect("hovered original Grid child Button background");
+        assert_eq!(fill, hover_packet.background);
         observed.push(fill);
+        host.event(&ContentEvent::PointerMove(Point::new(-100., -100.)));
     }
     assert!(
         observed.windows(2).any(|w| w[0] != w[1]),

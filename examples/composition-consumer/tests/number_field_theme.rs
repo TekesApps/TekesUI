@@ -117,25 +117,35 @@ fn number_field_retained_themes_keep_draft_committed_value_and_actual_numeric_in
                     if theme.is_increased() {
                         "c-focus-width"
                     } else {
-                        "stroke-rule"
+                        "c-focus-stroke-width"
                     }
                 )
                 .unwrap(),
                 "the original numeric editor has one attached focus/error edge"
             );
-            let has_halo = scene.primitives().iter().any(|p| {
-                matches!(
-                    p,
-                    Primitive::Quad(q)
-                        if q.fill.a == 0.
-                            && q.border_width > 0.
-                            && q.rect.center() == surface.outer().center()
-                )
+            let mut halos = scene.primitives().iter().filter_map(|p| match p {
+                Primitive::Quad(q)
+                    if q.fill.a == 0.
+                        && q.border_width > 0.
+                        && q.rect.center() == surface.outer().center() =>
+                {
+                    Some(q)
+                }
+                _ => None,
             });
-            assert_eq!(
-                has_halo,
-                !theme.is_increased(),
-                "standard-theme Field focus paints a soft translucent halo; IC remains single-quad"
+            if !theme.is_increased() && !surface.error() {
+                assert_eq!(background.border_color.a, 0.28);
+                let halo = halos.next().expect("valid numeric draft needs the F1 halo");
+                assert_eq!(halo.rect, surface.outer().inset(-2.5));
+                assert_eq!(halo.border_width, 2.5);
+                assert_eq!(halo.border_color, palette.color("focus-ring-halo").unwrap());
+                assert_eq!(halo.border_color.a, 0.07);
+            } else {
+                assert_eq!(background.border_color.a, 1.);
+            }
+            assert!(
+                halos.next().is_none(),
+                "only valid ordinary-theme drafts have a single halo: {theme:?} {draft:?}"
             );
             let regions = [
                 (surface.inner(), false, background.fill, "primary-text"),

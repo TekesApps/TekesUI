@@ -172,7 +172,8 @@ fn default_focus_policy_remains_independent_of_section_title_layout() {
     }
 }
 #[test]
-fn section_title_uses_original_fixed_insets_positive_increasing_width_and_one_ax_owner() {
+fn section_title_uses_navigation_insets_positive_increasing_width_and_one_ax_owner() {
+    let inset = tekes_ui_tokens::proposal::metric("spacing", "space-nav-row-inset").unwrap();
     for theme in [Theme::LIGHT, Theme::DARK] {
         for scale in [0.85, 1., 1.5] {
             for focusable in [false, true] {
@@ -193,8 +194,8 @@ fn section_title_uses_original_fixed_insets_positive_increasing_width_and_one_ax
                         "theme={theme:?} scale={scale} width={width} header={header:?} title={title:?} focused={:?}",
                         h.focused()
                     );
-                    assert!((title.min_x() - header.min_x() - 16.).abs() < 0.01);
-                    assert!((title.size.width - (header.size.width - 32.)).abs() < 0.01);
+                    assert!((title.min_x() - header.min_x() - inset).abs() < 0.01);
+                    assert!((title.size.width - (header.size.width - 2. * inset)).abs() < 0.01);
                     assert!(title.size.width > previous);
                     previous = title.size.width;
                     assert_eq!(
@@ -230,7 +231,7 @@ fn section_title_uses_original_fixed_insets_positive_increasing_width_and_one_ax
                     );
                     assert!(
                         icons.0.is_empty(),
-                        "historical plain Summary title has no indicator"
+                        "expanded, unhovered section has no indicator"
                     );
                 }
             }

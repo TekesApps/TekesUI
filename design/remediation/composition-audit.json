@@ -2160,7 +2160,7 @@
     "crates/tekes-ui-gallery/src/gallery/mod.rs": "eb0c324ed8604cae733bcfd450792872d124ef6535a699f6e614f550604ed6fc",
     "crates/tekes-ui-gallery/src/gallery/quality_effects.rs": "53bf12ad64ebacd58ef20958042798462bdc7dc85c3ddc126c2e6abc8e75619b",
     "crates/tekes-ui-gallery/src/gallery/text.rs": "be7b4c09ae82186424f58e968b238489e4dbc0d38488de9b5f1580815ba83391",
-    "crates/tekes-ui-gallery/src/gallery/text_demo.rs": "804d8fb0f115f7a2012f47028e85d0d78ecbebef57e77cdc8ea22a248baa180b",
+    "crates/tekes-ui-gallery/src/gallery/text_demo.rs": "2d4412eb7bdf8a26abfd5e52eb8f8579defaeafad8581e2f4ad29bdee3c414a0",
     "crates/tekes-ui-gallery/src/gallery/workbench.rs": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
     "crates/tekes-ui-gallery/src/gallery/workbench/accessibility.rs": "e25771a4d5cd00d080f7748e57f7cf9390a09bd4ac16836827d6c1dd0b747c29",
     "crates/tekes-ui-gallery/src/gallery/workbench/extended.rs": "c880e97353eade9ca4a8ede8548d48145caaa7e01c22f1191b2e301cedf2c381",
@@ -2217,7 +2217,7 @@
     "examples/composition-consumer/tests/choice_status.rs": "bbddb054aeccf9c46741c6760f67107f688e3b2be5a00f38d057850f27f12622",
     "examples/composition-consumer/tests/combo_status.rs": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
     "examples/composition-consumer/tests/command_status.rs": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
-    "examples/composition-consumer/tests/compact_actions.rs": "397f3d433783e4877aa96d45468d9205066e8888195ffcec655f8dec3a42ce9e",
+    "examples/composition-consumer/tests/compact_actions.rs": "1161cd2a07f30c00e6af388259bc2510c4ef039f7df27205fc1d083f8deff9b7",
     "examples/composition-consumer/tests/content_help.rs": "73362340d23d79c96ac347cc8fb8c5acf986e5b0ec01a3aac240de148c558962",
     "examples/composition-consumer/tests/controlled_reading.rs": "aa745a16f60255efd50f729a17b6e1643270460724339298839ebf85d2e26f52",
     "examples/composition-consumer/tests/dialog_accessibility.rs": "fba950f827f3679c31ae0cfc592b819e9ea65c88da6e54b0e4dbf9eab4607e09",
@@ -2226,7 +2226,7 @@
     "examples/composition-consumer/tests/editor_navigation.rs": "fe9818e344fb7c6c54f711720821530c65abb07347c58a1dbd270e86d2a345d9",
     "examples/composition-consumer/tests/forwarded_actions.rs": "5f82af5212213b653b6b375d107278762f3a825d79744b167ac9f92471ef1469",
     "examples/composition-consumer/tests/item_navigation.rs": "7d77e756e593aeeebe5e30f28a3df7f7698b9a78e92100907eac0dfc5c06a4ec",
-    "examples/composition-consumer/tests/label_content.rs": "3a15b88962d05e92a6faafdb5c2cedf55dfa53b381d20ec43234ba93cafec837",
+    "examples/composition-consumer/tests/label_content.rs": "d58f3adfaea60aa3b659997192f6b2e6973b11d02b16c8d2b957ad1e7e580b85",
     "examples/composition-consumer/tests/layout_text_services.rs": "2fc28c047d943ff60602e65b5e5f03b1faf851d8da7c56d3cdc95b8ab066dca1",
     "examples/composition-consumer/tests/menu_action_records.rs": "b867c5add1bd5f664dac69b38b41061dc1e225caef1429de84267f0a1dcbddae",
     "examples/composition-consumer/tests/menu_content_tokens.rs": "3a8ce36f8716c8966118b70633ba50bfbfd2bd94b01d07b937c6ff3813274d63",
@@ -5409,6 +5409,16 @@
         "crates/tekes-ui-controls/tests/command_result_states.rs"
       ],
       "validation": "Compared the ordinary and increased-contrast assertions with the token-driven paint paths. Retained the selection, geometry and query checks."
+    },
+    {
+      "issue": 561,
+      "scope": "Check real Gallery field focus edge and halo within the parent viewport.",
+      "source_paths": [
+        "crates/tekes-ui-gallery/src/gallery/text_demo.rs",
+        "examples/composition-consumer/tests/compact_actions.rs",
+        "examples/composition-consumer/tests/label_content.rs"
+      ],
+      "validation": "Retain the original frame, Tab traversal and viewport clip. Check F1 widths, visibility and alpha."
     }
   ]
 }
