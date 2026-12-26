@@ -5,13 +5,13 @@
       "theme_id": "default",
       "mode": "light",
       "surface_packet_count": 1743,
-      "canonical_sha256": "1f6fc885a9265ebbc989f819780f0315048a08f7013a5939849029a4e3473d20"
+      "canonical_sha256": "7a05005492d4d605e6a0a6873d9add9de2f66e767e33844b0c7f425f9edb21ab"
     },
     {
       "theme_id": "default",
       "mode": "dark",
       "surface_packet_count": 1743,
-      "canonical_sha256": "5c17304a510123c52482ca1e18a8b68d4a920f7f8da63362ad9cea925a1750d6"
+      "canonical_sha256": "9273bb77430199b3ce91da7872d1761ed631b0de700d37533061040d681a894b"
     },
     {
       "theme_id": "default",
@@ -29,13 +29,13 @@
       "theme_id": "blue",
       "mode": "light",
       "surface_packet_count": 1743,
-      "canonical_sha256": "22c6f63da5087762e936fdb56132cf10955b70d93121b8259f2a4a31030aafb7"
+      "canonical_sha256": "851cf6ead7c3eecf4bdc7b8c48f85f04fb8f4542b969ded42ff543841a0a7003"
     },
     {
       "theme_id": "blue",
       "mode": "dark",
       "surface_packet_count": 1743,
-      "canonical_sha256": "d160a965631cdbb65e09d5667ff1f0752a428431e8700087ee1e4964814afe52"
+      "canonical_sha256": "ede6cac6e06f37911742540aad908cacd0894472b1a1e3ab9a941923f088080a"
     },
     {
       "theme_id": "blue",
@@ -53,13 +53,13 @@
       "theme_id": "clay",
       "mode": "light",
       "surface_packet_count": 1743,
-      "canonical_sha256": "a93fca2ed5163f1b0014f1f4d9c6c82132545122c9327931650d7ca8d0d5a315"
+      "canonical_sha256": "49f61ea29a40b2722fb5d5c3cdc3b3144e481f6838d6efb7fc9ec7835ab03344"
     },
     {
       "theme_id": "clay",
       "mode": "dark",
       "surface_packet_count": 1743,
-      "canonical_sha256": "d30abdfd0c4b0090b8e6a4ae80549c08b46f56b5037223b6f29cbcf12e5017b4"
+      "canonical_sha256": "9c6ce879179012fc1f194d6f46a957b1f94f4bd934ce377684a44b105a712e66"
     },
     {
       "theme_id": "clay",
@@ -77,13 +77,13 @@
       "theme_id": "blue-inputs",
       "mode": "light",
       "surface_packet_count": 1743,
-      "canonical_sha256": "16a92daa3ce7e797b61e5fa8f40e2539a450f6e9d43d51efefc6518c1f881f7b"
+      "canonical_sha256": "5cf9d1833c9d77dceecc12c3cc061c6af035b0f7ca1876186165a8b295084652"
     },
     {
       "theme_id": "blue-inputs",
       "mode": "dark",
       "surface_packet_count": 1743,
-      "canonical_sha256": "615a93ef3437a80d14d530e93cb6891f1cf7510db55d55df6f4f3811b385a038"
+      "canonical_sha256": "baf4227a3aa1b9e67b5f815bd194638275e9edd97932469a33115835b1bbe2d2"
     },
     {
       "theme_id": "blue-inputs",
