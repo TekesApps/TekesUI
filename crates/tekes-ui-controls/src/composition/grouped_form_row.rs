@@ -574,7 +574,7 @@ mod tests {
                 GroupedFormRowContent::padding().height
             );
             assert_eq!(label.center().y, switch.center().y);
-            assert_eq!(switch.size.width, SwitchView::TRACK_WIDTH);
+            assert_eq!(switch.size.width, SwitchView::TARGET_WIDTH);
             assert_eq!(
                 switch.max_x(),
                 frame.max_x() - GroupedFormRowContent::padding().width

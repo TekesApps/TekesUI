@@ -2,10 +2,10 @@ use std::rc::Rc;
 use tekes_ui_controls::{
     ButtonTextAlign, ButtonTextRenderer, TextSurfaceHost, TextSurfaceTextRenderer, TickingNumber,
     composition::{
-        Button, Component, ComponentId, Content, ContentEvent, ContentHost, IconImage,
-        IconRenderError, IconTextContent, RichContent, RichDocument, SplitViewConfig,
-        SplitViewConstruction, SplitViewContent, SplitViewSlotIds, SwitchContent, TextContent,
-        WithIconRenderer,
+        Button, Component, ComponentId, Content, ContentActionKind, ContentEvent, ContentHost,
+        IconImage, IconRenderError, IconTextContent, RichContent, RichDocument, SplitViewConfig,
+        SplitViewConstruction, SplitViewContent, SplitViewSlotIds, StackContent, SwitchContent,
+        TextContent, WithIconRenderer,
     },
     extended::{Axis, Banner, DiffView, NoticeTone, Popover, Slider, Switch, Toast},
     feedback_view::{BannerView, DialogView, PopoverView, ToastView},
@@ -458,7 +458,7 @@ fn issue_480_switch_full_row_hit_testing_and_split_view_focus_and_regions() {
         palette,
         "Auto-save workspace",
     );
-    // Click inside the label text, strictly outside the 48x26 switch track.
+    // Click inside the label text, strictly outside the switch track.
     let label_point = layout.label.center();
     assert!(!sw_view.layout().contains(label_point));
     assert!(layout.visible.unwrap().contains(label_point));
@@ -487,12 +487,175 @@ fn issue_480_switch_full_row_hit_testing_and_split_view_focus_and_regions() {
             .unwrap()
             .is_checked()
     );
-    // Trailing empty space past the rendered label stays outside Switch hit target.
-    let trailing_empty = Point::new(row_frame.max_x() - 4.0, 16.0);
+    // TekesUI#480 full-row hit-testing contract for labeled normal switches:
+    // Conflict note: commit c397da14 previously asserted trailing empty space stayed outside
+    // Switch's hit target, but selection.rs:1215 (`measure_labeled`) and selection.rs:2654-2655
+    // publish the full row `frame`/`visible` for labeled normal switches, causing wide-row AX
+    // center clicks (e.g. `Enable provider direct-main`, 293.4pt wide) to miss dead space.
+    // Labeled normal switches hit the full visible row (`normalized` clipped by `paint_clip`),
+    // while compact (`with_mini`) and unlabeled switches retain their tight slots.
+    let wide_frame = Rect::new(0.0, 0.0, 300.0, 32.0);
+    let partial_clip = Rect::new(0.0, 2.0, 300.0, 30.0);
+    let mut wide_host = ContentHost::new(Content::new(
+        ComponentId(51),
+        SwitchContent::new("Auto-save", false),
+    ))
+    .unwrap();
+    wide_host
+        .render(
+            &mut Scene::new(),
+            &mut text,
+            wide_frame,
+            partial_clip,
+            palette,
+        )
+        .unwrap();
+    assert_eq!(wide_host.semantics()[0].frame, wide_frame);
+    assert_eq!(wide_host.semantics()[0].visible, Some(partial_clip));
+    // Wide-row center click (strictly past "Auto-save" text) toggles labeled normal switch.
+    let wide_center = wide_frame.center();
     assert!(
-        !host
-            .event(&ContentEvent::PointerDown(trailing_empty))
+        wide_host
+            .event(&ContentEvent::PointerDown(wide_center))
             .consumed
+    );
+    assert!(
+        wide_host
+            .event(&ContentEvent::PointerUp(wide_center))
+            .changed
+    );
+    assert!(
+        wide_host
+            .get(ComponentId(51))
+            .unwrap()
+            .component::<SwitchContent>()
+            .unwrap()
+            .is_checked()
+    );
+    // Clipped-out region remains outside the hit target.
+    let clipped_out = Point::new(150.0, 1.0);
+    assert!(
+        !wide_host
+            .event(&ContentEvent::PointerDown(clipped_out))
+            .consumed
+    );
+    // Disabled switch ignores clicks at row center and preserves state.
+    wide_host
+        .get_mut(ComponentId(51))
+        .unwrap()
+        .component_mut::<SwitchContent>()
+        .unwrap()
+        .set_disabled(true);
+    wide_host
+        .render(
+            &mut Scene::new(),
+            &mut text,
+            wide_frame,
+            partial_clip,
+            palette,
+        )
+        .unwrap();
+    assert!(
+        !wide_host
+            .event(&ContentEvent::PointerDown(wide_center))
+            .consumed
+    );
+    assert!(
+        wide_host
+            .get(ComponentId(51))
+            .unwrap()
+            .component::<SwitchContent>()
+            .unwrap()
+            .is_checked()
+    );
+
+    // Adjacent sibling button in a horizontal row remains independently clickable.
+    let sibling_switch = ComponentId(52);
+    let sibling_btn = ComponentId(53);
+    let row = StackContent::horizontal(
+        8.0,
+        vec![
+            Content::new(sibling_switch, SwitchContent::new("Enable", false)),
+            Content::new(sibling_btn, Button::new("Delete")),
+        ],
+    )
+    .with_flexible_child(sibling_switch);
+    let mut row_host = ContentHost::new(Content::new(ComponentId(54), row)).unwrap();
+    row_host.set_action_events(true);
+    row_host
+        .render(
+            &mut Scene::new(),
+            &mut text,
+            wide_frame,
+            wide_frame,
+            palette,
+        )
+        .unwrap();
+    let btn_center = row_host.get(sibling_btn).unwrap().frame().center();
+    assert!(
+        row_host
+            .event(&ContentEvent::PointerDown(btn_center))
+            .consumed
+    );
+    assert!(
+        row_host
+            .event(&ContentEvent::PointerUp(btn_center))
+            .activated
+    );
+    let actions = row_host.drain_actions();
+    assert!(
+        actions
+            .iter()
+            .any(|a| a.target == sibling_btn && a.kind == ContentActionKind::Activate)
+    );
+    assert!(
+        !row_host
+            .get(sibling_switch)
+            .unwrap()
+            .component::<SwitchContent>()
+            .unwrap()
+            .is_checked()
+    );
+
+    // Compact (`with_mini`) labeled switch keeps its tight slot; trailing empty space stays outside.
+    let mut mini_host = ContentHost::new(Content::new(
+        ComponentId(55),
+        SwitchContent::new("Auto-save", false).with_mini(Rgba::rgb8(10, 112, 252), Rgba::gray(1.0)),
+    ))
+    .unwrap();
+    mini_host
+        .render(
+            &mut Scene::new(),
+            &mut text,
+            wide_frame,
+            wide_frame,
+            palette,
+        )
+        .unwrap();
+    let mini_trailing = Point::new(wide_frame.max_x() - 4.0, 16.0);
+    assert!(
+        !mini_host
+            .event(&ContentEvent::PointerDown(mini_trailing))
+            .consumed
+    );
+    let mini_label = Point::new(80.0, 16.0);
+    assert!(
+        mini_host
+            .event(&ContentEvent::PointerDown(mini_label))
+            .consumed
+    );
+    assert!(
+        mini_host
+            .event(&ContentEvent::PointerUp(mini_label))
+            .changed
+    );
+    assert!(
+        mini_host
+            .get(ComponentId(55))
+            .unwrap()
+            .component::<SwitchContent>()
+            .unwrap()
+            .is_checked()
     );
 
     // SplitViewContent divider keyboard focus ring + resize_regions().

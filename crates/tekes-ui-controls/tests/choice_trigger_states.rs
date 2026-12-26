@@ -122,7 +122,11 @@ fn command_trigger_states_use_production_roles_without_changing_query_or_geometr
                 );
                 if scenario == "focus" {
                     let increased = theme.contrast == tekes_ui_tokens::Contrast::Increased;
-                    assert_eq!(quads.len(), if increased { 2 } else { 3 });
+                    assert_eq!(
+                        quads.len(),
+                        2,
+                        "one fill and one focus stroke without a halo"
+                    );
                     let ring = quads.last().unwrap();
                     assert_eq!(ring.fill.a, 0.);
                     assert_eq!(ring.border_color, palette.color("border-focused").unwrap());
@@ -131,18 +135,9 @@ fn command_trigger_states_use_production_roles_without_changing_query_or_geometr
                         assert_eq!(ring.border_width, 2.);
                         assert_eq!(ring.border_color.a, 1.);
                     } else {
-                        assert_eq!(ring.rect, frame.inset(-1.));
-                        assert_eq!(ring.border_width, 1.);
+                        assert_eq!(ring.rect, frame.inset(-0.5));
+                        assert_eq!(ring.border_width, 0.5);
                         assert_eq!(ring.border_color.a, 0.28);
-                        let halo = quads[1];
-                        assert_eq!(halo.fill.a, 0.);
-                        assert_eq!(halo.rect, frame.inset(-3.5));
-                        assert_eq!(halo.border_width, 2.5);
-                        assert_eq!(
-                            halo.border_color,
-                            proposal::render_color("focus-ring-halo", theme).unwrap()
-                        );
-                        assert_eq!(halo.border_color.a, 0.07);
                     }
                 } else {
                     assert_eq!(quads.len(), 1);

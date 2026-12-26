@@ -21,12 +21,12 @@ def source_inventory(root):
     icons = root / 'crates/tekes-ui-icons'
     manifest = json.loads((icons / 'catalog.json').read_text())
     expected = {item['name']: item['sha256'] for item in manifest['icons']}
-    if len(expected) != 133 or len(manifest['icons']) != 133:
-        raise ValueError('expected 133 unique core canonical identities')
+    if len(expected) != 136 or len(manifest['icons']) != 136:
+        raise ValueError('expected 136 unique core canonical identities')
     glyphs = re.findall(r'name:\s*"([^"]+)",\s*svg:\s*include_str!\("([^"]+)"\)',
                         (icons / 'src/catalog.rs').read_text())
     actual = {name: digest((icons / 'src' / path).read_bytes()) for name, path in glyphs}
-    if len(glyphs) != 133 or actual != expected:
+    if len(glyphs) != 136 or actual != expected:
         raise ValueError('Glyph::CORE bytes differ from the public catalog manifest')
     proposal_file = root / 'crates/tekes-ui-gallery/src/gallery/proposal_assets.rs'
     proposals = re.findall(
@@ -65,12 +65,12 @@ def verify_report(report, manifest):
     entries = report['entries']
     expected = {row['name']: row['sha256'] for row in manifest['icons']}
     actual = {row['name']: digest(row['svg'].encode()) for row in entries}
-    if (len(expected) != 133 or len(manifest['icons']) != 133 or len(entries) != 133
-            or report.get('count') != 133 or actual != expected):
+    if (len(expected) != 136 or len(manifest['icons']) != 136 or len(entries) != 136
+            or report.get('count') != 136 or actual != expected):
         raise ValueError('runtime resolved count, names or artwork differ from packaged canonical manifest')
     if any(row['canonical_match'] is not True or row['before'] is not False for row in entries):
         raise ValueError('default runtime has a noncanonical or comparison entry')
-    return {'layer': 'runtime_catalog_resolution', 'count': 133, 'exact_artwork': True,
+    return {'layer': 'runtime_catalog_resolution', 'count': 136, 'exact_artwork': True,
             'pixel_acceptance': 'not_performed_by_this_probe'}
 
 

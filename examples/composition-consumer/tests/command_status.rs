@@ -299,7 +299,7 @@ fn command_loading_and_failure_keep_actual_query_tokens_for_cached_and_empty_dat
                             if theme.is_increased() {
                                 "c-focus-width"
                             } else {
-                                "stroke-rule"
+                                "c-focus-stroke-width"
                             }
                         )
                         .unwrap()

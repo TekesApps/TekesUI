@@ -26,6 +26,10 @@ pub(super) struct Panel {
     pub(super) id: u32,
     pub(super) instance: u64,
     pub(super) local: Option<crate::LocalContainer>,
+    pub(super) cached_ax_snapshot: Option<(
+        u64,
+        tekes_ui_macos_bridge::content_accessibility::ContentAccessibilitySnapshot,
+    )>,
     pub(super) connection: Option<ViewConnection>,
     pub(super) view_image: Option<ViewImage>,
     pub(super) process: ProcessControl,
@@ -39,6 +43,7 @@ pub(super) struct Panel {
     pub(super) bounds: Rect,
     pub(super) mounted_toolbar: crate::window_toolbar::MountedToolbar,
     pub(super) options: crate::ContainerOptions,
+    pub(super) document_commands: Vec<u64>,
     pub(super) clip: Rect,
     pub(super) logically_visible: bool,
     pub(super) toolbar_generation: u64,
@@ -71,6 +76,7 @@ impl Panel {
             id,
             instance,
             local: None,
+            cached_ax_snapshot: None,
             worker_id: module_id.clone(),
             dispose_when_closed: false,
             retired: false,
@@ -91,6 +97,7 @@ impl Panel {
             bounds: Rect::default(),
             mounted_toolbar: crate::window_toolbar::MountedToolbar::new(),
             options: crate::ContainerOptions::default(),
+            document_commands: Vec::new(),
             clip: Rect::default(),
             logically_visible: true,
             toolbar_generation: 0,
@@ -120,6 +127,7 @@ impl Panel {
             crate::Column::Container(container) => {
                 panel.toolbar = container.toolbar.clone();
                 panel.local_toolbar = container.toolbar_items.clone();
+                panel.document_commands = container.document_commands.clone();
                 panel.ensure_local_toolbar_slots();
                 panel.local = Some(container);
                 panel.needs_launch = false;
@@ -240,6 +248,7 @@ impl Panel {
             local.cancel();
         }
         self.local = None;
+        self.cached_ax_snapshot = None;
         self.toolbar.clear();
         self.local_toolbar.clear();
         self.local_toolbar_slots.clear();
@@ -281,6 +290,62 @@ impl Panel {
             return Ok(());
         }
         self.enqueue(InputKind::Command, 0., 0., Some(id))
+    }
+
+    pub(super) fn dispatch_remote_command(&mut self, id: u64) -> Result<bool> {
+        if self.retired || self.failed.is_some() {
+            return Ok(false);
+        }
+        let Some(item) = self.toolbar.iter().find(|item| item.id == id) else {
+            return Ok(false);
+        };
+        if !item.enabled || (item.geometry_dependent && self.frame_viewport != self.viewport) {
+            return Ok(false);
+        }
+        let Some(connection) = &self.connection else {
+            return Ok(false);
+        };
+        match connection.status() {
+            ProcessStatus::Failed { message } => {
+                self.failed.get_or_insert(message);
+                return Ok(false);
+            }
+            ProcessStatus::Closed | ProcessStatus::Closing => return Ok(false),
+            ProcessStatus::Starting | ProcessStatus::Ready { .. } => {}
+        }
+        let next_seq = self.seq + 1;
+        let scale = self.scale.clamp(0.5, 4.);
+        let max_logical = (8192. / scale).floor().clamp(1., 4096.) as u32;
+        let (width, height) = self.content_size();
+        let request = Request {
+            version: VERSION,
+            command: Some(id),
+            seq: next_seq,
+            viewport: self.viewport,
+            kind: InputKind::Command,
+            x: 0.,
+            y: 0.,
+            width: width.clamp(1, max_logical),
+            height: height.clamp(1, max_logical),
+            identity: self.id,
+            scale,
+        };
+        match connection.enqueue(request) {
+            Ok(()) => {
+                self.seq = next_seq;
+                if let Some(trace) = &mut self.acceptance_commands {
+                    trace.push((id, self.seq));
+                }
+                Ok(true)
+            }
+            Err(error) => {
+                if let ProcessStatus::Failed { message } = connection.status() {
+                    self.failed.get_or_insert(message.clone());
+                    return Err(anyhow::anyhow!(message));
+                }
+                Err(error)
+            }
+        }
     }
 
     pub(super) fn ensure_local_toolbar_slots(&mut self) {

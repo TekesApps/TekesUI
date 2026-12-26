@@ -524,6 +524,15 @@ fn independent_heterogeneous_list_preserves_mixed_children_and_isolates_row_acti
     );
     let row = fixture.host.get(ids::LIST_ROW).unwrap().frame();
     let row_background = Point::new(row.max_x() - 4., row.min_y() + row.size.height * 0.5);
+    assert!(row.contains(row_background));
+    assert!(
+        !fixture
+            .host
+            .get(ids::LIST_ROW_SWITCH)
+            .unwrap()
+            .frame()
+            .contains(row_background)
+    );
     fixture.host.event(&ContentEvent::PointerUp(row_background));
     assert_eq!(
         fixture.row_activations.get(),
@@ -718,12 +727,12 @@ fn consumer_defined_popover_owns_one_real_tree_with_layout_edit_focus_and_exit()
                 let ring_width = if theme.is_increased() {
                     proposal::metric("stroke", "c-focus-width").unwrap()
                 } else {
-                    1.0
+                    proposal::metric("stroke", "c-focus-stroke-width").unwrap()
                 };
                 let ring_outset = if theme.is_increased() {
                     ring_width + proposal::metric("spacing", "c-focus-offset").unwrap()
                 } else {
-                    1.0
+                    ring_width
                 };
                 let focus_ink = palette.color("border-focused").unwrap();
                 let ring_frame = fixture
@@ -2360,7 +2369,7 @@ fn native_text_icon_defaults_resolve_shared_tokens_and_preserve_explicit_layout(
         let natural = model.measure(&mut text, Size::new(f32::MAX, f32::MAX)).size;
         let side = proposal::metric("size", "size-icon-standard").unwrap() * scale;
         let inset = proposal::metric("spacing", "space-relaxed").unwrap() * scale;
-        let minimum = proposal::metric("size", "size-action-button").unwrap() * scale;
+        let minimum = proposal::metric("size", "size-button-sm").unwrap() * scale;
         assert_eq!(natural, Size::new(side + inset * 2., minimum));
         for frame in [
             Rect::new(4., 6., natural.width, natural.height),

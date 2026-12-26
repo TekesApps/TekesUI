@@ -162,7 +162,7 @@ fn text_surface_retained_themes_preserve_readonly_source_selection_copy_and_real
             if theme.is_increased() {
                 "c-focus-width"
             } else {
-                "stroke-rule"
+                "c-focus-stroke-width"
             },
         )
         .unwrap();

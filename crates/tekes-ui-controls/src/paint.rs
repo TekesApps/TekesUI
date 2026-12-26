@@ -472,17 +472,17 @@ pub(crate) fn decorative_border(theme: impl Into<Palette>, backing_scale: f32) -
     };
     (width, color(theme, "separator"))
 }
-pub(crate) const FOCUS_STROKE_WIDTH: f32 = 1.0;
-pub(crate) const FOCUS_OUTSET: f32 = 1.0;
+pub(crate) const FOCUS_STROKE_WIDTH: f32 = 0.5;
+pub(crate) const FOCUS_OUTSET: f32 = 0.5;
 
-/// Normal-theme focus inner stroke width read from `c-focus-stroke-width` (default 1.0pt).
+/// Normal-theme focus inner stroke width read from `c-focus-stroke-width` (default 0.5pt).
 pub(crate) fn focus_stroke_width() -> f32 {
     proposal::metric("stroke", "c-focus-stroke-width").unwrap_or(FOCUS_STROKE_WIDTH)
 }
 
-/// Normal-theme focus outer soft cushion halo width read from `c-focus-halo-width` (default 2.5pt).
+/// Normal-theme focus outer soft cushion halo width read from `c-focus-halo-width` (default 0.0pt).
 pub(crate) fn focus_halo_width() -> f32 {
-    proposal::metric("stroke", "c-focus-halo-width").unwrap_or(2.5)
+    proposal::metric("stroke", "c-focus-halo-width").unwrap_or(0.0)
 }
 
 /// Primary focus stroke color for the current theme: neutral `border-focused`
@@ -530,9 +530,9 @@ pub(crate) fn push_focus_halo(
 
 /// Independent keyboard/editing focus ring.
 /// - When `palette.focus_ring_visible()` is `false`: no focus border or halo is drawn.
-/// - In normal light/dark themes (F1): paints a crisp translucent `c-focus-stroke-width` (1pt)
-///   neutral stroke (`border-focused`) at `rect.inset(-1.0)` plus an outer soft
-///   `c-focus-halo-width` (2.5pt) halo (`focus-ring-halo`) at `rect.inset(-3.5)`.
+/// - In normal light/dark themes (F1): paints a crisp translucent `c-focus-stroke-width` (0.5pt)
+///   neutral stroke (`border-focused`) at `rect.inset(-0.5)` plus an optional outer soft
+///   `c-focus-halo-width` halo (`focus-ring-halo`, omitted when width is 0).
 /// - In increased-contrast themes (`*-ic`): paints the strict 2pt opaque `border-focused`
 ///   ring at `rect.inset(-4.0)` with no halo.
 ///
@@ -1923,14 +1923,21 @@ mod focus_tests {
                         assert_eq!(frame.min_x() - (ring.rect.min_x() + ring.border_width), 2.);
                         assert_eq!(ring.border_color, color(palette, "border-focused"));
                     } else {
-                        assert_eq!(quads.len(), 3);
-                        let halo = quads[1];
-                        let crisp = quads[2];
                         let focus_ink = color(palette, "border-focused");
-                        assert_eq!(halo.fill.a, 0.);
-                        assert_eq!(halo.rect, frame.inset(-(FOCUS_OUTSET + focus_halo_width())));
-                        assert_eq!(halo.border_width, focus_halo_width());
-                        assert_eq!(halo.border_color, focus_halo_ink(palette));
+                        let expect_halo =
+                            focus_halo_width() > 0.0 && focus_halo_ink(palette).a > 0.0;
+                        assert_eq!(quads.len(), if expect_halo { 3 } else { 2 });
+                        if expect_halo {
+                            let halo = quads[1];
+                            assert_eq!(halo.fill.a, 0.);
+                            assert_eq!(
+                                halo.rect,
+                                frame.inset(-(FOCUS_OUTSET + focus_halo_width()))
+                            );
+                            assert_eq!(halo.border_width, focus_halo_width());
+                            assert_eq!(halo.border_color, focus_halo_ink(palette));
+                        }
+                        let crisp = *quads.last().unwrap();
                         assert_eq!(crisp.fill.a, 0.);
                         assert_eq!(crisp.rect, frame.inset(-FOCUS_OUTSET));
                         assert_eq!(crisp.border_width, focus_stroke_width());
@@ -1992,7 +1999,9 @@ mod focus_tests {
                         assert_eq!(q.border_width, 0.);
                     }
                     let expected_len = if focused {
-                        if theme.contrast == tekes_ui_tokens::Contrast::Increased {
+                        if theme.contrast == tekes_ui_tokens::Contrast::Increased
+                            || focus_halo_width() <= 0.0
+                        {
                             2
                         } else {
                             3

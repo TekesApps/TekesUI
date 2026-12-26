@@ -40,6 +40,7 @@ pub struct IconContent {
     glyph: tekes_ui_icons::Glyph,
     view: IconView,
     ink_leading: bool,
+    pub(super) slot_side: Option<f32>,
     leading_ink_inset: Option<f32>,
     name: Option<String>,
     visible: bool,
@@ -57,6 +58,7 @@ impl IconContent {
             glyph,
             view: IconView::default(),
             ink_leading: false,
+            slot_side: None,
             leading_ink_inset: None,
             name: None,
             visible: true,
@@ -169,7 +171,10 @@ impl IconContent {
     pub fn layout(&self) -> crate::layout_view::IconLayout {
         self.view.layout()
     }
-    fn natural_side(text: &mut dyn ButtonTextRenderer) -> f32 {
+    fn natural_side(&self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        if let Some(side) = self.slot_side {
+            return side;
+        }
         let role = proposal::TextRole::UiBody;
         let scale = text.resolved_font_size(role) / role.style().size;
         let scale = if scale.is_finite() && scale > 0. {
@@ -222,7 +227,7 @@ impl Component for IconContent {
         if !self.visible {
             return MeasuredChild::new(Size::default());
         }
-        let side = Self::natural_side(text);
+        let side = self.natural_side(text);
         let side = side.min(available.width).min(available.height).max(0.);
         MeasuredChild::new(Size::new(side, side))
     }
@@ -270,7 +275,7 @@ impl Component for IconContent {
         } else {
             self.rotation = None;
         }
-        let requested = Self::natural_side(text);
+        let requested = self.natural_side(text);
         let backing = text.backing_scale();
         let tint = if let Some(ink) = theme.icon_foreground {
             ink

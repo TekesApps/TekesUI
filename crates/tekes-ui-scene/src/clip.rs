@@ -799,6 +799,30 @@ impl ClipRegion {
         if aabb[0] >= aabb[2] || aabb[1] >= aabb[3] {
             return Ok(None);
         }
+        // By convexity of rounded rects, if every shape is either axis-aligned
+        // rectangular or contains all 4 corners of `aabb`, then
+        // `aabb ⊆ ⋂ s ⊆ ⋂ AABB(s) = aabb` and the visible bounds are exactly `aabb`.
+        let mid_y = (aabb[1] + aabb[3]) * 0.5;
+        if mid_y > aabb[1]
+            && mid_y < aabb[3]
+            && validate_point([mid_y, 0.0]).is_ok()
+            && self.shapes.iter().all(|s| {
+                s.is_rect()
+                    || [
+                        [aabb[0], aabb[1]],
+                        [aabb[2], aabb[1]],
+                        [aabb[0], aabb[3]],
+                        [aabb[2], aabb[3]],
+                    ]
+                    .iter()
+                    .all(|&[cx, cy]| s.test([Iv::point(cx), Iv::point(cy)], false) == Ok(true))
+            })
+        {
+            return Ok(Some(VisibleClipBounds {
+                min: [Iv::point(aabb[0]).public(), Iv::point(aabb[1]).public()],
+                max: [Iv::point(aabb[2]).public(), Iv::point(aabb[3]).public()],
+            }));
+        }
         let boundaries: Vec<_> = self.shapes.iter().map(|s| s.boundary()).collect();
         let mut candidates = Vec::new();
         for (i, edges) in boundaries.iter().enumerate() {
@@ -1406,6 +1430,94 @@ mod finite_full_coverage_witness {
         assert_eq!(
             off_grid.full_coverage_axis_rects_px(2., (640, 288)),
             Ok(None)
+        );
+    }
+
+    #[test]
+    fn visible_bounds_fast_path_matches_exact_cases() {
+        let budget = ClipBudget {
+            max_shapes: 64,
+            max_work: 10_000_000,
+        };
+        let outer_rect = ClipShape::normalize(
+            Rect::new(0., 0., 200., 120.),
+            CornerRadii::ZERO,
+            Point::default(),
+        )
+        .unwrap();
+        let inner_rect = ClipShape::normalize(
+            Rect::new(20., 30., 80., 50.),
+            CornerRadii::ZERO,
+            Point::default(),
+        )
+        .unwrap();
+        let b = ClipRegion::new(&[outer_rect, inner_rect], budget)
+            .unwrap()
+            .visible_bounds()
+            .unwrap()
+            .unwrap();
+        assert_eq!(b.min[0].lower, 20.0);
+        assert_eq!(b.min[1].lower, 30.0);
+        assert_eq!(b.max[0].upper, 100.0);
+        assert_eq!(b.max[1].upper, 80.0);
+
+        // Interior rect inside rounded rect triggers fast path.
+        let rounded = ClipShape::normalize(
+            Rect::new(0., 0., 200., 120.),
+            CornerRadii::uniform(12.),
+            Point::default(),
+        )
+        .unwrap();
+        let br = ClipRegion::new(&[rounded, inner_rect], budget)
+            .unwrap()
+            .visible_bounds()
+            .unwrap()
+            .unwrap();
+        assert_eq!(br.min[0].lower, 20.0);
+        assert_eq!(br.min[1].lower, 30.0);
+        assert_eq!(br.max[0].upper, 100.0);
+        assert_eq!(br.max[1].upper, 80.0);
+
+        // Corner-clipped rounded rect falls through to exact CSG.
+        let corner = ClipShape::normalize(
+            Rect::new(0., 0., 8., 8.),
+            CornerRadii::ZERO,
+            Point::default(),
+        )
+        .unwrap();
+        let bc = ClipRegion::new(&[rounded, corner], budget)
+            .unwrap()
+            .visible_bounds()
+            .unwrap()
+            .unwrap();
+        assert!(bc.min[0].lower > 0.0 || bc.min[1].lower > 0.0);
+
+        // Disjoint & empty sliver.
+        let disjoint = ClipShape::normalize(
+            Rect::new(250., 0., 20., 20.),
+            CornerRadii::ZERO,
+            Point::default(),
+        )
+        .unwrap();
+        assert!(
+            ClipRegion::new(&[outer_rect, disjoint], budget)
+                .unwrap()
+                .visible_bounds()
+                .unwrap()
+                .is_none()
+        );
+        let sliver = ClipShape::normalize(
+            Rect::new(200., 0., 10., 10.),
+            CornerRadii::ZERO,
+            Point::default(),
+        )
+        .unwrap();
+        assert!(
+            ClipRegion::new(&[outer_rect, sliver], budget)
+                .unwrap()
+                .visible_bounds()
+                .unwrap()
+                .is_none()
         );
     }
 }

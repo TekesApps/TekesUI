@@ -224,7 +224,7 @@ fn exact_keyboard_focus_ring_is_not_overpainted_by_adjacent_actions() {
                     && q.rect.size.width > frame.size.width
             })
             .collect();
-        assert_eq!(layers.len(), if theme.is_increased() { 1 } else { 2 });
+        assert_eq!(layers.len(), 1, "focus has one stroke without a halo");
         for (index, layer) in &layers {
             assert!(layer.rect.intersection(&next).is_some());
             assert!(
@@ -242,16 +242,8 @@ fn exact_keyboard_focus_ring_is_not_overpainted_by_adjacent_actions() {
             assert_eq!(ring.border_width, 2.);
             assert_eq!(ring.border_color.a, 1.);
         } else {
-            let halo = layers[0].1;
-            assert_eq!(halo.rect, frame.inset(-3.5));
-            assert_eq!(halo.border_width, 2.5);
-            assert_eq!(
-                halo.border_color,
-                proposal::render_color("focus-ring-halo", theme).unwrap()
-            );
-            assert_eq!(halo.border_color.a, 0.07);
-            assert_eq!(ring.rect, frame.inset(-1.));
-            assert_eq!(ring.border_width, 1.);
+            assert_eq!(ring.rect, frame.inset(-0.5));
+            assert_eq!(ring.border_width, 0.5);
             assert_eq!(ring.border_color.a, 0.28);
         }
     }

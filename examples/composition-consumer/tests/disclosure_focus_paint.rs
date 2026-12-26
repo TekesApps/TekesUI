@@ -105,31 +105,23 @@ fn quads(scene: &Scene) -> Vec<PaintedQuad> {
     assert_eq!(clips.len(), 1);
     quads
 }
-fn focus_layers(quads: &[PaintedQuad], frame: Rect) -> [&PaintedQuad; 2] {
+fn focus_layers(quads: &[PaintedQuad], frame: Rect) -> [&PaintedQuad; 1] {
     let mut layers = quads.iter().filter(|p| {
         p.quad.fill.a == 0.
             && p.quad.border_width > 0.
             && p.quad.rect.center() == frame.center()
             && p.quad.rect.size.width > frame.size.width
     });
-    let halo = layers.next().expect("F1 outer halo");
-    let edge = layers.next().expect("F1 crisp stroke above the halo");
-    assert!(layers.next().is_none());
-    assert_eq!(halo.quad.rect, frame.inset(-3.5));
-    assert_eq!(halo.quad.border_width, 2.5);
-    assert_eq!(
-        halo.quad.border_color,
-        proposal::render_color("focus-ring-halo", Theme::LIGHT).unwrap()
-    );
-    assert_eq!(halo.quad.border_color.a, 0.07);
-    assert_eq!(edge.quad.rect, frame.inset(-1.));
-    assert_eq!(edge.quad.border_width, 1.);
+    let edge = layers.next().expect("F1 crisp stroke");
+    assert!(layers.next().is_none(), "F1 has no halo");
+    assert_eq!(edge.quad.rect, frame.inset(-0.5));
+    assert_eq!(edge.quad.border_width, 0.5);
     assert_eq!(
         edge.quad.border_color,
         proposal::render_color("border-focused", Theme::LIGHT).unwrap()
     );
     assert_eq!(edge.quad.border_color.a, 0.28);
-    [halo, edge]
+    [edge]
 }
 fn body_clearance() -> f32 {
     proposal::metric("spacing", "space-snug").unwrap()

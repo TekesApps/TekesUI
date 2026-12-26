@@ -148,6 +148,7 @@
       "typography": "Application layer: resolved ui-body title typography is the Toolbar scale anchor, including host-wide zoom. Toolbar elements follow its shared ratios. System layer: native window controls retain native sizes and horizontal positions. The platform aligns only their vertical origin to the measured application Toolbar row; it never scales or replaces them.",
       "icons": "Use the Design System Regular icon size and canonical visible-height ratio. Preserve smaller semantic marks; do not enlarge artwork to fill its SVG artboard. Align raster artwork origins to physical pixels while preserving typography-derived size and the original continuous layout/hit geometry, so translated segments retain the sampling phase.",
       "actions": "Reuse original Button Exact frames for the computed icon box and original interaction/focus; consumers set typography only.",
+      "tabs": "Toolbar TabStripContent uses padding = inset.max(focus_band) so tab height matches box_size (28pt * ratio) and centerline matches toolbar buttons and menu triggers, clamping only when focus coverage exceeds inset.",
       "row_to_visible_icon": 3,
       "box_to_visible_icon": 2,
       "inset_to_visible_icon": 0.5,

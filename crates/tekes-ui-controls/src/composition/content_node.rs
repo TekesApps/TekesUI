@@ -260,6 +260,60 @@ impl Content {
         self.label = Some(label::LabelState::new(options));
         Ok(self)
     }
+    /// Opt in to single-line tail ellipsis (`…`) layout while preserving the full
+    /// source text and accessible name. Uses native `LabelLayout` shaping whenever
+    /// available and degrades gracefully to single-line clipped layout in minimal
+    /// headless hosts without `shape_label`.
+    pub fn with_single_line_ellipsis(mut self) -> Self {
+        self = self
+            .with_label_layout(tekes_ui_text::LabelOptions::single_line(
+                tekes_ui_text::LabelOverflow::TailEllipsis,
+            ))
+            .expect("with_single_line_ellipsis requires TextContent or LabelLayout-capable Button");
+        if let Some(label) = &mut self.label {
+            label.set_graceful_fallback(true);
+        }
+        self
+    }
+    /// Explicitly opt in or out of hover-driven ping-pong marquee for truncated
+    /// single-line list titles.
+    pub fn with_hover_marquee(mut self, enabled: bool) -> Self {
+        if self.label.is_none() {
+            self = self.with_single_line_ellipsis();
+        }
+        if let Some(label) = &mut self.label {
+            label.set_hover_marquee(Some(enabled));
+        }
+        self
+    }
+    /// Read-only marquee state snapshot for this label node, if it uses label layout.
+    pub fn single_line_marquee_snapshot(&self) -> Option<label::SingleLineMarqueeSnapshot> {
+        self.label.as_ref().map(label::LabelState::marquee_snapshot)
+    }
+    pub(crate) fn reset_marquee_subtree(&mut self) {
+        if let Some(label) = &mut self.label {
+            label.reset_marquee();
+        }
+        if let Some(children) = self.component.children_mut() {
+            for child in children {
+                child.reset_marquee_subtree();
+            }
+        }
+    }
+    pub(crate) fn has_truncated_marquee_label(&self) -> bool {
+        if self
+            .label
+            .as_ref()
+            .is_some_and(label::LabelState::is_truncated_marquee_candidate)
+            && self.component::<TextContent>().is_some()
+        {
+            return true;
+        }
+        self.component
+            .children()
+            .iter()
+            .any(Content::has_truncated_marquee_label)
+    }
     /// Opt in to typographic craft options for this TextContent or Button label.
     /// Reuses existing label layout options if present, or initializes defaults.
     pub fn with_typography(
@@ -278,6 +332,10 @@ impl Content {
             .get_or_insert_with(|| label::LabelState::new(tekes_ui_text::LabelOptions::default()));
         state.set_typography(typography);
         Ok(self)
+    }
+    /// Prepare toolbar single-line and embedded layout flags before standalone width measurement.
+    pub fn prepare_toolbar_presentation(&mut self) {
+        self.toolbar_label_layouts();
     }
     // Toolbar owns a single-line presentation policy, while every descendant
     // retains its source, semantics, mount identity and interaction state.
@@ -647,10 +705,13 @@ impl Content {
         text: &mut dyn ButtonTextRenderer,
         theme: ContentTheme,
     ) {
+        let is_text = self.label.is_some() && self.component::<TextContent>().is_some();
         if let Some(label) = &mut self.label {
             self.component.paint(
                 scene,
-                &mut label::LabelRenderer::new(text, label, self.clip).with_theme(theme),
+                &mut label::LabelRenderer::new(text, label, self.clip)
+                    .with_theme(theme)
+                    .with_text_content(is_text),
                 self.frame,
                 self.clip,
                 theme,

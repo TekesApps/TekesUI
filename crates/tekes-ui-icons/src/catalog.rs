@@ -55,6 +55,14 @@ impl Glyph {
             svg: include_str!("../assets/tekes-back.svg"),
         },
         Self {
+            name: "tekes-bell",
+            svg: include_str!("../assets/tekes-bell.svg"),
+        },
+        Self {
+            name: "tekes-brain",
+            svg: include_str!("../assets/tekes-brain.svg"),
+        },
+        Self {
             name: "tekes-branch",
             svg: include_str!("../assets/tekes-branch.svg"),
         },
@@ -245,6 +253,10 @@ impl Glyph {
         Self {
             name: "tekes-logout",
             svg: include_str!("../assets/tekes-logout.svg"),
+        },
+        Self {
+            name: "tekes-mail",
+            svg: include_str!("../assets/tekes-mail.svg"),
         },
         Self {
             name: "tekes-memory",
@@ -611,9 +623,9 @@ mod tests {
     fn full_catalog_is_unique_self_contained_and_tintable() {
         let mut names = std::collections::HashSet::new();
         #[cfg(not(feature = "product-icons"))]
-        assert_eq!(Glyph::ALL.len(), 133);
+        assert_eq!(Glyph::ALL.len(), 136);
         #[cfg(feature = "product-icons")]
-        assert_eq!(Glyph::ALL.len(), 179);
+        assert_eq!(Glyph::ALL.len(), 182);
         for icon in Glyph::ALL {
             assert!(names.insert(icon.name));
             assert_eq!(Glyph::named(icon.name), Some(*icon));

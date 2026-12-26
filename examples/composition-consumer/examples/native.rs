@@ -593,6 +593,7 @@ fn main() {
                             | Some(tekes_ui_controls::composition::ContentActionPayload::TreeIntent(_))
                             | Some(tekes_ui_controls::composition::ContentActionPayload::TableIntent(_))
                             | Some(tekes_ui_controls::composition::ContentActionPayload::ListIntent(_))
+                            | Some(tekes_ui_controls::composition::ContentActionPayload::ListRowAction(_))
                             | Some(tekes_ui_controls::composition::ContentActionPayload::CheckboxState(_))
                             | Some(tekes_ui_controls::composition::ContentActionPayload::RadioSelection(_))
                             | Some(tekes_ui_controls::composition::ContentActionPayload::SegmentSelection(_))

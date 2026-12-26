@@ -7,6 +7,8 @@ use std::time::Duration;
 use tekes_ui_scene::{Point, Rect, Scene, Size};
 use tekes_ui_tokens::{Palette, proposal};
 
+const TAB_CLIPPED_MIN_READABLE_TITLE_WIDTH: f32 = 28.0;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TabsLayout {
     pub frame: Rect,
@@ -288,10 +290,19 @@ impl TabsView {
         let count = natural.len();
         let equal = (width / count as f32).min(160.);
         let gap = Self::lane_gap();
+        let h_inset = crate::ButtonSize::Body.scaled_horizontal_inset(text, role);
         let wanted: Vec<_> = natural
             .iter()
             .map(|size| {
-                ButtonModel::measure_content(text, *size, f32::MAX, size_role(compact), role).width
+                ButtonModel::measure_content_with_insets(
+                    text,
+                    *size,
+                    f32::MAX,
+                    size_role(compact),
+                    role,
+                    Some((h_inset, h_inset)),
+                )
+                .width
                     + gap
             })
             .collect();
@@ -336,17 +347,20 @@ impl TabsView {
         compact: bool,
     ) -> f32 {
         let gap = Self::lane_gap();
+        let role = proposal::TextRole::UiBody;
+        let h_inset = crate::ButtonSize::Body.scaled_horizontal_inset(text, role);
         sizes
             .iter()
             .zip(lanes)
-            .fold(row_height(compact), |height, (size, lane)| {
+            .fold(row_height(text, compact), |height, (size, lane)| {
                 height.max(
-                    ButtonModel::measure_content(
+                    ButtonModel::measure_content_with_insets(
                         text,
                         *size,
                         (*lane - gap).max(0.),
                         size_role(compact),
-                        proposal::TextRole::UiBody,
+                        role,
+                        Some((h_inset, h_inset)),
                     )
                     .height,
                 )
@@ -506,12 +520,17 @@ impl TabsView {
                 .collect()
         };
         let toolbar_geometry = self.toolbar.then(|| crate::toolbar::tab_geometry(text));
-        let lane_gap = toolbar_geometry.map_or_else(Self::lane_gap, |(padding, _)| padding);
+        let lane_gap = if self.toolbar {
+            crate::toolbar::tab_gap(text)
+        } else {
+            Self::lane_gap()
+        };
         let body = proposal::TextRole::UiBody;
         let toolbar_scale = text.resolved_font_size(body) / body.style().size;
         let close_width = Self::close_width_for(text, self.toolbar);
         let close_gap = Self::close_gap_for(text, self.toolbar);
-        let base_height = row_height(compact);
+        let base_height = row_height(text, compact);
+        let h_inset = crate::ButtonSize::Body.scaled_horizontal_inset(text, role);
         let mut measured_heights = Vec::with_capacity(self.model.count);
         for (index, lane) in lanes.iter().copied().enumerate().take(self.model.count) {
             if !self.visible_items[index] {
@@ -530,17 +549,32 @@ impl TabsView {
             let measured = content_sizes
                 .and_then(|sizes| sizes.get(index).copied())
                 .map(|size| {
-                    ButtonModel::measure_content(text, size, lane_width, size_role(compact), role)
-                        .height
+                    ButtonModel::measure_content_with_insets(
+                        text,
+                        size,
+                        lane_width,
+                        size_role(compact),
+                        role,
+                        Some((h_inset, h_inset)),
+                    )
+                    .height
                 })
                 .unwrap_or_else(|| {
-                    ButtonModel::measure(text, label, lane_width, size_role(compact), role).height
+                    ButtonModel::measure_with_insets(
+                        text,
+                        label,
+                        lane_width,
+                        size_role(compact),
+                        role,
+                        Some((h_inset, h_inset)),
+                    )
+                    .height
                 });
             measured_heights
-                .push(toolbar_geometry.map_or(base_height.max(measured), |(_, height)| height));
+                .push(toolbar_geometry.map_or(base_height.max(measured), |(_, _, height)| height));
         }
         let height = measured_heights.iter().copied().fold(
-            toolbar_geometry.map_or(base_height, |(_, height)| height),
+            toolbar_geometry.map_or(base_height, |(_, _, height)| height),
             f32::max,
         );
         let component_frame = Rect::new(frame.min_x(), frame.min_y(), frame.size.width, height);
@@ -623,6 +657,127 @@ impl TabsView {
             // The Tabs frame is an internal layout boundary, not a clipping
             // viewport. Keep focus-ring AA inside the true ancestor clip.
             let item_clip = clip;
+            let scale = if self.toolbar {
+                toolbar_scale
+            } else {
+                Self::close_scale(text, false)
+            };
+            let inset = if self.toolbar {
+                proposal::metric("spacing", "space-relaxed").expect("tab title inset")
+                    * toolbar_scale
+            } else {
+                ButtonModel::measure_content(
+                    text,
+                    Size::default(),
+                    item.size.width,
+                    size_role(compact),
+                    role,
+                )
+                .width
+                    * 0.5
+            };
+            let title_h = content_sizes
+                .and_then(|sizes| sizes.get(index))
+                .map_or(item.size.height, |s| s.height);
+            let raw_close_w = if self.closable[index] {
+                close_width.min((item.size.width * 0.5).max(0.))
+            } else {
+                0.
+            };
+            let prospective_close_raw = Rect::new(
+                item.max_x() - raw_close_w,
+                item.min_y(),
+                raw_close_w,
+                item.size.height,
+            );
+            let prospective_content_w = if self.closable[index] {
+                (prospective_close_raw.min_x() - close_gap - (item.min_x() + inset)).max(0.)
+            } else {
+                (item.size.width - 2. * inset).max(0.)
+            };
+            let mut prospective_content = Rect::new(
+                item.min_x() + inset,
+                item.center().y - title_h * 0.5,
+                prospective_content_w,
+                title_h,
+            );
+            if dir.is_rtl() && self.closable[index] {
+                prospective_content = dir.mirror_rect(item, prospective_content);
+            }
+            let visible_item = item_clip
+                .map_or(Some(item), |c| item.intersection(&c))
+                .filter(|r| !r.is_empty());
+            if visible_item.is_none() {
+                self.buttons[index].set_selection_progress(None);
+                self.buttons[index].clear_layout();
+                self.close_buttons[index].clear_layout();
+                self.close_resources[index] = None;
+                let mut suppressed = empty_button_layout();
+                suppressed.frame = item;
+                suppressed.content = prospective_content;
+                items.push(suppressed);
+                close_layouts.push(None);
+                x += lanes[index];
+                continue;
+            }
+            let is_selected = index == self.model.selected;
+            let leading_clipped = item_clip.is_some_and(|c| {
+                if dir.is_rtl() {
+                    prospective_content.max_x() > c.max_x() + 0.5
+                } else {
+                    prospective_content.min_x() < c.min_x() - 0.5
+                }
+            });
+            let visible_content_w = item_clip.map_or(prospective_content.size.width, |c| {
+                prospective_content
+                    .intersection(&c)
+                    .map_or(0., |r| r.size.width)
+            });
+            let trailing_readable_floor = (prospective_content.size.width * 0.5).min(16.0 * scale);
+            let close_title_readable_floor = (prospective_content.size.width * 0.75)
+                .min(TAB_CLIPPED_MIN_READABLE_TITLE_WIDTH * scale);
+            let tab_suppressed = !is_selected
+                && (leading_clipped
+                    || (prospective_content.size.width > 0.5
+                        && visible_content_w < trailing_readable_floor));
+            if tab_suppressed {
+                self.buttons[index].set_selection_progress(None);
+                self.buttons[index].clear_layout();
+                self.close_buttons[index].clear_layout();
+                self.close_resources[index] = None;
+                let mut suppressed = empty_button_layout();
+                suppressed.frame = item;
+                suppressed.content = prospective_content;
+                items.push(suppressed);
+                close_layouts.push(None);
+                x += lanes[index];
+                continue;
+            }
+            let title_readable = !leading_clipped
+                && (prospective_content.size.width <= 0.5
+                    || visible_content_w >= close_title_readable_floor);
+            // Extreme narrow viewport: keep the selected tab visible/full inside
+            // clip rather than overflowing horizontally.
+            let rendered_item = if is_selected
+                && let Some(c) = item_clip
+                && item.size.width > c.size.width + 0.5
+                && ((!dir.is_rtl() && item.min_x() >= c.min_x() - 0.5)
+                    || (dir.is_rtl() && item.max_x() <= c.max_x() + 0.5))
+            {
+                if dir.is_rtl() {
+                    let clamped_w = (item.max_x() - c.min_x()).max(0.);
+                    Rect::new(c.min_x(), item.min_y(), clamped_w, item.size.height)
+                } else {
+                    let clamped_w = (c.max_x() - item.min_x()).max(0.);
+                    Rect::new(item.min_x(), item.min_y(), clamped_w, item.size.height)
+                }
+            } else {
+                item
+            };
+            let narrow_selected_drop_close = is_selected
+                && self.closable[index]
+                && rendered_item.size.width < item.size.width - 0.5
+                && rendered_item.size.width < close_width + close_gap + 2. * inset + 16. * scale;
             let button = &mut self.buttons[index];
             button.set_surface(self.surface);
             button.set_selection_progress(selection_progresses[index]);
@@ -639,42 +794,41 @@ impl TabsView {
                 self.disabled || self.disabled_items[index],
                 self.model.selected == index,
             );
+            let prev_insets = button.horizontal_inset_override;
+            button.set_horizontal_inset_override(Some((h_inset, h_inset)));
             let mut layout = if let Some(size) = content_sizes.and_then(|sizes| sizes.get(index)) {
-                button.render_content_frame(
+                button.render_content_frame_with_size_and_role(
                     scene,
                     text,
                     *size,
-                    item,
+                    rendered_item,
                     item_clip,
                     palette,
                     paint::ButtonVariant::Quiet,
-                )
-            } else if self.closable[index] {
-                let insets = ButtonModel::measure_content(
-                    text,
-                    Size::default(),
-                    item.size.width,
                     size_role(compact),
                     role,
                 )
-                .width;
-                let width = (item.size.width - close_width - close_gap - insets).max(0.);
+            } else if self.closable[index] && !narrow_selected_drop_close {
+                let insets = h_inset * 2.;
+                let width = (rendered_item.size.width - close_width - close_gap - insets).max(0.);
                 let size = text.measure(label, role, width);
-                button.render_content_frame(
+                button.render_content_frame_with_size_and_role(
                     scene,
                     text,
                     size,
-                    item,
+                    rendered_item,
                     item_clip,
                     palette,
                     paint::ButtonVariant::Quiet,
+                    size_role(compact),
+                    role,
                 )
             } else {
                 button.render(
                     scene,
                     text,
                     label,
-                    item,
+                    rendered_item,
                     item_clip,
                     palette,
                     paint::ButtonVariant::Quiet,
@@ -683,6 +837,7 @@ impl TabsView {
                     ButtonTextAlign::Leading,
                 )
             };
+            button.set_horizontal_inset_override(prev_insets);
             if self.toolbar {
                 let inset = proposal::metric("spacing", "space-relaxed").expect("tab title inset")
                     * toolbar_scale;
@@ -691,90 +846,118 @@ impl TabsView {
                     .copied()
                     .unwrap_or(layout.label_size);
                 layout.content = Rect::new(
-                    item.min_x() + inset,
-                    item.center().y - size.height * 0.5,
-                    (item.size.width - 2. * inset).max(0.),
+                    rendered_item.min_x() + inset,
+                    rendered_item.center().y - size.height * 0.5,
+                    (rendered_item.size.width - 2. * inset).max(0.),
                     size.height,
                 );
             }
-            let close_layout = if self.closable[index] {
-                let width = close_width.min((item.size.width * 0.5).max(0.));
-                let mut close_frame =
-                    Rect::new(item.max_x() - width, item.min_y(), width, item.size.height);
-                layout.content.size.width =
-                    (close_frame.min_x() - close_gap - layout.content.min_x()).max(0.);
+            let mut showed_close = false;
+            let close_layout = if self.closable[index] && !narrow_selected_drop_close {
+                let width = close_width.min((rendered_item.size.width * 0.5).max(0.));
+                let mut close_frame = Rect::new(
+                    rendered_item.max_x() - width,
+                    rendered_item.min_y(),
+                    width,
+                    rendered_item.size.height,
+                );
+                let mut candidate_content = layout.content;
+                candidate_content.size.width =
+                    (close_frame.min_x() - close_gap - candidate_content.min_x()).max(0.);
                 if dir.is_rtl() {
-                    close_frame = dir.mirror_rect(item, close_frame);
-                    layout.content = dir.mirror_rect(item, layout.content);
+                    close_frame = dir.mirror_rect(rendered_item, close_frame);
+                    candidate_content = dir.mirror_rect(rendered_item, candidate_content);
                 }
-                let close = &mut self.close_buttons[index];
-                close.set_surface(self.surface);
-                close.frame_policy = crate::ButtonFramePolicy::Exact;
-                set_button_state(
-                    close,
-                    self.window_active && self.close_focused == Some(index),
-                    self.window_active && self.focus_visible && self.close_focused == Some(index),
-                    self.disabled || self.disabled_items[index],
-                    false,
-                );
-                let close_layout = close.render_transparent_content_frame(
-                    scene,
-                    text,
-                    Size::default(),
-                    close_frame,
-                    item_clip,
-                    palette,
-                    paint::ButtonVariant::Quiet,
-                );
-                if let Some(visible) = close_layout.visible {
-                    let scale = Self::close_scale(text, self.toolbar);
-                    let side = (proposal::metric("size", "size-icon-standard")
-                        .expect("Tabs close icon size token")
-                        * scale)
-                        .min(close_frame.size.width)
-                        .min(close_frame.size.height);
-                    let artboard = Rect::new(
-                        close_frame.center().x - side * 0.5,
-                        close_frame.center().y - side * 0.5,
-                        side,
-                        side,
+                let close_fully_visible = item_clip.is_none_or(|c| {
+                    close_frame.min_x() >= c.min_x() - 0.5
+                        && close_frame.max_x() <= c.max_x() + 0.5
+                        && close_frame.min_y() >= c.min_y() - 0.5
+                        && close_frame.max_y() <= c.max_y() + 0.5
+                });
+                let can_show_close = close_fully_visible
+                    && (title_readable
+                        || (is_selected
+                            && !leading_clipped
+                            && candidate_content.size.width >= 16. * scale));
+                if can_show_close {
+                    layout.content = candidate_content;
+                    showed_close = true;
+                    let close = &mut self.close_buttons[index];
+                    close.set_surface(self.surface);
+                    close.frame_policy = crate::ButtonFramePolicy::Exact;
+                    set_button_state(
+                        close,
+                        self.window_active && self.close_focused == Some(index),
+                        self.window_active
+                            && self.focus_visible
+                            && self.close_focused == Some(index),
+                        self.disabled || self.disabled_items[index],
+                        false,
                     );
-                    let tint = close
-                        .surface_colors(palette, paint::ButtonVariant::Quiet, self.surface)
-                        .icon;
-                    let backing = text.backing_scale();
-                    let image = text
-                        .icon_renderer()
-                        .ok_or(crate::composition::IconRenderError::UnsupportedRenderer)
-                        .and_then(|icons| {
-                            icons.prepare_icon("tekes-remove-one", side, backing, tint)
-                        });
-                    match image {
-                        Ok(image) => {
-                            scene.push_clip(visible);
-                            scene.push_image(tekes_ui_scene::ImageQuad {
-                                rect: artboard,
-                                image: image.id(),
-                                opacity: 1.,
+                    let close_layout = close.render_transparent_content_frame(
+                        scene,
+                        text,
+                        Size::default(),
+                        close_frame,
+                        item_clip,
+                        palette,
+                        paint::ButtonVariant::Quiet,
+                    );
+                    if let Some(visible) = close_layout.visible {
+                        let scale = Self::close_scale(text, self.toolbar);
+                        let side = (proposal::metric("size", "size-icon-standard")
+                            .expect("Tabs close icon size token")
+                            * scale)
+                            .min(close_frame.size.width)
+                            .min(close_frame.size.height);
+                        let artboard = Rect::new(
+                            close_frame.center().x - side * 0.5,
+                            close_frame.center().y - side * 0.5,
+                            side,
+                            side,
+                        );
+                        let tint = close
+                            .surface_colors(palette, paint::ButtonVariant::Quiet, self.surface)
+                            .icon;
+                        let backing = text.backing_scale();
+                        let image = text
+                            .icon_renderer()
+                            .ok_or(crate::composition::IconRenderError::UnsupportedRenderer)
+                            .and_then(|icons| {
+                                icons.prepare_icon("tekes-remove-one", side, backing, tint)
                             });
-                            scene.pop_clip();
-                            self.close_resources[index] = Some(image);
+                        match image {
+                            Ok(image) => {
+                                scene.push_clip(visible);
+                                scene.push_image(tekes_ui_scene::ImageQuad {
+                                    rect: artboard,
+                                    image: image.id(),
+                                    opacity: 1.,
+                                });
+                                scene.pop_clip();
+                                self.close_resources[index] = Some(image);
+                            }
+                            Err(error) => {
+                                self.close_resources[index] = None;
+                                self.close_icon_error = Some(error);
+                            }
                         }
-                        Err(error) => {
-                            self.close_resources[index] = None;
-                            self.close_icon_error = Some(error);
-                        }
+                    } else {
+                        self.close_resources[index] = None;
                     }
+                    Some(close_layout)
                 } else {
+                    self.close_buttons[index].clear_layout();
                     self.close_resources[index] = None;
+                    None
                 }
-                Some(close_layout)
             } else {
                 self.close_buttons[index].clear_layout();
                 self.close_resources[index] = None;
                 None
             };
-            if content_sizes.is_none() && self.closable[index] {
+            if content_sizes.is_none() && (self.closable[index] || narrow_selected_drop_close) {
+                let _ = showed_close;
                 let colors =
                     button.surface_colors(palette, paint::ButtonVariant::Quiet, self.surface);
                 text.draw(

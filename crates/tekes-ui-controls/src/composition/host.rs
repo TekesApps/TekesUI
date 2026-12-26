@@ -128,6 +128,12 @@ pub struct ContentHost {
     pub(super) help_overlay_deferred: bool,
     pub(super) event_bubbled: Option<bool>,
     pub(super) pointer_focus_requested: bool,
+    pub(super) command_responders:
+        std::collections::HashMap<ComponentId, command::ComponentCommandResponder>,
+    pub(super) next_command_responder_token: u64,
+    pub(super) executing_command_responders: Vec<(ComponentId, u64)>,
+    pub(super) command_parent_cache: std::cell::RefCell<Option<command::ParentIndexCache>>,
+    pub(super) command_parent_index_rebuilds: std::cell::Cell<u64>,
 }
 impl ContentHost {
     pub fn new(mut root: Content) -> Result<Self, CompositionError> {
@@ -210,6 +216,11 @@ impl ContentHost {
             help_overlay_deferred: false,
             event_bubbled: None,
             pointer_focus_requested: false,
+            command_responders: std::collections::HashMap::new(),
+            next_command_responder_token: 1,
+            executing_command_responders: Vec::new(),
+            command_parent_cache: std::cell::RefCell::new(None),
+            command_parent_index_rebuilds: std::cell::Cell::new(0),
         }
     }
     pub fn set_inherited_surface(
@@ -519,6 +530,212 @@ impl ContentHost {
     }
     pub fn focused(&self) -> Option<ComponentId> {
         self.focused
+    }
+    pub fn tree_generation(&self) -> u64 {
+        self.tree_generation
+    }
+    pub fn has_modal(&self) -> bool {
+        self.modal.is_some()
+    }
+    pub fn has_overlay(&self) -> bool {
+        !self.overlay_scopes.is_empty() || !self.popover_order.is_empty()
+    }
+    pub fn has_marked_text(&self) -> bool {
+        self.focused_text().is_some_and(|s| s.marked().is_some())
+    }
+    pub fn command_parent_index_rebuild_count(&self) -> u64 {
+        self.command_parent_index_rebuilds.get()
+    }
+    fn ensure_command_parent_cache(&self) {
+        let scope = self.scope();
+        let needs_rebuild =
+            self.command_parent_cache.borrow().as_ref().is_none_or(|c| {
+                c.tree_generation != self.tree_generation || c.scope_root != scope.id
+            });
+        if needs_rebuild {
+            let built = command::ParentIndexCache::build(self.tree_generation, scope);
+            *self.command_parent_cache.borrow_mut() = Some(built);
+            self.command_parent_index_rebuilds
+                .set(self.command_parent_index_rebuilds.get() + 1);
+        }
+    }
+    pub(super) fn prune_stale_command_responders(&mut self) {
+        if self.command_responders.is_empty() {
+            return;
+        }
+        self.ensure_command_parent_cache();
+        let cache_ref = self.command_parent_cache.borrow();
+        let Some(cache) = cache_ref.as_ref() else {
+            return;
+        };
+        self.command_responders.retain(|id, responder| {
+            cache
+                .entries
+                .get(id)
+                .is_some_and(|&(_, node_mount)| node_mount == responder.mount)
+        });
+    }
+    fn active_path_nodes(
+        &self,
+        target: ComponentId,
+        expected_mount: Option<u64>,
+    ) -> Option<Vec<(ComponentId, u64)>> {
+        self.ensure_command_parent_cache();
+        let path = self
+            .command_parent_cache
+            .borrow()
+            .as_ref()?
+            .root_to_leaf_path(target)?;
+        let scope = self.scope();
+        let &(root_id, root_mount) = path.first()?;
+        if scope.id != root_id || scope.mount != root_mount || !scope.active() {
+            return None;
+        }
+        let mut node = scope;
+        for &(step_id, step_mount) in &path[1..] {
+            let next = node
+                .component
+                .children()
+                .iter()
+                .find(|child| child.id == step_id)?;
+            if !next.active() || next.mount != step_mount {
+                return None;
+            }
+            node = next;
+        }
+        if let Some(expected) = expected_mount
+            && node.mount != expected
+        {
+            return None;
+        }
+        Some(path)
+    }
+    /// Verify whether `(id, mount)` is currently active and mounted in the active scope.
+    pub fn is_mounted_in_scope(&self, id: ComponentId, mount: u64) -> bool {
+        self.active_path_nodes(id, Some(mount)).is_some()
+    }
+    /// Register a command responder bound to the current mount identity of `id`.
+    /// Query MUST be pure and repeatable; execution runs at most once after re-validation.
+    pub fn register_command_responder(
+        &mut self,
+        id: ComponentId,
+        query: impl Fn(&ContentHost, ComponentId, u64) -> CommandStatus + 'static,
+        execute: impl FnMut(&mut ContentHost, ComponentId, u64) -> Result<(), String> + 'static,
+    ) -> Result<u64, CompositionError> {
+        self.prune_stale_command_responders();
+        let mount = self
+            .scope()
+            .find_active(id)
+            .ok_or(CompositionError::MissingId(id))?
+            .mount;
+        let token = self.next_command_responder_token;
+        self.next_command_responder_token = self.next_command_responder_token.saturating_add(1);
+        self.executing_command_responders
+            .retain(|&(exec_id, _)| exec_id != id);
+        self.command_responders.insert(
+            id,
+            command::ComponentCommandResponder {
+                token,
+                mount,
+                query: Box::new(query),
+                execute: Box::new(execute),
+            },
+        );
+        Ok(mount)
+    }
+    pub fn unregister_command_responder(&mut self, id: ComponentId) {
+        self.command_responders.remove(&id);
+        self.executing_command_responders
+            .retain(|&(exec_id, _)| exec_id != id);
+    }
+    /// Walk the active mounted path leaf-to-root for `command` without side effects.
+    ///
+    /// Returns `(status, matched_target)`. Each node along the path is visited at most once.
+    /// With no explicit target and no registered component responders, returns
+    /// `(CommandStatus::Unsupported, None)` in O(1) without scanning the tree.
+    pub fn query_command_chain(
+        &self,
+        command: u64,
+        explicit_target: Option<(ComponentId, u64)>,
+    ) -> (CommandStatus, Option<(ComponentId, u64)>) {
+        if let Some((target_id, expected_mount)) = explicit_target {
+            let Some(path) = self.active_path_nodes(target_id, Some(expected_mount)) else {
+                return (
+                    CommandStatus::disabled_with_reason("Stale component target"),
+                    None,
+                );
+            };
+            if self.command_responders.is_empty() {
+                return (CommandStatus::Unsupported, None);
+            }
+            return self.walk_command_path(&path, command);
+        }
+        if self.command_responders.is_empty() {
+            return (CommandStatus::Unsupported, None);
+        }
+        let path = self
+            .focused
+            .and_then(|id| self.active_path_nodes(id, None))
+            .or_else(|| self.active_path_nodes(self.scope().id, None));
+        let Some(path) = path else {
+            return (CommandStatus::Unsupported, None);
+        };
+        self.walk_command_path(&path, command)
+    }
+    fn walk_command_path(
+        &self,
+        path: &[(ComponentId, u64)],
+        command: u64,
+    ) -> (CommandStatus, Option<(ComponentId, u64)>) {
+        for &(id, mount) in path.iter().rev() {
+            if let Some(responder) = self.command_responders.get(&id)
+                && responder.mount == mount
+            {
+                let status = (responder.query)(self, id, command);
+                if !status.is_unsupported() {
+                    return (status, Some((id, mount)));
+                }
+            }
+        }
+        (CommandStatus::Unsupported, None)
+    }
+    /// Execute a previously resolved component command once after re-validating
+    /// mount identity, active scope, and `CommandStatus::Enabled`.
+    pub fn execute_command_at(
+        &mut self,
+        id: ComponentId,
+        mount: u64,
+        command: u64,
+    ) -> Result<bool, String> {
+        self.prune_stale_command_responders();
+        if !self.is_mounted_in_scope(id, mount) {
+            return Ok(false);
+        }
+        let Some(mut responder) = self.command_responders.remove(&id) else {
+            return Ok(false);
+        };
+        if responder.mount != mount {
+            self.command_responders.insert(id, responder);
+            return Ok(false);
+        }
+        let status = (responder.query)(self, id, command);
+        if !status.is_enabled() {
+            self.command_responders.insert(id, responder);
+            return Ok(false);
+        }
+        let token = responder.token;
+        self.executing_command_responders.push((id, token));
+        let result = (responder.execute)(self, id, command);
+        if let Some(pos) = self
+            .executing_command_responders
+            .iter()
+            .position(|&entry| entry == (id, token))
+        {
+            self.executing_command_responders.remove(pos);
+            self.command_responders.entry(id).or_insert(responder);
+        }
+        self.prune_stale_command_responders();
+        result.map(|()| true)
     }
     /// Make a passive container's decorative padding focus an existing editable
     /// descendant. Call after mounting (layout may follow); `None` removes the
@@ -2558,5 +2775,231 @@ mod perf_527_528_tests {
         assert_eq!(quads_of(&unfocused_scene), quads_of(&cleared_scene));
         assert_ne!(quads_of(&unfocused_scene), quads_of(&focused_scene));
         assert_ne!(quads_of(&focused_scene), quads_of(&focused_b_scene));
+    }
+
+    #[test]
+    fn command_chain_three_state_and_inactive_retained_subtree() {
+        const ROOT: ComponentId = ComponentId(9001);
+        const GROUP: ComponentId = ComponentId(9002);
+        const LEAF: ComponentId = ComponentId(9003);
+        const CMD: u64 = 0x5032_0001;
+        const CMD_BLOCKED: u64 = 0x5032_0002;
+        const CMD_ERR: u64 = 0x5032_0003;
+
+        let leaf = Content::new(LEAF, TextFieldContent::new("leaf", "hi"));
+        let group = Content::new(GROUP, StackContent::vertical(0., vec![leaf]));
+        let mut host =
+            ContentHost::new(Content::new(ROOT, StackContent::vertical(0., vec![group]))).unwrap();
+        let parent_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let leaf_exec = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let parent_calls_q = std::rc::Rc::clone(&parent_calls);
+        let parent_calls_e = std::rc::Rc::clone(&parent_calls);
+        let leaf_exec_e = std::rc::Rc::clone(&leaf_exec);
+
+        host.register_command_responder(
+            GROUP,
+            move |_, _, cmd| {
+                parent_calls_q.set(parent_calls_q.get() + 1);
+                if cmd == CMD {
+                    CommandStatus::enabled()
+                } else {
+                    CommandStatus::Unsupported
+                }
+            },
+            move |_, _, _| {
+                parent_calls_e.set(parent_calls_e.get() + 1);
+                Ok(())
+            },
+        )
+        .unwrap();
+        let leaf_mount = host
+            .register_command_responder(
+                LEAF,
+                |_, _, cmd| match cmd {
+                    CMD_BLOCKED => CommandStatus::disabled_with_reason("blocked by leaf"),
+                    CMD_ERR => CommandStatus::enabled(),
+                    _ => CommandStatus::Unsupported,
+                },
+                move |_, _, cmd| {
+                    leaf_exec_e.set(leaf_exec_e.get() + 1);
+                    if cmd == CMD_ERR {
+                        Err("real leaf error".into())
+                    } else {
+                        Ok(())
+                    }
+                },
+            )
+            .unwrap();
+
+        host.focused = Some(LEAF);
+
+        // Unsupported on leaf falls through to parent.
+        let (status, owner) = host.query_command_chain(CMD, None);
+        assert!(status.is_enabled());
+        assert_eq!(owner.map(|(id, _)| id), Some(GROUP));
+        assert_eq!(parent_calls.get(), 1);
+
+        // Disabled on leaf stops immediately without calling parent.
+        let (status, owner) = host.query_command_chain(CMD_BLOCKED, None);
+        assert!(status.is_disabled());
+        assert_eq!(status.disabled_reason(), Some("blocked by leaf"));
+        assert_eq!(owner, Some((LEAF, leaf_mount)));
+        assert_eq!(parent_calls.get(), 1);
+
+        // Real error propagates and executes exactly once.
+        let err = host
+            .execute_command_at(LEAF, leaf_mount, CMD_ERR)
+            .unwrap_err();
+        assert_eq!(err, "real leaf error");
+        assert_eq!(leaf_exec.get(), 1);
+
+        // Flip retained ancestor inactive WITHOUT bumping tree_generation.
+        let gen_before = host.tree_generation();
+        host.root
+            .find_mut(GROUP)
+            .unwrap()
+            .set_composition_active(false);
+        assert_eq!(host.tree_generation(), gen_before);
+        assert!(!host.is_mounted_in_scope(LEAF, leaf_mount));
+        let (status, _) = host.query_command_chain(CMD_BLOCKED, Some((LEAF, leaf_mount)));
+        assert!(status.is_disabled());
+        assert_eq!(status.disabled_reason(), Some("Stale component target"));
+        assert!(!host.execute_command_at(LEAF, leaf_mount, CMD_ERR).unwrap());
+        assert_eq!(leaf_exec.get(), 1);
+
+        // Re-activating the retained subtree restores the responder seamlessly.
+        host.root
+            .find_mut(GROUP)
+            .unwrap()
+            .set_composition_active(true);
+        assert!(host.is_mounted_in_scope(LEAF, leaf_mount));
+        let (status, owner) = host.query_command_chain(CMD_BLOCKED, Some((LEAF, leaf_mount)));
+        assert!(status.is_disabled());
+        assert_eq!(owner, Some((LEAF, leaf_mount)));
+    }
+
+    #[test]
+    fn command_responder_remount_self_unregister_and_zero_scan_typing() {
+        struct DropFlag(std::rc::Rc<std::cell::Cell<bool>>);
+        impl Drop for DropFlag {
+            fn drop(&mut self) {
+                self.0.set(true);
+            }
+        }
+
+        const ROOT: ComponentId = ComponentId(9100);
+        const TARGET: ComponentId = ComponentId(9101);
+        const CMD: u64 = 0x5032_0010;
+
+        let mut children = Vec::with_capacity(500);
+        children.push(Content::new(TARGET, TextFieldContent::new("target", "")));
+        for i in 0..499u64 {
+            children.push(Content::new(ComponentId(9200 + i), TextContent::new("row")));
+        }
+        let mut host =
+            ContentHost::new(Content::new(ROOT, StackContent::vertical(0., children))).unwrap();
+        let dropped_old = std::rc::Rc::new(std::cell::Cell::new(false));
+        let guard = DropFlag(std::rc::Rc::clone(&dropped_old));
+        let old_mount = host
+            .register_command_responder(
+                TARGET,
+                |_, _, _| CommandStatus::enabled(),
+                move |h, id, _| {
+                    let _keep = &guard;
+                    h.unregister_command_responder(id);
+                    Ok(())
+                },
+            )
+            .unwrap();
+
+        // Self-unregister inside execute must NOT re-insert and must drop closure.
+        assert!(host.execute_command_at(TARGET, old_mount, CMD).unwrap());
+        assert!(
+            dropped_old.get(),
+            "self-unregistered closure must be dropped"
+        );
+        assert!(
+            host.query_command_chain(CMD, Some((TARGET, old_mount)))
+                .0
+                .is_unsupported()
+        );
+
+        // Self-replace inside execute preserves new responder and drops old one.
+        let dropped_first = std::rc::Rc::new(std::cell::Cell::new(false));
+        let guard_first = DropFlag(std::rc::Rc::clone(&dropped_first));
+        let replaced_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let replaced_calls_e = std::rc::Rc::clone(&replaced_calls);
+        host.register_command_responder(
+            TARGET,
+            |_, _, _| CommandStatus::enabled(),
+            move |h, id, _| {
+                let _keep = &guard_first;
+                let calls = std::rc::Rc::clone(&replaced_calls_e);
+                h.register_command_responder(
+                    id,
+                    |_, _, _| CommandStatus::enabled(),
+                    move |_, _, _| {
+                        calls.set(calls.get() + 1);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert!(host.execute_command_at(TARGET, old_mount, CMD).unwrap());
+        assert!(dropped_first.get(), "replaced closure must be dropped");
+        assert!(host.execute_command_at(TARGET, old_mount, CMD).unwrap());
+        assert_eq!(replaced_calls.get(), 1);
+
+        // Removing and re-inserting same ComponentId retires old mount and drops closure.
+        let dropped_remount = std::rc::Rc::new(std::cell::Cell::new(false));
+        let guard_remount = DropFlag(std::rc::Rc::clone(&dropped_remount));
+        host.register_command_responder(
+            TARGET,
+            |_, _, _| CommandStatus::enabled(),
+            move |_, _, _| {
+                let _keep = &guard_remount;
+                Ok(())
+            },
+        )
+        .unwrap();
+        let _ = host.remove(TARGET).unwrap();
+        assert!(
+            dropped_remount.get(),
+            "removing node must prune and drop its command responder closure"
+        );
+        host.insert(
+            ROOT,
+            Content::new(TARGET, TextFieldContent::new("target", "new")),
+        )
+        .unwrap();
+        let new_mount = host.get(TARGET).unwrap().mount_identity();
+        assert_ne!(old_mount, new_mount);
+        let (stale_status, _) = host.query_command_chain(CMD, Some((TARGET, old_mount)));
+        assert!(stale_status.is_disabled());
+        assert_eq!(
+            stale_status.disabled_reason(),
+            Some("Stale component target")
+        );
+
+        // 500-node tree: repeated queries cause 0 incremental parent-index rebuilds.
+        host.register_command_responder(
+            TARGET,
+            |_, _, _| CommandStatus::enabled(),
+            |_, _, _| Ok(()),
+        )
+        .unwrap();
+        host.focused = Some(TARGET);
+        let _ = host.query_command_chain(CMD, None);
+        let rebuilds_after_prime = host.command_parent_index_rebuild_count();
+        for _ in 0..50 {
+            assert!(host.query_command_chain(CMD, None).0.is_enabled());
+        }
+        assert_eq!(
+            host.command_parent_index_rebuild_count(),
+            rebuilds_after_prime
+        );
     }
 }

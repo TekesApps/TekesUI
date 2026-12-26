@@ -547,19 +547,33 @@ mod tests {
 
 /// One immutable original Host publication: nodes, shaped text and exact point authority.
 #[derive(Clone, Debug)]
-pub struct ContentAccessibilitySnapshot {
-    pub(crate) nodes: Vec<AccessibilityNode>,
-    pub(crate) text_layouts: HashMap<AccessibilityKey, AccessibilityTextLayout>,
+struct SnapshotInner {
+    nodes: Vec<AccessibilityNode>,
+    text_layouts: HashMap<AccessibilityKey, AccessibilityTextLayout>,
     geometry: tekes_ui_controls::composition::ContentGeometrySnapshot,
     identities: HashMap<AccessibilityKey, (ComponentId, Option<usize>)>,
-    pub(crate) structural_only: std::collections::HashSet<AccessibilityKey>,
+    structural_only: std::collections::HashSet<AccessibilityKey>,
+}
+
+#[derive(Clone, Debug)]
+pub struct ContentAccessibilitySnapshot {
+    inner: std::sync::Arc<SnapshotInner>,
 }
 impl ContentAccessibilitySnapshot {
     pub fn nodes(&self) -> &[AccessibilityNode] {
-        &self.nodes
+        &self.inner.nodes
     }
     pub fn text_layouts(&self) -> &HashMap<AccessibilityKey, AccessibilityTextLayout> {
-        &self.text_layouts
+        &self.inner.text_layouts
+    }
+    pub(crate) fn identities(&self) -> &HashMap<AccessibilityKey, (ComponentId, Option<usize>)> {
+        &self.inner.identities
+    }
+    pub(crate) fn geometry(&self) -> &tekes_ui_controls::composition::ContentGeometrySnapshot {
+        &self.inner.geometry
+    }
+    pub(crate) fn structural_only(&self) -> &std::collections::HashSet<AccessibilityKey> {
+        &self.inner.structural_only
     }
     pub fn from_host(host: &ContentHost) -> Option<Self> {
         if !host.is_window_active() {
@@ -622,31 +636,30 @@ impl ContentAccessibilitySnapshot {
                 }
             };
         }
-        let snapshot = Self {
-            nodes,
-            text_layouts,
-            geometry,
-            identities,
-            structural_only,
-        };
-        let valid_layouts = snapshot.geometry.is_current()
+        let valid_layouts = geometry.is_current()
             && tekes_ui_platform_macos::validate_accessibility_nodes_with_geometry(
-                &snapshot.nodes,
-                &snapshot.identities.keys().copied().collect(),
+                &nodes,
+                &identities.keys().copied().collect(),
             )
-            && snapshot
-                .text_layouts
-                .keys()
-                .all(|key| snapshot.identities.contains_key(key));
-        if valid_layouts { Some(snapshot) } else { None }
+            && text_layouts.keys().all(|key| identities.contains_key(key));
+        valid_layouts.then(|| Self {
+            inner: std::sync::Arc::new(SnapshotInner {
+                nodes,
+                text_layouts,
+                geometry,
+                identities,
+                structural_only,
+            }),
+        })
     }
     /// Remap only explicit original keys into a window adapter's native namespace.
     /// Geometry and its original lease are retained unchanged; missing parents fail validation.
     pub fn with_native_keys(
-        mut self,
+        self,
         keys: &HashMap<AccessibilityKey, AccessibilityKey>,
     ) -> Option<Self> {
-        let original = self
+        let mut inner = std::sync::Arc::unwrap_or_clone(self.inner);
+        let original = inner
             .nodes
             .iter()
             .map(|n| n.key)
@@ -654,59 +667,66 @@ impl ContentAccessibilitySnapshot {
         if keys.keys().any(|k| !original.contains(k)) {
             return None;
         }
-        self.nodes.retain(|n| keys.contains_key(&n.key));
-        for n in &mut self.nodes {
+        inner.nodes.retain(|n| keys.contains_key(&n.key));
+        for n in &mut inner.nodes {
             n.key = *keys.get(&n.key)?;
             n.parent = match n.parent {
                 Some(p) => Some(*keys.get(&p)?),
                 None => None,
             };
         }
-        self.text_layouts = self
+        inner.text_layouts = inner
             .text_layouts
             .into_iter()
             .filter_map(|(k, v)| keys.get(&k).map(|k| (*k, v)))
             .collect();
-        self.identities = self
+        inner.identities = inner
             .identities
             .into_iter()
             .filter_map(|(k, v)| keys.get(&k).map(|k| (*k, v)))
             .collect();
-        self.structural_only = self
+        inner.structural_only = inner
             .structural_only
             .into_iter()
             .filter_map(|k| keys.get(&k).copied())
             .collect();
-        self.is_valid().then_some(self)
+        let remapped = Self {
+            inner: std::sync::Arc::new(inner),
+        };
+        remapped.is_valid().then_some(remapped)
     }
     pub fn generation(&self) -> u64 {
-        self.geometry.generation
+        self.inner.geometry.generation
     }
     pub fn is_current(&self) -> bool {
-        self.geometry.is_current()
+        self.inner.geometry.is_current()
     }
     pub fn is_valid(&self) -> bool {
         self.is_current()
             && tekes_ui_platform_macos::validate_accessibility_nodes_with_geometry(
-                &self.nodes,
-                &self.identities.keys().copied().collect(),
+                &self.inner.nodes,
+                &self.inner.identities.keys().copied().collect(),
             )
             && self
+                .inner
                 .text_layouts
                 .iter()
-                .all(|(key, layout)| self.identities.contains_key(key) && layout.is_valid())
+                .all(|(key, layout)| self.inner.identities.contains_key(key) && layout.is_valid())
     }
     pub fn hit_test(&self, point: Point) -> Option<AccessibilityKey> {
         let (id, mount, part) = self
+            .inner
             .geometry
             .hit_test(tekes_ui_scene::Point::new(point.x as f32, point.y as f32))?;
         let key = *self
+            .inner
             .identities
             .iter()
             .find(|(_, v)| **v == (id, part))
             .map(|(k, _)| k)?;
-        (self.geometry.identity(id, part) == Some(mount) && !self.structural_only.contains(&key))
-            .then_some(key)
+        (self.inner.geometry.identity(id, part) == Some(mount)
+            && !self.inner.structural_only.contains(&key))
+        .then_some(key)
     }
     pub fn contains(&self, key: AccessibilityKey, point: Point) -> bool {
         self.hit_test(point) == Some(key)
@@ -716,15 +736,15 @@ impl ContentAccessibilitySnapshot {
         key: AccessibilityKey,
         range: std::ops::Range<usize>,
     ) -> Option<Rect> {
-        let (id, part) = *self.identities.get(&key)?;
-        let rect = self.text_layouts.get(&key)?.frame_for_range(range)?;
+        let (id, part) = *self.inner.identities.get(&key)?;
+        let rect = self.inner.text_layouts.get(&key)?.frame_for_range(range)?;
         let r = tekes_ui_scene::Rect::new(
             rect.origin.x as f32,
             rect.origin.y as f32,
             rect.size.width as f32,
             rect.size.height as f32,
         );
-        let b = self.geometry.bounds(id, part, r).ok()??;
+        let b = self.inner.geometry.bounds(id, part, r).ok()??;
         Some(Rect {
             origin: Point {
                 x: b.min_x() as f64,

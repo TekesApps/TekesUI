@@ -68,6 +68,7 @@ fn selection(r: &ContentActionRecord) -> &MenuSelection {
         | ContentActionPayload::TreeIntent(_)
         | ContentActionPayload::TableIntent(_)
         | ContentActionPayload::ListIntent(_)
+        | ContentActionPayload::ListRowAction(_)
         | ContentActionPayload::ComboBoxSelection(_)
         | ContentActionPayload::CheckboxState(_)
         | ContentActionPayload::RadioSelection(_)

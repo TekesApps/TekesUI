@@ -246,6 +246,14 @@ pub(crate) const ALL: &[Glyph] = &[
         svg: include_str!("../assets/tekes-back.svg"),
     },
     Glyph {
+        name: "tekes-bell",
+        svg: include_str!("../assets/tekes-bell.svg"),
+    },
+    Glyph {
+        name: "tekes-brain",
+        svg: include_str!("../assets/tekes-brain.svg"),
+    },
+    Glyph {
         name: "tekes-branch",
         svg: include_str!("../assets/tekes-branch.svg"),
     },
@@ -568,6 +576,10 @@ pub(crate) const ALL: &[Glyph] = &[
     Glyph {
         name: "tekes-logout",
         svg: include_str!("../assets/tekes-logout.svg"),
+    },
+    Glyph {
+        name: "tekes-mail",
+        svg: include_str!("../assets/tekes-mail.svg"),
     },
     Glyph {
         name: "tekes-mcp",

@@ -55,9 +55,9 @@
     "design/brand/wheat.json": "a998867d0ea6926465d7f82a3e0e03239ac358b93a76e5edadc51a8ad672b11a",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-blue.json": "e89eb95c16e4e2c964588b2a7eab7e24364e183b493cf3859f7bc7da7ab230bd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-clay.json": "c5a2160d582d90e0488810e66a6b7185c6bb3ff84876eed468c84a1d7e85ca52",
-    "design/source/base.tokens.json": "dd9dfb510523877f88acf0d52a51695751beea3c8f35518bdc93667fd7fdc880",
+    "design/source/base.tokens.json": "fe72780e7694a4c5c08e04a5690181f812c5829ae41f9a048fac30b0335544f8",
     "design/source/contrast-pairs.json": "bc993aa85becd40078092dd688f1376cd68611009ba4a4d1a14ee86287e6aa44",
-    "design/source/token-metadata.json": "506c9daadb4a83a2a1f4d11c188a491142c0799f2d7db14c6d0bdd66928ed2e3",
+    "design/source/token-metadata.json": "92f7a0ff7220568188da4765ee4160e4d81ce333d62eb5e5930730145dd6b9ae",
     "design/source/tokens.schema.json": "629e8e76a0a7c1cfddae735c6af6806e846eb32026009a9c20e902b207346429",
     "scripts/generate-gallery-brands.py": "385a927e2e7eb0c90ce81b2ddc70480e76ed790d700b2d61139faf344d2d3aac",
     "scripts/tekesui_design/__init__.py": "d4f549768dce0cad51bdf939603ebf822990d35846044c6a65eb06fa1d626713",
@@ -390,9 +390,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -1190,9 +1190,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -1205,9 +1205,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -1220,9 +1220,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -1235,9 +1235,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -1250,9 +1250,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -1265,9 +1265,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -1821,9 +1821,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -2621,9 +2621,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -2636,9 +2636,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -2651,9 +2651,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -2666,9 +2666,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -2681,9 +2681,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -2696,9 +2696,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -3252,9 +3252,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -4052,9 +4052,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -4067,9 +4067,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -4082,9 +4082,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -4097,9 +4097,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -4112,9 +4112,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -4127,9 +4127,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -4683,9 +4683,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -5483,9 +5483,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -5498,9 +5498,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -5513,9 +5513,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -5528,9 +5528,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -5543,9 +5543,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -5558,9 +5558,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -6114,9 +6114,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -6914,9 +6914,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -6929,9 +6929,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -6944,9 +6944,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -6959,9 +6959,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -6974,9 +6974,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -6989,9 +6989,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -7545,9 +7545,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -8345,9 +8345,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -8360,9 +8360,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -8375,9 +8375,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -8390,9 +8390,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -8405,9 +8405,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -8420,9 +8420,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -8976,9 +8976,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -9776,9 +9776,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -9791,9 +9791,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -9806,9 +9806,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -9821,9 +9821,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -9836,9 +9836,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -9851,9 +9851,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -10409,9 +10409,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -11209,9 +11209,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -11224,9 +11224,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -11239,9 +11239,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -11254,9 +11254,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -11269,9 +11269,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -11284,9 +11284,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -11842,9 +11842,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -12642,9 +12642,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -12657,9 +12657,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -12672,9 +12672,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -12687,9 +12687,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -12702,9 +12702,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -12717,9 +12717,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -13275,9 +13275,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -14075,9 +14075,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -14090,9 +14090,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -14105,9 +14105,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -14120,9 +14120,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -14135,9 +14135,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -14150,9 +14150,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -14708,9 +14708,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -15508,9 +15508,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -15523,9 +15523,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -15538,9 +15538,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -15553,9 +15553,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -15568,9 +15568,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -15583,9 +15583,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -16141,9 +16141,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -16941,9 +16941,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -16956,9 +16956,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -16971,9 +16971,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -16986,9 +16986,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -17001,9 +17001,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -17016,9 +17016,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },
@@ -17574,9 +17574,9 @@
             "name": "p-status-failed",
             "usage": "基础色值；仅语义层引用。",
             "value": {
-              "dark": "#C88A88",
+              "dark": "#EE7A80",
               "dark-ic": "#FFD0D4",
-              "light": "#8C4F4D",
+              "light": "#9E2E39",
               "light-ic": "#7D1421"
             }
           },
@@ -18374,9 +18374,9 @@
             "name": "p-destructive-subtle-hover",
             "usage": "内联危险操作悬停浅红底色。",
             "value": {
-              "dark": "#2A2A2A",
+              "dark": "#311E20",
               "dark-ic": "#422428",
-              "light": "#F5F5F5",
+              "light": "#FDF2F3",
               "light-ic": "#F6D9DC"
             }
           },
@@ -18389,9 +18389,9 @@
             "name": "p-destructive-subtle-pressed",
             "usage": "内联危险操作按压浅红底色。",
             "value": {
-              "dark": "#313131",
+              "dark": "#3E2225",
               "dark-ic": "#502B30",
-              "light": "#ECECEC",
+              "light": "#F8E2E5",
               "light-ic": "#F3CBCF"
             }
           },
@@ -18404,9 +18404,9 @@
             "name": "p-destructive-subtle-border",
             "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
             "value": {
-              "dark": "#6E4B4A",
+              "dark": "#963B43",
               "dark-ic": "#FFD0D4",
-              "light": "#C4A3A2",
+              "light": "#DF9BA2",
               "light-ic": "#7D1421"
             }
           },
@@ -18419,9 +18419,9 @@
             "name": "p-destructive-solid-ground",
             "usage": "不可逆确认对话框实心危险按钮底色。",
             "value": {
-              "dark": "#945452",
+              "dark": "#C62533",
               "dark-ic": "#FF8086",
-              "light": "#8C4F4D",
+              "light": "#C4202F",
               "light-ic": "#8F1522"
             }
           },
@@ -18434,9 +18434,9 @@
             "name": "p-destructive-solid-hover",
             "usage": "不可逆确认对话框实心危险按钮悬停底色。",
             "value": {
-              "dark": "#A15E5C",
+              "dark": "#D9303E",
               "dark-ic": "#FF999E",
-              "light": "#7D4442",
+              "light": "#AD1A27",
               "light-ic": "#7A101B"
             }
           },
@@ -18449,9 +18449,9 @@
             "name": "p-destructive-solid-pressed",
             "usage": "不可逆确认对话框实心危险按钮按压底色。",
             "value": {
-              "dark": "#854947",
+              "dark": "#A61C28",
               "dark-ic": "#F06E75",
-              "light": "#6E3A38",
+              "light": "#931420",
               "light-ic": "#660B15"
             }
           },

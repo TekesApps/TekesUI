@@ -136,6 +136,8 @@ pub(crate) struct ViewIvars {
     link: RefCell<Option<Retained<CADisplayLink>>>,
     metal_link: RefCell<Option<Retained<CAMetalDisplayLink>>>,
     metal_start_pending: Cell<bool>,
+    last_animation_end: Cell<f64>,
+    yield_next_animation_tick: Cell<bool>,
     live_resizing: Cell<bool>,
     vibrant: Cell<bool>,
     pub(crate) scrolling_active: Cell<bool>,
@@ -493,6 +495,10 @@ define_class!(
                 if shared.is_inactive_surface() || !shared.ready.get() {
                     return;
                 }
+                if shared.animating.get() && !self.ivars().live_resizing.get() {
+                    shared.redraw_pending.set(false);
+                    return;
+                }
                 shared.redraw_pending.set(false);
                 shared.dispatch(Event::Redraw);
             });
@@ -581,6 +587,15 @@ define_class!(
                 if shared.is_inactive_surface() || !shared.ready.get() || !shared.animating.get() {
                     return;
                 }
+                let duration = link.duration();
+                if should_yield_display_link(
+                    self.ivars().yield_next_animation_tick.replace(false),
+                    self.ivars().last_animation_end.get(),
+                    callback_time,
+                    duration,
+                ) {
+                    return;
+                }
                 self.flush_pending_mouse_move();
                 shared
                     .animation_frames
@@ -589,9 +604,14 @@ define_class!(
                     link.timestamp(),
                     link.targetTimestamp(),
                     callback_time,
-                    link.duration(),
+                    duration,
                 );
                 shared.dispatch(Event::AnimationFrame(frame));
+                let finished_time = CACurrentMediaTime();
+                self.ivars().last_animation_end.set(finished_time);
+                if animation_frame_overran(callback_time, finished_time, duration) {
+                    self.ivars().yield_next_animation_tick.set(true);
+                }
             });
         }
 
@@ -1289,7 +1309,9 @@ impl TekesView {
         let Some(shared) = self.shared() else {
             return;
         };
-        let nodes = shared.accessibility_nodes.borrow().clone();
+        let diag = crate::shared::draw_diagnostic_enabled();
+        let t0 = diag.then(std::time::Instant::now);
+        let nodes = shared.accessibility_nodes.borrow();
         let diff = compute_accessibility_diff(&nodes, previous);
         let mut elements = shared.accessibility_elements.borrow_mut();
         elements.retain(|key, _| diff.current_keys.contains(key));
@@ -1298,7 +1320,10 @@ impl TekesView {
                 crate::accessibility::NativeAccessibilityElement::new(shared.mtm, &shared, node.key)
             });
         }
+        let elements_count = elements.len();
         drop(elements);
+        drop(nodes);
+        let t_diff = diag.then(std::time::Instant::now);
         // Editing changes are not structural layout changes. Announce the real
         // owner so assistive clients can query its updated value and selection.
         unsafe {
@@ -1327,8 +1352,8 @@ impl TekesView {
                     objc2_app_kit::NSAccessibilityFocusedUIElementChangedNotification,
                 );
             }
-            for key in diff.value_changed {
-                let element = shared.accessibility_elements.borrow().get(&key).cloned();
+            for key in &diff.value_changed {
+                let element = shared.accessibility_elements.borrow().get(key).cloned();
                 if let Some(element) = element {
                     objc2_app_kit::NSAccessibilityPostNotification(
                         &element,
@@ -1336,8 +1361,8 @@ impl TekesView {
                     );
                 }
             }
-            for key in diff.selection_changed {
-                let element = shared.accessibility_elements.borrow().get(&key).cloned();
+            for key in &diff.selection_changed {
+                let element = shared.accessibility_elements.borrow().get(key).cloned();
                 if let Some(element) = element {
                     objc2_app_kit::NSAccessibilityPostNotification(
                         &element,
@@ -1345,6 +1370,18 @@ impl TekesView {
                     );
                 }
             }
+        }
+        if let (Some(a), Some(b)) = (t0, t_diff) {
+            let c = std::time::Instant::now();
+            let mut timing = shared.ax_publish_timing.get();
+            timing.view_diff_ns = b.duration_since(a).as_nanos() as u64;
+            timing.notify_ns = c.duration_since(b).as_nanos() as u64;
+            timing.elements_count = elements_count;
+            timing.structural = diff.structural;
+            timing.focus_changed = diff.focus_changed;
+            timing.value_changed_count = diff.value_changed.len();
+            timing.selection_changed_count = diff.selection_changed.len();
+            shared.ax_publish_timing.set(timing);
         }
     }
 
@@ -1474,6 +1511,8 @@ impl TekesView {
             link: RefCell::new(None),
             metal_link: RefCell::new(None),
             metal_start_pending: Cell::new(false),
+            last_animation_end: Cell::new(0.0),
+            yield_next_animation_tick: Cell::new(false),
             live_resizing: Cell::new(false),
             vibrant: Cell::new(false),
             scrolling_active: Cell::new(false),
@@ -1522,6 +1561,8 @@ impl TekesView {
         }
         let existing = self.ivars().link.borrow().clone();
         if !run {
+            self.ivars().yield_next_animation_tick.set(false);
+            self.ivars().last_animation_end.set(0.0);
             if let Some(link) = existing {
                 link.setPaused(true);
             }
@@ -1950,6 +1991,30 @@ fn resize_cursor(horizontal: bool) -> Retained<objc2_app_kit::NSCursor> {
     }
 }
 
+fn should_yield_display_link(
+    yield_flag: bool,
+    last_end: f64,
+    callback_time: f64,
+    duration: f64,
+) -> bool {
+    if yield_flag {
+        return true;
+    }
+    let min_idle_gap = if duration.is_finite() && duration > 0.0 {
+        (duration * 0.15).clamp(0.001, 0.004)
+    } else {
+        0.002
+    };
+    last_end > 0.0 && callback_time >= last_end && (callback_time - last_end) < min_idle_gap
+}
+
+fn animation_frame_overran(callback_time: f64, finished_time: f64, duration: f64) -> bool {
+    duration.is_finite()
+        && duration > 0.0
+        && finished_time > callback_time
+        && (finished_time - callback_time) >= duration * 0.75
+}
+
 pub(crate) fn hit_test_cursor_icon(
     regions: &[crate::CursorRegion],
     point: Point,
@@ -2234,5 +2299,28 @@ mod tests {
             hit_test_cursor_icon(&regions, Point { x: 400.0, y: 400.0 }),
             None
         );
+    }
+
+    #[test]
+    fn display_link_yield_breaks_overrun_and_preserves_healthy_cadence() {
+        use super::{animation_frame_overran, should_yield_display_link};
+        // 120Hz healthy: 3ms work, 5.3ms gap -> no overrun, no yield.
+        let d120 = 1.0 / 120.0;
+        assert!(!animation_frame_overran(10.0, 10.003, d120));
+        assert!(!should_yield_display_link(false, 10.003, 10.0083, d120));
+
+        // 30Hz healthy: 4ms work, 29.3ms gap -> no overrun, no yield.
+        let d30 = 1.0 / 30.0;
+        assert!(!animation_frame_overran(10.0, 10.004, d30));
+        assert!(!should_yield_display_link(false, 10.004, 10.0333, d30));
+
+        // 30Hz FIFO-blocked: 31ms work (>= 75% of 33.3ms) -> overrun forces next tick to yield.
+        assert!(animation_frame_overran(10.0, 10.031, d30));
+        assert!(should_yield_display_link(true, 10.031, 10.066, d30));
+
+        // Back-to-back tick with only 0.15ms idle gap yields even without overrun flag.
+        assert!(should_yield_display_link(false, 10.031, 10.03115, d30));
+        // After yielding once and giving the run loop room, normal ticks resume.
+        assert!(!should_yield_display_link(false, 10.031, 10.066, d30));
     }
 }

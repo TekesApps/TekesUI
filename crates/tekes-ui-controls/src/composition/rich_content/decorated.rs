@@ -707,11 +707,35 @@ pub(super) fn shape(
         Decoration::List { marker_bytes, .. } => {
             let mut split = value.to_owned();
             split.replace_range(marker_bytes..marker_bytes + 1, "\n");
-            let natural = shape_text(host, &split, None);
-            let Some(marker) = natural.lines.first() else {
-                return natural;
+            let marker_width_only = available.and_then(|_| {
+                if value.as_bytes().get(marker_bytes) != Some(&b' ') {
+                    return None;
+                }
+                let marker_str = value.get(..marker_bytes).filter(|s| !s.is_empty())?;
+                let marker_utf16 = marker_str.encode_utf16().count();
+                let no_overlap = block.extras.inline.iter().all(|r| r.start >= marker_utf16)
+                    && block
+                        .extras
+                        .inline_styles
+                        .iter()
+                        .all(|s| s.range.start >= marker_utf16);
+                no_overlap.then(|| {
+                    ctx.shape(host, marker_str, &[], &[], None)
+                        .lines
+                        .first()
+                        .map(|l| l.width_trimmed)
+                })?
+            });
+            let (natural, marker_width) = if let Some(w) = marker_width_only {
+                (None, w)
+            } else {
+                let natural = shape_text(host, &split, None);
+                let Some(marker) = natural.lines.first() else {
+                    return natural;
+                };
+                let w = marker.width_trimmed;
+                (Some(natural), w)
             };
-            let marker_width = marker.width_trimmed;
             let column = f64::from(d.list_marker_column_width * scale).max(marker_width);
             let offset = column + f64::from(d.list_marker_gap * scale);
             let mut p = if let Some(w) = available {
@@ -721,7 +745,7 @@ pub(super) fn shape(
                 }
                 shape_text(host, &split, Some(body_width as f32))
             } else {
-                natural
+                natural.expect("natural paragraph computed when available is None")
             };
             let paragraph = Rc::make_mut(&mut p);
             if paragraph.lines.len() < 2 {
@@ -1957,126 +1981,156 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
+    struct RealCoreTextHost {
+        shaper: tekes_ui_text::coretext::CoreTextShaper,
+        unbounded: Vec<String>,
+    }
+
+    #[cfg(target_os = "macos")]
+    impl RealCoreTextHost {
+        fn new() -> Self {
+            use tekes_ui_text::coretext::{CoreTextFonts, CoreTextShaper};
+            Self {
+                shaper: CoreTextShaper::new(CoreTextFonts::new()),
+                unbounded: Vec::new(),
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    impl ButtonTextRenderer for RealCoreTextHost {
+        fn text_surface_host(&mut self) -> Option<&mut dyn TextSurfaceHost> {
+            Some(self)
+        }
+        fn measure(&mut self, s: &str, r: proposal::TextRole, w: f32) -> Size {
+            let p = self.shape_surface(s, r, Some(w));
+            Size::new(p.width as f32, p.height as f32)
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: proposal::TextRole,
+            _: Rect,
+            _: ButtonTextAlign,
+            _: Rgba,
+        ) {
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    impl TextSurfaceHost for RealCoreTextHost {
+        fn shape_surface(
+            &mut self,
+            text: &str,
+            role: proposal::TextRole,
+            width: Option<f32>,
+        ) -> Rc<Paragraph> {
+            use tekes_ui_text::{ShapeOptions, Shaper};
+            if width.is_none() {
+                self.unbounded.push(text.to_owned());
+            }
+            let m = role.style();
+            let style = TextStyle::system(m.size).with_weight(m.weight);
+            Rc::new(
+                self.shaper
+                    .shape(
+                        text,
+                        &style,
+                        &ShapeOptions {
+                            width: width.map(f64::from),
+                            line_spacing: 0.0,
+                        },
+                    )
+                    .with_min_line_height(f64::from(m.line_height), 0.0),
+            )
+        }
+        fn shape_styled_surface(
+            &mut self,
+            text: &str,
+            style: &TextStyle,
+            minimum_line_height: f32,
+            width: Option<f32>,
+        ) -> Option<Rc<Paragraph>> {
+            use tekes_ui_text::{ShapeOptions, Shaper};
+            if width.is_none() {
+                self.unbounded.push(text.to_owned());
+            }
+            Some(Rc::new(
+                self.shaper
+                    .shape(
+                        text,
+                        style,
+                        &ShapeOptions {
+                            width: width.map(f64::from),
+                            line_spacing: 0.0,
+                        },
+                    )
+                    .with_min_line_height(f64::from(minimum_line_height), 0.0),
+            ))
+        }
+        fn shape_styled_runs(
+            &mut self,
+            text: &str,
+            style: &TextStyle,
+            alternate: &TextStyle,
+            spans: &[Range<usize>],
+            minimum_line_height: f32,
+            width: Option<f32>,
+        ) -> Option<Rc<Paragraph>> {
+            use tekes_ui_text::ShapeOptions;
+            if width.is_none() {
+                self.unbounded.push(text.to_owned());
+            }
+            let p = self.shaper.shape_with_inline_font(
+                text,
+                style,
+                alternate,
+                spans,
+                &ShapeOptions {
+                    width: width.map(f64::from),
+                    line_spacing: 0.0,
+                },
+            )?;
+            Some(Rc::new(
+                p.with_min_line_height(f64::from(minimum_line_height), 0.0),
+            ))
+        }
+        fn shape_styled_span_runs(
+            &mut self,
+            text: &str,
+            style: &TextStyle,
+            spans: &[(Range<usize>, TextStyle)],
+            minimum_line_height: f32,
+            width: Option<f32>,
+        ) -> Option<Rc<Paragraph>> {
+            use tekes_ui_text::ShapeOptions;
+            if width.is_none() {
+                self.unbounded.push(text.to_owned());
+            }
+            let p = self.shaper.shape_with_styled_spans(
+                text,
+                style,
+                spans,
+                &ShapeOptions {
+                    width: width.map(f64::from),
+                    line_spacing: 0.0,
+                },
+            )?;
+            Some(Rc::new(
+                p.with_min_line_height(f64::from(minimum_line_height), 0.0),
+            ))
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    impl TextSurfaceTextRenderer for RealCoreTextHost {
+        fn push_visible(&mut self, _: &mut Scene, _: &Paragraph, _: Point, _: Rgba, _: Rect) {}
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn coretext_multiline_markdown_list_selection_is_tight_and_never_fills_viewport() {
-        use tekes_ui_text::{
-            ShapeOptions, Shaper,
-            coretext::{CoreTextFonts, CoreTextShaper},
-        };
-
-        struct RealCoreTextHost {
-            shaper: CoreTextShaper,
-        }
-        impl ButtonTextRenderer for RealCoreTextHost {
-            fn text_surface_host(&mut self) -> Option<&mut dyn TextSurfaceHost> {
-                Some(self)
-            }
-            fn measure(&mut self, s: &str, r: proposal::TextRole, w: f32) -> Size {
-                let p = self.shape_surface(s, r, Some(w));
-                Size::new(p.width as f32, p.height as f32)
-            }
-            fn draw(
-                &mut self,
-                _: &mut Scene,
-                _: &str,
-                _: proposal::TextRole,
-                _: Rect,
-                _: ButtonTextAlign,
-                _: Rgba,
-            ) {
-            }
-        }
-        impl TextSurfaceHost for RealCoreTextHost {
-            fn shape_surface(
-                &mut self,
-                text: &str,
-                role: proposal::TextRole,
-                width: Option<f32>,
-            ) -> Rc<Paragraph> {
-                let m = role.style();
-                let style = TextStyle::system(m.size).with_weight(m.weight);
-                Rc::new(
-                    self.shaper
-                        .shape(
-                            text,
-                            &style,
-                            &ShapeOptions {
-                                width: width.map(f64::from),
-                                line_spacing: 0.0,
-                            },
-                        )
-                        .with_min_line_height(f64::from(m.line_height), 0.0),
-                )
-            }
-            fn shape_styled_surface(
-                &mut self,
-                text: &str,
-                style: &TextStyle,
-                minimum_line_height: f32,
-                width: Option<f32>,
-            ) -> Option<Rc<Paragraph>> {
-                Some(Rc::new(
-                    self.shaper
-                        .shape(
-                            text,
-                            style,
-                            &ShapeOptions {
-                                width: width.map(f64::from),
-                                line_spacing: 0.0,
-                            },
-                        )
-                        .with_min_line_height(f64::from(minimum_line_height), 0.0),
-                ))
-            }
-            fn shape_styled_runs(
-                &mut self,
-                text: &str,
-                style: &TextStyle,
-                alternate: &TextStyle,
-                spans: &[Range<usize>],
-                minimum_line_height: f32,
-                width: Option<f32>,
-            ) -> Option<Rc<Paragraph>> {
-                let p = self.shaper.shape_with_inline_font(
-                    text,
-                    style,
-                    alternate,
-                    spans,
-                    &ShapeOptions {
-                        width: width.map(f64::from),
-                        line_spacing: 0.0,
-                    },
-                )?;
-                Some(Rc::new(
-                    p.with_min_line_height(f64::from(minimum_line_height), 0.0),
-                ))
-            }
-            fn shape_styled_span_runs(
-                &mut self,
-                text: &str,
-                style: &TextStyle,
-                spans: &[(Range<usize>, TextStyle)],
-                minimum_line_height: f32,
-                width: Option<f32>,
-            ) -> Option<Rc<Paragraph>> {
-                let p = self.shaper.shape_with_styled_spans(
-                    text,
-                    style,
-                    spans,
-                    &ShapeOptions {
-                        width: width.map(f64::from),
-                        line_spacing: 0.0,
-                    },
-                )?;
-                Some(Rc::new(
-                    p.with_min_line_height(f64::from(minimum_line_height), 0.0),
-                ))
-            }
-        }
-        impl TextSurfaceTextRenderer for RealCoreTextHost {
-            fn push_visible(&mut self, _: &mut Scene, _: &Paragraph, _: Point, _: Rgba, _: Rect) {}
-        }
-
         set_markdown_profile_with_decorations(
             MarkdownProfile::default(),
             MarkdownDecorations::default(),
@@ -2087,9 +2141,7 @@ mod tests {
         let mut reader = RichContent::new("real-ct-list-sel", 1, doc)
             .unwrap()
             .with_markdown_preferences();
-        let mut host = RealCoreTextHost {
-            shaper: CoreTextShaper::new(CoreTextFonts::new()),
-        };
+        let mut host = RealCoreTextHost::new();
         let frame = Rect::new(0.0, 0.0, 770.0, 240.0);
         reader.arrange(&mut host, frame, frame);
         let surface = reader.text_surface().unwrap();
@@ -2104,5 +2156,142 @@ mod tests {
             "multiline RichContent list selection must stay tight instead of filling 770pt: {rects:?}"
         );
         set_markdown_style(MarkdownStyle::default());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn list_marker_only_measurement_matches_full_unbounded_coretext_layout() {
+        let profile = MarkdownProfile::default();
+        let decorations = MarkdownDecorations::default();
+        let cases = [
+            ("- short item", 360.0_f32),
+            (
+                "- **bold** and *italic* item with enough words to wrap across multiple lines",
+                200.0,
+            ),
+            (
+                "1. ordered item using `inline_code()` and wrapping across two or more lines",
+                220.0,
+            ),
+            (
+                "87. **秋月城跡**：中文列表包含 `代码片段` 与 **加粗文本** 以及换行验证",
+                210.0,
+            ),
+            ("12345. narrow fallback check", 16.0),
+        ];
+        for (markdown, width) in cases {
+            let doc = RichDocument::from_styled_markdown(markdown);
+            let block = &doc.blocks()[0];
+            let spec = ShapedBlockSpec {
+                display: block.display(),
+                role: block.role(),
+                kind: block.kind(),
+                gap_after: false,
+                extras: BlockExtras {
+                    decoration: block.decoration.clone(),
+                    inline: block.inline_code.clone(),
+                    inline_styles: block.inline_styles.clone(),
+                    image: None,
+                },
+            };
+            let Decoration::List { marker_bytes, .. } = spec.extras.decoration else {
+                panic!("expected list decoration for {markdown:?}");
+            };
+            let value = doc.text();
+            let mut host = RealCoreTextHost::new();
+            let actual = shape(
+                &mut host,
+                value,
+                &spec,
+                Some(width),
+                &profile,
+                Some(&decorations),
+                None,
+            );
+            let mut ref_host = RealCoreTextHost::new();
+            let face = profile.block(spec.kind);
+            let base = font(face, 1.0);
+            let code_font = font(&profile.code, 1.0);
+            let ctx = InlineShapeContext {
+                base: &base,
+                code_font: &code_font,
+                role: spec.role,
+                height: base.size * face.line_height_multiple,
+                decorations: Some(&decorations),
+                scale: 1.0,
+            };
+            let mut split = value.to_owned();
+            split.replace_range(marker_bytes..marker_bytes + 1, "\n");
+            let full_nat = ctx.shape(
+                &mut ref_host,
+                &split,
+                &spec.extras.inline,
+                &spec.extras.inline_styles,
+                None,
+            );
+            let mw = full_nat.lines.first().unwrap().width_trimmed;
+            let column = f64::from(decorations.list_marker_column_width).max(mw);
+            let offset = column + f64::from(decorations.list_marker_gap);
+            let body_w = (f64::from(width) - offset).max(1.0);
+            let expected = if body_w < mw {
+                ctx.shape(
+                    &mut ref_host,
+                    value,
+                    &spec.extras.inline,
+                    &spec.extras.inline_styles,
+                    Some(width),
+                )
+            } else {
+                let mut p = ctx.shape(
+                    &mut ref_host,
+                    &split,
+                    &spec.extras.inline,
+                    &spec.extras.inline_styles,
+                    Some(body_w as f32),
+                );
+                let inner = Rc::make_mut(&mut p);
+                if inner.lines.len() < 2 {
+                    ctx.shape(
+                        &mut ref_host,
+                        value,
+                        &spec.extras.inline,
+                        &spec.extras.inline_styles,
+                        Some(width),
+                    )
+                } else {
+                    translate(&mut inner.lines[0], column - mw);
+                    for line in &mut inner.lines[1..] {
+                        translate(line, offset);
+                    }
+                    let first_body = inner.lines.remove(1);
+                    join(&mut inner.lines[0], first_body);
+                    let mut y = 0.0;
+                    for line in &mut inner.lines {
+                        line.baseline_y += y - line.top;
+                        line.top = y;
+                        y += line.height;
+                    }
+                    p
+                }
+            };
+            assert_eq!(host.unbounded, vec![value[..marker_bytes].to_owned()]);
+            assert_eq!(actual.lines.len(), expected.lines.len(), "{markdown:?}");
+            assert!((actual.height - expected.height).abs() < 1e-6);
+            assert!((actual.width - expected.width).abs() < 1e-6);
+            for (a, e) in actual.lines.iter().zip(expected.lines.iter()) {
+                assert_eq!((&a.utf16, &a.bytes), (&e.utf16, &e.bytes));
+                assert!((a.top - e.top).abs() < 1e-6);
+                assert!((a.height - e.height).abs() < 1e-6);
+                assert!((a.baseline_y - e.baseline_y).abs() < 1e-6);
+                assert!((a.width - e.width).abs() < 1e-6);
+                assert!((a.width_trimmed - e.width_trimmed).abs() < 1e-6);
+                assert_eq!(a.carets.len(), e.carets.len());
+                assert_eq!(a.graphemes.len(), e.graphemes.len());
+                for ((ai, ax), (ei, ex)) in a.carets.iter().zip(e.carets.iter()) {
+                    assert_eq!(ai, ei);
+                    assert!((ax - ex).abs() < 1e-6);
+                }
+            }
+        }
     }
 }

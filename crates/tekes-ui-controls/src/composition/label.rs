@@ -1,10 +1,175 @@
 //! Per-node readonly label service adapter. No interaction or semantics ownership.
 use super::*;
+use std::borrow::Cow;
 use std::rc::Rc;
+use std::time::Duration;
 use tekes_ui_text::{
     LabelForeground, LabelLayout, LabelOptions, LabelOverflow, LabelSourceVersion, SemanticLabel,
     SemanticLabelError, TypographyOptions,
 };
+
+/// Timing specification for hover-driven ping-pong marquee on truncated single-line list titles.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverflowMarqueeSpec {
+    pub start_delay_secs: f32,
+    pub speed_pt_per_sec: f32,
+    pub end_pause_secs: f32,
+    pub start_pause_secs: f32,
+    pub tail_padding_pt: f32,
+}
+
+impl Default for OverflowMarqueeSpec {
+    fn default() -> Self {
+        Self {
+            start_delay_secs: 0.70,
+            speed_pt_per_sec: 32.0,
+            end_pause_secs: 1.00,
+            start_pause_secs: 1.00,
+            tail_padding_pt: 2.0,
+        }
+    }
+}
+
+/// Current phase of a single-line overflow marquee cycle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarqueePhase {
+    Idle,
+    Delay,
+    Forward,
+    EndPause,
+    Returning,
+    StartPause,
+}
+
+impl MarqueePhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Idle => "Idle",
+            Self::Delay => "Delay",
+            Self::Forward => "Forward",
+            Self::EndPause => "EndPause",
+            Self::Returning => "Returning",
+            Self::StartPause => "StartPause",
+        }
+    }
+}
+
+/// Read-only snapshot of a single-line label's marquee state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SingleLineMarqueeSnapshot {
+    pub offset_pt: f32,
+    pub travel_pt: f32,
+    pub truncated: bool,
+    pub phase: MarqueePhase,
+}
+
+/// Pure deterministic ping-pong marquee timeline sampler.
+pub fn sample_marquee(
+    elapsed_secs: f32,
+    travel_pt: f32,
+    spec: OverflowMarqueeSpec,
+) -> (f32, MarqueePhase) {
+    if !travel_pt.is_finite() || travel_pt <= 0.5 || !elapsed_secs.is_finite() || elapsed_secs < 0.0
+    {
+        return (0.0, MarqueePhase::Idle);
+    }
+    let delay = spec.start_delay_secs.max(0.0);
+    if elapsed_secs < delay {
+        return (0.0, MarqueePhase::Delay);
+    }
+    let speed = spec.speed_pt_per_sec.max(1.0);
+    let move_secs = travel_pt / speed;
+    let end_pause = spec.end_pause_secs.max(0.0);
+    let start_pause = spec.start_pause_secs.max(0.0);
+    let cycle = move_secs + end_pause + move_secs + start_pause;
+    if cycle <= 0.0 {
+        return (0.0, MarqueePhase::Idle);
+    }
+    let t = (elapsed_secs - delay) % cycle;
+    if t < move_secs {
+        ((t * speed).clamp(0.0, travel_pt), MarqueePhase::Forward)
+    } else if t < move_secs + end_pause {
+        (travel_pt, MarqueePhase::EndPause)
+    } else if t < move_secs + end_pause + move_secs {
+        let back = t - move_secs - end_pause;
+        (
+            (travel_pt - back * speed).clamp(0.0, travel_pt),
+            MarqueePhase::Returning,
+        )
+    } else {
+        (0.0, MarqueePhase::StartPause)
+    }
+}
+
+/// Normalize hard line breaks into spaces for single-line display while leaving the source intact.
+fn normalize_single_line(text: &str) -> Cow<'_, str> {
+    if !text.contains(['\r', '\n', '\u{2028}', '\u{2029}']) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut prev_space = false;
+    while let Some(ch) = chars.next() {
+        let is_break = matches!(ch, '\r' | '\n' | '\u{2028}' | '\u{2029}');
+        if is_break {
+            if ch == '\r' && chars.peek() == Some(&'\n') {
+                let _ = chars.next();
+            }
+            if !prev_space && !out.is_empty() {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            out.push(ch);
+            prev_space = ch == ' ';
+        }
+    }
+    Cow::Owned(out)
+}
+
+#[derive(Debug)]
+struct MarqueeRuntime {
+    hover_marquee: Option<bool>,
+    spec: OverflowMarqueeSpec,
+    started_at: Option<Duration>,
+    last_offset: f32,
+    last_travel_pt: f32,
+    last_truncated: bool,
+    last_phase: MarqueePhase,
+    full_cached: Option<(String, proposal::TextRole, LabelMetricsKey, Rc<LabelLayout>)>,
+}
+
+impl Default for MarqueeRuntime {
+    fn default() -> Self {
+        Self {
+            hover_marquee: None,
+            spec: OverflowMarqueeSpec::default(),
+            started_at: None,
+            last_offset: 0.0,
+            last_travel_pt: 0.0,
+            last_truncated: false,
+            last_phase: MarqueePhase::Idle,
+            full_cached: None,
+        }
+    }
+}
+
+impl MarqueeRuntime {
+    fn reset_motion(&mut self) {
+        self.started_at = None;
+        self.last_offset = 0.0;
+        self.last_travel_pt = 0.0;
+        self.last_phase = MarqueePhase::Idle;
+    }
+    fn snapshot(&self) -> SingleLineMarqueeSnapshot {
+        SingleLineMarqueeSnapshot {
+            offset_pt: self.last_offset,
+            travel_pt: self.last_travel_pt,
+            truncated: self.last_truncated,
+            phase: self.last_phase,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct LabelMetricsKey {
@@ -27,7 +192,9 @@ pub(super) struct LabelState {
     )>,
     pub failed: bool,
     pub toolbar: bool,
+    pub graceful_fallback: bool,
     semantic: Option<SemanticLabel>,
+    marquee: MarqueeRuntime,
 }
 impl LabelState {
     pub fn new(options: LabelOptions) -> Self {
@@ -37,8 +204,32 @@ impl LabelState {
             cached: None,
             failed: false,
             toolbar: false,
+            graceful_fallback: false,
             semantic: None,
+            marquee: MarqueeRuntime::default(),
         }
+    }
+    pub fn set_hover_marquee(&mut self, enabled: Option<bool>) {
+        self.marquee.hover_marquee = enabled;
+        if enabled == Some(false) {
+            self.marquee.reset_motion();
+        }
+    }
+    pub fn reset_marquee(&mut self) {
+        self.marquee.reset_motion();
+    }
+    pub fn marquee_snapshot(&self) -> SingleLineMarqueeSnapshot {
+        self.marquee.snapshot()
+    }
+    pub fn is_truncated_marquee_candidate(&self) -> bool {
+        self.marquee.last_truncated
+            && self.options.max_lines == std::num::NonZeroUsize::new(1)
+            && self.options.overflow == LabelOverflow::TailEllipsis
+            && self.semantic.is_none()
+            && self.marquee.hover_marquee != Some(false)
+    }
+    pub fn set_graceful_fallback(&mut self, enabled: bool) {
+        self.graceful_fallback = enabled;
     }
     pub fn set_typography(&mut self, typography: TypographyOptions) {
         if self.typography != typography {
@@ -63,6 +254,8 @@ impl LabelState {
     pub fn reset(&mut self) {
         // A new measure pass may use a new host, font registry or type scale.
         self.cached = None;
+        self.marquee.full_cached = None;
+        self.marquee.reset_motion();
         self.failed = false;
     }
     pub fn clear_failure(&mut self) {
@@ -118,6 +311,9 @@ pub(super) struct LabelRenderer<'a> {
     clip: Rect,
     palette: Option<Palette>,
     surface: &'static str,
+    in_list_row: bool,
+    list_row_content_hovered: bool,
+    is_text_content: bool,
 }
 impl<'a> LabelRenderer<'a> {
     pub fn new(
@@ -131,11 +327,20 @@ impl<'a> LabelRenderer<'a> {
             clip,
             palette: None,
             surface: "canvas",
+            in_list_row: false,
+            list_row_content_hovered: false,
+            is_text_content: false,
         }
     }
     pub fn with_theme(mut self, theme: ContentTheme) -> Self {
         self.palette = Some(theme.palette);
         self.surface = theme.surface();
+        self.in_list_row = theme.in_list_row;
+        self.list_row_content_hovered = theme.list_row_content_hovered;
+        self
+    }
+    pub fn with_text_content(mut self, is_text_content: bool) -> Self {
+        self.is_text_content = is_text_content;
         self
     }
     pub(super) fn failed(&self) -> bool {
@@ -149,6 +354,48 @@ impl<'a> LabelRenderer<'a> {
             backing_scale: self.host.backing_scale().to_bits(),
             layout_direction: self.host.layout_direction(),
         })
+    }
+    fn single_line_source<'t>(&self, text: &'t str) -> Cow<'t, str> {
+        if self.state.options.max_lines == std::num::NonZeroUsize::new(1)
+            && self.state.semantic.is_none()
+        {
+            normalize_single_line(text)
+        } else {
+            Cow::Borrowed(text)
+        }
+    }
+    fn layout_full_single_line(
+        &mut self,
+        effective_text: &str,
+        role: proposal::TextRole,
+    ) -> Option<Rc<LabelLayout>> {
+        let metrics = self.metrics(role)?;
+        if let Some((src, cached_role, cached_metrics, layout)) = &self.state.marquee.full_cached
+            && src == effective_text
+            && *cached_role == role
+            && *cached_metrics == metrics
+        {
+            return Some(layout.clone());
+        }
+        let full_opts = LabelOptions::single_line(LabelOverflow::Clip);
+        let result = self.host.text_surface_host().and_then(|host| {
+            if self.state.typography == TypographyOptions::default() {
+                host.shape_label(effective_text, role, f32::INFINITY, full_opts)
+            } else {
+                host.shape_label_with_typography(
+                    effective_text,
+                    role,
+                    f32::INFINITY,
+                    full_opts,
+                    self.state.typography,
+                )
+            }
+        });
+        if let Some(layout) = &result {
+            self.state.marquee.full_cached =
+                Some((effective_text.to_owned(), role, metrics, layout.clone()));
+        }
+        result
     }
     fn layout(
         &mut self,
@@ -166,6 +413,8 @@ impl<'a> LabelRenderer<'a> {
             self.state.cached = None;
             return None;
         }
+        let effective = self.single_line_source(text);
+        let effective_str = effective.as_ref();
         let Some(metrics) = self.metrics(role) else {
             self.state.failed = true;
             self.state.cached = None;
@@ -174,7 +423,7 @@ impl<'a> LabelRenderer<'a> {
         let width_bits = width.to_bits();
         if let Some((source, cached_role, cached_width, cached_metrics, layout)) =
             &self.state.cached
-            && source == text
+            && source == effective_str
             && *cached_role == role
             && *cached_width == width_bits
             && *cached_metrics == metrics
@@ -190,10 +439,10 @@ impl<'a> LabelRenderer<'a> {
                         host.shape_semantic_label(label, role, width, self.state.options)
                     }
                     None if self.state.typography == TypographyOptions::default() => {
-                        host.shape_label(text, role, width, self.state.options)
+                        host.shape_label(effective_str, role, width, self.state.options)
                     }
                     None => host.shape_label_with_typography(
-                        text,
+                        effective_str,
                         role,
                         width,
                         self.state.options,
@@ -202,7 +451,16 @@ impl<'a> LabelRenderer<'a> {
                 });
         if let Some(layout) = &result {
             self.state.failed = false;
-            self.state.cached = Some((text.to_owned(), role, width_bits, metrics, layout.clone()));
+            self.state.cached = Some((
+                effective_str.to_owned(),
+                role,
+                width_bits,
+                metrics,
+                layout.clone(),
+            ));
+        } else if self.state.graceful_fallback {
+            self.state.failed = false;
+            self.state.cached = None;
         } else {
             self.state.failed = true;
             self.state.cached = None;
@@ -229,15 +487,19 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
             let size = self.host.measure(&source, role, f32::MAX);
             return Size::new(size.width.min(width), size.height);
         }
-        self.layout(text, role, width)
-            .map(|layout| {
-                // Reuse the existing label service's 1/64pt fit precision.
-                // Intrinsic f64 advances must not round downward into an f32
-                // constraint, wrap the final grapheme, and trigger ellipsis.
-                let measured_width = ((layout.width() * 64.).ceil() / 64.) as f32;
-                Size::new(measured_width.min(width), layout.height() as f32)
-            })
-            .unwrap_or_default()
+        if let Some(layout) = self.layout(text, role, width) {
+            // Reuse the existing label service's 1/64pt fit precision.
+            // Intrinsic f64 advances must not round downward into an f32
+            // constraint, wrap the final grapheme, and trigger ellipsis.
+            let measured_width = ((layout.width() * 64.).ceil() / 64.) as f32;
+            Size::new(measured_width.min(width), layout.height() as f32)
+        } else if self.state.graceful_fallback {
+            let source = text.replace(['\r', '\n'], " ");
+            let size = self.host.measure(&source, role, f32::MAX);
+            Size::new(size.width.min(width), size.height)
+        } else {
+            Size::default()
+        }
     }
     fn first_line_height(&mut self, text: &str, role: proposal::TextRole, width: f32) -> f32 {
         self.layout(text, role, width)
@@ -283,19 +545,101 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
             scene.pop_clip();
             return;
         }
-        // Use the final measurement object, rather than reshaping at the glyph
-        // width (which may be smaller than its original constraint).
+        // Use the final measurement object only when it matches this draw width
+        // (or fits without ellipsis inside it).
+        let effective = self.single_line_source(text);
+        let effective_str = effective.as_ref().to_owned();
         let metrics = self.metrics(role);
         let measured = metrics.and_then(|metrics| {
             self.state
                 .cached
                 .as_ref()
-                .filter(|(s, r, _, m, _)| s == text && *r == role && *m == metrics)
+                .filter(|(s, r, w, m, p)| {
+                    s == &effective_str
+                        && *r == role
+                        && *m == metrics
+                        && ((f32::from_bits(*w) - rect.size.width).abs() <= 0.5
+                            || (p.elided_utf16().is_empty()
+                                && (p.width() as f32) <= rect.size.width + 0.5))
+                })
                 .map(|(_, _, _, _, p)| p.clone())
         });
         let Some(layout) = measured.or_else(|| self.layout(text, role, rect.size.width)) else {
+            self.state.marquee.last_truncated = false;
+            self.state.marquee.reset_motion();
+            if self.state.graceful_fallback {
+                let source = normalize_single_line(text);
+                let size = self.host.measure(&source, role, f32::MAX);
+                let x = match align {
+                    ButtonTextAlign::Leading => rect.min_x(),
+                    ButtonTextAlign::Center => {
+                        rect.min_x() + (rect.size.width - size.width).max(0.) * 0.5
+                    }
+                };
+                scene.push_clip(self.clip.intersection(&rect).unwrap_or_default());
+                self.host.draw(
+                    scene,
+                    &source,
+                    role,
+                    Rect::new(x, rect.min_y(), size.width, rect.size.height),
+                    ButtonTextAlign::Leading,
+                    ink,
+                );
+                scene.pop_clip();
+            }
             return;
         };
+        let is_truncated = !layout.elided_utf16().is_empty();
+        self.state.marquee.last_truncated = is_truncated;
+        let marquee_policy_enabled = self.in_list_row
+            && self.is_text_content
+            && self.state.options.max_lines == std::num::NonZeroUsize::new(1)
+            && self.state.options.overflow == LabelOverflow::TailEllipsis
+            && self.state.semantic.is_none()
+            && match self.state.marquee.hover_marquee {
+                Some(enabled) => enabled,
+                None => role == proposal::TextRole::UiBody,
+            };
+        let reduced_motion = self.host.motion_context().is_some_and(|m| m.reduced_motion);
+        let can_marquee = marquee_policy_enabled
+            && is_truncated
+            && self.list_row_content_hovered
+            && self.host.animation_frames_allowed()
+            && !reduced_motion
+            && rect.size.width > 0.0;
+        if can_marquee && let Some(full) = self.layout_full_single_line(&effective_str, role) {
+            let spec = self.state.marquee.spec;
+            let travel = ((full.width() as f32) - rect.size.width + spec.tail_padding_pt).max(0.0);
+            if travel > 0.5
+                && let Some(motion) = self.host.motion_context()
+            {
+                let started = *self.state.marquee.started_at.get_or_insert(motion.now);
+                let elapsed = motion.now.saturating_sub(started).as_secs_f32();
+                let (offset, phase) = sample_marquee(elapsed, travel, spec);
+                self.state.marquee.last_offset = offset;
+                self.state.marquee.last_travel_pt = travel;
+                self.state.marquee.last_phase = phase;
+                self.host.request_animation_frame();
+                if offset > 0.01 {
+                    if let Some(host) = self.host.text_surface_host() {
+                        let title_clip = self.clip.intersection(&rect).unwrap_or_default();
+                        scene.push_clip(title_clip);
+                        let origin = Point::new(
+                            (rect.min_x() - offset).round(),
+                            (rect.min_y() + (rect.size.height - full.height() as f32) * 0.5)
+                                .round(),
+                        );
+                        host.push_visible(scene, full.paragraph(), origin, ink, title_clip);
+                        scene.pop_clip();
+                    }
+                    return;
+                }
+            } else {
+                self.state.marquee.reset_motion();
+            }
+        } else {
+            self.state.marquee.reset_motion();
+        }
         let x = match align {
             ButtonTextAlign::Leading => rect.min_x(),
             ButtonTextAlign::Center => {

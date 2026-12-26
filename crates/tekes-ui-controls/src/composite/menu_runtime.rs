@@ -39,6 +39,7 @@ pub(super) struct MenuRuntime {
     pub(super) open_generation: u64,
     pub(super) popup_min_width: Option<f32>,
     pub(super) popup_max_width: Option<f32>,
+    pub(super) retained_icons: Vec<crate::composition::IconImage>,
 }
 
 impl MenuRuntime {
@@ -205,8 +206,43 @@ impl MenuRuntime {
         palette: Palette,
         role: proposal::TextRole,
         compact: bool,
+        header: Option<MenuHeader<'_>>,
+    ) -> Option<MenuLayout> {
+        self.render_model_with_shortcuts_and_icons(
+            model,
+            scene,
+            text,
+            labels,
+            shortcuts,
+            &[],
+            anchor,
+            visible_bounds,
+            ancestor_clip,
+            palette,
+            role,
+            compact,
+            header,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn render_model_with_shortcuts_and_icons(
+        &mut self,
+        model: &mut Menu,
+        scene: &mut Scene,
+        text: &mut impl ButtonTextRenderer,
+        labels: &[&str],
+        shortcuts: &[Option<&str>],
+        icons: &[Option<&str>],
+        anchor: Rect,
+        visible_bounds: Rect,
+        ancestor_clip: Option<Rect>,
+        palette: Palette,
+        role: proposal::TextRole,
+        compact: bool,
         mut header: Option<MenuHeader<'_>>,
     ) -> Option<MenuLayout> {
+        self.retained_icons.clear();
         if safe_rect(anchor) != anchor
             || safe_rect(visible_bounds) != visible_bounds
             || visible_bounds.size.width <= 0.0
@@ -219,7 +255,7 @@ impl MenuRuntime {
         }
         let header_size = header.as_ref().map(|(size, _)| *size);
         let paint_context = format!(
-            "{header_size:?}{anchor:?}{visible_bounds:?}{ancestor_clip:?}{palette:?}{role:?}{compact:?}{}{labels:?}{shortcuts:?}{:?}{:?}{:?}",
+            "{header_size:?}{anchor:?}{visible_bounds:?}{ancestor_clip:?}{palette:?}{role:?}{compact:?}{}{labels:?}{shortcuts:?}{icons:?}{:?}{:?}{:?}",
             text.backing_scale(),
             self.row_styles,
             self.popup_min_width,
@@ -253,23 +289,32 @@ impl MenuRuntime {
         self.buttons
             .resize_with(model.items.count, ButtonModel::default);
         let has_check = self.row_styles.iter().any(|style| style.checked.is_some());
+        let has_icon = icons
+            .iter()
+            .take(count)
+            .any(|icon| icon.is_some_and(|name| !name.trim().is_empty()));
         let has_submenu = self.row_styles.iter().any(|style| style.submenu);
         let type_scale = menu_typography_scale(text, role);
-        let indicator_gap = if has_check || has_submenu {
+        let indicator_gap = if has_check || has_icon || has_submenu {
             proposal::metric("spacing", "space-tight")
                 .expect("canonical menu indicator-caption spacing")
                 * type_scale
         } else {
             0.0
         };
-        let icon = if has_check || has_submenu {
+        let icon = if has_check || has_icon || has_submenu {
             proposal::metric("size", "size-icon-small").expect("canonical menu indicator size")
                 * type_scale
         } else {
             0.0
         };
-        let leading = if has_check {
-            icon.max(text.measure("✓", role, f32::MAX).width) + indicator_gap
+        let leading = if has_check || has_icon {
+            let check_w = if has_check {
+                text.measure("✓", role, f32::MAX).width
+            } else {
+                0.0
+            };
+            icon.max(check_w) + indicator_gap
         } else {
             0.0
         };
@@ -491,6 +536,55 @@ impl MenuRuntime {
                 role,
                 ButtonTextAlign::Leading,
             );
+            if layout.visible.is_some()
+                && style.checked != Some(true)
+                && let Some(Some(icon_name)) = icons.get(index)
+                && !icon_name.trim().is_empty()
+                && icon > 0.0
+            {
+                let backing = text.backing_scale();
+                let slot_w = (leading - indicator_gap).max(0.0);
+                let icon_side = icon.min(slot_w).min(item.size.height);
+                if icon_side > 0.0 {
+                    let colors = paint::button_surface_colors_with_tone_and_selection_progress(
+                        palette,
+                        "popover",
+                        button.state,
+                        paint::ButtonVariant::Quiet,
+                        0.0,
+                        0.0,
+                        button.tone,
+                        button.transparent_rest,
+                        button.selection_progress_override,
+                    );
+                    if let Some(service) = text.icon_renderer()
+                        && let Ok(image) =
+                            service.prepare_icon(icon_name, icon_side, backing, colors.icon)
+                    {
+                        let icon_rect = Rect::new(
+                            item.min_x() + horiz_inset + (slot_w - icon_side) * 0.5,
+                            item.min_y() + (item.size.height - icon_side) * 0.5,
+                            icon_side,
+                            icon_side,
+                        );
+                        let pushed = if let Some(clip) = rows_visible {
+                            scene.push_clip(clip);
+                            true
+                        } else {
+                            false
+                        };
+                        scene.push_image(tekes_ui_scene::ImageQuad {
+                            rect: icon_rect,
+                            image: image.id(),
+                            opacity: 1.0,
+                        });
+                        if pushed {
+                            scene.pop_clip();
+                        }
+                        self.retained_icons.push(image);
+                    }
+                }
+            }
             if layout.visible.is_some()
                 && let Some(Some(shortcut)) = shortcuts.get(index)
                 && !shortcut.is_empty()
@@ -905,7 +999,7 @@ impl super::menu::MenuView {
         self.runtime.hovered_enabled_row(&self.model, point)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(dead_code, clippy::too_many_arguments)]
     pub(crate) fn render_with_shortcuts(
         &mut self,
         scene: &mut Scene,
@@ -919,16 +1013,47 @@ impl super::menu::MenuView {
         role: proposal::TextRole,
         compact: bool,
     ) -> Option<MenuLayout> {
+        self.render_with_shortcuts_and_icons(
+            scene,
+            text,
+            labels,
+            shortcuts,
+            &[],
+            anchor,
+            visible_bounds,
+            ancestor_clip,
+            palette,
+            role,
+            compact,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render_with_shortcuts_and_icons(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut impl ButtonTextRenderer,
+        labels: &[&str],
+        shortcuts: &[Option<&str>],
+        icons: &[Option<&str>],
+        anchor: Rect,
+        visible_bounds: Rect,
+        ancestor_clip: Option<Rect>,
+        palette: Palette,
+        role: proposal::TextRole,
+        compact: bool,
+    ) -> Option<MenuLayout> {
         assert!(
             !self.bound_external,
             "MenuView is bound to an external Menu model"
         );
-        self.runtime.render_model_with_shortcuts(
+        self.runtime.render_model_with_shortcuts_and_icons(
             &mut self.model,
             scene,
             text,
             labels,
             shortcuts,
+            icons,
             anchor,
             visible_bounds,
             ancestor_clip,

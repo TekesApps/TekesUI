@@ -550,6 +550,7 @@ impl MenuView {
                 open_generation: 0,
                 popup_min_width: None,
                 popup_max_width: None,
+                retained_icons: Vec::new(),
             },
         }
     }

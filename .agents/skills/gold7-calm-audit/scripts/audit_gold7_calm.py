@@ -496,7 +496,7 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
         focus_hex = boundary("border-focused", mode, s1)
         focus_s1 = contrast_ratio(focus_hex, s1)
         if soft_focus:
-            # F1 (#561) replaced a solid line with two separately painted layers.
+            # Normal F1 uses a 0.5pt inset stroke. The halo token stays defined but paints zero width.
             # Keep the stroke stronger than the resting input, below the solid border.
             ink = "#000000" if mode == "light" else "#FFFFFF"
             halo_s1 = contrast_ratio(boundary("focus-ring-halo", mode, s1), s1)
@@ -507,10 +507,10 @@ def audit(root: Path = ROOT) -> dict[str, Any]:
             mode_metrics["soft_focus"] = {"stroke_alpha": alpha, "halo_alpha": halo_alpha,
                                           "widths_pt": widths, "halo_s1": round(halo_s1, 3)}
             if (color("border-focused", mode) != ink or color("focus-ring-halo", mode) != ink
-                    or widths != [1, 2.5] or halo_alpha != 0.07 or not 1 < halo_s1 < focus_s1):
+                    or widths != [0.5, 0.0] or halo_alpha != 0.07 or not 1 < halo_s1 < focus_s1):
                 _record(violations, "F1_FOCUS_LAYERS", mode, "focus-ring-halo",
-                        "Soft focus needs a neutral stroke and visible, softer outer halo",
-                        mode_metrics["soft_focus"], f"{ink}, 1pt stroke + 2.5pt halo at 7%")
+                        "Soft focus requires a neutral half-point stroke with zero outer halo width",
+                        mode_metrics["soft_focus"], f"{ink}, 0.5pt stroke, 0pt halo (reserved token at 7%)")
             rest = contrast_ratio(input_border_hex, s1)
             if alpha != 0.28 or not rest < focus_s1 < border_s1:
                 code = "HARSH_FOCUS" if alpha > 0.28 or focus_s1 >= border_s1 else "LOW_FOCUS"

@@ -165,7 +165,7 @@ fn command_palette_same_instance_preserves_query_and_active_candidate_across_the
             if theme.is_increased() {
                 "c-focus-width"
             } else {
-                "stroke-rule"
+                "c-focus-stroke-width"
             },
         )
         .unwrap();

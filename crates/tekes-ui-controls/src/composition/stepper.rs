@@ -14,11 +14,35 @@ struct StepperState {
     model: NumberField,
     view: NumberFieldView,
     disabled: bool,
+    value_labels: Option<Vec<String>>,
+    decrease_name: Option<String>,
+    increase_name: Option<String>,
 }
 
 impl StepperState {
     fn step_enabled(&self, increment: bool) -> bool {
         !self.disabled && self.model.can_increment(increment)
+    }
+
+    fn formatted_value(&self) -> Option<&str> {
+        let labels = self.value_labels.as_ref()?;
+        let step = self.model.step();
+        if !step.is_finite() || step <= 0.0 {
+            return None;
+        }
+        let idx = ((self.model.value() - self.model.min()) / step).round();
+        if !idx.is_finite() || idx < 0.0 {
+            return None;
+        }
+        labels.get(idx as usize).map(String::as_str)
+    }
+
+    fn step_name(&self, increment: bool) -> &str {
+        if increment {
+            self.increase_name.as_deref().unwrap_or("Increase")
+        } else {
+            self.decrease_name.as_deref().unwrap_or("Decrease")
+        }
     }
 
     fn key_single(&mut self, key: ControlKey, down: bool) -> ContentResponse {
@@ -81,6 +105,7 @@ pub struct StepperContent {
     state: Rc<RefCell<StepperState>>,
     child_mode: bool,
     children: Vec<Content>,
+    arranged_mounts: Option<[(ComponentId, u64); 2]>,
 }
 
 impl StepperContent {
@@ -93,9 +118,13 @@ impl StepperContent {
                 model,
                 view: NumberFieldView::default(),
                 disabled: false,
+                value_labels: None,
+                decrease_name: None,
+                increase_name: None,
             })),
             child_mode: false,
             children: Vec::new(),
+            arranged_mounts: None,
         }
     }
 
@@ -110,6 +139,9 @@ impl StepperContent {
             model,
             view: NumberFieldView::default(),
             disabled: false,
+            value_labels: None,
+            decrease_name: None,
+            increase_name: None,
         }));
         let children = vec![
             Content::new(
@@ -133,6 +165,7 @@ impl StepperContent {
             state,
             child_mode: true,
             children,
+            arranged_mounts: None,
         }
     }
 
@@ -170,7 +203,11 @@ impl StepperContent {
     }
 
     pub fn set_value(&mut self, value: f64) -> bool {
-        self.state.borrow_mut().model.set(value)
+        let mut state = self.state.borrow_mut();
+        let changed = state.model.set(value);
+        let model = state.model;
+        state.view.sync_model(&model);
+        changed
     }
 
     pub fn increment(&mut self, up: bool) -> bool {
@@ -178,7 +215,30 @@ impl StepperContent {
         if state.disabled {
             return false;
         }
-        state.model.increment(up)
+        let changed = state.model.increment(up);
+        let model = state.model;
+        state.view.sync_model(&model);
+        changed
+    }
+
+    /// Supply display labels indexed by step offset from `model.min()` (for non-uniform tiers
+    /// such as zoom percentages). Measurement, rendering, and AX value all reuse these labels.
+    pub fn with_value_labels(self, labels: Vec<String>) -> Self {
+        self.state.borrow_mut().value_labels = Some(labels);
+        self
+    }
+
+    pub fn set_value_labels(&mut self, labels: Option<Vec<String>>) {
+        self.state.borrow_mut().value_labels = labels;
+    }
+
+    /// Override accessible names for decrement and increment step buttons (e.g. localized labels).
+    pub fn with_step_names(self, decrease: impl Into<String>, increase: impl Into<String>) -> Self {
+        let mut state = self.state.borrow_mut();
+        state.decrease_name = Some(decrease.into());
+        state.increase_name = Some(increase.into());
+        drop(state);
+        self
     }
 }
 
@@ -255,24 +315,57 @@ impl Component for StepperContent {
             ButtonSize::Body,
             proposal::TextRole::UiBody,
         );
-        let max_sample = state.model.max().to_string();
-        let min_sample = state.model.min().to_string();
-        let max_m = text.measure(&max_sample, proposal::TextRole::UiHeading, f32::MAX);
-        let min_m = text.measure(&min_sample, proposal::TextRole::UiHeading, f32::MAX);
-        let value_w = max_m.width.max(min_m.width).max(btn_w);
-        let value_h = max_m.height.max(min_m.height);
+        let (value_w, value_h) = if let Some(labels) = &state.value_labels {
+            let mut max_w = btn_w;
+            let mut max_h = 0.0_f32;
+            for label in labels {
+                let m = text.measure(label, proposal::TextRole::UiHeading, f32::MAX);
+                max_w = max_w.max(m.width);
+                max_h = max_h.max(m.height);
+            }
+            (max_w, max_h)
+        } else {
+            let max_sample = state.model.max().to_string();
+            let min_sample = state.model.min().to_string();
+            let max_m = text.measure(&max_sample, proposal::TextRole::UiHeading, f32::MAX);
+            let min_m = text.measure(&min_sample, proposal::TextRole::UiHeading, f32::MAX);
+            (
+                max_m.width.max(min_m.width).max(btn_w),
+                max_m.height.max(min_m.height),
+            )
+        };
         let natural_w = btn_w * 2. + gap * 2. + value_w;
         let h = action.height.max(value_h).max(btn_w);
         MeasuredChild::new(Size::new(available.width.max(0.).min(natural_w), h))
     }
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
-        if !self.child_mode {
+        if !self.child_mode || self.children.len() != 2 {
+            self.arranged_mounts = None;
             return;
         }
         let (minus, _, plus) = NumberFieldView::slot_frames(frame);
         self.children[0].arrange(text, minus, clip);
         self.children[1].arrange(text, plus, clip);
+        self.arranged_mounts = Some([
+            (self.children[0].id(), self.children[0].mount_identity()),
+            (self.children[1].id(), self.children[1].mount_identity()),
+        ]);
+    }
+
+    fn host_reveal_passthrough(&self) -> bool {
+        if !self.child_mode {
+            return false;
+        }
+        let Some(mounts) = self.arranged_mounts else {
+            return false;
+        };
+        self.children.len() == 2
+            && self
+                .children
+                .iter()
+                .enumerate()
+                .all(|(i, child)| (child.id(), child.mount_identity()) == mounts[i])
     }
 
     fn paint(
@@ -285,8 +378,9 @@ impl Component for StepperContent {
     ) {
         let mut state = self.state.borrow_mut();
         let _ = state.view.set_surface(theme.surface());
+        let display_value = state.formatted_value().map(str::to_owned);
         let StepperState { model, view, .. } = &mut *state;
-        view.render(
+        view.render_with_label(
             scene,
             &mut text,
             model,
@@ -294,6 +388,7 @@ impl Component for StepperContent {
             Some(clip),
             theme.palette,
             proposal::TextRole::UiBody,
+            display_value.as_deref(),
         );
     }
 
@@ -317,7 +412,11 @@ impl Component for StepperContent {
     fn semantics(&self) -> ContentSemantics {
         let state = self.state.borrow();
         let mut result = ContentSemantics::new(ContentRole::Group, &self.name);
-        result.value = Some(state.model.value().to_string());
+        result.value = Some(
+            state
+                .formatted_value()
+                .map_or_else(|| state.model.value().to_string(), str::to_owned),
+        );
         result.disabled = state.disabled;
         result.description = self.description.clone();
         result
@@ -330,8 +429,8 @@ impl Component for StepperContent {
         let state = self.state.borrow();
         let layout = state.view.layout();
         [
-            (false, "Decrease", layout.decrement),
-            (true, "Increase", layout.increment),
+            (false, state.step_name(false), layout.decrement),
+            (true, state.step_name(true), layout.increment),
         ]
         .into_iter()
         .enumerate()
@@ -464,6 +563,7 @@ impl Component for StepperContent {
     }
 
     fn lifecycle(&mut self, event: Lifecycle) {
+        self.arranged_mounts = None;
         if event == Lifecycle::Unmounted {
             self.state.borrow_mut().view.blur();
         }
@@ -524,7 +624,7 @@ impl Component for StepperStep {
         if focused && state.step_enabled(self.increment) {
             state.view.focus(self.increment, visible);
         } else if state.view.focused_index() == Some(self.increment) {
-            state.view.blur();
+            state.view.blur_button(self.increment);
         }
     }
 
@@ -535,15 +635,10 @@ impl Component for StepperStep {
     }
 
     fn semantics(&self) -> ContentSemantics {
-        let mut semantics = ContentSemantics::new(
-            ContentRole::Button,
-            if self.increment {
-                "Increase"
-            } else {
-                "Decrease"
-            },
-        );
-        semantics.disabled = !self.state.borrow().step_enabled(self.increment);
+        let state = self.state.borrow();
+        let mut semantics =
+            ContentSemantics::new(ContentRole::Button, state.step_name(self.increment));
+        semantics.disabled = !state.step_enabled(self.increment);
         semantics
     }
 
@@ -564,10 +659,12 @@ impl Component for StepperStep {
         let StepperState { model, view, .. } = &mut *state;
         let changed = match event {
             ContentEvent::PointerMove(p) => {
+                view.sync_model(model);
                 view.pointer_move(*p);
                 return ContentResponse::consumed(true);
             }
             ContentEvent::PointerDown(p) => {
+                view.sync_model(model);
                 let accepted = view.pointer_down(*p) == Some(self.increment);
                 return ContentResponse {
                     consumed: accepted,
@@ -782,5 +879,226 @@ mod tests {
         assert_eq!(plus.max_x(), wide.max_x());
         assert_eq!(value.min_x() - minus.max_x(), 8.0);
         assert_eq!(plus.min_x() - value.max_x(), 8.0);
+    }
+
+    #[test]
+    fn stepper_value_labels_and_step_names_format_non_uniform_tiers_and_enforce_bounds() {
+        let labels: Vec<String> = [50, 100, 300].iter().map(|p| format!("{p}%")).collect();
+        let model = NumberField::new(0., 0., 2., 1.).unwrap();
+        let mut stepper =
+            StepperContent::with_step_ids("Text Size", model, ComponentId(10), ComponentId(11))
+                .with_value_labels(labels)
+                .with_step_names("Decrease text size", "Increase text size");
+        let mut text = Text(Vec::new());
+        let mut scene = Scene::new();
+        let frame = Rect::new(0., 0., 200., 32.);
+        stepper.paint(
+            &mut scene,
+            &mut text,
+            frame,
+            frame,
+            Palette::from(Theme::LIGHT).into(),
+        );
+        assert_eq!(stepper.semantics().value.as_deref(), Some("50%"));
+        assert!(text.0.iter().any(|(s, _)| s == "50%"));
+        assert!(stepper.children()[0].component.semantics().disabled);
+        assert_eq!(
+            stepper.children()[0].component.semantics().name,
+            "Decrease text size"
+        );
+        assert!(!stepper.children()[1].component.semantics().disabled);
+        assert!(!stepper.increment(false));
+        assert!(stepper.increment(true));
+        assert_eq!(stepper.semantics().value.as_deref(), Some("100%"));
+        assert!(stepper.increment(true));
+        assert_eq!(stepper.semantics().value.as_deref(), Some("300%"));
+        assert!(stepper.children()[1].component.semantics().disabled);
+        assert!(!stepper.increment(true));
+    }
+
+    #[test]
+    fn child_mode_stepper_inside_scroll_content_handles_pointer_clicks_and_bounds() {
+        let s = ComponentId(100);
+        let a = ComponentId(101);
+        let b = ComponentId(102);
+        let step =
+            StepperContent::with_step_ids("Diff", NumberField::new(0., 0., 20., 1.).unwrap(), a, b);
+        let root = Content::new(
+            ComponentId(1),
+            ScrollContent::new(
+                crate::ScrollArea::default(),
+                Content::new(
+                    ComponentId(2),
+                    StackContent::vertical(
+                        4.,
+                        vec![
+                            Content::new(ComponentId(3), TextContent::new("Context")),
+                            Content::new(s, step),
+                        ],
+                    ),
+                ),
+            ),
+        );
+        let mut h = ContentHost::with_actions(root).unwrap();
+        let mut text = Text(Vec::new());
+        let area = Rect::new(0., 0., 240., 120.);
+        let click = |h: &mut ContentHost, text: &mut Text, id: ComponentId| {
+            h.render(&mut Scene::new(), text, area, area, Theme::LIGHT.into())
+                .unwrap();
+            let pt = h.get(id).unwrap().frame().center();
+            for phase in [PointerPhase::Move, PointerPhase::Down, PointerPhase::Up] {
+                let button = if matches!(phase, PointerPhase::Move) {
+                    None
+                } else {
+                    Some(PointerButton::Primary)
+                };
+                let _ = h.event(&ContentEvent::Pointer(PointerEvent {
+                    phase,
+                    position: pt,
+                    button,
+                    modifiers: Default::default(),
+                    click_count: u32::from(button.is_some()),
+                }));
+            }
+            h.drain_action_records()
+        };
+
+        h.render(
+            &mut Scene::new(),
+            &mut text,
+            area,
+            area,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert!(h.get(s).unwrap().component.host_reveal_passthrough());
+
+        // Min boundary: decrement does nothing and emits zero actions.
+        assert!(click(&mut h, &mut text, a).is_empty());
+        assert_eq!(
+            h.get(s)
+                .unwrap()
+                .component::<StepperContent>()
+                .unwrap()
+                .value(),
+            0.
+        );
+
+        // Step up 0 -> 20 cleanly.
+        for expected in 1..=20 {
+            let recs = click(&mut h, &mut text, b);
+            assert_eq!(recs.len(), 1);
+            assert_eq!(recs[0].action.target, b);
+            assert_eq!(
+                h.get(s)
+                    .unwrap()
+                    .component::<StepperContent>()
+                    .unwrap()
+                    .value(),
+                expected as f64
+            );
+        }
+
+        // Max boundary: increment does nothing and emits zero actions.
+        assert!(click(&mut h, &mut text, b).is_empty());
+        assert_eq!(
+            h.get(s)
+                .unwrap()
+                .component::<StepperContent>()
+                .unwrap()
+                .value(),
+            20.
+        );
+
+        // Step down 20 -> 0 cleanly.
+        for expected in (0..20).rev() {
+            let recs = click(&mut h, &mut text, a);
+            assert_eq!(recs.len(), 1);
+            assert_eq!(recs[0].action.target, a);
+            assert_eq!(
+                h.get(s)
+                    .unwrap()
+                    .component::<StepperContent>()
+                    .unwrap()
+                    .value(),
+                expected as f64
+            );
+        }
+    }
+
+    #[test]
+    fn child_mode_stepper_direction_flip_does_not_swallow_first_click() {
+        let s = ComponentId(100);
+        let a = ComponentId(101);
+        let b = ComponentId(102);
+        let step =
+            StepperContent::with_step_ids("Diff", NumberField::new(3., 0., 20., 1.).unwrap(), a, b);
+        let root = Content::new(
+            ComponentId(1),
+            ScrollContent::new(
+                crate::ScrollArea::default(),
+                Content::new(
+                    ComponentId(2),
+                    StackContent::vertical(
+                        4.,
+                        vec![
+                            Content::new(ComponentId(3), TextContent::new("Context")),
+                            Content::new(s, step),
+                        ],
+                    ),
+                ),
+            ),
+        );
+        let mut h = ContentHost::with_actions(root).unwrap();
+        let mut text = Text(Vec::new());
+        let area = Rect::new(0., 0., 240., 120.);
+        let click = |h: &mut ContentHost, text: &mut Text, id: ComponentId| {
+            h.render(&mut Scene::new(), text, area, area, Theme::LIGHT.into())
+                .unwrap();
+            let pt = h.get(id).unwrap().frame().center();
+            for phase in [PointerPhase::Move, PointerPhase::Down, PointerPhase::Up] {
+                let button = if matches!(phase, PointerPhase::Move) {
+                    None
+                } else {
+                    Some(PointerButton::Primary)
+                };
+                let _ = h.event(&ContentEvent::Pointer(PointerEvent {
+                    phase,
+                    position: pt,
+                    button,
+                    modifiers: Default::default(),
+                    click_count: u32::from(button.is_some()),
+                }));
+            }
+            h.drain_action_records()
+        };
+
+        // 3 -> 2 -> 3 -> 4 -> 3, then same-direction repeats 3 -> 4 -> 5 -> 4 -> 3.
+        for (target, expected) in [
+            (a, 2.),
+            (b, 3.),
+            (b, 4.),
+            (a, 3.),
+            (b, 4.),
+            (b, 5.),
+            (a, 4.),
+            (a, 3.),
+        ] {
+            let recs = click(&mut h, &mut text, target);
+            assert_eq!(
+                recs.len(),
+                1,
+                "expected action for target={target:?} -> {expected}"
+            );
+            assert_eq!(recs[0].action.target, target);
+            assert_eq!(
+                h.get(s)
+                    .unwrap()
+                    .component::<StepperContent>()
+                    .unwrap()
+                    .value(),
+                expected
+            );
+        }
     }
 }

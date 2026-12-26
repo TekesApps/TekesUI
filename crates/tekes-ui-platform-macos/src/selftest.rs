@@ -86,6 +86,28 @@ impl std::fmt::Debug for SelftestHook {
     }
 }
 
+/// Read-only snapshot of a published macOS accessibility node in content-view coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PublishedNodeSnapshot {
+    pub label: String,
+    pub role: crate::AccessibilityRole,
+    pub enabled: bool,
+    pub selected: bool,
+    pub frame: crate::placement::Rect,
+}
+
+type PublishedNodesCallback = dyn Fn(&[PublishedNodeSnapshot]) + Send + Sync;
+
+/// Synchronously invoked main-thread callback inspecting published macOS accessibility nodes.
+#[derive(Clone)]
+pub struct PublishedNodesHook(pub Arc<PublishedNodesCallback>);
+
+impl std::fmt::Debug for PublishedNodesHook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PublishedNodesHook(..)")
+    }
+}
+
 /// 一个自测步骤。
 #[derive(Clone, Debug)]
 pub enum Action {
@@ -281,6 +303,8 @@ pub enum Action {
         label: &'static str,
         present: bool,
     },
+    /// Invoke a read-only callback with a snapshot of currently published AX nodes on the main thread.
+    InspectPublishedNodes(PublishedNodesHook),
 }
 
 /// 内容区坐标（左上角原点）→ 窗口坐标（左下角原点）。
@@ -1083,6 +1107,31 @@ fn run_step_inner(action: Action) {
                 eprintln!("SELFTEST PASS ExpectPublishedLabel label={label} present=false");
             }
         }
+        Action::InspectPublishedNodes(hook) => {
+            use objc2::DefinedClass;
+            let content = w.contentView().expect("review content view");
+            let view = content
+                .downcast_ref::<crate::view::TekesView>()
+                .expect("review TekesView");
+            let shared = view
+                .ivars()
+                .shared
+                .upgrade()
+                .expect("selftest view shared alive");
+            let snaps: Vec<PublishedNodeSnapshot> = shared
+                .accessibility_nodes
+                .borrow()
+                .iter()
+                .map(|n| PublishedNodeSnapshot {
+                    label: n.label.clone(),
+                    role: n.role,
+                    enabled: n.enabled,
+                    selected: n.selected,
+                    frame: n.frame,
+                })
+                .collect();
+            (hook.0)(&snaps);
+        }
         Action::KeyCharactersModified {
             key_code,
             chars,
@@ -1171,13 +1220,95 @@ fn run_step_inner(action: Action) {
         Action::Capture { path } => {
             let number = w.windowNumber();
             std::thread::spawn(move || {
-                let status = std::process::Command::new("screencapture")
-                    .args(["-o", "-x", "-l", &number.to_string(), &path])
-                    .status();
-                eprintln!("selftest: screencapture -> {path}: {status:?}");
+                run_screencapture_window(number, &path);
             });
         }
         Action::HideApp | Action::ActivateApp | Action::Hook(_) => unreachable!(),
+    }
+}
+
+fn screencapture_dotfile(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    let name = path.file_name()?.to_str()?;
+    if name.starts_with('.') {
+        return None;
+    }
+    Some(path.with_file_name(format!(".{name}")))
+}
+
+fn png_has_iend(path: &std::path::Path) -> bool {
+    const HEADER: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+    const TRAILER: &[u8; 8] = b"IEND\xaeB`\x82";
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    bytes.len() >= 16 && &bytes[..8] == HEADER && &bytes[bytes.len() - 8..] == TRAILER
+}
+
+fn run_screencapture_window(window_number: isize, path: &str) {
+    let dest = std::path::Path::new(path);
+    let dot_path = screencapture_dotfile(dest);
+    if let Some(dot) = &dot_path {
+        let _ = std::fs::remove_file(dot);
+    }
+    let mut child = match std::process::Command::new("screencapture")
+        .args(["-o", "-x", "-l", &window_number.to_string(), path])
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(err) => {
+            eprintln!("selftest: screencapture spawn failed -> {path}: {err}");
+            return;
+        }
+    };
+    let start = std::time::Instant::now();
+    let deadline = start + Duration::from_secs(6);
+    let mut dot_complete_since: Option<std::time::Instant> = None;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                eprintln!("selftest: screencapture -> {path}: Ok({status})");
+                return;
+            }
+            Ok(None) => {}
+            Err(err) => {
+                eprintln!("selftest: screencapture wait error -> {path}: {err}");
+                let _ = child.kill();
+                let _ = child.wait();
+                return;
+            }
+        }
+        if !dest.exists()
+            && let Some(dot) = &dot_path
+            && png_has_iend(dot)
+        {
+            let since = *dot_complete_since.get_or_insert_with(std::time::Instant::now);
+            if since.elapsed() >= Duration::from_millis(350) {
+                let _ = child.kill();
+                let _ = child.wait();
+                if !dest.exists() && dot.exists() {
+                    match std::fs::rename(dot, dest) {
+                        Ok(()) => {
+                            eprintln!(
+                                "selftest: screencapture metadata-stalled -> rescued {path} from dotfile"
+                            );
+                        }
+                        Err(err) => {
+                            eprintln!(
+                                "selftest: screencapture rescue rename failed -> {path}: {err}"
+                            );
+                        }
+                    }
+                }
+                return;
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            eprintln!("selftest: screencapture timed out -> {path}");
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
     }
 }
 
@@ -1188,9 +1319,42 @@ pub fn run_script(steps: Vec<(u64, Action)>) {
         for (t, action) in steps {
             std::thread::sleep(Duration::from_millis(t.saturating_sub(last)));
             last = t;
-            let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
-            // SAFETY: 主队列在进程生命周期内有效；run_step 在主线程消费 ctx。
-            unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
+            if let Action::ExpectPublishedLabel { label, .. } = &action {
+                let gate = PublishedWaitGate::new();
+                let (complete, completed) = std::sync::mpsc::channel::<PublishedStepSignal>();
+                let ctx = Box::into_raw(Box::new((
+                    Arc::clone(&gate),
+                    action.clone(),
+                    None::<crate::AccessibilityKey>,
+                    complete,
+                )))
+                .cast::<c_void>();
+                // SAFETY: 主队列在进程生命周期内有效；await_published_step 消费 ctx。
+                unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, await_published_step) };
+                if matches!(
+                    completed.recv_timeout(Duration::from_secs(5)),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                ) && gate.try_timeout().is_ok()
+                {
+                    let expire_ctx = Box::into_raw(Box::new((Arc::clone(&gate), *label, false)))
+                        .cast::<c_void>();
+                    // SAFETY: expire_published_step cleans up PUBLISHED_STEP before run_step executes.
+                    unsafe {
+                        dispatch_async_f(
+                            &raw const _dispatch_main_q,
+                            expire_ctx,
+                            expire_published_step,
+                        );
+                    }
+                    let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
+                    // SAFETY: preserve the original run_step diagnostic panic on timeout.
+                    unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
+                }
+            } else {
+                let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
+                // SAFETY: 主队列在进程生命周期内有效；run_step 在主线程消费 ctx。
+                unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
+            }
         }
     });
 }
@@ -2017,15 +2181,10 @@ pub struct PublishedScriptHandle {
 }
 
 impl PublishedScriptHandle {
-    /// Wait for the script thread to exit and return any recorded timeout/abandonment error.
-    pub fn finish(mut self) -> Result<(), String> {
-        {
-            let (lock, cv) = &*self.stop;
-            if let Ok(mut stopped) = lock.lock() {
-                *stopped = true;
-                cv.notify_all();
-            }
-        }
+    /// Wait for all scheduled steps to execute and return any recorded timeout,
+    /// abandonment, or assertion error. Use while `App::run` is still active;
+    /// use [`Self::finish`] after `App::run` exits to cancel pending delayed steps.
+    pub fn wait(mut self) -> Result<(), String> {
         if let Some(handle) = self.thread.take() {
             match handle.join() {
                 Ok(res) => return res,
@@ -2036,6 +2195,19 @@ impl PublishedScriptHandle {
             Some(err) => Err(err),
             None => Ok(()),
         }
+    }
+
+    /// Cancel any pending delayed steps, wait for the script thread to exit,
+    /// and return any recorded timeout/abandonment error.
+    pub fn finish(self) -> Result<(), String> {
+        {
+            let (lock, cv) = &*self.stop;
+            if let Ok(mut stopped) = lock.lock() {
+                *stopped = true;
+                cv.notify_all();
+            }
+        }
+        self.wait()
     }
 
     /// Take the most recent failure recorded by an awaited selftest script, if any.
@@ -2170,8 +2342,14 @@ fn await_published_step_inner(
         Action::ClickPublished { label, .. } => {
             eprintln!("SELFTEST CLICK_PUBLISHED_WAIT id={} label={label}", gate.id);
         }
+        Action::ExpectPublishedLabel { label, present } => {
+            eprintln!(
+                "SELFTEST EXPECT_LABEL_WAIT id={} label={label} present={present}",
+                gate.id
+            );
+        }
         _ => unreachable!(
-            "only native AX, ClickPublished or text-query steps use the publication gate"
+            "only native AX, ClickPublished, ExpectPublishedLabel or text-query steps use the publication gate"
         ),
     }
     let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
@@ -2210,8 +2388,18 @@ fn await_published_step_inner(
             complete,
         });
     });
+    let gate_id = PUBLISHED_STEP.with(|p| p.borrow().as_ref().map(|s| s.gate.id));
     if let Some(shared) = view.ivars().shared.upgrade() {
         run_published_step(&shared);
+        let still_waiting_label = PUBLISHED_STEP.with(|p| {
+            p.borrow().as_ref().is_some_and(|s| {
+                Some(s.gate.id) == gate_id
+                    && matches!(s.action, Action::ExpectPublishedLabel { .. })
+            })
+        });
+        if still_waiting_label {
+            shared.request_redraw();
+        }
     }
 }
 // Run after the real handler is restored and its queued events finish. Looking
@@ -2271,9 +2459,10 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
     let ready = PUBLISHED_STEP.with(|pending| {
         let mut slot = pending.borrow_mut();
         let matched_key = slot.as_ref().and_then(|step| {
-            if step.window != objects.window.windowNumber()
-                || step.gate.phase() != PublishedWaitPhase::Pending
-            {
+            let is_expect_label = matches!(step.action, Action::ExpectPublishedLabel { .. });
+            let window_matches = step.window == objects.window.windowNumber()
+                || (is_expect_label && is_window_active_for_selftest(&app, &objects.window));
+            if !window_matches || step.gate.phase() != PublishedWaitPhase::Pending {
                 return None;
             }
             match &step.action {
@@ -2298,6 +2487,22 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
                         return None;
                     }
                     find_unique_published_label(shared, label).map(|node| Some(node.key))
+                }
+                Action::ExpectPublishedLabel { label, present } => {
+                    if !is_window_active_for_selftest(&app, &objects.window) {
+                        return None;
+                    }
+                    let nodes = shared.accessibility_nodes.borrow();
+                    if nodes.is_empty() {
+                        return None;
+                    }
+                    let ready = if *present {
+                        drop(nodes);
+                        find_unique_published_label(shared, label).is_some()
+                    } else {
+                        !nodes.iter().any(|node| node.label == *label)
+                    };
+                    ready.then_some(None)
                 }
                 // This observes the actual Window state. Keep the original
                 // text/marked/firstRect assertions in run_step unchanged;
@@ -2368,6 +2573,11 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
             ReadyDispatch::Other(step) => {
                 match &step.action {
                     Action::AXPressKey { key } => eprintln!("SELFTEST AX_PUBLISHED key={key:?}"),
+                    Action::ExpectPublishedLabel { label, present } => {
+                        eprintln!(
+                            "SELFTEST EXPECT_LABEL_PUBLISHED label={label} present={present}"
+                        );
+                    }
                     Action::ExpectText { .. } => eprintln!("SELFTEST TEXT_GEOMETRY_PUBLISHED"),
                     Action::Click { .. } => {
                         eprintln!("SELFTEST CLICK_PUBLISHED key={:?}", step.click_key)
@@ -2889,7 +3099,13 @@ pub fn run_script_awaiting_published_with_options(
                 }
             }
             last = t;
-            if let Action::ClickPublished { label, .. } = &action {
+            let published_label = match &action {
+                Action::ClickPublished { label, .. }
+                | Action::ExpectPublishedLabel { label, .. } => Some(*label),
+                _ => None,
+            };
+            let is_expect_label = matches!(action, Action::ExpectPublishedLabel { .. });
+            if let Some(label) = published_label {
                 let gate = PublishedWaitGate::new();
                 let (complete, completed) = std::sync::mpsc::channel::<PublishedStepSignal>();
                 let ctx = Box::into_raw(Box::new((
@@ -2907,7 +3123,9 @@ pub fn run_script_awaiting_published_with_options(
                         text_target,
                     }) => {
                         target_window = Some(window_number);
-                        active_text_target = text_target;
+                        if !is_expect_label {
+                            active_text_target = text_target;
+                        }
                     }
                     Ok(PublishedStepSignal::Failed(msg)) => {
                         record_published_script_failure(&failure_bg, &msg);
@@ -2935,7 +3153,7 @@ pub fn run_script_awaiting_published_with_options(
                             Ok(()) => {
                                 let stop_loop = on_timeout == PublishedTimeoutBehavior::StopRunLoop;
                                 let expire_ctx =
-                                    Box::into_raw(Box::new((Arc::clone(&gate), *label, stop_loop)))
+                                    Box::into_raw(Box::new((Arc::clone(&gate), label, stop_loop)))
                                         .cast::<c_void>();
                                 // SAFETY: the main callback consumes this exact boxed tuple.
                                 unsafe {
@@ -2945,10 +3163,20 @@ pub fn run_script_awaiting_published_with_options(
                                         expire_published_step,
                                     );
                                 }
-                                let msg = format!(
-                                    "timed out after {:?} waiting for active-window published accessibility node `{label}`",
-                                    timeout
-                                );
+                                let msg = if matches!(
+                                    action,
+                                    Action::ExpectPublishedLabel { present: false, .. }
+                                ) {
+                                    format!(
+                                        "timed out after {:?} waiting for active-window published accessibility node `{label}` to be absent",
+                                        timeout
+                                    )
+                                } else {
+                                    format!(
+                                        "timed out after {:?} waiting for active-window published accessibility node `{label}`",
+                                        timeout
+                                    )
+                                };
                                 eprintln!("SELFTEST CLICK_PUBLISHED_SCRIPT_ERROR {msg}");
                                 record_published_script_failure(&failure_bg, &msg);
                                 if recorded_err.is_none() {
@@ -2964,7 +3192,9 @@ pub fn run_script_awaiting_published_with_options(
                                     text_target,
                                 }) => {
                                     target_window = Some(window_number);
-                                    active_text_target = text_target;
+                                    if !is_expect_label {
+                                        active_text_target = text_target;
+                                    }
                                 }
                                 Ok(PublishedStepSignal::Failed(msg)) => {
                                     record_published_script_failure(&failure_bg, &msg);
@@ -3670,6 +3900,7 @@ pub fn titlebar_contract() -> Vec<(bool, f64, f64)> {
             Default::default(),
             Default::default(),
             Default::default(),
+            Vec::new(),
             None,
         );
         window.setDelegate(Some(objc2::runtime::ProtocolObject::from_ref(&*delegate)));
@@ -4501,7 +4732,7 @@ pub fn window_menu_replacement_contract() {
             vec![MenuItem::Command(MenuCommand::new("Action", CommandId(id)))],
         )],
     };
-    crate::menu_build::install(mtm, "Probe", &bar(41), target, None);
+    crate::menu_build::install(mtm, "Probe", &bar(41), &[], target, None);
     let main = app.mainMenu().unwrap();
     let application = main.itemAtIndex(0).unwrap();
     let native_about = application.submenu().unwrap().itemAtIndex(0).unwrap();
@@ -4540,7 +4771,7 @@ pub fn window_menu_replacement_contract() {
     );
     let window = main.itemAtIndex(4).unwrap();
     let window_menu = app.windowsMenu().unwrap();
-    crate::menu_build::replace_engine_menus(mtm, &bar(42), target).unwrap();
+    crate::menu_build::replace_engine_menus(mtm, &bar(42), &[], target).unwrap();
     assert_eq!(
         Retained::as_ptr(&main),
         Retained::as_ptr(&app.mainMenu().unwrap())
@@ -4586,21 +4817,21 @@ pub fn window_menu_replacement_contract() {
             .map(|value| value as *const AnyObject),
         Some(target as *const AnyObject)
     );
-    crate::menu_build::replace_engine_menus(mtm, &MenuBar::default(), target).unwrap();
+    crate::menu_build::replace_engine_menus(mtm, &MenuBar::default(), &[], target).unwrap();
     assert_eq!(main.numberOfItems(), 4);
     assert_eq!(
         Retained::as_ptr(&window),
         Retained::as_ptr(&main.itemAtIndex(3).unwrap())
     );
     let about = MenuCommand::new("关于 Probe", CommandId(43));
-    crate::menu_build::install(mtm, "Probe", &bar(41), target, Some(&about));
+    crate::menu_build::install(mtm, "Probe", &bar(41), &[], target, Some(&about));
     let main = app.mainMenu().unwrap();
     let menu = main.itemAtIndex(0).unwrap().submenu().unwrap();
     let item = menu.itemAtIndex(0).unwrap();
     assert_eq!(item.title().to_string(), "关于 Probe");
     assert_eq!(item.action(), Some(crate::menu_build::command_action()));
     assert_eq!(item.tag(), 43);
-    assert!(crate::menu_build::replace_engine_menus(mtm, &bar(43), target).is_err());
+    assert!(crate::menu_build::replace_engine_menus(mtm, &bar(43), &[], target).is_err());
     assert!(crate::menu_build::set_command_checked(
         mtm,
         CommandId(41),
@@ -4608,9 +4839,55 @@ pub fn window_menu_replacement_contract() {
     ));
     let mut settings = bar(42);
     settings.menus[0].application_menu = true;
-    crate::menu_build::replace_engine_menus(mtm, &settings, target).unwrap();
+    crate::menu_build::replace_engine_menus(mtm, &settings, &[], target).unwrap();
     assert_eq!(menu.itemAtIndex(2).unwrap().tag(), 42);
-    crate::menu_build::replace_engine_menus(mtm, &MenuBar::default(), target).unwrap();
+    // Explicit file_items populate the single standard File menu while custom
+    // menus titled "File" / "文件" stay separate top-level menus.
+    let custom_menus = MenuBar {
+        menus: vec![
+            Menu {
+                title: "File".to_owned(),
+                items: vec![MenuItem::Command(MenuCommand::new(
+                    "Custom A",
+                    CommandId(51),
+                ))],
+                application_menu: false,
+            },
+            Menu {
+                title: "文件".to_owned(),
+                items: vec![MenuItem::Command(MenuCommand::new(
+                    "自定义 B",
+                    CommandId(52),
+                ))],
+                application_menu: false,
+            },
+        ],
+    };
+    let file_items = vec![MenuItem::Command(MenuCommand::new("Save", CommandId(50)))];
+    crate::menu_build::replace_engine_menus(mtm, &custom_menus, &file_items, target).unwrap();
+    assert_eq!(main.itemAtIndex(1).unwrap().title().to_string(), "File");
+    let std_file = main.itemAtIndex(1).unwrap().submenu().unwrap();
+    assert!(
+        std_file
+            .itemArray()
+            .iter()
+            .any(|entry| entry.tag() == 50 && entry.title().to_string() == "Save")
+    );
+    assert_eq!(main.itemAtIndex(3).unwrap().title().to_string(), "File");
+    assert_eq!(main.itemAtIndex(4).unwrap().title().to_string(), "文件");
+    // Localized title update mutates only the explicit file item, not the standard File title.
+    let zh_file_items = vec![MenuItem::Command(MenuCommand::new("保存", CommandId(50)))];
+    crate::menu_build::update_titles(mtm, &custom_menus, &zh_file_items);
+    assert_eq!(main.itemAtIndex(1).unwrap().title().to_string(), "File");
+    assert!(
+        std_file
+            .itemArray()
+            .iter()
+            .any(|entry| entry.tag() == 50 && entry.title().to_string() == "保存")
+    );
+    assert_eq!(main.itemAtIndex(3).unwrap().title().to_string(), "File");
+    crate::menu_build::replace_engine_menus(mtm, &MenuBar::default(), &[], target).unwrap();
+    assert!(!std_file.itemArray().iter().any(|entry| entry.tag() == 50));
     assert_eq!(
         Retained::as_ptr(&item),
         Retained::as_ptr(&menu.itemAtIndex(0).unwrap())
@@ -5534,6 +5811,90 @@ mod text_focus_guard_tests {
             gate.try_timeout(),
             Err(PublishedWaitPhase::Claimed),
             "background waiter must observe Claimed and wait for actual step completion"
+        );
+    }
+
+    fn spawn_test_script(
+        steps: Vec<(u64, &'static str)>,
+        fail_on: Option<&'static str>,
+        log: std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>,
+    ) -> PublishedScriptHandle {
+        let failure = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let failure_bg = std::sync::Arc::clone(&failure);
+        let stop = std::sync::Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+        let stop_bg = std::sync::Arc::clone(&stop);
+        let thread = std::thread::spawn(move || {
+            let mut last = 0u64;
+            let mut recorded_err: Option<String> = None;
+            for (t, name) in steps {
+                let delay = Duration::from_millis(t.saturating_sub(last));
+                if !delay.is_zero() {
+                    let (lock, cv) = &*stop_bg;
+                    if let Ok(guard) = lock.lock() {
+                        let guard = cv
+                            .wait_timeout_while(guard, delay, |stopped| !*stopped)
+                            .map(|(g, _)| g)
+                            .unwrap_or_else(|e| e.into_inner().0);
+                        if *guard {
+                            break;
+                        }
+                    }
+                }
+                last = t;
+                log.lock().unwrap().push(name);
+                if fail_on == Some(name) {
+                    let msg = format!("step failed: {name}");
+                    *failure_bg.lock().unwrap() = Some(msg.clone());
+                    recorded_err = Some(msg);
+                    break;
+                }
+            }
+            match recorded_err {
+                Some(err) => Err(err),
+                None => Ok(()),
+            }
+        });
+        PublishedScriptHandle {
+            thread: Some(thread),
+            failure,
+            stop,
+        }
+    }
+
+    #[test]
+    fn published_script_wait_executes_delayed_steps_and_propagates_failure() {
+        let log_ok = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let h_ok = spawn_test_script(
+            vec![(0, "click"), (25, "text"), (50, "expect")],
+            None,
+            std::sync::Arc::clone(&log_ok),
+        );
+        assert_eq!(h_ok.wait(), Ok(()));
+        assert_eq!(*log_ok.lock().unwrap(), vec!["click", "text", "expect"]);
+
+        let log_err = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let h_err = spawn_test_script(
+            vec![(0, "click"), (25, "text"), (50, "expect")],
+            Some("text"),
+            std::sync::Arc::clone(&log_err),
+        );
+        let err = h_err.wait().expect_err("delayed failure must propagate");
+        assert!(err.contains("step failed: text"), "unexpected error: {err}");
+        assert_eq!(*log_err.lock().unwrap(), vec!["click", "text"]);
+    }
+
+    #[test]
+    fn published_script_finish_still_cancels_pending_delayed_steps() {
+        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let h = spawn_test_script(
+            vec![(0, "click"), (200, "delayed")],
+            None,
+            std::sync::Arc::clone(&log),
+        );
+        assert_eq!(h.finish(), Ok(()));
+        assert!(
+            !log.lock().unwrap().contains(&"delayed"),
+            "finish() must cancel pending delayed steps after App::run exits"
         );
     }
 }

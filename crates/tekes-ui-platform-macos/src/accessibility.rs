@@ -451,10 +451,11 @@ pub fn validate_accessibility_nodes_with_geometry(
     nodes: &[AccessibilityNode],
     geometry_keys: &std::collections::HashSet<AccessibilityKey>,
 ) -> bool {
-    use std::collections::{HashMap, HashSet};
+    use std::collections::HashMap;
 
     let mut parents = HashMap::with_capacity(nodes.len());
-    for node in nodes {
+    let mut key_to_idx = HashMap::with_capacity(nodes.len());
+    for (idx, node) in nodes.iter().enumerate() {
         let frame = node.frame;
         if !frame.origin.x.is_finite()
             || !frame.origin.y.is_finite()
@@ -493,6 +494,7 @@ pub fn validate_accessibility_nodes_with_geometry(
         {
             return false;
         }
+        key_to_idx.insert(node.key, idx);
     }
 
     if parents
@@ -503,20 +505,29 @@ pub fn validate_accessibility_nodes_with_geometry(
         return false;
     }
 
-    let mut complete = HashSet::with_capacity(nodes.len());
-    for start in parents.keys().copied() {
-        let mut path = HashSet::new();
-        let mut cursor = Some(start);
-        while let Some(key) = cursor {
-            if complete.contains(&key) {
-                break;
-            }
-            if !path.insert(key) {
-                return false;
-            }
-            cursor = parents[&key];
+    // Single-allocation O(N) 3-color cycle check (0=unvisited, 1=visiting, 2=done).
+    let mut state = vec![0u8; nodes.len()];
+    let mut trail = Vec::new();
+    for start in 0..nodes.len() {
+        if state[start] != 0 {
+            continue;
         }
-        complete.extend(path);
+        let mut cursor = Some(start);
+        trail.clear();
+        while let Some(idx) = cursor {
+            match state[idx] {
+                2 => break,
+                1 => return false,
+                _ => {
+                    state[idx] = 1;
+                    trail.push(idx);
+                    cursor = nodes[idx].parent.map(|p| key_to_idx[&p]);
+                }
+            }
+        }
+        for idx in trail.drain(..) {
+            state[idx] = 2;
+        }
     }
     true
 }

@@ -38,6 +38,7 @@ pub struct LocalToolbarButton {
     pub selected: bool,
     pub geometry_dependent: bool,
     pub tone: LocalToolbarTone,
+    pub overflow_priority: i32,
 }
 
 impl LocalToolbarButton {
@@ -52,6 +53,7 @@ impl LocalToolbarButton {
             selected: false,
             geometry_dependent: false,
             tone: LocalToolbarTone::Default,
+            overflow_priority: 0,
         }
     }
 
@@ -91,6 +93,12 @@ impl LocalToolbarButton {
         self
     }
 
+    /// Set overflow retention priority (higher values stay visible longer; default `0`).
+    pub fn overflow_priority(mut self, priority: i32) -> Self {
+        self.overflow_priority = priority;
+        self
+    }
+
     pub(crate) fn to_protocol_item(&self) -> ToolbarItem {
         ToolbarItem {
             id: self.id,
@@ -112,6 +120,7 @@ impl From<ToolbarItem> for LocalToolbarButton {
             selected: false,
             geometry_dependent: item.geometry_dependent,
             tone: LocalToolbarTone::Default,
+            overflow_priority: 0,
         }
     }
 }
@@ -128,6 +137,7 @@ pub struct LocalToolbarMenu {
     pub dropdown_indicator: bool,
     pub entries: Vec<MenuEntry>,
     pub tone: LocalToolbarTone,
+    pub overflow_priority: i32,
 }
 
 impl LocalToolbarMenu {
@@ -143,6 +153,7 @@ impl LocalToolbarMenu {
             dropdown_indicator: true,
             entries,
             tone: LocalToolbarTone::Default,
+            overflow_priority: 0,
         }
     }
 
@@ -170,7 +181,7 @@ impl LocalToolbarMenu {
         self
     }
 
-    /// Show or hide the trailing chevron indicator when no explicit icon is set.
+    /// Show or hide the trailing chevron indicator alongside the title, with or without a leading icon.
     /// Useful for locked-identity menus where the trigger remains readable without a chevron.
     pub fn dropdown_indicator(mut self, dropdown_indicator: bool) -> Self {
         self.dropdown_indicator = dropdown_indicator;
@@ -188,6 +199,12 @@ impl LocalToolbarMenu {
         self.tone = tone;
         self
     }
+
+    /// Set overflow retention priority (higher values stay visible longer; default `0`).
+    pub fn overflow_priority(mut self, priority: i32) -> Self {
+        self.overflow_priority = priority;
+        self
+    }
 }
 
 /// Narrow-width overflow policy for a [`LocalToolbarGroup`].
@@ -200,15 +217,20 @@ pub enum LocalToolbarGroupOverflow {
     Split,
 }
 
-/// Integrated capsule segmented group of related [`LocalToolbarItem`] buttons and menus.
+/// Logical toolbar group of related [`LocalToolbarItem`] buttons and menus.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalToolbarGroup {
     pub id: u64,
     pub items: Vec<LocalToolbarItem>,
     pub divided: bool,
+    /// Use standard toolbar spacing and individual unframed controls.
+    pub plain: bool,
     pub label: Option<String>,
     pub tooltip: Option<String>,
     pub overflow: LocalToolbarGroupOverflow,
+    pub overflow_priority: i32,
+    /// Member ID groups that must enter and exit overflow together under [`LocalToolbarGroupOverflow::Split`].
+    pub overflow_clusters: Vec<Vec<u64>>,
 }
 
 impl LocalToolbarGroup {
@@ -218,9 +240,29 @@ impl LocalToolbarGroup {
             id,
             items,
             divided: true,
+            plain: false,
             label: None,
             tooltip: None,
             overflow: LocalToolbarGroupOverflow::Together,
+            overflow_priority: 0,
+            overflow_clusters: Vec::new(),
+        }
+    }
+
+    /// Preserve group order and overflow behavior without a capsule or dividers.
+    pub fn plain(mut self) -> Self {
+        self.plain = true;
+        self
+    }
+
+    pub(crate) fn chrome(&self) -> tekes_ui_controls::composition::ToolbarGroupChrome {
+        use tekes_ui_controls::composition::ToolbarGroupChrome;
+        if self.plain {
+            ToolbarGroupChrome::Plain
+        } else {
+            ToolbarGroupChrome::Capsule {
+                divided: self.divided,
+            }
         }
     }
 
@@ -248,6 +290,33 @@ impl LocalToolbarGroup {
     pub fn overflow(mut self, overflow: LocalToolbarGroupOverflow) -> Self {
         self.overflow = overflow;
         self
+    }
+
+    /// Set overflow retention priority (higher values stay visible longer; default `0`).
+    pub fn overflow_priority(mut self, priority: i32) -> Self {
+        self.overflow_priority = priority;
+        self
+    }
+
+    /// Keep a set of member IDs together across [`LocalToolbarGroupOverflow::Split`] boundaries.
+    pub fn overflow_cluster(mut self, ids: impl IntoIterator<Item = u64>) -> Self {
+        let cluster: Vec<u64> = ids.into_iter().filter(|&id| id != 0).collect();
+        if cluster.len() > 1 {
+            self.overflow_clusters.push(cluster);
+        }
+        self
+    }
+
+    pub(crate) fn allows_split_at(&self, keep: usize) -> bool {
+        if keep == 0 || keep >= self.items.len() {
+            return true;
+        }
+        let (left, right) = self.items.split_at(keep);
+        !self.overflow_clusters.iter().any(|cluster| {
+            let has_left = left.iter().any(|item| cluster.contains(&item.id()));
+            let has_right = right.iter().any(|item| cluster.contains(&item.id()));
+            has_left && has_right
+        })
     }
 }
 
@@ -303,6 +372,15 @@ impl LocalToolbarItem {
             Self::Button(button) => button.enabled,
             Self::Menu(menu) => menu.enabled,
             Self::Group(group) => group.items.iter().any(Self::enabled),
+        }
+    }
+
+    /// Return the overflow retention priority (higher values stay visible longer; default `0`).
+    pub fn overflow_priority(&self) -> i32 {
+        match self {
+            Self::Button(button) => button.overflow_priority,
+            Self::Menu(menu) => menu.overflow_priority,
+            Self::Group(group) => group.overflow_priority,
         }
     }
 }
@@ -470,6 +548,7 @@ mod tests {
             ],
         );
         assert!(group.divided);
+        assert!(group.overflow_clusters.is_empty());
         assert_eq!(group.overflow, LocalToolbarGroupOverflow::Together);
         assert_eq!(group.label, None);
         assert_eq!(group.tooltip, None);
@@ -479,11 +558,32 @@ mod tests {
             .label("  ")
             .label("Controls")
             .tooltip("Session controls")
-            .overflow(LocalToolbarGroupOverflow::Split);
+            .overflow(LocalToolbarGroupOverflow::Split)
+            .overflow_cluster([101, 102]);
         assert!(!configured.divided);
+        assert_eq!(configured.overflow_clusters, vec![vec![101, 102]]);
+        assert!(!configured.allows_split_at(1));
         assert_eq!(configured.label.as_deref(), Some("Controls"));
         assert_eq!(configured.tooltip.as_deref(), Some("Session controls"));
         assert_eq!(configured.overflow, LocalToolbarGroupOverflow::Split);
+
+        let five = LocalToolbarGroup::new(
+            20,
+            vec![
+                LocalToolbarItem::menu(1, "Harness", vec![]),
+                LocalToolbarItem::menu(2, "Approval", vec![]),
+                LocalToolbarItem::menu(3, "Model", vec![]),
+                LocalToolbarItem::menu(4, "Effort", vec![]),
+                LocalToolbarItem::menu(5, "Mode", vec![]),
+            ],
+        )
+        .plain()
+        .overflow(LocalToolbarGroupOverflow::Split)
+        .overflow_cluster([3, 4]);
+        assert!(five.allows_split_at(4));
+        assert!(!five.allows_split_at(3));
+        assert!(five.allows_split_at(2));
+        assert!(five.allows_split_at(1));
 
         let item = LocalToolbarItem::from(configured);
         assert_eq!(item.id(), 10);

@@ -32,7 +32,14 @@ impl ButtonSize {
         };
         proposal::metric("radius", token).expect("ButtonModel component radius token")
     }
-    fn minimum_height(self) -> f32 {
+    /// Shared outer-height tier for peer inline controls (`Button`, `Menu` trigger,
+    /// `TabStrip` / `Tabs` header, `SegmentedControl`).
+    /// Regular (`compact = false`) resolves to `size-button-sm` (28pt);
+    /// Compact (`compact = true`) resolves to `size-action-button` (24pt).
+    pub(crate) const fn inline_control(compact: bool) -> Self {
+        if compact { Self::Body } else { Self::Sm }
+    }
+    pub(crate) fn minimum_height(self) -> f32 {
         match self {
             Self::Xs => proposal::metric("size", "size-button-xs"),
             Self::Sm => proposal::metric("size", "size-button-sm"),
@@ -62,7 +69,7 @@ impl ButtonSize {
         self.inset() * button_typography_scale(text, role)
     }
 
-    fn vertical_inset(self, role: proposal::TextRole) -> f32 {
+    pub(crate) fn vertical_inset(self, role: proposal::TextRole) -> f32 {
         ((self.minimum_height() - role.style().line_height) * 0.5).max(0.0)
     }
 }
@@ -350,8 +357,37 @@ impl ButtonLayout {
         policy: ButtonFramePolicy,
         horizontal_insets: Option<(f32, f32)>,
     ) -> Self {
+        Self::resolve_with_text_and_metrics(
+            text,
+            frame,
+            clip,
+            label_size,
+            size,
+            role,
+            align,
+            policy,
+            horizontal_insets,
+            None,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn resolve_with_text_and_metrics(
+        text: &mut (impl ButtonTextRenderer + ?Sized),
+        frame: Rect,
+        clip: Option<Rect>,
+        label_size: Size,
+        size: ButtonSize,
+        role: proposal::TextRole,
+        align: ButtonTextAlign,
+        policy: ButtonFramePolicy,
+        horizontal_insets: Option<(f32, f32)>,
+        vertical_inset_override: Option<f32>,
+        min_height_override: Option<f32>,
+    ) -> Self {
         let scale = button_typography_scale(text, role);
-        Self::resolve_scaled_with_insets(
+        Self::resolve_scaled_with_metrics(
             frame,
             clip,
             label_size,
@@ -361,6 +397,8 @@ impl ButtonLayout {
             policy,
             scale,
             horizontal_insets,
+            vertical_inset_override,
+            min_height_override,
         )
     }
 
@@ -392,6 +430,35 @@ impl ButtonLayout {
         scale: f32,
         horizontal_insets: Option<(f32, f32)>,
     ) -> Self {
+        Self::resolve_scaled_with_metrics(
+            frame,
+            clip,
+            label_size,
+            size,
+            role,
+            align,
+            policy,
+            scale,
+            horizontal_insets,
+            None,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn resolve_scaled_with_metrics(
+        frame: Rect,
+        clip: Option<Rect>,
+        label_size: Size,
+        size: ButtonSize,
+        role: proposal::TextRole,
+        align: ButtonTextAlign,
+        policy: ButtonFramePolicy,
+        scale: f32,
+        horizontal_insets: Option<(f32, f32)>,
+        vertical_inset_override: Option<f32>,
+        min_height_override: Option<f32>,
+    ) -> Self {
         if policy == ButtonFramePolicy::Exact {
             return Self {
                 frame,
@@ -407,13 +474,14 @@ impl ButtonLayout {
             let inset = size.inset() * scale;
             (inset, inset)
         });
-        let vertical_inset = size.vertical_inset(role) * scale;
+        let vertical_inset =
+            vertical_inset_override.unwrap_or_else(|| size.vertical_inset(role) * scale);
         let label_size = Size::new(
             finite_nonnegative(label_size.width),
             finite_nonnegative(label_size.height),
         );
         let label_height = finite_nonnegative(label_size.height);
-        let min_height = size.minimum_height() * scale;
+        let min_height = min_height_override.unwrap_or_else(|| size.minimum_height() * scale);
         let height = frame
             .size
             .height

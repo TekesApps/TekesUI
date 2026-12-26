@@ -1153,6 +1153,7 @@ impl Default for RadioGroupView {
 #[derive(Clone, Debug)]
 pub struct SwitchView {
     pub(crate) mini: Option<MiniSwitch>,
+    pub(crate) inline_size: Option<crate::ButtonSize>,
     surface: &'static str,
     error: bool,
     placement: ControlFrame,
@@ -1174,8 +1175,29 @@ pub struct SwitchView {
 }
 impl SwitchView {
     /// Intrinsic track width of the shared Switch control.
-    pub const TRACK_WIDTH: f32 = 48.0;
-    pub(crate) const TRACK_HEIGHT: f32 = 26.0;
+    pub const TRACK_WIDTH: f32 = 36.0;
+    pub(crate) const TRACK_HEIGHT: f32 = 20.0;
+    pub(crate) const TARGET_WIDTH: f32 = 48.0;
+
+    fn target_width(&self) -> f32 {
+        if self.mini.is_some() {
+            self.track_size().width
+        } else {
+            Self::TARGET_WIDTH
+        }
+    }
+
+    fn minimum_height(&self, text: &mut (impl ButtonTextRenderer + ?Sized)) -> f32 {
+        match self.inline_size {
+            Some(size) => {
+                let role = proposal::TextRole::UiBody;
+                let scale = crate::button_typography_scale(text, role);
+                let line = text.first_line_height("M", role, f32::MAX);
+                (size.minimum_height() * scale).max(line + 2. * size.vertical_inset(role) * scale)
+            }
+            None => proposal::metric("size", "size-row-height").expect("switch row height"),
+        }
+    }
 
     fn track_size(&self) -> Size {
         if self.mini.is_some() {
@@ -1195,12 +1217,12 @@ impl SwitchView {
         label: &str,
         max_width: f32,
     ) -> Size {
-        let min_row = proposal::metric("size", "size-row-height").expect("switch row height");
+        let min_row = self.minimum_height(text);
         if label.is_empty() {
             let clamped_width = if max_width.is_nan() {
                 0.0
             } else {
-                max_width.clamp(0.0, self.track_size().width)
+                max_width.clamp(0.0, self.target_width())
             };
             return Size::new(clamped_width, min_row);
         }
@@ -1469,7 +1491,7 @@ impl SwitchView {
         if model.disabled {
             self.blur();
         }
-        let min_row = proposal::metric("size", "size-row-height").expect("switch row height");
+        let min_row = self.minimum_height(text);
         let pad_y = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
         let label_offset = self.label_offset();
         let label_width = (frame.size.width - label_offset).max(0.0);
@@ -1495,10 +1517,20 @@ impl SwitchView {
                 + (normalized.size.height - measured.max(first_line).max(0.0)) * 0.5
                 + first_line.max(0.0) * 0.5
         };
-        let optical_y = if label_text.is_empty() { 0.0 } else { 1.0 };
+        let optical_y = if label_text.is_empty() || self.inline_size.is_some() {
+            0.0
+        } else {
+            1.0
+        };
         let track = self.track_size();
+        let target_width = self.target_width().min(normalized.size.width);
+        let inset = if label_text.is_empty() {
+            (target_width - track.width).max(0.0) * 0.5
+        } else {
+            0.0
+        };
         let toggle_frame = Rect::new(
-            normalized.min_x(),
+            normalized.min_x() + inset,
             first_line_center + optical_y - track.height * 0.5,
             track.width,
             track.height,
@@ -1510,16 +1542,14 @@ impl SwitchView {
             (None, Some(_)) => None,
         };
         self.placement = ControlFrame::new(toggle_frame, paint_clip);
-        let hit_frame = if label_text.is_empty() && self.mini.is_some() {
+        let hit_frame = if label_text.is_empty() {
             Rect::new(
                 normalized.min_x(),
                 normalized.min_y(),
-                track.width,
+                target_width,
                 normalized.size.height,
             )
-        } else if label_text.is_empty() {
-            toggle_frame
-        } else {
+        } else if self.mini.is_some() {
             let hit_width =
                 (label_offset + measured_size.width.max(0.0)).min(normalized.size.width);
             Rect::new(
@@ -1528,6 +1558,8 @@ impl SwitchView {
                 hit_width,
                 normalized.size.height,
             )
+        } else {
+            normalized
         };
         self.row_visible = ControlFrame::new(hit_frame, paint_clip)
             .visible_frame()
@@ -1746,6 +1778,7 @@ impl Default for SwitchView {
     fn default() -> Self {
         Self {
             mini: None,
+            inline_size: None,
             surface: "canvas",
             error: false,
             placement: ControlFrame::default(),
@@ -2341,6 +2374,54 @@ mod tests {
         );
         assert!(!slider_view.pointer_down(Point::new(5., 5.), &mut slider));
         assert!(!switch_view.pointer_down(Point::new(5., 5.), &switch));
+    }
+
+    #[test]
+    fn switch_uses_the_button_tier_inline_and_a_full_hit_target_in_forms() {
+        use crate::composition::{Button, Component, SwitchContent};
+        let mut text = TestText::default();
+        let available = Size::new(240., 80.);
+        for compact in [false, true] {
+            let mut switch = SwitchContent::new("", true).with_inline_size(compact);
+            let mut button = Button::new("Edit").with_compact(compact);
+            let size = switch.measure(&mut text, available).size;
+            assert_eq!(size.width, SwitchView::TARGET_WIDTH);
+            assert_eq!(
+                size.height,
+                button.measure(&mut text, available).size.height
+            );
+            let layout = switch.view.render_labeled(
+                &mut Scene::new(),
+                &mut text,
+                switch.model,
+                Rect::new(0., 0., size.width, size.height),
+                None,
+                Theme::LIGHT.into(),
+                "",
+            );
+            assert_eq!(layout.frame.size, size);
+            assert_eq!(layout.toggle.frame().center(), layout.frame.center());
+        }
+        let mut view = SwitchView::new();
+        let mut model = Switch::default();
+        let size = view.measure_labeled(&mut text, "", available.width);
+        assert_eq!(size, Size::new(48., 32.));
+        let layout = view.render_labeled(
+            &mut Scene::new(),
+            &mut text,
+            model,
+            Rect::new(0., 0., size.width, size.height),
+            None,
+            Theme::DARK.into(),
+            "",
+        );
+        assert_eq!(layout.toggle.frame().size, Size::new(36., 20.));
+        assert_eq!(layout.toggle.frame().center(), layout.frame.center());
+        let edge = Point::new(2., 2.);
+        assert!(!layout.toggle.contains(edge));
+        assert!(view.pointer_down(edge, &model));
+        assert_eq!(view.pointer_up(edge, &mut model), SelectionEvent::Changed);
+        assert!(!view.pointer_down(Point::new(49., 16.), &model));
     }
 
     #[test]

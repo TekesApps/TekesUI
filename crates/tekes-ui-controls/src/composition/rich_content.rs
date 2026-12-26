@@ -19,6 +19,7 @@ pub use profile::{
 };
 pub(super) mod syntax;
 use syntax::CodeSpan;
+pub use syntax::warm_syntax_highlighting;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RichInk {

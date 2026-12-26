@@ -285,7 +285,7 @@ fn combo_async_and_validation_states_use_original_field_and_actual_tokens() {
                         if theme.is_increased() {
                             "c-focus-width"
                         } else {
-                            "stroke-rule"
+                            "c-focus-stroke-width"
                         }
                     )
                     .unwrap()

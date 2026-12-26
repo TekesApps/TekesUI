@@ -339,7 +339,7 @@ fn measure_plain_toolbar_child(
     box_size: f32,
 ) -> MeasuredChild {
     let mut measured = child.measure(text, available);
-    if child.component::<Button>().is_some() {
+    if child.component::<Button>().is_some() || child.component::<MenuContent>().is_some() {
         match axis {
             Axis::Horizontal => {
                 measured.size.height = measured.size.height.max(box_size).min(available.height);
@@ -1883,7 +1883,7 @@ mod capsule_group_tests {
         assert!(
             quads(&scene).iter().any(|q| {
                 q.fill.a == 0.
-                    && q.border_width > stroke
+                    && q.border_width >= stroke
                     && q.border_color.a > 0.
                     && q.rect.min_x() < s1.min_x()
                     && q.rect.max_x() > s1.max_x()

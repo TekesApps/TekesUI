@@ -81,7 +81,8 @@ class Gold7CalmAuditTests(unittest.TestCase):
             ("opacity", "alpha-focus-stroke", 0.27, "LOW_FOCUS"),
             ("opacity", "alpha-focus-stroke", 0.29, "HARSH_FOCUS"),
             ("opacity", "alpha-faint", 0.0, "F1_FOCUS_LAYERS"),
-            ("stroke", "c-focus-halo-width", 0, "F1_FOCUS_LAYERS"),
+            ("stroke", "c-focus-halo-width", 2.5, "F1_FOCUS_LAYERS"),
+            ("stroke", "c-focus-stroke-width", 1, "F1_FOCUS_LAYERS"),
             ("stroke", "c-focus-stroke-width", 2, "F1_FOCUS_LAYERS"),
             ("stroke", "c-focus-width", 1, "IC_FOCUS_LAYERS"),
         ]:

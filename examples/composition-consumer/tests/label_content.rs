@@ -421,19 +421,26 @@ fn opt_in_label_keeps_original_pointer_chrome_frame_and_focus_ring() {
             Theme::LIGHT.into(),
         )
         .unwrap();
-        // Standard themes paint the crisp stroke and outer soft halo separately.
         let palette: tekes_ui_tokens::Palette = Theme::LIGHT.into();
-        let metric = |name| tekes_ui_tokens::proposal::metric("stroke", name).unwrap();
-        let stroke = metric("c-focus-stroke-width");
-        let halo = metric("c-focus-halo-width");
-        for (outset, width, ink) in [
-            (1., stroke, palette.color("border-focused").unwrap()),
-            (1. + halo, halo, palette.color("focus-ring-halo").unwrap()),
-        ] {
-            assert!(scene.primitives().iter().any(|p| matches!(p,
-                tekes_ui_scene::Primitive::Quad(q) if q.rect == frame.inset(-outset)
-                    && q.fill.a == 0. && q.border_width == width && q.border_color == ink)));
-        }
+        let stroke = proposal::metric("stroke", "c-focus-stroke-width").unwrap();
+        assert_eq!(stroke, 0.5);
+        assert_eq!(proposal::metric("stroke", "c-focus-halo-width"), Some(0.));
+        let mut layers = scene.primitives().iter().filter_map(|p| match p {
+            tekes_ui_scene::Primitive::Quad(q)
+                if q.fill.a == 0.
+                    && q.border_width > 0.
+                    && q.rect.center() == frame.center()
+                    && q.rect.size.width > frame.size.width =>
+            {
+                Some(q)
+            }
+            _ => None,
+        });
+        let edge = layers.next().expect("one visible focus stroke");
+        assert_eq!(edge.rect, frame.inset(-stroke));
+        assert_eq!(edge.border_width, stroke);
+        assert_eq!(edge.border_color, palette.color("border-focused").unwrap());
+        assert!(layers.next().is_none(), "no additional halo");
         let semantics = host.semantics();
         assert_eq!(semantics.len(), 1);
         assert_eq!(semantics[0].frame, frame);

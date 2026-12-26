@@ -110,6 +110,13 @@ impl SwitchContent {
             label: label.into(),
         }
     }
+    /// Align a switch in an action row with the corresponding button and tab tier.
+    /// The default without this modifier is a standard form field.
+    pub fn with_inline_size(mut self, compact: bool) -> Self {
+        self.view.inline_size = Some(crate::ButtonSize::inline_control(compact));
+        self
+    }
+
     /// Use a 36 × 16 pt track with a full row-height pointer and accessibility target.
     /// Supply the active track accent and a light thumb for both enabled positions.
     /// Disabled, focus and validation colors follow the current surface palette.

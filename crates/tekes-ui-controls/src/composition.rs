@@ -37,7 +37,7 @@ pub use legacy_selectable_list::SelectableListContent;
 mod selectable_list;
 pub use selectable_list::{
     KeyedSelectableListContent, ListContentError, ListDisplayUpdate, ListIntent, ListIntentKind,
-    ListReadingUpdate, ListRowDisplay,
+    ListReadingUpdate, ListRowAction, ListRowActionIntent, ListRowDisplay, ListTrailingAction,
 };
 mod tree;
 pub use tree::{
@@ -104,7 +104,7 @@ pub use rich_content::{
     MarkdownBlockStyle, MarkdownColor, MarkdownDecorations, MarkdownInk, MarkdownProfile,
     MarkdownStyle, RichBlockGeometry, RichContent, RichContentError, RichContentVersion,
     RichLinkAction, set_markdown_profile, set_markdown_profile_with_decorations,
-    set_markdown_style,
+    set_markdown_style, warm_syntax_highlighting,
 };
 pub use rich_document::{RichBlock, RichBlockKind, RichDocument, RichLink};
 mod adapters;
@@ -133,6 +133,7 @@ pub use progress::ProgressContent;
 mod help;
 mod key;
 mod label;
+pub use label::{MarqueePhase, OverflowMarqueeSpec, SingleLineMarqueeSnapshot, sample_marquee};
 pub use tekes_ui_text::{
     LabelForeground, LabelForegroundRun, LabelSourceVersion, SemanticLabel, SemanticLabelError,
 };
@@ -144,11 +145,15 @@ pub use tab_strip::{
     TabStripItem,
 };
 mod navigation;
-pub use navigation::{BreadcrumbContent, CommandPaletteContent, TabItem, TabsContent};
+pub use navigation::{
+    BreadcrumbContent, CommandPaletteContent, ListRowLevel, NavigationListRow, NavigationMetrics,
+    TabItem, TabsContent,
+};
 mod menu;
 mod search;
 pub use search::{
     SearchAction, SearchCommand, SearchCommandError, SearchCommandKind, SearchFieldContent,
+    SearchNavigationKey,
 };
 mod text_field;
 pub use text_field::{TextFieldContent, TextSubmitPolicy, TextTabPolicy, TextViewport};
@@ -189,6 +194,7 @@ pub use adapters::{
 pub use content_reading::{
     ContentReadingAnchorUpdate, ContentReadingCheckpoint, ContentReadingCheckpointError,
     ContentReadingPosition, ContentReadingRestoreRequest, ContentReadingResult,
+    ReadingViewportMetrics,
 };
 pub use content_reveal::{ContentRevealError, ContentRevealResult, ContentRevealStatus};
 pub use key::{ContentKeyEvent, TextKeyDisposition, TextKeyOutcome};
@@ -557,6 +563,8 @@ pub struct ContentTheme {
     surface_declared: bool,
     pub(crate) reduce_transparency: bool,
     pub(crate) layout_direction: crate::layout::LayoutDirection,
+    pub(crate) in_list_row: bool,
+    pub(crate) list_row_content_hovered: bool,
 }
 impl ContentTheme {
     pub fn palette(self) -> Palette {
@@ -620,6 +628,8 @@ impl From<Palette> for ContentTheme {
             surface_declared: false,
             reduce_transparency: false,
             layout_direction: crate::layout::LayoutDirection::Ltr,
+            in_list_row: false,
+            list_row_content_hovered: false,
         }
     }
 }
@@ -1192,6 +1202,8 @@ pub(super) fn scene_dialog_contents(
     }
 }
 
+mod command;
+pub use command::CommandStatus;
 mod containers;
 mod content_node;
 mod host;

@@ -972,6 +972,14 @@
       "owner_role": "design-maintainer",
       "last_changed": "0.2.0-proposal.1"
     },
+    "stroke:p-stroke-0": {
+      "tier": "primitive",
+      "unit": "logical-pt",
+      "status": "proposed",
+      "since": "0.5.18",
+      "source": "this-proposal",
+      "owner_role": "design-maintainer"
+    },
     "stroke:p-stroke-0_5": {
       "tier": "primitive",
       "unit": "logical-pt",

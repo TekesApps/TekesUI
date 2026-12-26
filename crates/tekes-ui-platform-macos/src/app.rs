@@ -7,6 +7,20 @@ use std::{
 thread_local! { static WINDOWS:RefCell<Vec<Weak<Shared>>>=const {RefCell::new(Vec::new())}; }
 thread_local! {static WINDOW_OWNERS:RefCell<Vec<WindowHandle>>=const {RefCell::new(Vec::new())};}
 thread_local! { static RETIRE_PENDING: Cell<bool> = const { Cell::new(false) }; }
+thread_local! { static APP_PREPARED: Cell<bool> = const { Cell::new(false) }; }
+
+fn claim_application_preparation() -> bool {
+    !APP_PREPARED.with(|prepared| prepared.replace(true))
+}
+
+pub(crate) fn prepare_application() {
+    let mtm = MainThreadMarker::new().expect("prepare_application 只能在主线程调用");
+    if !claim_application_preparation() {
+        return;
+    }
+    let app = NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+}
 
 unsafe extern "C" {
     static _dispatch_main_q: u8;
@@ -148,7 +162,7 @@ use objc2_foundation::{
 
 use crate::config::{AppConfig, WindowConfig};
 use crate::event::Event;
-use crate::menu::{CommandId, MenuBar, MenuCommand};
+use crate::menu::{CommandId, MenuBar, MenuCommand, MenuItem};
 use crate::menu_build;
 use crate::shared::{Objects, Shared, WindowHandler};
 use crate::view::TekesView;
@@ -159,6 +173,7 @@ pub(crate) struct DelegateIvars {
     app_config: AppConfig,
     window_config: WindowConfig,
     menu_bar: MenuBar,
+    file_menu_items: Vec<MenuItem>,
     about: Option<MenuCommand>,
     toolbar_observers: RefCell<Vec<(Retained<NSButton>, bool)>>,
 }
@@ -272,7 +287,7 @@ define_class!(
                         if menu_item.title().to_string() != title {
                             menu_item.setTitle(&NSString::from_str(title));
                         }
-                        return true;
+                        return target.close_menu_enabled();
                     }
                     if menu_item.title().to_string() != "Close Window" {
                         menu_item.setTitle(&NSString::from_str("Close Window"));
@@ -432,7 +447,9 @@ define_class!(
         #[unsafe(method(tekesCloseShortcut:))]
         fn close_shortcut_selected(&self, _sender: Option<&AnyObject>) {
             crate::ffi_boundary("AppDelegate::close_shortcut_selected", || {
-                if let Some(target) = active_window_shared(self.mtm()) {
+                if let Some(target) = active_window_shared(self.mtm())
+                    && target.close_menu_enabled()
+                {
                     target.dispatch_close_shortcut();
                 }
             });
@@ -473,6 +490,7 @@ impl AppDelegate {
         app_config: AppConfig,
         window_config: WindowConfig,
         menu_bar: MenuBar,
+        file_menu_items: Vec<MenuItem>,
         about: Option<MenuCommand>,
     ) -> Retained<AppDelegate> {
         let this = Self::alloc(mtm).set_ivars(DelegateIvars {
@@ -480,6 +498,7 @@ impl AppDelegate {
             app_config,
             window_config,
             menu_bar,
+            file_menu_items,
             about,
             toolbar_observers: RefCell::new(Vec::new()),
         });
@@ -601,6 +620,7 @@ impl AppDelegate {
                 mtm,
                 &app_name,
                 &ivars.menu_bar,
+                &ivars.file_menu_items,
                 target,
                 ivars.about.as_ref(),
             );
@@ -815,6 +835,7 @@ fn stop_run_loop(app: &NSApplication) {
 pub struct App {
     config: AppConfig,
     about: Option<MenuCommand>,
+    file_menu_items: Vec<MenuItem>,
     mtm: MainThreadMarker,
 }
 
@@ -825,6 +846,7 @@ impl App {
         App {
             config,
             about: None,
+            file_menu_items: Vec::new(),
             mtm,
         }
     }
@@ -833,6 +855,13 @@ impl App {
     /// to the active window. Reserve its ID across all window menu bars.
     pub fn with_about_command(mut self, title: impl Into<String>, command: CommandId) -> Self {
         self.about = Some(MenuCommand::new(title, command));
+        self
+    }
+
+    /// Contribute items into the standard File menu without matching menu
+    /// titles or adding fields to `Menu` / `MenuBar`.
+    pub fn with_file_menu_items(mut self, items: Vec<MenuItem>) -> Self {
+        self.file_menu_items = items;
         self
     }
 
@@ -845,16 +874,23 @@ impl App {
     ///
     /// 菜单描述不合法（见 `MenuBar::validate`）、About 标题为空或命令编号重复时 panic。
     pub fn run(self, window_config: WindowConfig, menu_bar: MenuBar, handler: impl WindowHandler) {
-        if let Err(e) = menu_bar.validate() {
+        if let Err(e) = menu_bar.validate_with_file_items(&self.file_menu_items) {
             panic!("菜单描述不合法：{e}");
         }
         if let Some(about) = &self.about {
             assert!(!about.title.is_empty(), "About title must not be empty");
-            menu_build::validate_about_id(&menu_bar, about.command).expect("invalid menu bar");
+            menu_build::validate_about_id_with_file_items(
+                &menu_bar,
+                &self.file_menu_items,
+                about.command,
+            )
+            .expect("invalid menu bar");
         }
         let mtm = self.mtm;
         let app = NSApplication::sharedApplication(mtm);
-        app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        if claim_application_preparation() {
+            app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+        }
 
         let shared = Shared::new(mtm, Box::new(handler));
         shared.primary.set(true);
@@ -867,6 +903,7 @@ impl App {
             self.config,
             window_config,
             menu_bar,
+            self.file_menu_items,
             self.about,
         );
         app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
@@ -934,6 +971,7 @@ pub(crate) fn open_window(
         AppConfig::default(),
         config,
         MenuBar::default(),
+        Vec::new(),
         None,
     );
     delegate.launch_window(false, exclusive_anchor);
@@ -1054,4 +1092,22 @@ pub(crate) fn restore_windows(owner: &Shared) {
         o.window.makeKeyWindow();
     }
     NSAnimationContext::endGrouping();
+}
+
+#[cfg(test)]
+mod prepare_application_tests {
+    use super::*;
+
+    #[test]
+    fn prepare_application_is_one_shot_and_panics_off_main_thread() {
+        let handle = std::thread::spawn(|| {
+            assert!(claim_application_preparation());
+            assert!(!claim_application_preparation());
+            std::panic::catch_unwind(prepare_application).is_err()
+        });
+        assert!(
+            handle.join().expect("worker join"),
+            "prepare_application must panic off the main thread"
+        );
+    }
 }

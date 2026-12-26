@@ -662,7 +662,7 @@ fn issue_526_embedded_content_delegated_focus_and_standalone_concentric_focus() 
         let expected_outset = if theme.contrast == Contrast::Increased {
             4.0
         } else {
-            1.0
+            0.5
         };
         let focus_quads: Vec<_> = scene
             .primitives()
@@ -733,7 +733,7 @@ fn issue_526_embedded_content_delegated_focus_and_standalone_concentric_focus() 
         let expected_outset = if theme.contrast == Contrast::Increased {
             4.0
         } else {
-            1.0
+            0.5
         };
         let ring = scene
             .primitives()
@@ -821,17 +821,26 @@ fn issue_526_input_resting_border_rebalance_and_accent_focus_halo_vs_ic() {
             let halo_w = proposal::metric("stroke", "c-focus-halo-width").unwrap();
             let focus_ink = palette.color("border-focused").unwrap();
             let halo_ink = palette.color("focus-ring-halo").unwrap();
-            assert_eq!(
-                quads.len(),
-                2,
-                "F1 focused field renders soft cushion halo behind crisp neutral stroke"
-            );
-            assert_eq!(quads[0].rect, frame.inset(-halo_w));
-            assert_eq!(quads[0].border_width, halo_w);
-            assert_eq!(quads[0].border_color, halo_ink);
-            assert_eq!(quads[1].rect, frame);
-            assert_eq!(quads[1].border_width, stroke_w);
-            assert_eq!(quads[1].border_color, focus_ink);
+            if halo_w > 0.0 {
+                assert_eq!(
+                    quads.len(),
+                    2,
+                    "F1 focused field renders soft cushion halo behind crisp neutral stroke"
+                );
+                assert_eq!(quads[0].rect, frame.inset(-halo_w));
+                assert_eq!(quads[0].border_width, halo_w);
+                assert_eq!(quads[0].border_color, halo_ink);
+            } else {
+                assert_eq!(
+                    quads.len(),
+                    1,
+                    "F1 focused field emits only the crisp neutral stroke when c-focus-halo-width == 0"
+                );
+            }
+            let crisp = quads.last().unwrap();
+            assert_eq!(crisp.rect, frame);
+            assert_eq!(crisp.border_width, stroke_w);
+            assert_eq!(crisp.border_color, focus_ink);
         }
     }
 }

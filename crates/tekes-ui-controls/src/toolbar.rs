@@ -35,13 +35,35 @@ pub(crate) fn metrics(
     }
 }
 /// Shared outer spacing for a toolbar tab viewport, including focus coverage.
-pub(crate) fn tab_geometry(text: &mut dyn ButtonTextRenderer) -> (f32, f32) {
+/// Returns `(horizontal_padding, vertical_padding, height)`.
+pub(crate) fn tab_geometry(text: &mut dyn ButtonTextRenderer) -> (f32, f32, f32) {
     let role = proposal::TextRole::UiBody;
-    let padding = (proposal::metric("spacing", "space-regular").expect("toolbar tab spacing")
+    let m = metrics(text, role);
+    let focus_band = crate::extended::FocusRingMetrics::new(text.backing_scale()).reserved_band();
+    let horizontal_padding = (proposal::metric("spacing", "space-regular")
+        .expect("toolbar tab spacing")
         * text.resolved_font_size(role)
         / role.style().size)
-        .max(crate::extended::FocusRingMetrics::new(text.backing_scale()).reserved_band());
-    (padding, metrics(text, role).row - padding * 2.)
+        .max(focus_band);
+    let vertical_padding = m.inset.max(focus_band);
+    (
+        horizontal_padding,
+        vertical_padding,
+        (m.row - vertical_padding * 2.).max(0.),
+    )
+}
+/// Shared spacing between adjacent tabs inside a toolbar tab strip,
+/// scaled by resolved `UiBody` typography while leaving outer `tab_geometry`
+/// insets and focus coverage unchanged.
+pub(crate) fn tab_gap(text: &mut dyn ButtonTextRenderer) -> f32 {
+    let scale = crate::button_typography_scale(text, proposal::TextRole::UiBody);
+    proposal::metric("spacing", "space-tight").expect("toolbar tab gap") * scale
+}
+/// Compact leading padding for opt-in toolbar tab strips (`space-tight` scaled
+/// by typography, floored at the keyboard focus ring outset).
+pub(crate) fn tab_leading_inset(text: &mut dyn ButtonTextRenderer) -> f32 {
+    let focus_outset = crate::extended::FocusRingMetrics::new(text.backing_scale()).outset();
+    tab_gap(text).max(focus_outset)
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolbarAction {
@@ -78,6 +100,7 @@ pub struct ToolbarControl {
     hidden: Vec<usize>,
     trigger: crate::composition::Button,
     overflow_icon: Option<ImageId>,
+    overflow_accessible_name: Option<String>,
     icon_error: Option<crate::composition::IconRenderError>,
     viewport: Rect,
     held: Option<usize>,
@@ -113,6 +136,7 @@ impl Default for ToolbarControl {
             hidden: Vec::new(),
             trigger: crate::composition::Button::new("…"),
             overflow_icon: None,
+            overflow_accessible_name: None,
             icon_error: None,
             viewport: Rect::default(),
             held: None,
@@ -171,6 +195,10 @@ impl ToolbarControl {
             self.cancel();
             self.overflow_icon = image;
         }
+    }
+    /// Override the overflow trigger's accessible name when multiple triggers coexist.
+    pub fn set_overflow_accessible_name(&mut self, name: Option<String>) {
+        self.overflow_accessible_name = name.filter(|s| !s.trim().is_empty());
     }
     fn overflow_size(&self, text: &mut impl ButtonTextRenderer) -> Size {
         let m = metrics(text, self.text_role);
@@ -659,8 +687,12 @@ impl ToolbarControl {
             } else {
                 self.trigger.set_contents("…");
             }
+            let overflow_name = self
+                .overflow_accessible_name
+                .as_deref()
+                .unwrap_or("More actions");
             self.trigger
-                .set_accessible_name(Some("More actions".into()));
+                .set_accessible_name(Some(overflow_name.to_owned()));
             crate::composition::Component::arrange(
                 &mut self.trigger,
                 text,
@@ -1122,7 +1154,11 @@ impl crate::composition::Component for ToolbarControl {
                 .and_then(|l| l.visible)
                 .filter(|r| !r.is_empty())
         {
-            let mut semantics = ContentSemantics::new(ContentRole::MenuButton, "More options");
+            let overflow_label = self
+                .overflow_accessible_name
+                .as_deref()
+                .unwrap_or("More options");
+            let mut semantics = ContentSemantics::new(ContentRole::MenuButton, overflow_label);
             semantics.expanded = Some(open);
             parts.push(SemanticPart {
                 index: 0,

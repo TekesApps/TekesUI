@@ -14,6 +14,8 @@ use super::{
 pub struct HoverRevealContent {
     children: Vec<Content>,
     gap: f32,
+    horizontal: bool,
+    force_revealed: bool,
     hovered: bool,
     arranged: bool,
     content_height: f32,
@@ -27,10 +29,40 @@ impl HoverRevealContent {
         Self {
             children: vec![content, accessory],
             gap,
+            horizontal: false,
+            force_revealed: false,
             hovered: false,
             arranged: false,
             content_height: 0.0,
         }
+    }
+
+    /// Construct a horizontal row where `primary` flexes, `reveal_accessory`
+    /// reserves fixed space immediately left of `trailing` and is painted only
+    /// on hover/focus (or when `set_force_revealed(true)`), and `trailing` is
+    /// always visible flush right.
+    pub fn horizontal_with_trailing(
+        primary: Content,
+        reveal_accessory: Content,
+        trailing: Content,
+    ) -> Self {
+        Self {
+            children: vec![primary, reveal_accessory, trailing],
+            gap: 0.0,
+            horizontal: true,
+            force_revealed: false,
+            hovered: false,
+            arranged: false,
+            content_height: 0.0,
+        }
+    }
+
+    pub fn set_force_revealed(&mut self, revealed: bool) {
+        self.force_revealed = revealed;
+    }
+
+    pub fn force_revealed(&self) -> bool {
+        self.force_revealed
     }
 
     pub fn gap(&self) -> f32 {
@@ -81,7 +113,7 @@ impl Component for HoverRevealContent {
     }
 
     fn paints_child(&self, index: usize) -> bool {
-        index == 0 || self.hovered
+        index != 1 || self.hovered || self.force_revealed
     }
 
     fn window_active_changed(&mut self, active: bool) {
@@ -108,6 +140,20 @@ impl Component for HoverRevealContent {
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
         let w = available.width.max(0.0);
         let h_avail = available.height.max(0.0);
+        if self.horizontal && self.children.len() == 3 {
+            let m2 = self.children[2].measure(text, Size::new(w, h_avail));
+            let w2 = m2.size.width.max(0.0).min(w);
+            let m1 = self.children[1].measure(text, Size::new((w - w2).max(0.0), h_avail));
+            let w1 = m1.size.width.max(0.0).min((w - w2).max(0.0));
+            let m0 = self.children[0].measure(text, Size::new((w - w2 - w1).max(0.0), h_avail));
+            let total_h = m0.size.height.max(m1.size.height).max(m2.size.height);
+            self.content_height = total_h;
+            let mut measured = MeasuredChild::new(Size::new(w, total_h));
+            if let Some(baseline) = m0.first_baseline {
+                measured = measured.with_first_baseline(baseline);
+            }
+            return measured;
+        }
         let primary = self.children[0].measure(text, Size::new(w, h_avail));
         let h0 = primary.size.height.max(0.0);
         self.content_height = h0;
@@ -126,12 +172,28 @@ impl Component for HoverRevealContent {
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
         self.arranged = true;
         let w = frame.size.width.max(0.0);
+        let h = frame.size.height.max(0.0);
+        if self.horizontal && self.children.len() == 3 {
+            let m2 = self.children[2].measure(text, Size::new(w, h));
+            let w2 = m2.size.width.max(0.0).min(w);
+            let m1 = self.children[1].measure(text, Size::new((w - w2).max(0.0), h));
+            let w1 = m1.size.width.max(0.0).min((w - w2).max(0.0));
+            let w0 = (w - w2 - w1).max(0.0);
+            self.content_height = h;
+            let r0 = Rect::new(frame.min_x(), frame.min_y(), w0, h);
+            let r1 = Rect::new(frame.max_x() - w2 - w1, frame.min_y(), w1, h);
+            let r2 = Rect::new(frame.max_x() - w2, frame.min_y(), w2, h);
+            self.children[0].arrange(text, r0, clip);
+            self.children[1].arrange(text, r1, clip);
+            self.children[2].arrange(text, r2, clip);
+            return;
+        }
         let h0 = self.children[0]
-            .measure(text, Size::new(w, frame.size.height.max(0.0)))
+            .measure(text, Size::new(w, h))
             .size
             .height
             .max(0.0)
-            .min(frame.size.height.max(0.0));
+            .min(h);
         self.content_height = h0;
         let primary_rect = Rect::new(frame.min_x(), frame.min_y(), w, h0);
         self.children[0].arrange(text, primary_rect, clip);

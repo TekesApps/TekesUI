@@ -321,8 +321,8 @@
         "name": "p-status-failed",
         "usage": "基础色值；仅语义层引用。",
         "value": {
-          "light": "#8C4F4D",
-          "dark": "#C88A88",
+          "light": "#9E2E39",
+          "dark": "#EE7A80",
           "light-ic": "#7D1421",
           "dark-ic": "#FFD0D4"
         }
@@ -1121,8 +1121,8 @@
         "name": "p-destructive-subtle-hover",
         "usage": "内联危险操作悬停浅红底色。",
         "value": {
-          "light": "#F5F5F5",
-          "dark": "#2A2A2A",
+          "light": "#FDF2F3",
+          "dark": "#311E20",
           "light-ic": "#F6D9DC",
           "dark-ic": "#422428"
         }
@@ -1136,8 +1136,8 @@
         "name": "p-destructive-subtle-pressed",
         "usage": "内联危险操作按压浅红底色。",
         "value": {
-          "light": "#ECECEC",
-          "dark": "#313131",
+          "light": "#F8E2E5",
+          "dark": "#3E2225",
           "light-ic": "#F3CBCF",
           "dark-ic": "#502B30"
         }
@@ -1151,8 +1151,8 @@
         "name": "p-destructive-subtle-border",
         "usage": "内联危险操作轻轮廓描边；增强对比度保持高对比危险边界。",
         "value": {
-          "light": "#C4A3A2",
-          "dark": "#6E4B4A",
+          "light": "#DF9BA2",
+          "dark": "#963B43",
           "light-ic": "#7D1421",
           "dark-ic": "#FFD0D4"
         }
@@ -1166,8 +1166,8 @@
         "name": "p-destructive-solid-ground",
         "usage": "不可逆确认对话框实心危险按钮底色。",
         "value": {
-          "light": "#8C4F4D",
-          "dark": "#945452",
+          "light": "#C4202F",
+          "dark": "#C62533",
           "light-ic": "#8F1522",
           "dark-ic": "#FF8086"
         }
@@ -1181,8 +1181,8 @@
         "name": "p-destructive-solid-hover",
         "usage": "不可逆确认对话框实心危险按钮悬停底色。",
         "value": {
-          "light": "#7D4442",
-          "dark": "#A15E5C",
+          "light": "#AD1A27",
+          "dark": "#D9303E",
           "light-ic": "#7A101B",
           "dark-ic": "#FF999E"
         }
@@ -1196,8 +1196,8 @@
         "name": "p-destructive-solid-pressed",
         "usage": "不可逆确认对话框实心危险按钮按压底色。",
         "value": {
-          "light": "#6E3A38",
-          "dark": "#854947",
+          "light": "#931420",
+          "dark": "#A61C28",
           "light-ic": "#660B15",
           "dark-ic": "#F06E75"
         }
@@ -2088,6 +2088,11 @@
   "stroke": {
     "tokens": [
       {
+        "name": "p-stroke-0",
+        "usage": "基础数值；只由语义 token 引用",
+        "value": 0
+      },
+      {
         "name": "p-stroke-0_5",
         "usage": "基础数值；只由语义 token 引用",
         "value": 0.5
@@ -2130,12 +2135,12 @@
       {
         "name": "c-focus-stroke-width",
         "usage": "普通主题 F1 焦点细边宽度（IC 主题继续使用 c-focus-width=2pt）",
-        "value": "{p-stroke-1}"
+        "value": "{p-stroke-0_5}"
       },
       {
         "name": "c-focus-halo-width",
-        "usage": "普通主题 F1 焦点外晕圈宽度（IC 主题为 0）",
-        "value": "{p-stroke-2_5}"
+        "usage": "普通主题 F1 焦点外晕圈宽度（默认 0，无外晕；IC 主题为 0）",
+        "value": "{p-stroke-0}"
       }
     ]
   },

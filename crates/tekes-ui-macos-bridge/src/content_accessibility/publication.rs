@@ -10,13 +10,18 @@ use std::sync::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct ContentAccessibilityOwner(pub u64);
 
-#[derive(Clone, Debug)]
-pub struct WindowAccessibilityPublication {
+#[derive(Debug)]
+struct PublicationInner {
     fragments: Vec<(ContentAccessibilityOwner, ContentAccessibilitySnapshot)>,
     owners: HashMap<AccessibilityKey, usize>,
-    pub(crate) nodes: Vec<AccessibilityNode>,
-    pub(crate) text_layouts: HashMap<AccessibilityKey, AccessibilityTextLayout>,
-    pub(crate) structural_only: HashSet<AccessibilityKey>,
+    nodes: Vec<AccessibilityNode>,
+    text_layouts: HashMap<AccessibilityKey, AccessibilityTextLayout>,
+    structural_only: HashSet<AccessibilityKey>,
+}
+
+#[derive(Clone, Debug)]
+pub struct WindowAccessibilityPublication {
+    inner: Arc<PublicationInner>,
     authority: Arc<AtomicBool>,
 }
 impl WindowAccessibilityPublication {
@@ -28,26 +33,24 @@ impl WindowAccessibilityPublication {
         if fragments.len() > 4096 {
             return None;
         }
-        let mut result = Self {
-            fragments,
-            owners: HashMap::new(),
-            nodes: Vec::new(),
-            text_layouts: HashMap::new(),
-            structural_only: HashSet::new(),
-            authority: Arc::new(AtomicBool::new(true)),
-        };
-        let mut owners = HashSet::new();
+        let mut owners_map = HashMap::new();
+        let mut nodes = Vec::new();
+        let mut text_layouts = HashMap::new();
+        let mut structural_only = HashSet::new();
+        let mut seen_owners = HashSet::new();
+        let mut geometry_keys = HashSet::new();
         let mut bytes = 0usize;
-        for (index, (owner, snapshot)) in result.fragments.iter().enumerate() {
-            if !owners.insert(*owner) || !snapshot.is_valid() {
+        for (index, (owner, snapshot)) in fragments.iter().enumerate() {
+            if !seen_owners.insert(*owner) || !snapshot.is_valid() {
                 return None;
             }
-            let mut fragment_nodes = HashMap::with_capacity(snapshot.nodes.len());
-            for (node_idx, node) in snapshot.nodes.iter().enumerate() {
-                if result.nodes.len() >= 100_000 || result.owners.insert(node.key, index).is_some()
-                {
+            let snap_nodes = snapshot.nodes();
+            let mut fragment_nodes = HashMap::with_capacity(snap_nodes.len());
+            for (node_idx, node) in snap_nodes.iter().enumerate() {
+                if nodes.len() >= 100_000 || owners_map.insert(node.key, index).is_some() {
                     return None;
                 }
+                geometry_keys.insert(node.key);
                 fragment_nodes.insert(node.key, node_idx);
                 bytes = bytes
                     .checked_add(node.label.len())?
@@ -56,14 +59,14 @@ impl WindowAccessibilityPublication {
                 if bytes > 16 * 1024 * 1024 {
                     return None;
                 }
-                result.nodes.push(node.clone());
+                nodes.push(node.clone());
             }
-            for (key, layout) in &snapshot.text_layouts {
+            for (key, layout) in snapshot.text_layouts() {
                 let &node_idx = fragment_nodes.get(key)?;
-                let node = &snapshot.nodes[node_idx];
+                let node = &snap_nodes[node_idx];
                 if node.value.as_deref() != Some(layout.state.text.as_str())
                     || !layout.is_valid()
-                    || result.text_layouts.insert(*key, layout.clone()).is_some()
+                    || text_layouts.insert(*key, layout.clone()).is_some()
                 {
                     return None;
                 }
@@ -85,11 +88,23 @@ impl WindowAccessibilityPublication {
                     return None;
                 }
             }
-            result
-                .structural_only
-                .extend(snapshot.structural_only.iter().copied());
+            structural_only.extend(snapshot.structural_only().iter().copied());
         }
-        result.is_valid().then_some(result)
+        let combined_valid = fragments.iter().all(|(_, s)| s.is_current())
+            && tekes_ui_platform_macos::validate_accessibility_nodes_with_geometry(
+                &nodes,
+                &geometry_keys,
+            );
+        combined_valid.then(|| Self {
+            inner: Arc::new(PublicationInner {
+                fragments,
+                owners: owners_map,
+                nodes,
+                text_layouts,
+                structural_only,
+            }),
+            authority: Arc::new(AtomicBool::new(true)),
+        })
     }
     /// The Window setter uses this same commit point. Preparation failure or one
     /// stale source revokes the old batch and leaves an explicit denied authority.
@@ -109,33 +124,37 @@ impl WindowAccessibilityPublication {
         accepted
     }
     pub fn nodes(&self) -> &[AccessibilityNode] {
-        if self.is_current() { &self.nodes } else { &[] }
+        if self.is_current() {
+            &self.inner.nodes
+        } else {
+            &[]
+        }
     }
     pub fn text_layouts(&self) -> Option<&HashMap<AccessibilityKey, AccessibilityTextLayout>> {
-        self.is_current().then_some(&self.text_layouts)
+        self.is_current().then_some(&self.inner.text_layouts)
     }
     pub fn is_current(&self) -> bool {
-        self.authority.load(Ordering::Acquire) && self.fragments.iter().all(|(_, s)| s.is_current())
+        self.authority.load(Ordering::Acquire)
+            && self.inner.fragments.iter().all(|(_, s)| s.is_current())
     }
     pub fn is_valid(&self) -> bool {
+        // PublicationInner is immutable and only constructed by `prepare()` after
+        // validating every fragment and the combined graph. Revoked batches clear
+        // `authority`, so `is_current()` accurately reflects live validity.
         self.is_current()
-            && self.fragments.iter().all(|(_, s)| s.is_valid())
-            && tekes_ui_platform_macos::validate_accessibility_nodes_with_geometry(
-                &self.nodes,
-                &self.owners.keys().copied().collect(),
-            )
     }
     pub fn owner(&self, key: AccessibilityKey) -> Option<ContentAccessibilityOwner> {
         if !self.is_current() {
             return None;
         }
-        Some(self.fragments.get(*self.owners.get(&key)?)?.0)
+        Some(self.inner.fragments.get(*self.inner.owners.get(&key)?)?.0)
     }
     pub fn hit_test(&self, point: Point) -> Option<AccessibilityKey> {
         if !self.is_current() {
             return None;
         }
-        self.fragments
+        self.inner
+            .fragments
             .iter()
             .rev()
             .find_map(|(_, s)| s.hit_test(point))
@@ -149,7 +168,7 @@ impl WindowAccessibilityPublication {
         range: std::ops::Range<usize>,
     ) -> Option<Rect> {
         self.owner(key)?;
-        self.fragments[*self.owners.get(&key)?]
+        self.inner.fragments[*self.inner.owners.get(&key)?]
             .1
             .frame_for_range(key, range)
     }
@@ -165,11 +184,11 @@ impl WindowAccessibilityPublication {
         if self.owner(key) != Some(owner) {
             return ContentResponse::default();
         }
-        let snapshot = &self.fragments[self.owners[&key]].1;
-        let Some(&(id, part)) = snapshot.identities.get(&key) else {
+        let snapshot = &self.inner.fragments[self.inner.owners[&key]].1;
+        let Some(&(id, part)) = snapshot.identities().get(&key) else {
             return ContentResponse::default();
         };
-        let Some(mount) = snapshot.geometry.identity(id, part) else {
+        let Some(mount) = snapshot.geometry().identity(id, part) else {
             return ContentResponse::default();
         };
         if host.semantic_mount(id) != Some(mount) {
@@ -216,7 +235,7 @@ impl tekes_ui_platform_macos::AccessibilityGeometryLease for WindowAccessibility
         WindowAccessibilityPublication::text_layouts(self)
     }
     fn is_structural_only(&self, key: AccessibilityKey) -> bool {
-        self.is_current() && self.structural_only.contains(&key)
+        self.is_current() && self.inner.structural_only.contains(&key)
     }
     fn contains(&self, key: AccessibilityKey, point: Point) -> bool {
         WindowAccessibilityPublication::contains(self, key, point)

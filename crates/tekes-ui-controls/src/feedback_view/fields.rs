@@ -397,7 +397,7 @@ impl NumberFieldView {
         let plus = Rect::new(value.max_x() + gap, frame.min_y(), button_w, height);
         (minus, value, plus)
     }
-    fn sync_model(&mut self, model: &NumberField) {
+    pub(crate) fn sync_model(&mut self, model: &NumberField) {
         for (button, increment) in [(&mut self.minus, false), (&mut self.plus, true)] {
             button.state.disabled = self.disabled || !model.can_increment(increment);
             if button.state.disabled {
@@ -436,6 +436,17 @@ impl NumberFieldView {
         self.minus.blur();
         self.plus.blur();
     }
+    /// Blur a single stepper button without cancelling a sibling button's active pointer press.
+    pub fn blur_button(&mut self, increment: bool) {
+        if self.focused == Some(increment) {
+            self.focused = None;
+        }
+        if increment {
+            self.plus.blur();
+        } else {
+            self.minus.blur();
+        }
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
@@ -446,6 +457,21 @@ impl NumberFieldView {
         clip: Option<Rect>,
         palette: Palette,
         role: proposal::TextRole,
+    ) -> NumberFieldLayout {
+        self.render_with_label(scene, text, model, frame, clip, palette, role, None)
+    }
+    /// Render this stepper displaying an optional formatted value label instead of the raw number.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_label(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut impl ButtonTextRenderer,
+        model: &NumberField,
+        frame: Rect,
+        clip: Option<Rect>,
+        palette: Palette,
+        role: proposal::TextRole,
+        display_value: Option<&str>,
     ) -> NumberFieldLayout {
         let dir = text.layout_direction();
         let (mut minus, mut value, mut plus) = Self::slot_frames(frame);
@@ -499,10 +525,18 @@ impl NumberFieldView {
             .expect("NumberField value Surface packet")
             .text;
             scene.push_clip(v);
+            let owned_value;
+            let text_value = match display_value {
+                Some(label) => label,
+                None => {
+                    owned_value = model.value().to_string();
+                    &owned_value
+                }
+            };
             draw_centered_text_with_rgba(
                 scene,
                 &mut *text,
-                &model.value().to_string(),
+                text_value,
                 proposal::TextRole::UiHeading,
                 value,
                 ButtonTextAlign::Center,

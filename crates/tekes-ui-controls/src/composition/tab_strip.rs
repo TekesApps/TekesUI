@@ -107,6 +107,17 @@ impl TabStripContent {
         self.toolbar = toolbar;
         self.view.set_toolbar_presentation(toolbar);
     }
+    /// Outer `(horizontal, vertical)` padding reserved around a toolbar `TabStripContent`
+    /// viewport for spacing and focus coverage.
+    pub fn toolbar_tab_insets(text: &mut dyn ButtonTextRenderer) -> (f32, f32) {
+        let (h_pad, v_pad, _) = crate::toolbar::tab_geometry(text);
+        (h_pad, v_pad)
+    }
+    /// Shared compact leading inset for opt-in toolbar tab strips (`space-tight`
+    /// scaled by typography with keyboard focus outset protection).
+    pub fn toolbar_tab_leading_inset(text: &mut dyn ButtonTextRenderer) -> f32 {
+        crate::toolbar::tab_leading_inset(text)
+    }
     pub fn select(&mut self, index: usize) {
         self.view.select(index);
     }
@@ -123,9 +134,25 @@ impl TabStripContent {
             self.height,
         )
     }
+    /// Strip-local horizontal spans `(start_x, end_x)` for each tab and the selected index.
+    #[cfg(test)]
+    pub(crate) fn tab_scroll_spans(&self) -> (Vec<(f32, f32)>, usize) {
+        let mut cursor = 0.0f32;
+        let spans = self
+            .lanes
+            .iter()
+            .map(|&lane| {
+                let start = cursor;
+                let end = cursor + (lane - self.gap).max(0.);
+                cursor += lane;
+                (start, end)
+            })
+            .collect();
+        (spans, self.selected())
+    }
     fn measure_labels(&mut self, text: &mut dyn ButtonTextRenderer) {
         let gap = if self.toolbar {
-            crate::toolbar::tab_geometry(text).0
+            crate::toolbar::tab_gap(text)
         } else {
             TabsView::lane_gap()
         };
@@ -195,7 +222,7 @@ impl TabStripContent {
         self.sizes = sizes;
         self.lanes = lanes;
         self.height = if self.toolbar {
-            crate::toolbar::tab_geometry(text).1
+            crate::toolbar::tab_geometry(text).2
         } else {
             TabsView::content_height(text, &self.sizes, &self.lanes, self.compact)
         };
@@ -277,14 +304,20 @@ impl Component for TabStripContent {
             self.compact,
         );
         for (index, child) in self.children.iter_mut().enumerate() {
-            if let Some(item) = layout.items.get(index) {
-                child.arrange(text, item.content, item.visible.unwrap_or_default());
+            if let Some(item) = layout.items.get(index)
+                && let Some(visible) = item.visible.filter(|v| !v.is_empty())
+            {
+                child.arrange(text, item.content, visible);
                 let mut label_theme = theme;
                 if let Some((foreground, icon)) = self.view.content_theme(index, theme.palette) {
                     label_theme.foreground = Some(foreground);
                     label_theme.icon_foreground = Some(icon);
                 }
                 child.paint(scene, text, label_theme);
+            } else if let Some(item) = layout.items.get(index) {
+                child.arrange(text, item.content, Rect::default());
+            } else {
+                child.arrange(text, Rect::default(), Rect::default());
             }
         }
     }
@@ -546,8 +579,8 @@ mod tests {
         let mut compact = make_strip(true);
         let n_size = normal.measure(&mut text, Size::new(400., 100.)).size;
         let c_size = compact.measure(&mut text, Size::new(400., 100.)).size;
-        assert_eq!(n_size.height, 32.0);
-        assert_eq!(c_size.height, 28.0);
+        assert_eq!(n_size.height, 28.0);
+        assert_eq!(c_size.height, 24.0);
         assert_eq!(n_size.width, normal.lanes.iter().sum::<f32>() - 6.0);
 
         let insets = DisclosureView::content_insets(&mut text);
@@ -586,5 +619,233 @@ mod tests {
             text.draws,
             vec![ButtonTextAlign::Center, ButtonTextAlign::Center]
         );
+    }
+
+    struct StubIcons;
+    impl crate::layout_view::IconRenderer for StubIcons {
+        fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: Rgba) {}
+        fn prepare_icon(
+            &mut self,
+            _: &str,
+            size_pt: f32,
+            scale: f32,
+            _: Rgba,
+        ) -> Result<crate::composition::IconImage, crate::composition::IconRenderError> {
+            let px = (size_pt * scale).max(1.).ceil() as u32;
+            Ok(crate::composition::IconImage::new(
+                tekes_ui_scene::ImageId(7),
+                std::rc::Rc::new(px),
+            ))
+        }
+    }
+
+    struct ScaledTestText {
+        scale: f32,
+        icons: StubIcons,
+    }
+    impl ScaledTestText {
+        fn new(scale: f32) -> Self {
+            Self {
+                scale,
+                icons: StubIcons,
+            }
+        }
+    }
+    impl ButtonTextRenderer for ScaledTestText {
+        fn icon_renderer(&mut self) -> Option<&mut dyn crate::layout_view::IconRenderer> {
+            Some(&mut self.icons)
+        }
+        fn backing_scale(&self) -> f32 {
+            self.scale
+        }
+        fn measure(&mut self, s: &str, role: proposal::TextRole, max_width: f32) -> Size {
+            let w = s
+                .chars()
+                .map(|c| if c.is_ascii() { 7. } else { 13. })
+                .sum::<f32>();
+            Size::new(w.min(max_width.max(0.)), role.style().line_height)
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: proposal::TextRole,
+            _: Rect,
+            _: ButtonTextAlign,
+            _: Rgba,
+        ) {
+        }
+    }
+
+    fn make_closable_strip(names: &[&str], selected: usize) -> TabStripContent {
+        let items = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| TabStripItem {
+                label: Content::new(ComponentId((i + 1) as u64), TextContent::new(*name)),
+                name: (*name).into(),
+                closable: true,
+            })
+            .collect();
+        let mut strip = TabStripContent::new(items, selected);
+        strip.set_toolbar_presentation(true);
+        strip
+    }
+
+    #[test]
+    fn tab_strip_suppresses_clipped_leading_tail_and_orphan_close_targets() {
+        for scale in [1.0f32, 2.0f32] {
+            let mut text = ScaledTestText::new(scale);
+            let mut strip = make_closable_strip(&["Summary", "Files", "Browser", "Terminal"], 2);
+            let total = strip.measure(&mut text, Size::new(1000., 64.)).size;
+            let (spans, _) = strip.tab_scroll_spans();
+            let summary_end = spans[0].1;
+            let files_start = spans[1].0;
+
+            // Case 1: Leading clip leaving only last ~10pt ("y ×") of Summary visible.
+            let clip_y_tail = Rect::new(summary_end - 18., 0., 260., total.height);
+            let mut scene = Scene::new();
+            let theme = ContentTheme::from(tekes_ui_tokens::Palette::from(Theme::LIGHT));
+            strip.paint(
+                &mut scene,
+                &mut text,
+                Rect::new(0., 0., total.width, total.height),
+                clip_y_tail,
+                theme,
+            );
+            let parts = strip.semantic_parts();
+            assert!(
+                parts
+                    .iter()
+                    .all(|p| p.semantics.name != "Summary" && p.semantics.name != "Close Summary"),
+                "leading-clipped Summary fragment must not publish tab or close target at {scale}x: {parts:?}"
+            );
+            assert!(strip.view.placement().items[0].visible.is_none());
+            assert!(strip.view.placement().close_buttons[0].is_none());
+            assert_eq!(
+                strip
+                    .view
+                    .close_target_at(Point::new(summary_end - 6., total.height * 0.5)),
+                None
+            );
+
+            // Case 2: Trailing clip where Summary is readable? No — clip right edge before close button.
+            let clip_no_trailing_close = Rect::new(0., 0., spans[1].1 - 6., total.height);
+            let mut scene2 = Scene::new();
+            strip.paint(
+                &mut scene2,
+                &mut text,
+                Rect::new(0., 0., total.width, total.height),
+                clip_no_trailing_close,
+                theme,
+            );
+            assert!(
+                strip.view.placement().close_buttons[1].is_none(),
+                "partially clipped trailing close button must not remain active at {scale}x"
+            );
+            let parts2 = strip.semantic_parts();
+            assert!(
+                parts2.iter().all(|p| p.semantics.name != "Close Files"),
+                "clipped close button must not appear in semantic_parts at {scale}x"
+            );
+
+            // Case 3: Trailing unreadable sliver of next tab must suppress tab chrome & close.
+            let clip_tiny_sliver = Rect::new(
+                files_start,
+                0.,
+                (spans[2].0 - files_start) + 10.,
+                total.height,
+            );
+            let mut scene3 = Scene::new();
+            strip.paint(
+                &mut scene3,
+                &mut text,
+                Rect::new(0., 0., total.width, total.height),
+                clip_tiny_sliver,
+                theme,
+            );
+            assert!(
+                strip.view.placement().items[2].visible.is_none() || strip.view.selected() == 2
+            );
+            let mut strip_non_sel =
+                make_closable_strip(&["Summary", "Files", "Browser", "Terminal"], 1);
+            strip_non_sel.measure(&mut text, Size::new(1000., 64.));
+            strip_non_sel.paint(
+                &mut Scene::new(),
+                &mut text,
+                Rect::new(0., 0., total.width, total.height),
+                clip_tiny_sliver,
+                theme,
+            );
+            assert!(
+                strip_non_sel.view.placement().items[2].visible.is_none(),
+                "unreadable trailing sliver must be suppressed at {scale}x"
+            );
+            assert!(strip_non_sel.view.placement().close_buttons[2].is_none());
+        }
+    }
+
+    #[test]
+    fn tab_strip_short_cjk_titles_stay_visible_and_selected_clamps_narrow() {
+        for scale in [1.0f32, 2.0f32] {
+            let mut text = ScaledTestText::new(scale);
+            let mut strip = make_closable_strip(&["摘要", "文件", "终端"], 2);
+            let total = strip.measure(&mut text, Size::new(1000., 64.)).size;
+            let (spans, _) = strip.tab_scroll_spans();
+            let theme = ContentTheme::from(tekes_ui_tokens::Palette::from(Theme::LIGHT));
+            // Full unclipped short CJK tabs remain visible and closable.
+            strip.paint(
+                &mut Scene::new(),
+                &mut text,
+                Rect::new(0., 0., total.width, total.height),
+                Rect::new(0., 0., total.width, total.height),
+                theme,
+            );
+            for i in 0..3 {
+                assert!(
+                    strip.view.placement().items[i].visible.is_some(),
+                    "unclipped CJK tab {i} must stay visible at {scale}x"
+                );
+                assert!(
+                    strip.view.placement().close_buttons[i].is_some(),
+                    "unclipped CJK tab {i} close must stay visible at {scale}x"
+                );
+            }
+            // Leading-clipped CJK tab suppresses cleanly.
+            let clip_after_first = Rect::new(spans[0].1 - 12., 0., total.width, total.height);
+            strip.paint(
+                &mut Scene::new(),
+                &mut text,
+                Rect::new(0., 0., total.width, total.height),
+                clip_after_first,
+                theme,
+            );
+            assert!(
+                strip.view.placement().items[0].visible.is_none(),
+                "leading-clipped CJK tab must suppress at {scale}x"
+            );
+            assert!(strip.view.placement().close_buttons[0].is_none());
+
+            // Extreme narrow viewport: selected tab stays visible and clamped cleanly inside clip.
+            let narrow_clip = Rect::new(spans[2].0, 0., 40., total.height);
+            strip.paint(
+                &mut Scene::new(),
+                &mut text,
+                Rect::new(0., 0., total.width, total.height),
+                narrow_clip,
+                theme,
+            );
+            let sel_vis = strip.view.placement().items[2]
+                .visible
+                .expect("selected tab must remain visible at extreme narrow width");
+            assert!(
+                sel_vis.max_x() <= narrow_clip.max_x() + 0.5,
+                "selected tab must clamp within narrow clip"
+            );
+            assert!(
+                strip.view.placement().close_buttons[2].is_none(),
+                "selected tab drops close button when extremely narrow to preserve title"
+            );
+        }
     }
 }
