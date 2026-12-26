@@ -1124,26 +1124,27 @@ mod gold7_focus_raster {
                 let (normal, actual) = render(false, &mut text, &mut renderer);
                 let (focused, focused_frame) = render(true, &mut text, &mut renderer);
                 assert_eq!(actual, focused_frame, "focus must not change layout");
-                let pixel = |image: &[u8], x: u32, y: u32| {
-                    let index = ((y * scale * 180 * scale + x * scale) * 4) as usize;
+                let pixel = |image: &[u8], x: u32, y: f32| {
+                    let row = (y * scale as f32) as u32;
+                    let index = ((row * 180 * scale + x * scale) * 4) as usize;
                     image[index..index + 4].to_vec()
                 };
                 if theme.is_increased() {
                     assert_ne!(
-                        pixel(&normal, 90, 17),
-                        pixel(&focused, 90, 17),
+                        pixel(&normal, 90, 17.),
+                        pixel(&focused, 90, 17.),
                         "ring is visible"
                     );
                     assert_eq!(
-                        pixel(&normal, 90, 19),
-                        pixel(&focused, 90, 19),
+                        pixel(&normal, 90, 19.75),
+                        pixel(&focused, 90, 19.75),
                         "2pt gap stays clear in increased-contrast themes"
                     );
                 } else {
                     assert_ne!(
-                        pixel(&normal, 90, 19),
-                        pixel(&focused, 90, 19),
-                        "flush 1.5pt crisp focus stroke is visible in standard themes"
+                        pixel(&normal, 90, 19.75),
+                        pixel(&focused, 90, 19.75),
+                        "0.5pt focus stroke must be visible at {scale}x in {theme:?}"
                     );
                 }
                 // The outer rounded ring may enter the bounding-box corners
@@ -1167,7 +1168,7 @@ mod gold7_focus_raster {
                         let boundary_margin = if theme.is_increased() {
                             0.5 / scale as f32
                         } else {
-                            // Standard themes paint a flush 1pt crisp accent stroke starting at
+                            // Standard themes paint a flush 0.5pt crisp accent stroke starting at
                             // distance = 0.0, so interior button pixels (distance <= -0.5px) remain
                             // untouched while the outer AA fringe blends with the focus stroke.
                             -0.5 / scale as f32
@@ -1211,7 +1212,7 @@ mod label_content_tests {
     use tekes_ui_text::{LabelOptions, LabelOverflow};
 
     fn node(kind: usize, original: bool, state: tekes_ui_controls::ControlState) -> Content {
-        let source = if original { "A\nB" } else { "A…" };
+        let source = if original { "A\nB" } else { "A B" };
         let label = |id| {
             let node = Content::new(ComponentId(id), TextContent::new(source));
             if original {
@@ -1327,7 +1328,7 @@ mod label_content_tests {
                                 }
                                 assert_eq!(
                                     host.semantics()[0].semantics.name,
-                                    if original { "A\nB" } else { "A…" }
+                                    if original { "A\nB" } else { "A B" }
                                 );
                                 renderer
                                     .render_to_rgba8(
@@ -1379,7 +1380,7 @@ mod label_content_tests {
         }
         assert_eq!(cases, 432);
         if let Some(dir) = std::env::var_os("TEKESUI_LABEL_CONTENT_GPU_OUT") {
-            std::fs::write(std::path::PathBuf::from(dir).join("result.json"),"{\"cases\":432,\"GPU_frames\":864,\"comparison\":\"production Gallery Content opt-in versus independent original shaper literal A…\"}\n").unwrap();
+            std::fs::write(std::path::PathBuf::from(dir).join("result.json"),"{\"cases\":432,\"GPU_frames\":864,\"comparison\":\"production Gallery Content opt-in versus independent original shaper literal A B\"}\n").unwrap();
         }
     }
 }
