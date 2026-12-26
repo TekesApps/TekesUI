@@ -144,7 +144,7 @@ pub(crate) struct Shared {
     pub presentation: std::sync::Arc<crate::presentation::PresentationObserver>,
     pub caret_scheduled: Cell<bool>,
     pub text_input: RefCell<Option<crate::event::TextInputState>>,
-    pub accessibility_nodes: RefCell<Vec<crate::accessibility::AccessibilityNode>>,
+    pub accessibility_nodes: crate::accessibility::AccessibilityNodes,
     pub content_geometry:
         RefCell<Option<std::rc::Rc<dyn crate::accessibility::AccessibilityGeometryLease>>>,
     pub accessibility_text_layouts: RefCell<
@@ -233,7 +233,7 @@ impl Shared {
             presentation: Default::default(),
             caret_scheduled: Cell::new(false),
             text_input: RefCell::new(None),
-            accessibility_nodes: RefCell::new(Vec::new()),
+            accessibility_nodes: Default::default(),
             content_geometry: RefCell::new(None),
             accessibility_text_layouts: RefCell::new(HashMap::new()),
             accessibility_elements: RefCell::new(HashMap::new()),

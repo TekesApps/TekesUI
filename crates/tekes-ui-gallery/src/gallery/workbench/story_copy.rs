@@ -110,11 +110,44 @@ pub(crate) fn contract_summary(entry: &Entry) -> Vec<String> {
     ]
 }
 
-pub(crate) fn overview_copy(e: &Entry) -> &'static str {
+/// Each overview doubles as an entry point to the actual demo it describes.
+pub(crate) fn overview_links(e: &Entry) -> [(&'static str, &'static str, &'static str); 3] {
     if e.slug() == "getting-started" {
-        "Open a component from the sidebar or search by name, ID or story keyword.\n\nDirect route: TEKESUI_GALLERY_PAGE=component-button/playground\n\nUse Preview for semantic brand presets, density, text scale and constrained width. Appearance keeps the existing Light / Dark and Increase Contrast choices.\n\nReset restores this story. The event log records real input and fixture transitions."
+        [
+            (
+                "Open a playground",
+                "Search by name, ID or keyword. To launch directly, set TEKESUI_GALLERY_PAGE=component-button/playground.",
+                "component-button",
+            ),
+            (
+                "Check appearance",
+                "Compare light, dark and increased contrast. Preview also lets you vary density, type size and width.",
+                "foundation-tokens",
+            ),
+            (
+                "Test recovery",
+                "Trigger a failure and retry with local data. Review the event log, then reset the story.",
+                "pattern-async",
+            ),
+        ]
     } else {
-        "Foundations explain the design rules. Components exercise reusable Rust controls. Patterns combine them, Examples present complete workflows, and Quality lab keeps calibration and acceptance evidence.\n\nStart with Component index, or search for Button, TextField, ScrollArea or Settings. A planned label reserves a missing capability; experimental means interactive but not fully accepted for production.\n\nStories use deterministic local data. Async fixtures resolve explicitly, so you can repeat failure and recovery without a network or user files."
+        [
+            (
+                "Explore the controls",
+                "Try a live control, compare states and check keyboard behavior. Planned entries reserve a place. Experimental controls are still under review.",
+                "component-index",
+            ),
+            (
+                "Build a workflow",
+                "Patterns combine controls. Examples show complete workflows with repeatable local data.",
+                "example-settings",
+            ),
+            (
+                "Check the details",
+                "Foundations define the rules. Use the quality lab to compare text layout and rendering.",
+                "lab-calibration",
+            ),
+        ]
     }
 }
 

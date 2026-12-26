@@ -66,7 +66,9 @@ pub fn push_paragraph_visible<R: Rasterizer + ?Sized>(
     let start = start.saturating_sub(1).min(end);
     let scale_key = GlyphKey::scale_key_for(scale);
     for line in &paragraph.lines[start..end] {
-        let mut glyphs = Vec::new();
+        // Shape already knows the line length. Most glyphs have ink, and
+        // reserving once avoids growing and copying the run during every draw.
+        let mut glyphs = Vec::with_capacity(line.runs.iter().map(|run| run.glyphs.len()).sum());
         for run in &line.runs {
             for g in &run.glyphs {
                 let key = GlyphKey::new(run.font, g.id, scale_key);

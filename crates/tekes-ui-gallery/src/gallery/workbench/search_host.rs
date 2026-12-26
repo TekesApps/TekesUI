@@ -143,7 +143,13 @@ impl StoryTextHost {
         }
     }
     pub(super) fn set_error(&mut self, error: bool) {
-        let message = error.then(|| "Validation: name is required (fixture)".into());
+        let message = error.then(|| {
+            if self.is_search() {
+                "Enter a search query.".into()
+            } else {
+                "Validation: name is required (fixture)".into()
+            }
+        });
         if self.is_combo() {
             self.combo_mut().set_error(message);
         } else if self.is_search() {

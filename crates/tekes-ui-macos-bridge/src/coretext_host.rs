@@ -137,7 +137,7 @@ const FRAME_CACHE_CAPACITY: usize = 2048;
 const LRU_NONE: usize = usize::MAX;
 
 struct LruEntry<K, V> {
-    key: K,
+    key: Rc<K>,
     value: V,
     prev: usize,
     next: usize,
@@ -146,13 +146,13 @@ struct LruEntry<K, V> {
 /// Bounded O(1) cross-frame LRU cache keyed by layout/surface parameters.
 struct BoundedLruCache<K, V> {
     capacity: usize,
-    map: HashMap<K, usize>,
+    map: HashMap<Rc<K>, usize>,
     entries: Vec<LruEntry<K, V>>,
     head: usize,
     tail: usize,
 }
 
-impl<K: Eq + std::hash::Hash + Clone, V> BoundedLruCache<K, V> {
+impl<K: Eq + std::hash::Hash, V> BoundedLruCache<K, V> {
     fn with_capacity(capacity: usize) -> Self {
         Self {
             capacity: capacity.max(1),
@@ -220,6 +220,8 @@ impl<K: Eq + std::hash::Hash + Clone, V> BoundedLruCache<K, V> {
             }
             return;
         }
+        // The index and eviction list share one copy of the text and style runs.
+        let key = Rc::new(key);
         if self.entries.len() < self.capacity {
             let idx = self.entries.len();
             self.entries.push(LruEntry {

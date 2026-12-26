@@ -867,7 +867,11 @@ impl FeedbackStory {
                     ComponentId(103033),
                     vec![
                         Content::new(ACTION, Button::new("Cancel")),
-                        Content::new(ComponentId(103022), Button::new("Confirm")),
+                        Content::new(
+                            ComponentId(103022),
+                            Button::new("Confirm")
+                                .with_variant(tekes_ui_controls::ButtonVariant::Primary),
+                        ),
                     ],
                 ),
             ),
@@ -936,7 +940,11 @@ impl FeedbackStory {
                     ));
                 }
                 "popover" => {
-                    children.push(Content::new(CONTROL, Button::new("More options")));
+                    children.push(Content::new(
+                        CONTROL,
+                        Button::new("More options")
+                            .with_variant(tekes_ui_controls::ButtonVariant::Secondary),
+                    ));
                     children.push(Content::new(
                         OVERLAY,
                         PopoverContent::new("Popover", text(103031, "Popover content")),
@@ -1051,6 +1059,7 @@ impl FeedbackStory {
         }
 
         self.state.activate(command, self.entry.renderer());
+        super::apphost_basic::sync_section_bar(&mut self.host, COMMAND, self.state.section);
         self.host.remove(BODY).expect("feedback body mounted");
         self.host
             .insert(ROWS, Self::body(self.entry, &self.state))

@@ -15,7 +15,6 @@ selftest = ["tekes-ui-platform-macos/selftest", "tekes-ui-macos-bridge/selftest"
 tekes-ui-module-runtime.workspace = true
 anyhow = "1"
 tekes-ui-app-host.workspace = true
-tekes-ui-app-protocol.workspace = true
 tekes-ui-a2ui.workspace = true
 tekes-ui-controls = { workspace = true, features = ["inspection", "syntax-highlighting"] }
 tekes-ui-dynamic.workspace = true
@@ -40,9 +39,6 @@ workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 tekes-ui-design-export.workspace = true
-
-[target.'cfg(target_os = "macos")'.dev-dependencies]
-objc2-foundation = { workspace = true, features = ["NSUserDefaults", "NSString", "NSArray"] }
 
 [[example]]
 name = "metal_reentrant_resize"

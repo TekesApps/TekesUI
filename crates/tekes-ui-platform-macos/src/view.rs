@@ -6,7 +6,7 @@
 //! - 尺寸变化在 `setFrameSize:` 里同步投递 `Resized` 和 `Redraw`，不等下一个显示周期。
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 use objc2::rc::Retained;
@@ -70,7 +70,6 @@ impl MouseMoveCoalescer {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct AccessibilityDiff {
-    pub(crate) current_keys: HashSet<crate::accessibility::AccessibilityKey>,
     pub(crate) structural: bool,
     pub(crate) focus_changed: bool,
     pub(crate) value_changed: Vec<crate::accessibility::AccessibilityKey>,
@@ -82,10 +81,6 @@ pub(crate) fn compute_accessibility_diff(
     nodes: &[crate::accessibility::AccessibilityNode],
     previous: &[crate::accessibility::AccessibilityNode],
 ) -> AccessibilityDiff {
-    let mut current_keys = HashSet::with_capacity(nodes.len());
-    for node in nodes {
-        current_keys.insert(node.key);
-    }
     let structural = is_structural_accessibility_change(nodes, previous);
     let focus_changed = nodes.iter().find(|n| n.focused).map(|n| n.key)
         != previous.iter().find(|n| n.focused).map(|n| n.key);
@@ -112,7 +107,6 @@ pub(crate) fn compute_accessibility_diff(
         }
     }
     AccessibilityDiff {
-        current_keys,
         structural,
         focus_changed,
         value_changed,
@@ -1314,7 +1308,11 @@ impl TekesView {
         let nodes = shared.accessibility_nodes.borrow();
         let diff = compute_accessibility_diff(&nodes, previous);
         let mut elements = shared.accessibility_elements.borrow_mut();
-        elements.retain(|key, _| diff.current_keys.contains(key));
+        {
+            let snapshot = shared.accessibility_nodes.snapshot();
+            let positions = snapshot.positions();
+            elements.retain(|key, _| positions.contains_key(key));
+        }
         for node in nodes.iter() {
             elements.entry(node.key).or_insert_with(|| {
                 crate::accessibility::NativeAccessibilityElement::new(shared.mtm, &shared, node.key)
@@ -2195,14 +2193,18 @@ mod tests {
 
         let start = std::time::Instant::now();
         let diff = compute_accessibility_diff(&current, &prev_slider);
+        let published = crate::accessibility::AccessibilityNodes::default();
+        published.replace(current);
+        let snapshot = published.snapshot();
+        let positions = snapshot.positions();
         let elapsed = start.elapsed();
 
-        assert_eq!(diff.current_keys.len(), 2000);
-        assert!(!diff.current_keys.contains(&AccessibilityKey {
+        assert_eq!(positions.len(), 2000);
+        assert!(!positions.contains_key(&AccessibilityKey {
             component: 1,
             part: None,
         }));
-        assert!(diff.current_keys.contains(&AccessibilityKey {
+        assert!(positions.contains_key(&AccessibilityKey {
             component: 2001,
             part: None,
         }));

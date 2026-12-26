@@ -276,6 +276,7 @@ impl AppHostIcons {
             self.retained = Some(old);
         }
         self.section = section;
+        super::apphost_basic::sync_section_bar(&mut self.host, COMMAND, section);
         let body = self.section_body();
         self.host.insert(ROWS, body).expect("unique Icons body");
     }

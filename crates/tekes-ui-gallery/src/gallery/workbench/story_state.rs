@@ -134,7 +134,6 @@ impl StoryState {
         ) -> tekes_ui_controls::composition::Content,
     ) -> Self {
         let mut s = Self::default();
-        s.extended = extended::ExtendedStory::default();
         s.master = (e.renderer() == "master").then(master_host::MasterHost::default);
         s.input = match e.renderer() {
             "field" => StoryInput::field("Studio", false, root),

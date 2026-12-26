@@ -95,7 +95,7 @@
                 "expected": "9dd10566a81e65244b55ac210fa88bc8e1e100662c4b165387a928e1505aa403"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "4d2044ec220ba85f2356a4cde89b494349ea868e4369db794c666e19a62c5819"
               },
               "examples/composition-consumer/tests/stack_theme.rs": {
@@ -131,7 +131,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -416,7 +416,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -724,7 +724,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -1184,7 +1184,7 @@
                 "expected": "9dd10566a81e65244b55ac210fa88bc8e1e100662c4b165387a928e1505aa403"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "8e6f1cda451afdfe5231f921503f63259d67f8eaf9fbf44b8b7c9009267e5936"
               },
               "examples/composition-consumer/tests/grid_theme.rs": {
@@ -1226,7 +1226,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -1531,7 +1531,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -1859,7 +1859,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -2422,7 +2422,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -2732,7 +2732,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -3065,7 +3065,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -3578,7 +3578,7 @@
                 "expected": "9dd10566a81e65244b55ac210fa88bc8e1e100662c4b165387a928e1505aa403"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "88b31682558e517e611b405f9afafdab473511fde6d29172f2ba0fcb01c13728"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended.rs": {
@@ -3987,7 +3987,7 @@
                 "expected": "67a1afc5c6d2638642251de82cc2a3ffc37add1058e09d771d7c3e7a2d8af385"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "3c1f9a98e0aca1273ced35c7114584e3d0be31b99b960b4ce466fa8564ca37a2"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended.rs": {
@@ -9166,7 +9166,7 @@
                 "expected": "0c6ef421cbd4f082cf999ce0e56448c43b32cd117dbd7e3cb015447313653968"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "f5db1621a31dde4eab275c025c9fb46ce18a4707e8f394ad880de34c2622a496"
               }
             },
@@ -9197,7 +9197,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -9482,7 +9482,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -9790,7 +9790,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -10275,7 +10275,7 @@
                 "expected": "ebb1e0678cedf656af14a99d48a5eb77e4778e4db1dcb7e3f316856b012793f5"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "f4694bbcb9c5f04176a70fb202dc8f30ec7b1198157bc04a3401c0eed100cbe0"
               },
               "examples/composition-consumer/tests/toolbar_theme.rs": {
@@ -11139,6 +11139,10 @@
                 "actual": "161b83f16f9c163ba2c71122ffddd91f8844f8fede513e13d339677d27bf0966",
                 "expected": "fb8612fca83c4a4fab7d2b6f8247389ad320bc935b7ca1b8c3209976ff1b76b1"
               },
+              "crates/tekes-ui-render/src/common.rs": {
+                "actual": "1f5f8eac65ea4facb31d352867b3f21bfed5bcdee88d793d7e9b4bcc35801c85",
+                "expected": "9c287dedd02bcc7e590369b51eb161284ebe2a90fdb5f07da94c70830cf0d7cf"
+              },
               "crates/tekes-ui-render/src/quad.wgsl": {
                 "actual": "23c95642b779df39afe2724d007049bc0103e78b4564393c843502a062302577",
                 "expected": "f8a48768ec52fabb7fa3e8939425e20814557d9e4de0349a04461b8e40b03b61"
@@ -11428,7 +11432,7 @@
                 "expected": "37c640ce78bd2b1457dce070c1be6604f298335b1d38cde2aec6d03e9e84c723"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "0b3758ee22cc28c0ae0504c1e1fe0642d7d3bafa908a89b4b944c0f7ef4cabf1"
               }
             },
@@ -14104,7 +14108,7 @@
                 "expected": "0c6ef421cbd4f082cf999ce0e56448c43b32cd117dbd7e3cb015447313653968"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "85f855ee81c4cd40287fc863dbf2a9b640721b9ac3a16616f44272c1e8d27370"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended/button_specimen.rs": {
@@ -18858,7 +18862,7 @@
                 "expected": "791439dcf9f778811e60af719458d8b871c82d4303a6727b28733bd840469825"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "6cbcb67d5861659d1f44ac5f4984609ed900d0775e50919d015ec526a2016b8d"
               },
               "examples/composition-consumer/tests/text_field_theme.rs": {
@@ -22203,7 +22207,7 @@
                 "expected": "791439dcf9f778811e60af719458d8b871c82d4303a6727b28733bd840469825"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "043c46f6746522b6f6d3feb6a895e914a465d867e9ac2a3f18e8be43d1d26e25"
               },
               "examples/composition-consumer/tests/text_area_theme.rs": {
@@ -25548,7 +25552,7 @@
                 "expected": "791439dcf9f778811e60af719458d8b871c82d4303a6727b28733bd840469825"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "63cc81eda46e4d7109414fe3d6c2208c70fe0e816c3e56fbc217fac03a5b278d"
               },
               "examples/composition-consumer/tests/search_theme.rs": {
@@ -28902,7 +28906,7 @@
                 "expected": "9dd10566a81e65244b55ac210fa88bc8e1e100662c4b165387a928e1505aa403"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "8e1788f550971a66100f8cb64e0cbbfa9c8d6e293e5ab5f785eabf4513de0b7d"
               },
               "examples/composition-consumer/src/combo_status.rs": {
@@ -34777,7 +34781,7 @@
                 "expected": "84be6fb77fdbbf88c7855959f73dc84ac17e8f9e16f59f7b7f34ea7f98f853c3"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "93dd9bf1596f4020f388fe205b24b8450f67d837a4213e255d711530a5dfde35"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended.rs": {
@@ -38740,7 +38744,7 @@
                 "expected": "39e9bdce57eacfb93020954e72581a005eaaf2ec86bca69dff5ddd7d64921d86"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "0e56c733d8dea7041a15bcf873708bcd4b3872dbccece905a46ef889a3286635"
               }
             },
@@ -41827,7 +41831,7 @@
                 "expected": "84be6fb77fdbbf88c7855959f73dc84ac17e8f9e16f59f7b7f34ea7f98f853c3"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "36847723fab9e5f2c239998540bade3095faad26f133ab7a4af2e3a07b29dac4"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended.rs": {
@@ -44638,7 +44642,7 @@
                 "expected": "84be6fb77fdbbf88c7855959f73dc84ac17e8f9e16f59f7b7f34ea7f98f853c3"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "31e6b667dc565eb8f1c47fb4f11571fa4aac0ddc7b87cf4ae08cc2afd272f3a6"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended.rs": {
@@ -47451,7 +47455,7 @@
                 "expected": "39e9bdce57eacfb93020954e72581a005eaaf2ec86bca69dff5ddd7d64921d86"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "e0bdb74132f860c1ecf3472d377b2764f1a0f8bd1d77d381352137e4d7dfcc4a"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended.rs": {
@@ -49973,7 +49977,7 @@
                 "expected": "39e9bdce57eacfb93020954e72581a005eaaf2ec86bca69dff5ddd7d64921d86"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "e335c2e33282fb454b9a42cf495c1bab35b49b792ea24bc94cca57c4d3afa924"
               }
             },
@@ -51847,7 +51851,7 @@
                 "expected": "39e9bdce57eacfb93020954e72581a005eaaf2ec86bca69dff5ddd7d64921d86"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "ddac2dd809a845ce53192237c02f6ae75cf89cb0653c1ce64f16767268f6ee8e"
               },
               "examples/composition-consumer/tests/select_theme.rs": {
@@ -57717,7 +57721,7 @@
                 "expected": "d29800770a0ea12e6189607726318bad33fe798a35d76b92f3fcfde7fe291236"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "cc3c0331b69a863940f6ed56b8c0c86338737eb3f0834d86a35b9d02a3eb1d5d"
               },
               "examples/composition-consumer/tests/number_field_theme.rs": {
@@ -60810,7 +60814,7 @@
                 "expected": "8931bb75dcfe576efe58ed15021b5b3394ae4b217eed10723693080d1b4db276"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "2981ebca2d8427000af1fb30f7ea57c9d08e5ba7973c6acbca50b0c3173d6547"
               },
               "examples/composition-consumer/tests/support/coretext.rs": {
@@ -66050,7 +66054,7 @@
                 "expected": "9dd10566a81e65244b55ac210fa88bc8e1e100662c4b165387a928e1505aa403"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "7b25bc2f12a3be0d395a1ae06097afd3d93cb2ef9349a39c48114726e278105b"
               },
               "examples/composition-consumer/tests/breadcrumb_theme.rs": {
@@ -69446,7 +69450,7 @@
                 "expected": "9dd10566a81e65244b55ac210fa88bc8e1e100662c4b165387a928e1505aa403"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "48a6fe67d988f66a255dbc8cf8c5121ba8a284359df4c2944825af365c153d6c"
               },
               "examples/composition-consumer/src/command_status.rs": {
@@ -75276,7 +75280,7 @@
                 "expected": "52f26c9fbafd3946dc8d43328028684c433840857152ddc4c5298680f5780c47"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "7973a9dd21e8e236cee23e5f488ad554509fde05bb6cfdab90b757256f97c737"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended/collections_adapter.rs": {
@@ -75324,7 +75328,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -75669,7 +75673,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -76000,7 +76004,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -76331,7 +76335,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -76677,7 +76681,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -77094,7 +77098,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -77630,7 +77634,7 @@
                 "expected": "52f26c9fbafd3946dc8d43328028684c433840857152ddc4c5298680f5780c47"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "5d1e46d54a9d10afafb9e914a1ded650a7b6d96adbd9fe9a7a2fe14c5bf99914"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended/collections_adapter.rs": {
@@ -77679,7 +77683,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -78024,7 +78028,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -78355,7 +78359,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -78686,7 +78690,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -79039,7 +79043,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -79456,7 +79460,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -79992,7 +79996,7 @@
                 "expected": "52f26c9fbafd3946dc8d43328028684c433840857152ddc4c5298680f5780c47"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "eaeb3d1d0e268401ec77c359305d5bc13f4c727471d5286530ead46e9a5180f4"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/accessibility.rs": {
@@ -80045,7 +80049,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -80390,7 +80394,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -80721,7 +80725,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -81052,7 +81056,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -81398,7 +81402,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -81747,7 +81751,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -82369,7 +82373,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -82714,7 +82718,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -83045,7 +83049,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -83391,7 +83395,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -83740,7 +83744,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -84267,7 +84271,7 @@
                 "expected": "a3a31367b992d86056aad8e405b90dc31080af4de04d028512add377ca5a0d4f"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "d6d241657d8f1ded0e5895a8e9b32110d64ecee8aac96001e32d32345f9d6954"
               },
               "examples/composition-consumer/tests/menu_theme.rs": {
@@ -88184,7 +88188,7 @@
                 "expected": "e4ea756801ec1684f92ab1e57f5a57ec49c95aacd475a857726f1cb5bd4ad312"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "daf8bc496154e379a8b6a87fc8febea24c38f22e426d4bd6f9b68aec3a0f1879"
               },
               "examples/composition-consumer/tests/dialog_theme.rs": {
@@ -88429,7 +88433,7 @@
                 "expected": "d29800770a0ea12e6189607726318bad33fe798a35d76b92f3fcfde7fe291236"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "0193a3c37fa7c5776e2850f76868a09ab341b0a76bccef06ebc5f8635a854ea3"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended/feedback_adapter.rs": {
@@ -88889,7 +88893,7 @@
                 "expected": "d29800770a0ea12e6189607726318bad33fe798a35d76b92f3fcfde7fe291236"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "6ef6a3fb4992df1cd38367ec423a7b7727482b2974a9fd947d11e7af72fc6fe1"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench/extended/feedback_adapter.rs": {
@@ -88934,7 +88938,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -89225,7 +89229,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -89516,7 +89520,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -89807,7 +89811,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -90106,7 +90110,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -90415,7 +90419,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -90943,7 +90947,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -91255,7 +91259,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -91540,7 +91544,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -91862,7 +91866,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -92559,7 +92563,7 @@
                 "expected": "28292051ab705f5eefb3d4344470456ed2332f05a8161d727e08e9e5763cf41c"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
-                "actual": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+                "actual": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
                 "expected": "21256c6bea0449670bd1ad1743a3fd3d2c82bfc6209c0d9d3a225cce5eaa711d"
               },
               "examples/composition-consumer/src/skeleton_content.rs": {
@@ -92596,7 +92600,7 @@
             "runtime_evidence_status": "stale-historical",
             "runtime_identity_differences": [
               {
-                "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+                "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
                 "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
                 "path": "Cargo.lock"
               },
@@ -92881,7 +92885,7 @@
         ],
         "runtime_identity_differences": [
           {
-            "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+            "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
             "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
             "path": "Cargo.lock"
           },
@@ -93190,7 +93194,7 @@
           ],
           "identity_differences": [
             {
-              "actual_sha256": "4ce1bb0d5bcecc4852caa686c8582bdff60f3a64bb635e5606d2a9493fb64428",
+              "actual_sha256": "a7f3b98e39fac659d071f19a7b71cff99cc392e2cf215c8b89947f3322216d41",
               "expected_sha256": "17da24f785cf5847374067c06ae3bac2cc76f2af130f94637ed278d71d5cf5b5",
               "path": "Cargo.lock"
             },
@@ -94703,7 +94707,7 @@
     "crates/tekes-ui-app-host/src/toolbar_source.rs": "f684d6274ccd2345be24a3264bccb0c3aa5c066c40d9b5d8e45bbac7b8584bd8",
     "crates/tekes-ui-app-host/src/window.rs": "19836b64bca3a87bd3c370dad12562cfe9a9f4535a49035125e0aa2f58b302c7",
     "crates/tekes-ui-app-host/src/window_acceptance.rs": "b486e4d1667721529f058abb9aba144091cb4879df0f074b7094b9ec2f40ee11",
-    "crates/tekes-ui-app-host/src/window_accessibility.rs": "e14817bd4f9f404fdcbc4da5720bec3848d1ff5af903b08c0785f4530e0435af",
+    "crates/tekes-ui-app-host/src/window_accessibility.rs": "f28efb2c3aa21dcd2a75aef127bc6311fe2525ad51721a0f355314e76f318c80",
     "crates/tekes-ui-app-host/src/window_columns.rs": "64f242f5d896262a181e510210c66c6337f65e898769bca3dd24dac7a9f78098",
     "crates/tekes-ui-app-host/src/window_container_geometry.rs": "a1ff18525f4843494becf433e5fa7227b04ff5b717101450a66bc29f763dfb89",
     "crates/tekes-ui-app-host/src/window_creation.rs": "790121107e0cdef0176047b3bb2d31689a57e56f3ced67e182653abc9f7e9b4b",
@@ -95002,11 +95006,11 @@
     "crates/tekes-ui-gallery/examples/metal_reentrant_resize.rs": "62aebbde4d4e71952c87dae41adce2a460c3be6338aa678e3edede7b398b7741",
     "crates/tekes-ui-gallery/examples/settings_native207.rs": "fe5a0b5f3d299442b6ca55612f314ac4ccf1d6a9502d7b3ae579faee5aff6ac6",
     "crates/tekes-ui-gallery/src/gallery/apphost.rs": "cac29bde3596d8e117f7841808a6dd5ec1455ad3cbf920becebdf941e7824484",
-    "crates/tekes-ui-gallery/src/gallery/apphost_harness.rs": "a7fc238384a6b29ab5a270ec885499416464cfeababd01a55c71a548546d4548",
-    "crates/tekes-ui-gallery/src/gallery/apphost_panels.rs": "d2b537633be0a787972161e5c33b61cd1e1e9b583c315f9654cf0fc11c7c914e",
-    "crates/tekes-ui-gallery/src/gallery/apphost_specimens.rs": "f43edf3217ec7c93a3db1c9d540422c610d78abb325dc616e000c1411b154ebb",
-    "crates/tekes-ui-gallery/src/gallery/apphost_workbench.rs": "3e271769f09320d162ce5cd106cadfee612bd0db9968aaed9f648368cb73f224",
-    "crates/tekes-ui-gallery/src/gallery/apphost_workbench_tests.rs": "f9cde7791f07e9e16ce9c724c98e2b5d86c0cd1b15af71755c00fcc0d7eabae2",
+    "crates/tekes-ui-gallery/src/gallery/apphost_harness.rs": "be9c1d8ac0f225e57e557cd6f388d6ed6a522158d6840056df1f10428f0fb6fc",
+    "crates/tekes-ui-gallery/src/gallery/apphost_panels.rs": "91984940da5360c12e9fbcc66e3335f9cc5bb6c311d9c4c68f30328b54c5b596",
+    "crates/tekes-ui-gallery/src/gallery/apphost_specimens.rs": "7ce81abde94aae4823b4bf64602692a5a67769a2bb47529878f4fc41ebfd165a",
+    "crates/tekes-ui-gallery/src/gallery/apphost_workbench.rs": "cae10387b832c6b198416b3cfb061c3e311c55a802772cca1c4a1d339b67fdc2",
+    "crates/tekes-ui-gallery/src/gallery/apphost_workbench_tests.rs": "50b12c3d21a555a7817fdfd3248ebf4456a1642a3fb6ecf0d347db1e0f25d684",
     "crates/tekes-ui-gallery/src/gallery/brands.rs": "32c7bfe73d132f497fe193d63114501de6a5eae65c6f6a0c835f5f687acc154d",
     "crates/tekes-ui-gallery/src/gallery/catalog.rs": "a092bab9bc4ee821175f5763aef51abb8af8b2d2fe9a45ebe5fc68270f69692c",
     "crates/tekes-ui-gallery/src/gallery/containers.rs": "3ce19d80214342c8f4057fa3f3ea40eb586b9400aecd338347d0fc51bbb745fe",
@@ -95015,7 +95019,7 @@
     "crates/tekes-ui-gallery/src/gallery/locale.rs": "ed21f4a43b2fe00a48b3250ed1a0a019ee006034ee245e1540c01c6104c99d06",
     "crates/tekes-ui-gallery/src/gallery/mod.rs": "eb0c324ed8604cae733bcfd450792872d124ef6535a699f6e614f550604ed6fc",
     "crates/tekes-ui-gallery/src/gallery/motion_preview.rs": "7a384d48f2a8f68be389c1120aa574862cf4ab2097ad2e81a56629b28920404b",
-    "crates/tekes-ui-gallery/src/gallery/navigation.rs": "000fa6870322b3f31e4abe691cf15bd84719245c176273365d3cac367bb60796",
+    "crates/tekes-ui-gallery/src/gallery/navigation.rs": "68dc5374c4cd29ec1b617b11d622ff7e650b6531a548177c931a8c34127048f7",
     "crates/tekes-ui-gallery/src/gallery/pages/icons.rs": "febdc46224f5e95845ba9c973c3d1cf1bae94711070c09bd175d5d041e499760",
     "crates/tekes-ui-gallery/src/gallery/pages/mod.rs": "90c0c9ffb5cb138b4f14318722e9d1a083125af2c8de5fc461397292ea067860",
     "crates/tekes-ui-gallery/src/gallery/pages/motion.rs": "b1a0e2d127fd6b4db1968d6aa61331c734b05e3aa4abb212d0f87f8f8d44fda8",
@@ -95026,13 +95030,13 @@
     "crates/tekes-ui-gallery/src/gallery/proposal_assets.rs": "5a64704aadf86d09f8ecffb598d6fdadf6ca970578b81a4684c8a3e050e7fece",
     "crates/tekes-ui-gallery/src/gallery/quality_effects.rs": "53bf12ad64ebacd58ef20958042798462bdc7dc85c3ddc126c2e6abc8e75619b",
     "crates/tekes-ui-gallery/src/gallery/scene3d_preview.rs": "dc56e66292aeb1a66981e17dcdd3fa5eac500b631ce1313092afdc97001c690c",
-    "crates/tekes-ui-gallery/src/gallery/snapshot.rs": "93d3a0743d14eccceaf9cae54b126f7329bbfddd8ba281bef564fe77a284846b",
+    "crates/tekes-ui-gallery/src/gallery/snapshot.rs": "e8ade84dd7f2c8cb2d7f8a4bc79a6c3d7e39e28e502f5dcd0caf07a7430d5e69",
     "crates/tekes-ui-gallery/src/gallery/static_text.rs": "c7a4a44eb826442a33be229eb0494db3be032424c33d339313cec9d4975f286c",
     "crates/tekes-ui-gallery/src/gallery/symbol_assets.rs": "7297cfc6d4cf22dbf5da98f4e599654fe167136321140364eb33f89865331558",
     "crates/tekes-ui-gallery/src/gallery/text.rs": "981e1dc43ebd91c0db4590d679bee2f11dc351b5728d38a790b7e6b87db62615",
     "crates/tekes-ui-gallery/src/gallery/text_demo.rs": "161b83f16f9c163ba2c71122ffddd91f8844f8fede513e13d339677d27bf0966",
     "crates/tekes-ui-gallery/src/gallery/theme.rs": "155db49a5ebc068b6780810d09e3f462e90bb3a98d993db48ae394f52b1c6210",
-    "crates/tekes-ui-gallery/src/gallery/workbench.rs": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
+    "crates/tekes-ui-gallery/src/gallery/workbench.rs": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
     "crates/tekes-ui-gallery/src/gallery/workbench/accessibility.rs": "e25771a4d5cd00d080f7748e57f7cf9390a09bd4ac16836827d6c1dd0b747c29",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_a2ui.rs": "8bcd89c95f1c64f7432d17717511466ee3440a3f956c08043d45b4da48e9abf9",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_a2ui/case_payload.rs": "ae836094675b53efde98d1894b5c8fa85d9da2e37a6c9fe7df351b4c5c04b957",
@@ -95042,26 +95046,26 @@
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_a2ui/editor.rs": "dd75dc8224ad71c1bd2d012e5173dcca9bdb46c80e50f2ff8b5431dd3dcadb0f",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_a2ui/live_preview.rs": "43cabd802df45c71e00ecf8b94bab12b9b26ac8e3d53f19a4adc3aab54a48fe2",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_actions.rs": "8e2fcf72f0c065b9158f1f1e966ea886342d2aaddf1ac802dc10cc91bbcd495a",
-    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_basic.rs": "9638df47ff4c2ea8fe40e4c996c2b58e39cc3594937255e011fb4a224554d2e2",
+    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_basic.rs": "c00adce01cbb02427363532bf0bc8d25ce6b13c7d09e8dc2b8b6c7df1628c0d8",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_brand.rs": "f1b231b1f1efcb3b2b700c58b4596d3d4a8b8295b81fb24e881afe9fd4b57eb4",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_collections.rs": "f10e91ce6e7afa6257beead127a7e795985ff546e37de8c04434c7a8bdb9a8a8",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_command.rs": "bb88b15848531117ba0865d9b868e0fe42f9330e8ac86a9da58bbc20c6bacd64",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_display.rs": "a4915544a2d7e3503127b8259853bd54cc0c8b5ce43fa13e063b72174a36063d",
-    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_documents.rs": "800ebfd3aaf3f9556099cc4d8ff001ec438a4d29a9fe1797971aba3c54325e2d",
-    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_feedback.rs": "876f9409e908b837e756bc708568c144e22c46c2a9d02ce99aa8bf0579763064",
+    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_documents.rs": "5af36501c4a1e8c80b940c297ff8dc2c87826d3e04d2389eb15894f14f144bbb",
+    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_feedback.rs": "beaee7428f46d8c6dc305cbe3f724f6b38f7bac16a6d7cb9145e21a859117ab5",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_field_meta.rs": "2c6c518d47d42f2ccdf7861ab02e50841695d67a5fe31e6a977ec8444f3a429e",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_foundations.rs": "52df1ad3745b316d3a3d7b5aac126c686b34e20779d1b3461836ef65dc3b56b4",
-    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_icons.rs": "5747a45c6e5ef042a422689c0b3ce9a573a7474114271340e33887eebb390016",
+    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_icons.rs": "edde32e0e38c6a189ea90101b0d451974b54406783cdd7f82c5a46a0c81f1c46",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_input_sections.rs": "7fcfedf2e90f0521d08a0e3f2010b828cc522d1b27d8a427fb4f4aed83afc150",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_layout.rs": "d7f6dedaf4769b6217ddb0f38910612d6568eb828cc16ae9718f6395e4318ad9",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_motion.rs": "a6498d7c6a65c0c3f183f98b8dd7503a46c874c2328b04b8fa5b0ee3873559e3",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_navigation.rs": "1da2c99f73d6b3ae79a05fa95d9a37a7d6595aec4f232f55ef0358c32f605e9e",
-    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_patterns.rs": "0bc99433ec98b8e0bb4929bc31c45a4c0c40a69a9a72fcd532489ba62fbf43f2",
+    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_patterns.rs": "ddb1949a1efd02b985fb7a720e346006de7e1734a65f4542396b49669f52e650",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_quality.rs": "f88453b1c7d7e332de21d63b89f0bffa9c4e0cc0ff7c44478dad9d69cc73b661",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_scene3d.rs": "e1e352f04d00439ee069e7629d82881aedb277c407c99e883ae6efe94bdfa0e5",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_selection.rs": "2279c28cfdde0a7d88ae4759ed217129f4a7ffc722c5f64274d26f272e381999",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_split.rs": "e3705d46e228001aee018c621a1d664c4d0c7d894552fafe95061dbff86f0301",
-    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_story.rs": "26549e26940e5eb518da470d5956cef7d1dac80d36bd8e27bdf0efb412ff4a4c",
+    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_story.rs": "e44ef55a60d35e4aedfbc8cf28c203473106e6184d9d1c8ac6a6fa8dada7e7da",
     "crates/tekes-ui-gallery/src/gallery/workbench/apphost_text_pages.rs": "3da733efa839025c594b7555d09924c11dd6828dbfee0c499471c5574d59a40c",
     "crates/tekes-ui-gallery/src/gallery/workbench/basic_states.rs": "d00550c39aa7e3e681a26a4d2c57fa75ddb82bea2d578b19227ad143101bd09a",
     "crates/tekes-ui-gallery/src/gallery/workbench/brand_preview.rs": "b8abd1f4db92f0bf4490016a7626b87561e2e50e68fc65249542cffa1be2a2a4",
@@ -95072,14 +95076,14 @@
     "crates/tekes-ui-gallery/src/gallery/workbench/extended/feedback_adapter.rs": "180597ad28728eec447cf378cae308c5e1dcbcd418cb3b861a0ec8abc99d517a",
     "crates/tekes-ui-gallery/src/gallery/workbench/extended/navigation_states.rs": "fd3cfe3a6313c0731776fa642cd5cb175eb2b2e2be0310e20375a53e7ee018fe",
     "crates/tekes-ui-gallery/src/gallery/workbench/master_host.rs": "38f7330952f35fc7822ffd2e317f19af4f9e77c28de030966b19a018adf63bd1",
-    "crates/tekes-ui-gallery/src/gallery/workbench/search_host.rs": "33952996bc0fb6299b882b2ff5b7d9d3e9e699ee7ac38b1003973b82933e1869",
+    "crates/tekes-ui-gallery/src/gallery/workbench/search_host.rs": "fb3f7631e4da6c6d6c690c008934d75722f4c7feb1e5532b9820ee8e5ee16525",
     "crates/tekes-ui-gallery/src/gallery/workbench/search_input.rs": "7e5ff7d8e874b267b22c81974c12e17a28d6dfe79702227186242252e40d44d4",
     "crates/tekes-ui-gallery/src/gallery/workbench/select_story.rs": "bfbe571c2a41f0f292f87bc007d98e998e51c1014ad16521cfb32baa9921dcb6",
-    "crates/tekes-ui-gallery/src/gallery/workbench/story_copy.rs": "8e1e0347a9031f4159eddde04933c80ae34e03d0fbf4cc61c54e05670f6eb28f",
-    "crates/tekes-ui-gallery/src/gallery/workbench/story_state.rs": "1f945b71565a4cf378b619d038638aa2b863fd7c572162ccfbfadb525f396adf",
+    "crates/tekes-ui-gallery/src/gallery/workbench/story_copy.rs": "7c588820b63ed20ef99e8ac70df7afd4c6926e4f8845cc5fafa186f57b9ec3a6",
+    "crates/tekes-ui-gallery/src/gallery/workbench/story_state.rs": "42d3e4a5911e8bf6159e9fc97293a229bffd414a51d793dae337a7e7603670de",
     "crates/tekes-ui-gallery/src/main.rs": "8c5940be87507ebabcf1147835023a434bc25510b9bbf8582c3b927cfd2cd4bf",
     "crates/tekes-ui-gallery/src/perf.rs": "2e0eca1745a7f845d15270e7b80701ec67086c39628e4dff4db4bbad8d7fdb2b",
-    "crates/tekes-ui-gallery/src/selftest_scripts.rs": "334993df69936ec76c5420013b600e1ee9e367da90f232a54a7539a7633499f3",
+    "crates/tekes-ui-gallery/src/selftest_scripts.rs": "9ea59e3c6314b61e984388db6a6c3d536789f05c10436a2f982f9af0a6301af1",
     "crates/tekes-ui-gallery/src/symbol_perf.rs": "06784ceaa72340434c19ceca10011c31192f83cf4e3b01223af463ce9da8d597",
     "crates/tekes-ui-icons/src/animation.rs": "ce1223acc6f0f285f0f77ff5b6284f6d00922b479e11f012dcbf11274ba1136f",
     "crates/tekes-ui-icons/src/catalog.rs": "7feb82b5077ff9f3f5574f06e1f2f5c5f716ad4fadc3d56e245891496b51a786",
@@ -95092,7 +95096,7 @@
     "crates/tekes-ui-macos-bridge/src/content_accessibility.rs": "3d0026798476ae188ed6e639df6a66af234219444f75e26f0fd7762f46233135",
     "crates/tekes-ui-macos-bridge/src/content_accessibility/publication.rs": "7f484e369050335a4f07e95568d01d68dcaa9809f5809ba90213342a3a246a19",
     "crates/tekes-ui-macos-bridge/src/content_input.rs": "8995321c1a381885ae9891aea549009282c4fc4a21caf15c5ad5eb036b065000",
-    "crates/tekes-ui-macos-bridge/src/coretext_host.rs": "2f6edece4ebda0b53e3331df530d9ce35518f750ecc32318c80136e8f042bdc7",
+    "crates/tekes-ui-macos-bridge/src/coretext_host.rs": "cfa8ec9a1565ab0230de8e7ee302f75f33818cbdd7a65357b2d500b88b206338",
     "crates/tekes-ui-macos-bridge/src/lib.rs": "88d3018abac17dd49d0df270912d4384471d0c47bf2a315ddaafeaddf574b323",
     "crates/tekes-ui-macos-bridge/tests/ax_modal_projection.rs": "1cd4d65f394d5d1396bf5f4052046657fb012bd59fdee0fcf72df0701c3fde55",
     "crates/tekes-ui-macos-bridge/tests/combobox_accessibility.rs": "01b6716f18dea7114126324c9321c1c5fb257093528f42ae78c59f9411262e86",
@@ -95175,7 +95179,7 @@
     "crates/tekes-ui-platform-macos/examples/combo_bridge_native.rs": "9eba9d32d3e0f2047bf7e5abc322c64c95124250a649cbc17ee8f5ae34cd1a00",
     "crates/tekes-ui-platform-macos/examples/toolbar_metrics.rs": "899f29db6a1bd0643e3bbcaf73a1599e87eae952c37197aca11eafc6e0dbf484",
     "crates/tekes-ui-platform-macos/examples/window.rs": "f83e2e8fe1f3b0bea3a96ba7bf3bbb36199ef9bf8758f707abe7befd9505ad22",
-    "crates/tekes-ui-platform-macos/src/accessibility.rs": "5e72ccfd1bcc13ab068f78e122369f2900a364da4c3420f429e505f5044cfaf1",
+    "crates/tekes-ui-platform-macos/src/accessibility.rs": "b4ef7f7e160df17fc69c9472761001092e233b0de007a51a870daf32ee4baa10",
     "crates/tekes-ui-platform-macos/src/app.rs": "e737a31367d354650bd63f979bab4ee1b0ecaf7027e2e3f9be79239db29c59aa",
     "crates/tekes-ui-platform-macos/src/appearance.rs": "b6027c35e606b7fae81c8a499f0eb2daccaed41dc1ea5f19b9b7008fe50b8d1d",
     "crates/tekes-ui-platform-macos/src/combo_native_contract.rs": "7fe629c129daff3b7f1fe283cc7010133da5f159052a3327a1f5112a8dc65be4",
@@ -95191,10 +95195,10 @@
     "crates/tekes-ui-platform-macos/src/placement.rs": "a2167cf41d3f8bbe27b578726d871d57e0faac0d6e949e00923943105bc35aee",
     "crates/tekes-ui-platform-macos/src/presentation.rs": "a761e98f08105cc441766f21d6df3babea0ae48cfadea91ef7bf6e714529bbae",
     "crates/tekes-ui-platform-macos/src/screens.rs": "c33ea852f0e8bdbd2843aa1754f3c077d928ae70f29f8669f30580746d2e0365",
-    "crates/tekes-ui-platform-macos/src/selftest.rs": "19598b4af70efb2cbea6a8828a6f26d241f8a563e9eea3085a9e695e457794b5",
-    "crates/tekes-ui-platform-macos/src/shared.rs": "17988ef0da7513d74b0ec9f24e409cf0091457528bdea8d6eda9fd96ccc373d0",
+    "crates/tekes-ui-platform-macos/src/selftest.rs": "64fec0a54aa7782eac5479c1e3df7948687e483c0e71894025e22faf40f8818d",
+    "crates/tekes-ui-platform-macos/src/shared.rs": "84c06d4b73cdadd769b99bc4a7066fc425dcd9ec88b58f15af074f36892cea14",
     "crates/tekes-ui-platform-macos/src/text_key.rs": "2d17364ccd846719db6bba796959a3e58ce9cbe5def6b7c2c51929dc91274115",
-    "crates/tekes-ui-platform-macos/src/view.rs": "13ea92b2704d19f5a1f683cd341d7e70def7e538c0d838bee4e2292dae7768d6",
+    "crates/tekes-ui-platform-macos/src/view.rs": "92c70f27817546b0f657e72c174f420f5b244a8a4d30e993f4600929855ac06e",
     "crates/tekes-ui-platform-macos/src/wake.rs": "a34e31a99cd27fc64da2fd4250491bf4912dffe924f143bc9be1cf0a75b071e6",
     "crates/tekes-ui-platform-macos/tests/exclusive_native.rs": "c9aac718eead3a7dd744d5e6dea2aa9e20bd4295d2f46683ce772777b6865ebd",
     "crates/tekes-ui-platform-macos/tests/lifecycle_native.rs": "999c7309bd3f4f8463a376cbb52e9cd4033b5c1a10dc9f3fa2b1def1051d00b7",
@@ -95203,9 +95207,9 @@
     "crates/tekes-ui-platform-macos/tests/titlebar_native.rs": "a1c1925ea2cf08a7d4d8a77b4069bef318dce3d8a9c6560d6a2bd2b89e268b39",
     "crates/tekes-ui-render/examples/dump_sample.rs": "da8a4b33ba1aeb25bd907a52983b0f28b14af4bd875e4d3284e167451368a692",
     "crates/tekes-ui-render/src/clip.rs": "7a5a1f094f5cbc2c5af9c2be1105ac70055b714f94b9508f680d6ee5624e9978",
-    "crates/tekes-ui-render/src/common.rs": "9c287dedd02bcc7e590369b51eb161284ebe2a90fdb5f07da94c70830cf0d7cf",
+    "crates/tekes-ui-render/src/common.rs": "1f5f8eac65ea4facb31d352867b3f21bfed5bcdee88d793d7e9b4bcc35801c85",
     "crates/tekes-ui-render/src/error.rs": "94ca359cdd79f9ff93a4b8b88e4a8ad6d1c25b0c6db1e353218304f9900683ad",
-    "crates/tekes-ui-render/src/frame.rs": "6fd894a25caec64984f3b857e10a0d38b10040fbc883a326d96e913976aa1d9d",
+    "crates/tekes-ui-render/src/frame.rs": "91853370e0da390b61222d6d43b07bb34316bad580db1a4df45efa2e477f5883",
     "crates/tekes-ui-render/src/glyph_pass.rs": "4327b47d0cd5edaa1e95e70bc8e265e4bc6196f85bd59b1d04c44b3391094ffc",
     "crates/tekes-ui-render/src/gpu.rs": "be35967db672f500c76267a8822945a23be33ae2a03005230bc37dfad3a6ba58",
     "crates/tekes-ui-render/src/image_pass.rs": "9dadf46863eb75e7310ea68c68b391e52564605478e1aa3a76c3454c7e12ae90",
@@ -95213,7 +95217,7 @@
     "crates/tekes-ui-render/src/lib.rs": "c11d7e0118b14527f3bf01b40bc2148525da0741cf0b5750bdba0d6bbac9464d",
     "crates/tekes-ui-render/src/quad.wgsl": "23c95642b779df39afe2724d007049bc0103e78b4564393c843502a062302577",
     "crates/tekes-ui-render/src/quad_pass.rs": "0899da72abd9d67bee46c7a1a5dc3896217dc6c3689d49a1d08138a923148757",
-    "crates/tekes-ui-render/src/renderer.rs": "14c864eb6db2d834c2039bb6270893afda8f68091355847a671bf5b45e1fd83d",
+    "crates/tekes-ui-render/src/renderer.rs": "b156b121a25082968fc66d7c976a8927d38eb7b7d0e8f9f2024878e67551f126",
     "crates/tekes-ui-render/src/shared_surface_macos.rs": "68403141ef0cde328154222b99cb0e1eeade09b64e2f87ce84a08653d19d42eb",
     "crates/tekes-ui-render/src/stats.rs": "328465d94d36e23d2f00764483fdf1a87fa01e4fee3aa4c5c5429eac9e46e262",
     "crates/tekes-ui-render/src/timing.rs": "65258e34124aad3c9f06fc3553ad8d1da5a1ce3dd82ae3f401770e92fedb267e",
@@ -95231,7 +95235,7 @@
     "crates/tekes-ui-render/tests/offscreen.rs": "d6934163325bc87cae1dc80289c7673bf4d3a2994ddca4b434efba4c6a98ccf6",
     "crates/tekes-ui-render/tests/squircle_gpu.rs": "ff8ee1f19e37a587fd30325ac7d84ec2b7a9311cfa321d6f5579c79565d8353a",
     "crates/tekes-ui-render/tests/surface.rs": "3a1fa6f1bd5e264decb3df7892b6e6117b8ff0be89a59aeb4cb9ae48a58cb42b",
-    "crates/tekes-ui-scene/src/atlas.rs": "8604d282aa0b5eaf82ca18679f20f6a73a9161b9ecbae8c9dfa2d612fa00cc57",
+    "crates/tekes-ui-scene/src/atlas.rs": "867daf3cb109cb0c3a1e2e86d5df514c7b8c730962bd6e2857b517d4b6c796be",
     "crates/tekes-ui-scene/src/clip.rs": "2a084f1aa1e67cc6ed761144d36edc80689206e4320f9ffc8ffa7df0f0cbb108",
     "crates/tekes-ui-scene/src/geometry.rs": "44fe7c558d392d1f835bd2acad7307df652095a56056db865983ba4d9ec054f7",
     "crates/tekes-ui-scene/src/glyph.rs": "02714e2897fffa314366e6bb870750c8c23364122663bb5f9df0bd2df9ab3832",
@@ -95240,6 +95244,7 @@
     "crates/tekes-ui-scene/src/scene.rs": "5cf30445508c0a8ed926a330d8787b332630b7750231b51527ac0c6f6a2712dc",
     "crates/tekes-ui-scene/src/scene/fragment.rs": "1729dc4ff91757bfa03926cfee86a557bcc7c4df96d21b4070bcd278fd36967a",
     "crates/tekes-ui-scene/src/shadow.rs": "9c8e9b58c978bdf01ecdea142303cf1809de7e83e59ac425838fc759480b62bf",
+    "crates/tekes-ui-scene/tests/atlas_pressure.rs": "7d158b9e88956a96208e7cd4eabd7cb65bfcb72cf3aa576c22bf18040f9e2593",
     "crates/tekes-ui-scene/tests/clip_cpu.rs": "14622a45e2713aa37b9059fb14bfe8e031cba4485e8773312ec168dc7aee28ce",
     "crates/tekes-ui-scene/tests/clip_cpu/fixtures.rs": "a7dd3797d8ff1ecf7f66a249262513c0b0697f4db70d53fb8bc3dd8c7de7a9cf",
     "crates/tekes-ui-scene/tests/fragment_composition.rs": "2ee23c180a27dd189b5ab3ed539b0d11040a51617ca4af7a58ff2b80f127f742",
@@ -95281,7 +95286,7 @@
     "crates/tekes-ui-text/src/label/semantic.rs": "66f694119d5db3f4bce510cf35847f800e0eb7f6e134026cbc08555cda13caeb",
     "crates/tekes-ui-text/src/lib.rs": "10308cae5f28d2748b39500f48c7e5cdf6a0eb28631a00b947676cc8d3cd34e8",
     "crates/tekes-ui-text/src/model.rs": "0d12e1255849420407a5dcad3bd56561df294983ceb28f6e890eb14f5407e31f",
-    "crates/tekes-ui-text/src/push.rs": "f8f22837979351afba181aa320c91857bf5ac8eb3bea3fa369826f1fc3567611",
+    "crates/tekes-ui-text/src/push.rs": "5be7503088747a29461d1406932b9229b7fb63afebfcbd32eddeb10e16d799e4",
     "crates/tekes-ui-text/src/style.rs": "975af6b8c70e3c9d89704e2b616ecccf41c603ccb29d24e1d51c88af478d1865",
     "crates/tekes-ui-text/src/traits.rs": "2aa2f0d4279e777a38b2dd641bb8b044cd33d7c8fd9856db6e9c4a3acc1b5c73",
     "crates/tekes-ui-text/src/utf16.rs": "e07ad3f193473ad5d3b6e366156206dc8561a40153cf17873be20d97770f0fd1",

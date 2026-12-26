@@ -1312,13 +1312,41 @@ fn run_screencapture_window(window_number: isize, path: &str) {
     }
 }
 
-/// 在后台线程里按时间表（距调用时刻的毫秒数，需升序）执行步骤。
+fn dispatch_script_action(action: Action) {
+    let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
+    // SAFETY: the process-wide main queue delivers the box to run_step once.
+    unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
+}
+
+/// 在后台线程里按时间表执行步骤。截图尚未完成时，延迟后续操作，保持主线程响应。
 pub fn run_script(steps: Vec<(u64, Action)>) {
     std::thread::spawn(move || {
         let mut last = 0;
+        let mut capture_elapsed = Duration::ZERO;
         for (t, action) in steps {
-            std::thread::sleep(Duration::from_millis(t.saturating_sub(last)));
+            let delay = Duration::from_millis(t.saturating_sub(last));
+            std::thread::sleep(delay.saturating_sub(capture_elapsed));
             last = t;
+            capture_elapsed = Duration::ZERO;
+            if let Action::Capture { path } = action {
+                // Resolve the target after preceding main-queue actions. Only the
+                // script thread waits for screencapture, so the next route cannot
+                // replace the page while macOS is still capturing it.
+                let started = std::time::Instant::now();
+                let (send, receive) = std::sync::mpsc::channel();
+                dispatch_script_action(Action::Hook(SelftestHook(Arc::new(move || {
+                    let mtm = MainThreadMarker::new().expect("main queue");
+                    let app = NSApplication::sharedApplication(mtm);
+                    let _ = send.send(active_selftest_window(&app).map(|w| w.windowNumber()));
+                }))));
+                match receive.recv_timeout(Duration::from_secs(5)) {
+                    Ok(Some(number)) => run_screencapture_window(number, &path),
+                    Ok(None) => eprintln!("selftest: no window for capture -> {path}"),
+                    Err(err) => eprintln!("selftest: capture target unavailable -> {path}: {err}"),
+                }
+                capture_elapsed = started.elapsed();
+                continue;
+            }
             if let Action::ExpectPublishedLabel { label, .. } = &action {
                 let gate = PublishedWaitGate::new();
                 let (complete, completed) = std::sync::mpsc::channel::<PublishedStepSignal>();
@@ -1346,14 +1374,10 @@ pub fn run_script(steps: Vec<(u64, Action)>) {
                             expire_published_step,
                         );
                     }
-                    let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
-                    // SAFETY: preserve the original run_step diagnostic panic on timeout.
-                    unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
+                    dispatch_script_action(action);
                 }
             } else {
-                let ctx = Box::into_raw(Box::new(action)).cast::<c_void>();
-                // SAFETY: 主队列在进程生命周期内有效；run_step 在主线程消费 ctx。
-                unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
+                dispatch_script_action(action);
             }
         }
     });

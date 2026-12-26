@@ -150,6 +150,7 @@ impl AppHostDocuments {
             .unwrap()
             .set_flexible_child(Some(id));
         self.section = section;
+        super::apphost_basic::sync_section_bar(&mut self.host, COMMAND, section);
     }
     pub(crate) fn after_host_visit(&mut self) {
         for record in self.host.drain_action_records() {

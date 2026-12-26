@@ -1,7 +1,5 @@
 //! Native window selftest and performance harness running on the default AppHost Gallery.
-use super::apphost_workbench::{
-    SEARCH_ROUTE, SharedWorkbench, assemble_for_route_with_state, resolve_route,
-};
+use super::apphost_workbench::{SEARCH_ROUTE, SharedWorkbench, assemble_for_route_with_state};
 use super::theme::{AppearanceChoice, ContrastChoice, ThemeState};
 use super::workbench;
 use super::{CONTENT_HEIGHT, CONTENT_WIDTH};
@@ -59,6 +57,7 @@ pub(crate) fn run_harness() -> anyhow::Result<()> {
     let has_perf = perf.is_some();
     let handler = AppHostHarnessHandler {
         hosted,
+        menus: menu_bar.clone(),
         state,
         perf,
         scene: Scene::new(),
@@ -139,6 +138,7 @@ fn append_diagnostic_menus(menu_bar: &mut MenuBar) -> anyhow::Result<()> {
 
 struct AppHostHarnessHandler {
     hosted: HostedWindow,
+    menus: MenuBar,
     state: SharedWorkbench,
     perf: Option<crate::perf::Perf>,
     scene: Scene,
@@ -178,9 +178,14 @@ impl AppHostHarnessHandler {
                 let Some(entry) = workbench::entries().get(index) else {
                     return false;
                 };
-                if let Ok((canonical, _)) = resolve_route(entry.slug()) {
-                    let _ = self.state.borrow_mut().switch_to_route(&canonical);
-                }
+                self.state
+                    .borrow_mut()
+                    .switch_to_route(entry.slug())
+                    .expect("registered Gallery diagnostic route");
+                eprintln!(
+                    "Gallery selftest route={}",
+                    self.state.borrow().current_route()
+                );
                 window.request_redraw();
                 return true;
             }
@@ -208,6 +213,14 @@ impl WindowHandler for AppHostHarnessHandler {
     fn handle(&mut self, event: Event, window: &mut Window) {
         match &event {
             Event::Command(CommandId(id)) if self.handle_diagnostic_command(*id, window) => {}
+            Event::Focus(true) => {
+                // AppHost reinstalls its own menus on focus. Reinstall the
+                // harness additions afterwards, keeping the current File items.
+                self.hosted.handle(event, window);
+                window
+                    .set_menu_bar_with_file_items(&self.menus, &self.hosted.file_menu_items())
+                    .expect("Gallery diagnostic menu installation");
+            }
             Event::Created => {
                 self.hosted.handle(event, window);
                 if let (Some(perf), Some(renderer)) =

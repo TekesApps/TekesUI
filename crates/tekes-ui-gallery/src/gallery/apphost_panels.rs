@@ -46,8 +46,7 @@ const SUPPLEMENTAL_DOCUMENTS: &[(&str, &str, &str)] =
 pub(super) const DOCUMENT_READER: ComponentId = ComponentId(21);
 pub(super) const DOCUMENT_SCROLL: ComponentId = ComponentId(22);
 pub(super) const DOCUMENT_NOTICE: ComponentId = ComponentId(23);
-pub(super) const DOCUMENT_HELP: &str =
-    "⌘-click a link to read a bundled manual. External links are not supported.";
+pub(super) const DOCUMENT_HELP: &str = "⌘-click to open a bundled guide. Local links only.";
 
 pub(super) fn document_source(id: &str) -> Option<&'static str> {
     DOCUMENTS
@@ -62,6 +61,8 @@ pub(super) fn document_body(selection: &Selection) -> String {
             Some(source) => source.into(),
             None => format!("Component manual not provided: {id}"),
         },
+        None if selection.page == "introduction" => "# Inside Gallery\n\nSearch by control name or keyword. Select a specimen to read its manual here, then open Inspector for live properties.\n\n## Local examples\n\nYou can try actions and recovery without changing your files or using a network.".into(),
+        None if selection.page == "getting-started" => "# Keyboard\n\nTab moves focus. Shift-Tab moves back. Press Space to activate a focused button.\n\n## Reset\n\nReset restores the current story. Switching pages keeps your edits.".into(),
         None if selection.page == workbench::apphost_a2ui::ROUTE => "# 试用动态界面\n\n\
              点击案例行，或用方向键定位后按回车。切换案例时，已填写的内容会保留。\n\n\
              ## 试试看\n\n\
@@ -85,19 +86,22 @@ pub(super) fn document_body(selection: &Selection) -> String {
                     .join(", ")
             )
         }
-        None => format!(
-            "Page: {}\n{}\n{}",
-            selection.page,
-            workbench::entries()
+        None => {
+            let entry = workbench::entries()
                 .iter()
-                .find(|entry| entry.slug() == selection.page)
-                .map_or("", workbench::story_docs),
-            if selection.specimen.is_some() {
-                "This specimen has page guidance rather than a registered component manual."
-            } else {
-                "Select an available specimen to inspect its live instance and component manual."
+                .find(|entry| entry.slug() == selection.page);
+            let title = entry.map_or(selection.page.as_str(), workbench::Entry::title);
+            let summary = entry.map_or("", workbench::story_docs);
+            if specimens(&selection.page).is_empty() {
+                return format!("# {title}\n\n{summary}");
             }
-        ),
+            let hint = if selection.specimen.is_some() {
+                "This example has no separate manual."
+            } else {
+                "Choose a specimen above to see its manual and live properties."
+            };
+            format!("# {title}\n\n{summary}\n\n{hint}")
+        }
     }
 }
 pub(super) fn document_key(selection: &Selection) -> String {

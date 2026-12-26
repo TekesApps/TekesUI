@@ -25,13 +25,15 @@ impl Host {
             .iter()
             .position(|panel| panel.mounted_toolbar.modal());
         for (index, panel) in self.panel_mgr.panels.iter().enumerate() {
-            if modal.is_some_and(|owner| owner != index)
-                || panel.mounted_toolbar.host.semantics().is_empty()
-            {
+            if modal.is_some_and(|owner| owner != index) {
                 continue;
             }
-            let mut keys = HashMap::new();
-            for node in panel.mounted_toolbar.host.semantics() {
+            let semantics = panel.mounted_toolbar.host.semantics();
+            if semantics.is_empty() {
+                continue;
+            }
+            let mut keys = HashMap::with_capacity(semantics.len());
+            for node in semantics {
                 for (target, part) in std::iter::once((node.target, None)).chain(
                     node.parts
                         .iter()

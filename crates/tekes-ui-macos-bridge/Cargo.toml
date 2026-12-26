@@ -42,7 +42,6 @@ objc2-app-kit = { workspace = true, features = [
     "NSParagraphStyle",
 ] }
 objc2-quartz-core = { workspace = true, features = ["CATransaction"] }
-objc2-core-graphics = { workspace = true, features = ["CGColor", "CGBitmapContext", "CGContext", "CGImage"] }
 
 [[test]]
 name = "link_native_publication"
