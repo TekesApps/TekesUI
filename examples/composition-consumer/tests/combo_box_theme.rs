@@ -20,7 +20,14 @@ fn draw(s: &mut Scenario, text: &mut coretext::Text, theme: Theme) -> Scene {
     assert!(scene.composition_error().is_none());
     scene
 }
-fn assert_ink(scene: &Scene, frame: Rect, theme: Theme, ground_role: &str, backing: f32) {
+fn assert_ink(
+    scene: &Scene,
+    frame: Rect,
+    text_frame: Rect,
+    theme: Theme,
+    ground_role: &str,
+    backing: f32,
+) {
     let p = Palette::from(theme);
     let (index, ground) = scene
         .primitives()
@@ -39,7 +46,7 @@ fn assert_ink(scene: &Scene, frame: Rect, theme: Theme, ground_role: &str, backi
                 if !r.glyphs.is_empty()
                     && r.glyphs.iter().any(|g| {
                         let a = g.glyph;
-                        frame
+                        text_frame
                             .intersection(&Rect::new(
                                 g.origin.x + a.left as f32 / backing,
                                 g.origin.y + a.top as f32 / backing,
@@ -132,8 +139,22 @@ fn combo_box_retained_public_composition_keeps_query_source_indices_and_real_com
         } else {
             geometry = Some(current);
         }
-        assert_ink(&scene, input, theme, "transcript-input", text.backing);
-        assert_ink(&scene, row.frame, theme, "row-selection", text.backing);
+        assert_ink(
+            &scene,
+            input,
+            s.host.focused_text().unwrap().inner(),
+            theme,
+            "transcript-input",
+            text.backing,
+        );
+        assert_ink(
+            &scene,
+            row.frame,
+            row.frame,
+            theme,
+            "row-selection",
+            text.backing,
+        );
         choice = Some(row.frame.center());
         assert!(
             s.host.drain_action_records().is_empty(),
