@@ -187,6 +187,7 @@ fn section_title_uses_navigation_insets_positive_increasing_width_and_one_ax_own
                 );
                 for width in [96., 240., 420.] {
                     let frame = Rect::new(0., 0., width, 300.);
+                    icons.0.clear();
                     render(&mut h, &mut t, &mut icons, width, frame, theme);
                     let header = h.get(TRIGGER).unwrap().frame();
                     let title = h.get(TITLE).unwrap().frame();
@@ -229,9 +230,10 @@ fn section_title_uses_navigation_insets_positive_increasing_width_and_one_ax_own
                         ),
                         mounts
                     );
-                    assert!(
-                        icons.0.is_empty(),
-                        "expanded, unhovered section has no indicator"
+                    assert_eq!(
+                        icons.0,
+                        ["tekes-remove-one"],
+                        "only the draft field has an icon, not the section header"
                     );
                 }
             }
@@ -246,7 +248,7 @@ fn default_sidebar_keeps_leading_indicator_and_nonfocus_does_not_hide_it() {
         let mut icons = Icons::default();
         let frame = Rect::new(0., 0., 400., 300.);
         render(&mut h, &mut t, &mut icons, 400., frame, Theme::LIGHT);
-        assert_eq!(icons.0, ["tekes-expand"]);
+        assert_eq!(icons.0, ["tekes-expand", "tekes-remove-one"]);
         assert!(
             h.get(TITLE).unwrap().frame().min_x() > h.get(TRIGGER).unwrap().frame().min_x() + 16.
         );
@@ -272,7 +274,7 @@ fn section_arrange_and_paint_share_the_same_passive_title_frame() {
     let root = h.get(ROOT).unwrap().frame();
     h.get_mut(ROOT).unwrap().arrange(&mut t, root, frame);
     assert_eq!(h.get(TITLE).unwrap().frame(), painted);
-    assert!(icons.0.is_empty());
+    assert_eq!(icons.0, ["tekes-remove-one"]);
 }
 #[test]
 fn nonfocus_section_keeps_unarranged_clipped_disabled_and_window_refusal() {

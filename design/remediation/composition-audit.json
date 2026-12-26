@@ -2275,7 +2275,7 @@
     "crates/tekes-ui-controls/src/composition/containers.rs": "bcabff843c2312550fa1d10b7745e386582bb62bd5fc29318133fb1c70702ce7",
     "crates/tekes-ui-controls/src/layout_view/disclosure_link.rs": "08d5e883eeaac8e989ab28b37d4d391ecdb1c1967f6943a820c7fd5eb063f040",
     "crates/tekes-ui-controls/src/widgets/models.rs": "5144b3dd7193c64cb79007b8cf31144a731b778393d8239aa6639e881edb1730",
-    "crates/tekes-ui-controls/src/composition/text_field.rs": "12c9c70d9eabc01e51eb123396943a20faab2e4045c3dbc6282b0dc3a89bb669",
+    "crates/tekes-ui-controls/src/composition/text_field.rs": "1f7220a0a983d595bf9fdc63d1b0704b9683aff11edf2aa00cf382ad6fc5ba02",
     "crates/tekes-ui-controls/src/extended/feedback_and_paint.rs": "7189aff18d14a00ad5e63a97b259916d7454004218e9aa9f929bd1cd6a051129",
     "crates/tekes-ui-controls/src/layout_view/combo_command.rs": "8064d1f76e73e8f347dc345b31f0498164b900164ebd3911cff74d18d0950e3f",
     "crates/tekes-ui-controls/src/extended/selection_models.rs": "f9eda4dcf09dba7a0740d1e13762c8e276e2e6e8220f978ff5372b2f9979235d",
@@ -2528,7 +2528,7 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/text_field.rs",
-      "line": 1435,
+      "line": 1437,
       "anchor": "s.required = self.field.required;"
     },
     {

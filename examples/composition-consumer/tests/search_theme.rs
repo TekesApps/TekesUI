@@ -18,7 +18,7 @@ fn draw(host: &mut ContentHost, text: &mut coretext::Text, theme: Theme) -> Scen
     assert!(scene.composition_error().is_none());
     scene
 }
-fn assert_query_ink(scene: &Scene, frame: Rect, theme: Theme, backing: f32) {
+fn assert_query_ink(scene: &Scene, frame: Rect, editor: Rect, theme: Theme, backing: f32) {
     let palette = Palette::from(theme);
     let (index, ground) = scene
         .primitives()
@@ -31,6 +31,31 @@ fn assert_query_ink(scene: &Scene, frame: Rect, theme: Theme, backing: f32) {
         })
         .expect("actual public Search single-line input own ground");
     assert_eq!(ground.fill, palette.color("transcript-input").unwrap());
+    // The fallback × is drawn on its own disc outside the editor.
+    let (disc_index, disc) = scene
+        .primitives()
+        .iter()
+        .enumerate()
+        .skip(index + 1)
+        .find_map(|(i, p)| match p {
+            Primitive::Quad(q)
+                if frame.contains(q.rect.center())
+                    && !editor.contains(q.rect.center())
+                    && q.fill == palette.color("secondary-text").unwrap() =>
+            {
+                Some((i, q))
+            }
+            _ => None,
+        })
+        .expect("clear disc in the trailing slot");
+    assert_eq!(
+        disc.rect.size.width,
+        proposal::metric("size", "size-icon-standard").unwrap()
+    );
+    assert_eq!(disc.rect.size.width, disc.rect.size.height);
+    assert!(scene.primitives()[disc_index + 1..].iter().any(|p| matches!(p,
+        Primitive::Glyphs(run) if run.color == ground.fill && run.glyphs.iter().any(|g| disc.rect.contains(g.origin))
+    )));
     let labels: Vec<_> = scene.primitives()[index + 1..]
         .iter()
         .filter_map(|p| match p {
@@ -38,7 +63,7 @@ fn assert_query_ink(scene: &Scene, frame: Rect, theme: Theme, backing: f32) {
                 if !r.glyphs.is_empty()
                     && r.glyphs.iter().any(|g| {
                         let a = g.glyph;
-                        frame
+                        editor
                             .intersection(&Rect::new(
                                 g.origin.x + a.left as f32 / backing,
                                 g.origin.y + a.top as f32 / backing,
@@ -98,7 +123,13 @@ fn search_retained_public_inline_content_keeps_query_theme_geometry_and_edit_cle
         } else {
             original_geometry = Some(geometry);
         }
-        assert_query_ink(&scene, surface.outer(), theme, text.backing);
+        assert_query_ink(
+            &scene,
+            surface.outer(),
+            surface.inner(),
+            theme,
+            text.backing,
+        );
         let nodes = host.semantics();
         let node = nodes.iter().find(|n| n.id == SEARCH).unwrap();
         assert_eq!(node.semantics.role, ContentRole::TextInput);
@@ -148,6 +179,7 @@ fn search_retained_public_inline_content_keeps_query_theme_geometry_and_edit_cle
     assert_query_ink(
         &scene,
         field.surface().outer(),
+        field.surface().inner(),
         Theme::DARK_INCREASED,
         text.backing,
     );

@@ -109,13 +109,14 @@ fn transparent_cross_uses_canonical_artwork_centered_inside_the_original_hit_tar
     let mut h = host(0);
     let mut icons = Icons::default();
     let scene = render_icons(&mut h, &mut icons);
-    assert_eq!(icons.requests.len(), 2);
+    // The two tab actions precede the selected panel's own field clear action.
+    let standard = proposal::metric("size", "size-icon-standard").unwrap();
+    assert_eq!(icons.requests.len(), 3);
+    assert_eq!(icons.requests[2].1, standard * 1.25);
     assert!(
-        icons
-            .requests
+        icons.requests[..2]
             .iter()
-            .all(|(name, size, _)| name == "tekes-remove-one"
-                && *size == proposal::metric("size", "size-icon-standard").unwrap())
+            .all(|(name, size, _)| name == "tekes-remove-one" && *size == standard)
     );
     let frames: Vec<_> = scene
         .primitives()
@@ -125,14 +126,20 @@ fn transparent_cross_uses_canonical_artwork_centered_inside_the_original_hit_tar
             _ => None,
         })
         .collect();
-    assert_eq!(frames.len(), 2);
+    assert_eq!(frames.len(), 3);
+    assert!(
+        h.get(panel(0))
+            .unwrap()
+            .frame()
+            .contains(frames[2].center())
+    );
     let parts = h
         .semantics()
         .into_iter()
         .find(|node| node.id == TABS)
         .unwrap()
         .parts;
-    for (index, artboard) in frames.iter().enumerate() {
+    for (index, artboard) in frames[..2].iter().enumerate() {
         let hit = parts
             .iter()
             .find(|part| part.index == 3 + index)

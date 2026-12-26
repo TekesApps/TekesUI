@@ -15,6 +15,7 @@ use tekes_ui_tokens::{Palette, Rgba, Theme, proposal, surface_palette::resolve_s
 fn assert_text_ground(
     scene: &Scene,
     frame: Rect,
+    text_frame: Rect,
     palette: Palette,
     expected: (Rgba, Rgba),
     active: bool,
@@ -36,7 +37,7 @@ fn assert_text_ground(
             Primitive::Glyphs(run)
                 if run.glyphs.iter().any(|g| {
                     let glyph = g.glyph;
-                    frame
+                    text_frame
                         .intersection(&Rect::new(
                             g.origin.x + glyph.left as f32 / 2.,
                             g.origin.y + glyph.top as f32 / 2.,
@@ -146,6 +147,7 @@ fn command_palette_same_instance_preserves_query_and_active_candidate_across_the
         let field = assert_text_ground(
             &scene,
             initial_query,
+            scenario.host.focused_text().unwrap().inner(),
             palette,
             (
                 palette.color("transcript-input").unwrap(),
@@ -200,6 +202,7 @@ fn command_palette_same_instance_preserves_query_and_active_candidate_across_the
             .unwrap();
             let q = assert_text_ground(
                 &scene,
+                part.frame,
                 part.frame,
                 palette,
                 (colors.background, colors.text),
@@ -282,6 +285,7 @@ fn command_palette_disabled_closes_its_popup_and_suppresses_trigger_focus_in_all
         assert_text_ground(
             &scene,
             layout.frame,
+            layout.frame,
             palette,
             (
                 palette.color("action-primary-ground").unwrap(),
@@ -328,6 +332,7 @@ fn command_palette_disabled_closes_its_popup_and_suppresses_trigger_focus_in_all
         assert!(!model.combo.open);
         assert_text_ground(
             &scene,
+            layout.frame,
             layout.frame,
             palette,
             (

@@ -19,6 +19,10 @@ let host = ContentHost::new(Content::new(ComponentId(2), field)).unwrap();
 
 AppHost provides platform text services and window key routing. External values use `apply_external_value` (or `replace_value`) with its baseline, revision, selection and undo policies; handle its result. Preserve the instance and `ComponentId` across surrounding UI updates. `scrollbar` only changes the horizontal indicator, not text scrolling or caret reveal. Ordinary single-line fields show a clear button for nonempty text by default; `clear_button(bool)` controls whether it is offered. Multiline and content-presentation fields do not show it. Read-only, disabled and composing fields may retain a visible clear button, but it is disabled and cannot activate. The shared component owns clear-button layout, cancellation and focus behavior. Editable text uses the I-beam cursor by default.
 
+## Clear action
+
+Single-line fields, compact inline fields and [Search](search.md) share a trailing clear action. The icon sits on a centered 16 pt circle (`size-icon-standard`) that shrinks to fit a smaller slot. Hover and press change its tone. The whole slot remains the pointer and accessibility target, including the transparent margin. The editor reserves the same trailing space in every state where the action is visible.
+
 ## Related APIs
 
 [Text Area](text-area.md)
