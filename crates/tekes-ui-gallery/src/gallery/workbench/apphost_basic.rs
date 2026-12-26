@@ -290,6 +290,17 @@ fn stack(id: ComponentId, children: Vec<Content>) -> Content {
     Content::new(id, StackContent::vertical(12., children))
 }
 
+/// Preserve intrinsic hit areas at large type and reveal overflow on focus.
+pub(super) fn control_row(viewport: u64, row: u64, children: Vec<Content>) -> Content {
+    Content::new(
+        ComponentId(viewport),
+        ScrollContent::horizontal_strip(Content::new(
+            ComponentId(row),
+            StackContent::horizontal(StackContent::SECTION_HEADER_GAP, children),
+        )),
+    )
+}
+
 /// Passive reference fixture delegates actual measurement, arrangement and
 /// painting to the production adapter. It never publishes a second interactive
 /// checkbox or native focus owner. Simulated focus remains explicitly visual.
@@ -387,6 +398,7 @@ impl BasicStory {
         self.replace_section_body(false, previous_section);
     }
     fn replace_section_body(&mut self, reset: bool, previous_section: usize) {
+        sync_section_bar(&mut self.host, COMMAND, self.state.section);
         if super::apphost_collections::supports(self.entry.renderer())
             || self.entry.renderer() == "command-palette"
         {
@@ -618,19 +630,40 @@ impl BasicStory {
                 children.extend(super::apphost_layout::children(entry.renderer(), false));
             }
             _ => {
-                children.push(Content::new(
-                    ComponentId(COMMAND + 10),
-                    Button::new(if state.disabled {
-                        "Disabled: on"
-                    } else {
-                        "Disabled: off"
-                    }),
-                ));
-                if entry.renderer() == "checkbox" {
-                    children.push(Content::new(
+                let checkbox = entry.renderer() == "checkbox";
+                let disabled = Button::new(if state.disabled {
+                    "Disabled: on"
+                } else {
+                    "Disabled: off"
+                });
+                let option = if checkbox {
+                    Content::new(
                         ComponentId(COMMAND + 13),
-                        Button::new("Mixed"),
-                    ));
+                        Button::new("Mixed").with_variant(ButtonVariant::Secondary),
+                    )
+                } else {
+                    Content::new(
+                        ComponentId(COMMAND + 11),
+                        Button::new(if state.loading {
+                            "Loading: on"
+                        } else {
+                            "Loading: off"
+                        })
+                        .with_variant(ButtonVariant::Secondary),
+                    )
+                };
+                children.push(control_row(
+                    92015,
+                    92016,
+                    vec![
+                        Content::new(
+                            ComponentId(COMMAND + 10),
+                            disabled.with_variant(ButtonVariant::Secondary),
+                        ),
+                        option,
+                    ],
+                ));
+                if checkbox {
                     let label = if state.section == 4 {
                         "Receive project notifications 项目通知設定 日本語 — a long setting label wraps inside the available row"
                     } else {
@@ -645,14 +678,6 @@ impl BasicStory {
                         CheckboxContent::from_original(label, model),
                     ));
                 } else {
-                    children.push(Content::new(
-                        ComponentId(COMMAND + 11),
-                        Button::new(if state.loading {
-                            "Loading: on"
-                        } else {
-                            "Loading: off"
-                        }),
-                    ));
                     let button = Button::new(if state.loading {
                         "Loading…"
                     } else if state.section == 4 {
@@ -660,9 +685,14 @@ impl BasicStory {
                     } else {
                         "Run action"
                     })
+                    .with_variant(ButtonVariant::Primary)
                     .with_disabled(state.disabled)
                     .with_loading(state.loading);
-                    children.push(Content::new(SPECIMEN, button));
+                    children.push(control_row(
+                        92017,
+                        92018,
+                        vec![Content::new(SPECIMEN, button)],
+                    ));
                 }
                 children.push(text(
                     LOG.0,
@@ -978,19 +1008,40 @@ impl BasicStory {
     }
 }
 
+/// Update the existing buttons in place to preserve keyboard focus, scroll
+/// position and semantic identities. Reset is an action, never a chapter.
+pub(super) fn sync_section_bar(host: &mut ContentHost, command: u64, section: usize) {
+    for index in 0..6 {
+        let id = ComponentId(command + 1 + index as u64);
+        let selected = index == section;
+        // Even a failed get_mut invalidates the Host input lease.
+        if let Some(button) = host
+            .get(id)
+            .and_then(|content| content.component::<Button>())
+            && button.is_selected() != selected
+        {
+            host.get_mut(id)
+                .unwrap()
+                .component_mut::<Button>()
+                .unwrap()
+                .set_selected(selected);
+        }
+    }
+}
+
 /// Shared section navigation; all pages use the same formal horizontal scroll.
 pub(super) fn section_bar(entry: &Entry, command: u64) -> Content {
     let commands = Content::new(
         ComponentId(92013),
         StackContent::horizontal(
-            8.,
+            4.,
             [
                 (1, "Docs"),
                 (2, "Playground"),
-                (3, "State matrix"),
+                (3, "States"),
                 (4, "Behaviors"),
                 (5, "Edge cases"),
-                (6, "Variants / sizes"),
+                (6, "Variants"),
                 (0, "Reset"),
             ]
             .into_iter()
@@ -1007,7 +1058,19 @@ pub(super) fn section_bar(entry: &Entry, command: u64) -> Content {
                         ][(*id - 1) as usize],
                     )
             })
-            .map(|(id, label)| Content::new(ComponentId(command + id), Button::new(label)))
+            .map(|(id, label)| {
+                // Every story mounts its Playground first. Direct routes select
+                // their chapter through the same path as a button activation.
+                let mut button = Button::new(label).with_selected(id == 2);
+                button.set_selection_fill_only(true);
+                match id {
+                    0 => button.set_variant(ButtonVariant::Secondary),
+                    3 => button.set_accessible_name(Some("States · State matrix".into())),
+                    6 => button.set_accessible_name(Some("Variants / sizes".into())),
+                    _ => {}
+                }
+                Content::new(ComponentId(command + id), button)
+            })
             .collect(),
         ),
     );
@@ -1080,6 +1143,51 @@ mod tests {
         story.after_host_visit();
         render_navigation_story(story, text);
     }
+    #[test]
+    fn apphost_section_selection_tracks_route_activation_and_reset() {
+        let entry = super::super::entries()
+            .iter()
+            .find(|entry| entry.renderer() == "button")
+            .unwrap();
+        let mut story = BasicStory::new(entry);
+        let mut text = crate::gallery::text::TextEngine::new();
+        story.host.set_window_active(true);
+        let assert_selection = |story: &BasicStory, selected| {
+            for command in 0..=6 {
+                let snapshot = story
+                    .host
+                    .inspection_snapshot(ComponentId(COMMAND + command))
+                    .unwrap();
+                assert_eq!(
+                    snapshot.semantics.selected,
+                    command == selected,
+                    "command {command}"
+                );
+            }
+        };
+        render_navigation_story(&mut story, &mut text);
+        assert_selection(&story, 2);
+        story.select_section(4);
+        render_navigation_story(&mut story, &mut text);
+        assert_selection(&story, 5);
+        let playground = ComponentId(COMMAND + 2);
+        assert!(story.host.focus(Some(playground), true));
+        for down in [true, false] {
+            story.host.event(&ContentEvent::Key {
+                key: tekes_ui_controls::ControlKey::Space,
+                down,
+            });
+        }
+        story.after_host_visit();
+        render_navigation_story(&mut story, &mut text);
+        assert_selection(&story, 2);
+        assert_eq!(story.host.focused(), Some(playground));
+        press_navigation_story(&mut story, &mut text, ComponentId(COMMAND + 1), None);
+        assert_selection(&story, 1);
+        press_navigation_story(&mut story, &mut text, ComponentId(COMMAND), None);
+        assert_selection(&story, 1);
+    }
+
     #[test]
     fn apphost_tabs_disclosure_and_slider_keep_original_live_consumers() {
         let mut text = crate::gallery::text::TextEngine::new();

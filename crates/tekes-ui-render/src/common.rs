@@ -27,13 +27,22 @@ struct Globals {
     clip_mode: u32,
     max_steps: u32,
 }
+// Exactly the inputs to the headers. Clip geometry is uploaded independently.
+#[derive(PartialEq)]
+struct UniformKey {
+    size: (u32, u32),
+    scale_bits: u32,
+    slots: usize,
+    records: usize,
+}
+
 /// Shared dynamic uniform and immutable clip-record storage, group 0 in every pass.
 pub(crate) struct GlobalsBinding {
     uniform: wgpu::Buffer,
     records: wgpu::Buffer,
     uniform_capacity: u64,
     record_capacity: u64,
-    uniform_uploaded: Vec<u8>,
+    uniform_uploaded: Option<UniformKey>,
     records_uploaded: Vec<u8>,
     pub alignment: u32,
     pub layout: wgpu::BindGroupLayout,
@@ -123,7 +132,7 @@ impl GlobalsBinding {
             records,
             uniform_capacity: u64::from(alignment),
             record_capacity: 48,
-            uniform_uploaded: Vec::new(),
+            uniform_uploaded: None,
             records_uploaded: Vec::new(),
             alignment,
             layout,
@@ -138,23 +147,13 @@ impl GlobalsBinding {
         scale: f32,
         frame: &crate::clip::ClipFrame,
     ) {
-        let mut uniforms = vec![0_u8; frame.uniform_slots() * self.alignment as usize];
-        for slot in 0..frame.uniform_slots() {
-            // Slot zero is the exact legacy path; slot one is an empty analytic
-            // chain. Further slots map one-to-one to nonzero chain heads.
-            let head = slot.saturating_sub(1);
-            let header = Globals {
-                viewport_px: [size.0 as f32, size.1 as f32],
-                scale,
-                head: head as u32,
-                origin: [0., 0.],
-                clip_mode: u32::from(slot != 0),
-                max_steps: frame.records.len() as u32,
-            };
-            let offset = slot * self.alignment as usize;
-            uniforms[offset..offset + size_of::<Globals>()]
-                .copy_from_slice(bytemuck::bytes_of(&header));
-        }
+        let key = UniformKey {
+            size,
+            scale_bits: scale.to_bits(),
+            slots: frame.uniform_slots(),
+            records: frame.records.len(),
+        };
+        let uniform_len = key.slots * self.alignment as usize;
         let empty = [crate::clip::ClipRecord::default()];
         let records = bytemuck::cast_slice(if frame.records.is_empty() {
             &empty[..]
@@ -162,15 +161,15 @@ impl GlobalsBinding {
             &frame.records[..]
         });
         let mut changed = false;
-        if uniforms.len() as u64 > self.uniform_capacity {
+        if uniform_len as u64 > self.uniform_capacity {
             self.uniform = Self::buffer(
                 device,
                 "tekes dynamic globals",
-                uniforms.len() as u64,
+                uniform_len as u64,
                 wgpu::BufferUsages::UNIFORM,
             );
-            self.uniform_capacity = uniforms.len() as u64;
-            self.uniform_uploaded.clear();
+            self.uniform_capacity = uniform_len as u64;
+            self.uniform_uploaded = None;
             changed = true;
         }
         if records.len() as u64 > self.record_capacity {
@@ -187,9 +186,26 @@ impl GlobalsBinding {
         if changed {
             self.bind_group = Self::group(device, &self.layout, &self.uniform, &self.records);
         }
-        if uniforms != self.uniform_uploaded {
+        if self.uniform_uploaded.as_ref() != Some(&key) {
+            let mut uniforms = vec![0_u8; uniform_len];
+            for slot in 0..key.slots {
+                // Slot zero is the exact legacy path; slot one is an empty analytic
+                // chain. Further slots map one-to-one to nonzero chain heads.
+                let head = slot.saturating_sub(1);
+                let header = Globals {
+                    viewport_px: [size.0 as f32, size.1 as f32],
+                    scale,
+                    head: head as u32,
+                    origin: [0., 0.],
+                    clip_mode: u32::from(slot != 0),
+                    max_steps: frame.records.len() as u32,
+                };
+                let offset = slot * self.alignment as usize;
+                uniforms[offset..offset + size_of::<Globals>()]
+                    .copy_from_slice(bytemuck::bytes_of(&header));
+            }
             queue.write_buffer(&self.uniform, 0, &uniforms);
-            self.uniform_uploaded = uniforms;
+            self.uniform_uploaded = Some(key);
         }
         if records != self.records_uploaded {
             queue.write_buffer(&self.records, 0, records);
@@ -331,15 +347,15 @@ impl<T: Pod> GrowBuffer<T> {
 fn changed_words(previous: &[u8], current: &[u8]) -> Option<std::ops::Range<usize>> {
     debug_assert_eq!(previous.len() % 4, 0);
     debug_assert_eq!(current.len() % 4, 0);
+    if previous.starts_with(current) {
+        return None;
+    }
     let common = previous.len().min(current.len());
     let start = previous[..common]
         .chunks_exact(4)
         .zip(current[..common].chunks_exact(4))
         .position(|(a, b)| a != b)
         .map_or(common, |word| word * 4);
-    if start == current.len() {
-        return None;
-    }
     let end = if previous.len() < current.len() {
         current.len()
     } else {

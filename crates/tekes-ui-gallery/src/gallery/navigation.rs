@@ -42,11 +42,7 @@ pub fn sections() -> &'static [Section] {
 pub(super) struct Navigation;
 impl Navigation {
     pub(super) fn list_id(section: &Section) -> ComponentId {
-        let index = sections()
-            .iter()
-            .position(|candidate| candidate.title == section.title)
-            .expect("filtered section retains original identity");
-        ComponentId(ITEMS_BASE + index as u64)
+        ComponentId(ITEMS_BASE + section_slot(&section.title) as u64)
     }
 
     pub(super) fn group_id(section: &Section) -> ComponentId {

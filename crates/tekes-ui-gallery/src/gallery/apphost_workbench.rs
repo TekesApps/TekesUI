@@ -1,5 +1,5 @@
 //! Gallery shell. AppHost is the sole input, layout and window owner.
-//! The original renderer remains available through the diagnostic `--legacy` entry.
+//! Native and offscreen entry points share the same workbench.
 use super::workbench;
 use std::{
     cell::{Cell, RefCell},
@@ -263,7 +263,7 @@ impl WorkbenchState {
         let (page, section) = resolve_route(raw_route)?;
         let already = self.selection().page == page;
         if !self.pages.contains_key(&page) {
-            let (_, host) = open_route_host(raw_route, &self.palette)?;
+            let host = page_host(&page, &self.palette)?;
             self.pages.insert(page.clone(), Rc::new(RefCell::new(host)));
         }
         self.pages[&page].borrow_mut().select_section(section);
@@ -281,8 +281,7 @@ impl WorkbenchState {
         Ok(())
     }
     pub(crate) fn with_current_page<R>(&mut self, visit: impl FnOnce(&mut MountedPage) -> R) -> R {
-        let page = self.selection().page.clone();
-        let mut mounted = self.pages[&page].borrow_mut();
+        let mut mounted = self.pages[self.current_route()].borrow_mut();
         visit(&mut mounted)
     }
     pub(crate) fn with_current_page_ref<R>(&self, visit: impl FnOnce(&MountedPage) -> R) -> R {
@@ -594,33 +593,48 @@ fn page_host(page: &str, palette: &Rc<Cell<Palette>>) -> anyhow::Result<MountedP
         )));
     }
     if matches!(entry.renderer(), "docs" | "index") {
-        let mut children = vec![Content::new(
+        use tekes_ui_controls::{ButtonVariant, composition::Button};
+        let mut children = vec![StackContent::titled_section(
             ComponentId(93005),
-            StackContent::vertical(
-                StackContent::SECTION_HEADER_GAP,
-                vec![
-                    workbench::story_heading(93001, entry.title()),
-                    text(93002, workbench::story_docs(entry)),
-                ],
-            ),
+            ComponentId(93001),
+            entry.title(),
+            text(93002, workbench::story_docs(entry)),
         )];
+        let link = |i: usize, variant| {
+            let item = workbench::entry(i);
+            let suffix = if item.planned() { " · planned" } else { "" };
+            Content::new(
+                ComponentId(94000 + i as u64),
+                Button::new(format!("{}{suffix}", item.title())).with_variant(variant),
+            )
+        };
         if entry.renderer() == "docs" {
-            children.push(text(93003, workbench::overview_copy(entry)));
+            for (n, (heading, copy, slug)) in
+                workbench::overview_links(entry).into_iter().enumerate()
+            {
+                let i = workbench::entries()
+                    .iter()
+                    .position(|item| item.slug() == slug)
+                    .ok_or_else(|| anyhow::anyhow!("unknown overview destination: {slug}"))?;
+                let base = 93010 + n as u64 * 4;
+                let variant = if n == 0 {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Secondary
+                };
+                children.push(StackContent::titled_section(
+                    ComponentId(base),
+                    ComponentId(base + 1),
+                    heading,
+                    stack(base + 2, vec![text(base + 3, copy), link(i, variant)]),
+                ));
+            }
         } else {
             let items = workbench::entries()
                 .iter()
                 .enumerate()
                 .filter(|(_, item)| !item.component().is_empty())
-                .map(|(i, item)| {
-                    Content::new(
-                        ComponentId(94000 + i as u64),
-                        tekes_ui_controls::composition::Button::new(format!(
-                            "{}{}",
-                            item.title(),
-                            if item.planned() { " · planned" } else { "" }
-                        )),
-                    )
-                })
+                .map(|(i, _)| link(i, ButtonVariant::Quiet))
                 .collect();
             children.push(Content::new(
                 ComponentId(93006),
@@ -709,7 +723,10 @@ impl ContainerContent for FocusContent {
     fn with_host(&mut self, visit: &mut dyn FnMut(&mut ContentHost)) {
         self.0.borrow_mut().sync_inspection();
         let visited_page = self.0.borrow().selection().page.clone();
-        let index_page = visited_page == "component-index";
+        let index_page = matches!(
+            visited_page.as_str(),
+            "component-index" | "introduction" | "getting-started"
+        );
         let consistency_page = visited_page == "lab-consistency";
         let launcher_page = visited_page == "apphost";
         let host = self.current_page();
@@ -867,8 +884,8 @@ struct NavContent {
 impl ContainerContent for NavContent {
     fn with_host(&mut self, visit: &mut dyn FnMut(&mut ContentHost)) {
         use super::navigation::Navigation;
-        let page = self.state.borrow().selection().page.clone();
-        if self.page != page {
+        if self.page != self.state.borrow().current_route() {
+            let page = self.state.borrow().selection().page.clone();
             for section in &self.sections {
                 let key = section.items.iter().find_map(|candidate| {
                     let super::Page::Workbench(index) = candidate;
@@ -888,9 +905,9 @@ impl ContainerContent for NavContent {
             .unwrap()
             .component::<SearchFieldContent>()
             .unwrap()
-            .query()
-            .to_owned();
+            .query();
         if query != self.query {
+            let query = query.to_owned();
             // Only directory groups are replaced. The Search mount, IME state,
             // selection and focus remain owned by the same original Host.
             for section in &self.sections {
@@ -930,7 +947,10 @@ fn navigation(state: SharedWorkbench) -> anyhow::Result<LocalContainer> {
         super::navigation::SCROLL,
         super::navigation::LIST,
         "Components",
-        Content::new(FILTER, SearchFieldContent::new("Filter Gallery pages", "")),
+        Content::new(
+            FILTER,
+            SearchFieldContent::new("Filter Gallery pages", "").with_placeholder("Search Gallery"),
+        ),
         section_contents,
     );
     let mut host =
@@ -1094,6 +1114,13 @@ impl HeadlessGallery {
     }
     pub(crate) fn state(&self) -> &SharedWorkbench {
         &self.state
+    }
+    /// Only for one-way batch export. Live history and interactive headless
+    /// consumers keep their mounted pages and edits.
+    pub(super) fn release_inactive_pages(&mut self) {
+        let mut state = self.state.borrow_mut();
+        let current = state.current_route().to_owned();
+        state.pages.retain(|slug, _| slug == &current);
     }
     pub(crate) fn set_theme(&mut self, theme: tekes_ui_tokens::Theme) {
         self.window.set_theme(theme);

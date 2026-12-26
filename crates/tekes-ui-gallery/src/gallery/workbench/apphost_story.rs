@@ -2,8 +2,7 @@
 //! StoryState constructs and owns the component host; only its outer layout and
 //! Gallery control transport change. No legacy paint/input/native tree runs.
 use super::{Entry, StoryState};
-use tekes_ui_controls::{CheckState, composition::*};
-use tekes_ui_tokens::Spacing;
+use tekes_ui_controls::{ButtonVariant, CheckState, composition::*};
 
 const ROOT: ComponentId = ComponentId(91000);
 const ROWS: ComponentId = ComponentId(91001);
@@ -46,6 +45,9 @@ fn root(mut specimen: Content) -> Content {
     if let Some(field) = specimen.component_mut::<TextFieldContent>() {
         field.viewport = TextViewport::Fixed(if id == ComponentId(27502) { 270. } else { 40. });
     }
+    if let Some(search) = specimen.component_mut::<SearchFieldContent>() {
+        search.set_placeholder(Some("Search by name".into()));
+    }
     let mut controls = vec![Content::new(
         ComponentId(CONTROL + 10),
         CheckboxContent::new("Disabled", CheckState::Unchecked),
@@ -63,27 +65,28 @@ fn root(mut specimen: Content) -> Content {
         ));
     }
     let mut children = vec![
-        Content::new(
-            ComponentId(91004),
-            TextContent::heading("Original Playground"),
-        ),
-        Content::new(
-            ComponentId(91005),
-            StackContent::vertical(Spacing::Regular.value(), controls),
-        ),
+        // A checkbox measures the full proposed width, including its hit area.
+        // Give each option a bounded row so all labels remain visible.
+        Content::new(ComponentId(91005), StackContent::vertical(4., controls)),
         specimen,
-        text(STATUS.0, ""),
+        Content::new(STATUS, TextContent::caption("")),
         text(LOG.0, ""),
     ];
     if !select && !combo {
-        children.extend([
-            Content::new(
-                ComponentId(91006),
-                TextContent::heading("Original edge-case controls"),
-            ),
-            Content::new(ComponentId(CONTROL + 14), Button::new("Long mixed text")),
-            Content::new(ComponentId(CONTROL + 15), Button::new("Empty text")),
-        ]);
+        children.push(super::apphost_basic::control_row(
+            91006,
+            91009,
+            vec![
+                Content::new(
+                    ComponentId(CONTROL + 14),
+                    Button::new("Long mixed text").with_variant(ButtonVariant::Secondary),
+                ),
+                Content::new(
+                    ComponentId(CONTROL + 15),
+                    Button::new("Empty text").with_variant(ButtonVariant::Secondary),
+                ),
+            ],
+        ));
     }
     if id == ComponentId(27501) {
         // Retain #291's accepted multi-instance inspection fixture and keys.
@@ -97,7 +100,7 @@ fn root(mut specimen: Content) -> Content {
             vec![
                 super::story_heading(91008, entry.title()),
                 super::apphost_basic::section_bar(entry, CONTROL),
-                Content::new(BODY, StackContent::vertical(16., children)),
+                Content::new(BODY, StackContent::vertical(12., children)),
             ],
         )),
     )
@@ -197,7 +200,7 @@ impl AppHostStory {
                 "This choice is unavailable. Choose another option.".into()
             }
             "select" => format!(
-                "Selected original index: {}",
+                "Selected index: {}",
                 self.state.select_story.model().selected
             ),
             "combo-box" => {
@@ -206,14 +209,19 @@ impl AppHostStory {
                     "No matching options".into()
                 } else {
                     format!(
-                        "Query: {} · selected original index: {:?}",
+                        "Query: {} · selected index: {}",
                         self.state.input.query(),
-                        model.selected
+                        model
+                            .selected
+                            .map_or_else(|| "None".into(), |index| index.to_string())
                     )
                 }
             }
-            _ if self.state.error => "Validation: name is required (fixture)".into(),
-            _ => "Project name — native text input".into(),
+            "search" if self.state.error => "Enter a search query.".into(),
+            _ if self.state.error => "Project name is required.".into(),
+            "search" => "Press Return to search.".into(),
+            "area" => "Project name · Multiline".into(),
+            _ => "Project name".into(),
         };
         let log = self
             .state
@@ -242,6 +250,7 @@ impl AppHostStory {
         }
     }
     pub(crate) fn select_section(&mut self, section: usize) {
+        super::apphost_basic::sync_section_bar(self.host_mut(), CONTROL, section);
         let live = matches!(section, 1 | 4);
         if self.state.section == section && live == self.retained.is_none() {
             return;
@@ -369,6 +378,58 @@ mod tests {
         render(story, text);
     }
     #[test]
+    fn apphost_input_options_are_visible_without_horizontal_scrolling() {
+        for (width, scale) in [(740., 1.), (280., 1.5)] {
+            let mut text = TextEngine::new();
+            text.set_type_scale(scale);
+            let frame = Rect::new(0., 0., width, 900.);
+            for renderer in ["field", "area", "search", "combo-box", "select"] {
+                let mut story = story(renderer);
+                story
+                    .host_mut()
+                    .render(
+                        &mut Scene::new(),
+                        &mut text,
+                        frame,
+                        frame,
+                        tekes_ui_tokens::Theme::LIGHT.into(),
+                    )
+                    .unwrap();
+                let options: &[u64] = match renderer {
+                    "combo-box" => &[10],
+                    "select" => &[10, 12, 13],
+                    _ => &[10, 12],
+                };
+                for &option in options {
+                    let node = story.host().get(ComponentId(CONTROL + option)).unwrap();
+                    let visible = node.visible().unwrap_or_else(|| {
+                        panic!("{renderer} option {option} at {width} is offscreen")
+                    });
+                    assert!(
+                        (visible.size.width - node.frame().size.width).abs() < 0.1
+                            && (visible.size.height - node.frame().size.height).abs() < 0.1,
+                        "{renderer} option {option} at {width} is clipped"
+                    );
+                }
+                if renderer != "combo-box" {
+                    assert!(
+                        story
+                            .host_mut()
+                            .accessibility_action(
+                                ComponentId(CONTROL + 12),
+                                None,
+                                AccessibilityAction::Press
+                            )
+                            .consumed
+                    );
+                    story.after_host_visit();
+                    assert!(story.state.error);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn apphost_input_chapters_retain_original_editor_and_reset_offstage() {
         let mut text = TextEngine::new();
         for renderer in ["field", "area", "search", "combo-box", "select"] {
@@ -413,6 +474,14 @@ mod tests {
             assert!(
                 story.host().get(id).is_none(),
                 "Reset must keep Docs selected"
+            );
+            assert!(
+                story
+                    .host()
+                    .inspection_snapshot(ComponentId(CONTROL + 1))
+                    .unwrap()
+                    .semantics
+                    .selected
             );
             press(&mut story, &mut text, 2);
             assert!(

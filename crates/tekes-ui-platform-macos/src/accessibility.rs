@@ -532,6 +532,87 @@ pub fn validate_accessibility_nodes_with_geometry(
     true
 }
 
+// The node vector and both indexes share a single publication boundary.
+// Direct mutations in native contract fixtures invalidate them just like replacement.
+#[cfg(any(target_os = "macos", test))]
+#[derive(Default)]
+pub(crate) struct AccessibilityNodes(std::cell::RefCell<AccessibilitySnapshot>);
+
+#[cfg(any(target_os = "macos", test))]
+#[derive(Default)]
+pub(crate) struct AccessibilitySnapshot {
+    nodes: Vec<AccessibilityNode>,
+    positions: std::cell::OnceCell<std::collections::HashMap<AccessibilityKey, usize>>,
+    roots: std::cell::OnceCell<Vec<AccessibilityKey>>,
+    children:
+        std::cell::OnceCell<std::collections::HashMap<AccessibilityKey, Vec<AccessibilityKey>>>,
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl AccessibilityNodes {
+    pub(crate) fn borrow(&self) -> std::cell::Ref<'_, Vec<AccessibilityNode>> {
+        std::cell::Ref::map(self.0.borrow(), |snapshot| &snapshot.nodes)
+    }
+
+    pub(crate) fn borrow_mut(&self) -> std::cell::RefMut<'_, Vec<AccessibilityNode>> {
+        std::cell::RefMut::map(self.0.borrow_mut(), |snapshot| {
+            snapshot.positions.take();
+            snapshot.roots.take();
+            snapshot.children.take();
+            &mut snapshot.nodes
+        })
+    }
+
+    pub(crate) fn replace(&self, nodes: Vec<AccessibilityNode>) -> Vec<AccessibilityNode> {
+        std::mem::replace(&mut *self.borrow_mut(), nodes)
+    }
+
+    pub(crate) fn snapshot(&self) -> std::cell::Ref<'_, AccessibilitySnapshot> {
+        self.0.borrow()
+    }
+}
+
+#[cfg(any(target_os = "macos", test))]
+impl AccessibilitySnapshot {
+    // Replaces the transient set used for native element retention.
+    pub(crate) fn positions(&self) -> &std::collections::HashMap<AccessibilityKey, usize> {
+        self.positions.get_or_init(|| {
+            self.nodes
+                .iter()
+                .enumerate()
+                .map(|(i, n)| (n.key, i))
+                .collect()
+        })
+    }
+
+    fn find(&self, key: AccessibilityKey) -> Option<&AccessibilityNode> {
+        self.nodes.get(*self.positions().get(&key)?)
+    }
+
+    fn children_of(&self, parent: Option<AccessibilityKey>) -> &[AccessibilityKey] {
+        // Layout notifications request roots even when no AX client is reading descendants.
+        let Some(parent) = parent else {
+            return self.roots.get_or_init(|| {
+                self.nodes
+                    .iter()
+                    .filter(|n| n.parent.is_none())
+                    .map(|n| n.key)
+                    .collect()
+            });
+        };
+        let children = self.children.get_or_init(|| {
+            let mut children = std::collections::HashMap::<_, Vec<_>>::new();
+            for node in &self.nodes {
+                if let Some(parent) = node.parent {
+                    children.entry(parent).or_default().push(node.key);
+                }
+            }
+            children
+        });
+        children.get(&parent).map_or(&[], Vec::as_slice)
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) mod native {
     use std::rc::{Rc, Weak};
@@ -1818,9 +1899,8 @@ pub(crate) mod native {
             }
             let node = shared
                 .accessibility_nodes
-                .borrow()
-                .iter()
-                .find(|n| n.key == self.ivars().key)?
+                .snapshot()
+                .find(self.ivars().key)?
                 .clone();
             Some((shared, node))
         }
@@ -1888,11 +1968,11 @@ pub(crate) mod native {
         fn disclosed_by_row(&self) -> Option<Retained<objc2::runtime::AnyObject>> {
             let (shared, node) = self.shared_and_node()?;
             let parent = node.parent?;
-            if !shared
+            if shared
                 .accessibility_nodes
-                .borrow()
-                .iter()
-                .any(|n| n.key == parent && matches!(n.role, AccessibilityRole::TreeItem { .. }))
+                .snapshot()
+                .find(parent)
+                .is_none_or(|n| !matches!(n.role, AccessibilityRole::TreeItem { .. }))
             {
                 return None;
             }
@@ -1913,10 +1993,11 @@ pub(crate) mod native {
             let Some((shared, owner)) = self.shared_and_node() else {
                 return NSArray::new();
             };
-            let nodes = shared.accessibility_nodes.borrow();
+            let snapshot = shared.accessibility_nodes.snapshot();
+            let nodes = &snapshot.nodes;
             let root = |mut key: AccessibilityKey| {
                 for _ in 0..nodes.len() {
-                    let n = nodes.iter().find(|n| n.key == key)?;
+                    let n = snapshot.find(key)?;
                     if matches!(n.role, AccessibilityRole::Table | AccessibilityRole::Tree) {
                         return Some(key);
                     }
@@ -1933,6 +2014,8 @@ pub(crate) mod native {
                 .filter(|n| predicate(n) && root(n.key) == Some(owner_root))
                 .filter_map(|n| cache.get(&n.key).cloned().map(Into::into))
                 .collect();
+            drop(cache);
+            drop(snapshot);
             NSArray::from_retained_slice(&elements)
         }
 
@@ -1972,18 +2055,15 @@ pub(crate) mod native {
         {
             return NSArray::new();
         }
-        let cache = shared.accessibility_elements.borrow();
-        let keys: Vec<_> = shared
-            .accessibility_nodes
-            .borrow()
-            .iter()
-            .filter(|n| n.parent == parent)
-            .map(|n| n.key)
-            .collect();
-        let elements: Vec<Retained<objc2::runtime::AnyObject>> = keys
-            .iter()
-            .filter_map(|k| cache.get(k).cloned().map(Into::into))
-            .collect();
+        let elements: Vec<Retained<objc2::runtime::AnyObject>> = {
+            let cache = shared.accessibility_elements.borrow();
+            let snapshot = shared.accessibility_nodes.snapshot();
+            snapshot
+                .children_of(parent)
+                .iter()
+                .filter_map(|k| cache.get(k).cloned().map(Into::into))
+                .collect()
+        };
         NSArray::from_retained_slice(&elements)
     }
 
@@ -2152,6 +2232,105 @@ mod tests {
             text_selection: None,
             read_only: false,
             can_show_menu: false,
+        }
+    }
+
+    fn large_ax_tree() -> Vec<AccessibilityNode> {
+        let mut nodes = vec![node(2, None, None), node(1, None, None)];
+        for i in (0..4096).rev() {
+            let parent = nodes[i % 2].key;
+            nodes.push(node(3, Some(i), Some(parent)));
+        }
+        nodes
+    }
+
+    #[test]
+    fn accessibility_snapshot_indexes_follow_republication_and_clear() {
+        let store = AccessibilityNodes::default();
+        let nodes = large_ax_tree();
+        assert!(validate_accessibility_nodes(&nodes));
+        let first = nodes[0].key;
+        let second = nodes[1].key;
+        let last = nodes.last().unwrap().key;
+        store.replace(nodes);
+        {
+            let snapshot = store.snapshot();
+            assert!(snapshot.positions.get().is_none());
+            assert_eq!(snapshot.children_of(None), &[first, second]);
+            assert!(snapshot.children.get().is_none());
+            for node in &snapshot.nodes {
+                assert_eq!(snapshot.find(node.key), Some(node));
+            }
+            for parent in [first, second, last] {
+                let expected: Vec<_> = snapshot
+                    .nodes
+                    .iter()
+                    .filter(|n| n.parent == Some(parent))
+                    .map(|n| n.key)
+                    .collect();
+                assert_eq!(snapshot.children_of(Some(parent)), expected);
+            }
+        }
+        let mut moved = node(last.component, last.part, Some(second));
+        moved.label = "updated".into();
+        let old = store.replace(vec![node(1, None, None), moved.clone()]);
+        assert_eq!(old.len(), 4098);
+        {
+            let snapshot = store.snapshot();
+            assert_eq!(snapshot.find(last), Some(&moved));
+            assert_eq!(snapshot.find(first), None);
+            assert_eq!(snapshot.children_of(None), &[second]);
+            assert_eq!(snapshot.children_of(Some(second)), &[last]);
+            assert!(snapshot.children_of(Some(first)).is_empty());
+        }
+        store.borrow_mut().clear();
+        assert!(store.borrow().is_empty());
+        let snapshot = store.snapshot();
+        assert_eq!(snapshot.find(last), None);
+        assert!(snapshot.children_of(None).is_empty());
+        assert!(snapshot.children_of(Some(second)).is_empty());
+    }
+
+    #[test]
+    #[ignore = "manual AX lookup comparison, no timing threshold"]
+    fn accessibility_snapshot_lookup_comparison() {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        let store = AccessibilityNodes::default();
+        store.replace(large_ax_tree());
+        let snapshot = store.snapshot();
+        let nodes = &snapshot.nodes;
+        let start = Instant::now();
+        let linear: Vec<_> = nodes
+            .iter()
+            .map(|query| {
+                let key = black_box(query.key);
+                let found = nodes.iter().find(|n| n.key == key);
+                let children: Vec<_> = nodes
+                    .iter()
+                    .filter(|n| n.parent == Some(key))
+                    .map(|n| n.key)
+                    .collect();
+                (found, children)
+            })
+            .collect();
+        let scan = start.elapsed();
+        for pass in ["cold", "warm"] {
+            let start = Instant::now();
+            let indexed: Vec<_> = nodes
+                .iter()
+                .map(|query| {
+                    let key = black_box(query.key);
+                    (snapshot.find(key), snapshot.children_of(Some(key)).to_vec())
+                })
+                .collect();
+            let elapsed = start.elapsed();
+            assert_eq!(linear, indexed);
+            eprintln!(
+                "AX nodes={} linear={scan:?} indexed_{pass}={elapsed:?}",
+                nodes.len()
+            );
         }
     }
 

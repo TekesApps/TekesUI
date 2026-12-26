@@ -1329,14 +1329,12 @@ name = "tekes-ui-gallery"
 version = "1.0.1"
 dependencies = [
  "anyhow",
- "objc2-foundation",
  "png 0.17.16",
  "resvg",
  "serde_json",
  "sha2",
  "tekes-ui-a2ui",
  "tekes-ui-app-host",
- "tekes-ui-app-protocol",
  "tekes-ui-controls",
  "tekes-ui-design-export",
  "tekes-ui-dynamic",
@@ -1402,7 +1400,6 @@ version = "1.0.1"
 dependencies = [
  "objc2",
  "objc2-app-kit",
- "objc2-core-graphics",
  "objc2-foundation",
  "objc2-quartz-core",
  "serde_json",

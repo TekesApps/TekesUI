@@ -1,7 +1,7 @@
 //! Pattern transport: original StoryState owns validation, persistence and delivery.
 //! The receiving ContentHost owns every mounted input, list and modal.
 use super::{Entry, Phase, StoryInput, StoryState};
-use tekes_ui_controls::{CheckState, composition::*};
+use tekes_ui_controls::{ButtonVariant, CheckState, composition::*};
 const ROOT: ComponentId = ComponentId(110000);
 const ROWS: ComponentId = ComponentId(110001);
 const BODY: ComponentId = ComponentId(110002);
@@ -18,7 +18,10 @@ fn stack(id: ComponentId, children: Vec<Content>) -> Content {
     Content::new(id, StackContent::vertical(12., children))
 }
 fn button(command: u64, label: &str) -> Content {
-    Content::new(ComponentId(COMMAND + command), Button::new(label))
+    Content::new(
+        ComponentId(COMMAND + command),
+        Button::new(label).with_variant(ButtonVariant::Secondary),
+    )
 }
 fn root(input: Content) -> Content {
     Content::new(
@@ -94,7 +97,11 @@ impl AppHostPatterns {
     }
     fn build_live(&mut self) {
         let renderer = self.entry.renderer();
-        let mut children = vec![button(10, "Toggle disabled"), button(12, "Toggle error")];
+        let mut children = vec![super::apphost_basic::control_row(
+            110012,
+            110013,
+            vec![button(10, "Toggle disabled"), button(12, "Toggle error")],
+        )];
         if !matches!(renderer, "master" | "danger") {
             let mut field = self.host_mut().remove(ComponentId(27501)).unwrap();
             let editor = field.component_mut::<TextFieldContent>().unwrap();
@@ -143,7 +150,10 @@ impl AppHostPatterns {
                 ));
             }
             "danger" => {
-                children.push(button(20, "Delete workspace…"));
+                children.push(Content::new(
+                    ComponentId(COMMAND + 20),
+                    Button::new("Delete workspace…").with_variant(ButtonVariant::Destructive),
+                ));
                 // Dialog fills the receiving viewport; it is not a row in the
                 // scrolling document (whose child measurement is unbounded).
                 self.host_mut()
@@ -157,7 +167,14 @@ impl AppHostPatterns {
                                 text(110031, "This fixture does not delete files."),
                                 DialogContent::actions_row(
                                     ComponentId(110032),
-                                    vec![button(70, "Cancel"), button(71, "Delete workspace")],
+                                    vec![
+                                        button(70, "Cancel"),
+                                        Content::new(
+                                            ComponentId(COMMAND + 71),
+                                            Button::new("Delete workspace")
+                                                .with_variant(ButtonVariant::DestructiveSolid),
+                                        ),
+                                    ],
                                 ),
                             ),
                         ),
@@ -168,7 +185,10 @@ impl AppHostPatterns {
             "filter" => children.push(button(22, "Clear filter")),
             _ => {
                 children.push(button(25, "Enable notifications"));
-                children.push(button(20, "Save settings"));
+                children.push(Content::new(
+                    ComponentId(COMMAND + 20),
+                    Button::new("Save settings").with_variant(ButtonVariant::Primary),
+                ));
                 children.push(button(21, "Resolve fixture"));
                 if renderer == "form"
                     && self
@@ -182,8 +202,11 @@ impl AppHostPatterns {
             }
         }
         children.extend([
-            button(14, "Long mixed text"),
-            button(15, "Empty text"),
+            super::apphost_basic::control_row(
+                110014,
+                110015,
+                vec![button(14, "Long mixed text"), button(15, "Empty text")],
+            ),
             text(STATUS.0, ""),
             text(LOG.0, ""),
         ]);
@@ -209,6 +232,7 @@ impl AppHostPatterns {
             self.retained = Some(old);
         }
         self.state.section = section;
+        super::apphost_basic::sync_section_bar(self.host_mut(), COMMAND, section);
         let content = if matches!(section, 1 | 4) {
             self.retained.take().unwrap()
         } else if section == 2 && self.entry.renderer() == "field-meta" {

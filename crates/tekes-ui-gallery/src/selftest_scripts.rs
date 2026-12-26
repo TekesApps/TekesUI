@@ -16,7 +16,7 @@ fn route_command(slug: &str) -> u32 {
     let idx = workbench::entries()
         .iter()
         .position(|entry| entry.slug() == slug)
-        .unwrap_or(0);
+        .unwrap_or_else(|| panic!("unregistered Gallery selftest route {slug}"));
     CMD_ROUTE_BASE + idx as u32
 }
 
@@ -47,7 +47,7 @@ pub fn script_for_mode(mode: &str) -> Vec<(u64, Action)> {
             mode,
             &[
                 "foundation-tokens",
-                "foundation-color-surfaces",
+                "foundation-shape",
                 "foundation-typography",
                 "foundation-motion",
             ],
@@ -129,7 +129,11 @@ fn reflow_script(out: &str, prefix: &str) -> Vec<(u64, Action)> {
     };
     at(0, Action::MenuCommand(CMD_APPEARANCE_LIGHT));
     at(0, Action::MenuCommand(CMD_CONTRAST_STANDARD));
-    for slug in ["component-scroll-area", "component-text-area", "lab-text"] {
+    for slug in [
+        "component-scroll-area",
+        "component-text-area",
+        "lab-internal-text",
+    ] {
         at(100, Action::MenuCommand(route_command(slug)));
         at(200, Action::MenuCommand(CMD_SCALE_150));
         at(200, Action::Resize { w: 720.0, h: 480.0 });

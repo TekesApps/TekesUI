@@ -2005,6 +2005,57 @@ fn apphost_button_loading_rejects_action_and_sections_preserve_fixture_state() {
 }
 
 #[test]
+fn overview_buttons_navigate_once_and_batch_export_releases_old_hosts() {
+    use tekes_ui_controls::composition::AccessibilityAction;
+    let mut text = super::super::text::TextEngine::new();
+    for (origin, destination) in [
+        ("introduction", "component-index"),
+        ("getting-started", "component-button"),
+    ] {
+        let state = state(origin);
+        let mut focus = focus_container(state.clone());
+        let i = workbench::entries()
+            .iter()
+            .position(|entry| entry.slug() == destination)
+            .unwrap();
+        focus.with_host(&mut |host| {
+            render_text_host(host, &mut text);
+            assert!(
+                host.accessibility_action(
+                    ComponentId(94000 + i as u64),
+                    None,
+                    AccessibilityAction::Press
+                )
+                .consumed
+            );
+        });
+        let request = FocusContent(state.clone())
+            .take_navigation_request()
+            .unwrap();
+        assert!(
+            FocusContent(state.clone())
+                .take_navigation_request()
+                .is_none()
+        );
+        let visit = request.params["visit"].as_u64().unwrap();
+        state.borrow_mut().restore(COMMAND + visit).unwrap();
+        assert_eq!(state.borrow().current_route(), destination);
+    }
+    let mut gallery = HeadlessGallery::open("component-button").unwrap();
+    let old = Rc::downgrade(&gallery.state().borrow().pages["component-button"]);
+    gallery.switch_route("component-checkbox").unwrap();
+    assert!(old.upgrade().is_some());
+    gallery.release_inactive_pages();
+    assert!(old.upgrade().is_none());
+    assert_eq!(
+        gallery.state().borrow().current_route(),
+        "component-checkbox"
+    );
+    gallery.switch_route("component-button").unwrap();
+    assert_eq!(gallery.state().borrow().current_route(), "component-button");
+}
+
+#[test]
 fn apphost_index_activation_enters_the_original_registry_route_once() {
     use tekes_ui_controls::composition::AccessibilityAction;
     let state = state("component-index");

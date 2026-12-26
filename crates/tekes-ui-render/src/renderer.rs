@@ -334,7 +334,7 @@ struct OffscreenRenderParams {
     size_px: (u32, u32),
     scale: f32,
     clear: Rgba,
-    prevalidated_layout: Option<ReadbackLayout>,
+    layout: ReadbackLayout,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1054,7 +1054,7 @@ impl Renderer {
                 size_px,
                 scale,
                 clear: Rgba::new(0., 0., 0., 0.),
-                prevalidated_layout: Some(layout),
+                layout,
             },
             |_| Ok(()),
         )?;
@@ -1141,7 +1141,7 @@ impl Renderer {
                 size_px,
                 scale,
                 clear,
-                prevalidated_layout: Some(readback_layout),
+                layout: readback_layout,
             },
             |_| Ok(()),
         )?;
@@ -1181,7 +1181,7 @@ impl Renderer {
                 size_px,
                 scale,
                 clear,
-                prevalidated_layout: Some(layout),
+                layout,
             },
             before_ui,
         )
@@ -1198,7 +1198,7 @@ impl Renderer {
             size_px,
             scale,
             clear,
-            prevalidated_layout,
+            layout,
         } = params;
         let (w, h) = size_px;
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
@@ -1218,18 +1218,10 @@ impl Renderer {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         // 行字节数要对齐到 COPY_BYTES_PER_ROW_ALIGNMENT（256）。
-        let unpadded = prevalidated_layout
-            .map(|layout| layout.unpadded_bytes_per_row)
-            .unwrap_or_else(|| w * 4);
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let padded = prevalidated_layout
-            .map(|layout| layout.padded_bytes_per_row)
-            .unwrap_or_else(|| unpadded.div_ceil(align) * align);
+        let padded = layout.padded_bytes_per_row;
         let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("tekes readback"),
-            size: prevalidated_layout
-                .map(|layout| layout.readback_bytes)
-                .unwrap_or_else(|| padded as u64 * h as u64),
+            size: layout.readback_bytes,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
@@ -1297,19 +1289,7 @@ impl Renderer {
             .slice(..)
             .get_mapped_range()
             .map_err(|e| RenderError::Readback(e.to_string()))?;
-        let mut out = Vec::with_capacity(
-            prevalidated_layout
-                .map(|layout| layout.output_bytes)
-                .unwrap_or_else(|| (unpadded * h) as usize),
-        );
-        for row in 0..h as usize {
-            let start = row * padded as usize;
-            let line = &mapped[start..start + unpadded as usize];
-            // 纹理是 BGRA，对外交付 RGBA。
-            for px in line.chunks_exact(4) {
-                out.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
-            }
-        }
+        let out = rgba_from_bgra_rows(&mapped, layout);
         drop(mapped);
         readback.unmap();
         Ok(out)
@@ -1646,8 +1626,52 @@ mod bitmap_retirement_tests {
     }
 }
 
+// Swizzle whole rows into one allocation. Keep row padding outside the pixel
+// loop so LLVM can vectorize it even for odd widths and non-aligned pitches.
+fn rgba_from_bgra_rows(mapped: &[u8], layout: ReadbackLayout) -> Vec<u8> {
+    let pitch = layout.padded_bytes_per_row as usize;
+    let row_bytes = layout.unpadded_bytes_per_row as usize;
+    let mut out = vec![0; layout.output_bytes];
+    for (src, dst) in mapped
+        .chunks_exact(pitch)
+        .zip(out.chunks_exact_mut(row_bytes))
+    {
+        for (pixel, target) in src[..row_bytes]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(dst.as_chunks_mut::<4>().0)
+        {
+            let [b, g, r, a] = *pixel;
+            *target = [r, g, b, a];
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod boundary_readback_layout_tests {
+    #[test]
+    fn swizzle_preserves_premultiplied_alpha_and_ignores_padding() {
+        for width in [1, 3, 63, 64, 65, 719, 1440] {
+            let row: usize = width * 4;
+            let pitch = row.next_multiple_of(256);
+            let src: Vec<_> = (0..pitch * 3).map(|i| (i % 251) as u8).collect();
+            let expected: Vec<_> = src
+                .chunks_exact(pitch)
+                .flat_map(|line| line[..row].chunks_exact(4))
+                .flat_map(|px| [px[2], px[1], px[0], px[3]])
+                .collect();
+            assert_eq!(
+                super::rgba_from_bgra_rows(
+                    &src,
+                    checked_readback_layout((width as u32, 3), u64::MAX).unwrap()
+                ),
+                expected
+            );
+        }
+    }
+
     use super::*;
 
     #[test]

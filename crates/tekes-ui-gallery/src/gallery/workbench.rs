@@ -39,7 +39,7 @@ use super::Page;
 use std::sync::OnceLock;
 
 #[derive(Debug)]
-pub struct Entry(serde_json::Value);
+pub struct Entry(serde_json::Value, OnceLock<String>);
 impl Entry {
     fn get(&self, key: &str) -> &str {
         self.0[key].as_str().unwrap_or("")
@@ -119,25 +119,35 @@ impl Entry {
         }
     }
     pub fn matches(&self, query: &str) -> bool {
-        let terms=format!("{} {} {} {} {} {}",self.title(),self.slug(),self.section(),self.component(),self.get("keywords"),if self.planned(){"planned"}else{"docs playground states state matrix variants sizes behaviors keyboard edge-cases hover pressed focus disabled loading"}).to_lowercase();
-        if query.starts_with(&format!("{}/", self.slug())) {
+        if query
+            .strip_prefix(self.slug())
+            .is_some_and(|rest| rest.starts_with('/'))
+        {
             return route(query).is_some();
         }
+        let terms = self.1.get_or_init(|| {
+            let stories = if self.planned() {
+                "planned"
+            } else {
+                "docs playground states state matrix variants sizes behaviors keyboard edge-cases hover pressed focus disabled loading"
+            };
+            format!("{} {} {} {} {} {stories}", self.title(), self.slug(), self.section(),
+                self.component(), self.get("keywords")).to_lowercase()
+        });
         query.split_whitespace().all(|term| terms.contains(term))
     }
 }
 pub fn entries() -> &'static [Entry] {
     static ENTRIES: OnceLock<Vec<Entry>> = OnceLock::new();
     ENTRIES.get_or_init(|| {
-        let v: serde_json::Value =
+        let mut v: serde_json::Value =
             serde_json::from_str(include_str!("../../../../design/gallery/workbench.json"))
                 .expect("workbench registry");
         v["entries"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .cloned()
-            .map(Entry)
+            .as_array_mut()
+            .expect("workbench entries")
+            .drain(..)
+            .map(|value| Entry(value, OnceLock::new()))
             .collect()
     })
 }
@@ -167,6 +177,44 @@ pub fn route(route: &str) -> Option<Page> {
 
 use search_input::StoryInput;
 pub(crate) use story_copy::{
-    api_reference, behavior_copy, contract_summary, overview_copy, story_docs, story_heading,
+    api_reference, behavior_copy, contract_summary, overview_links, story_docs, story_heading,
 };
 pub use story_state::{Phase, StoryState};
+
+#[test]
+#[ignore = "manual search latency comparison, no timing threshold"]
+fn registry_search_latency() {
+    let queries = [
+        "b",
+        "but",
+        "button",
+        "focus disabled",
+        "component-button/docs",
+        "missing",
+        "text",
+        "text field",
+        "select",
+        "shape",
+        "键盘",
+    ];
+    let timed = || {
+        let mut count = 0;
+        for query in queries {
+            for entry in entries() {
+                count += usize::from(entry.matches(std::hint::black_box(query)));
+            }
+        }
+        count
+    };
+    let matches = timed();
+    for _ in 0..5 {
+        let start = std::time::Instant::now();
+        for _ in 0..200 {
+            assert_eq!(timed(), matches);
+        }
+        eprintln!(
+            "2200 queries, {matches} results per sweep, {} us",
+            start.elapsed().as_micros()
+        );
+    }
+}

@@ -345,6 +345,7 @@ pub fn write_all(dir: &Path) -> Result<Vec<PathBuf>, SnapshotError> {
                 written.push(path);
             }
         }
+        gallery.release_inactive_pages();
     }
     Ok(written)
 }

@@ -31,44 +31,44 @@ const AREA: &[Specimen] = &[Specimen {
     key: "original-area",
     component_id: ComponentId(27502),
     document_id: Some("tui.text-area"),
-    label: "Original TextArea Playground",
+    label: "Playground",
 }];
 const COMBO: &[Specimen] = &[Specimen {
     key: "original-combo",
     component_id: ComponentId(27601),
     document_id: Some("tui.combo-box"),
-    label: "Original ComboBox Playground",
+    label: "Playground",
 }];
 const SELECT: &[Specimen] = &[Specimen {
     key: "original-select",
     component_id: ComponentId(8901),
     document_id: Some("tui.select"),
-    label: "Original Select Playground",
+    label: "Playground",
 }];
 const MARKDOWN: &[Specimen] = &[Specimen {
     key: "original-0",
     component_id: ComponentId(96020),
     document_id: Some("tui.markdown"),
-    label: "Original specimen 1",
+    label: "Specimen 1",
 }];
 const CODE_BLOCK: &[Specimen] = &[Specimen {
     key: "original-0",
     component_id: ComponentId(96020),
     document_id: Some("tui.code-block"),
-    label: "Original specimen 1",
+    label: "Specimen 1",
 }];
 const DIFF_VIEW: &[Specimen] = &[Specimen {
     key: "original-0",
     component_id: ComponentId(96020),
     document_id: Some("tui.diff-view"),
-    label: "Original specimen 1",
+    label: "Specimen 1",
 }];
 const SURFACE: &[Specimen] = &[
     Specimen {
         key: "original-0",
         component_id: ComponentId(96020),
         document_id: Some("tui.surface"),
-        label: "Original specimen 1",
+        label: "Specimen 1",
     },
     Specimen {
         key: "nested-action",
@@ -82,25 +82,25 @@ const SKELETON: &[Specimen] = &[
         key: "original-0",
         component_id: ComponentId(96020),
         document_id: Some("tui.skeleton"),
-        label: "Original specimen 1",
+        label: "Specimen 1",
     },
     Specimen {
         key: "original-1",
         component_id: ComponentId(96021),
         document_id: Some("tui.skeleton"),
-        label: "Original specimen 2",
+        label: "Specimen 2",
     },
     Specimen {
         key: "original-2",
         component_id: ComponentId(96022),
         document_id: Some("tui.skeleton"),
-        label: "Original specimen 3",
+        label: "Specimen 3",
     },
     Specimen {
         key: "original-3",
         component_id: ComponentId(96023),
         document_id: Some("tui.skeleton"),
-        label: "Original specimen 4",
+        label: "Specimen 4",
     },
 ];
 const STATUS_BADGE: &[Specimen] = &[
@@ -108,25 +108,25 @@ const STATUS_BADGE: &[Specimen] = &[
         key: "original-0",
         component_id: ComponentId(96020),
         document_id: Some("tui.status-badge"),
-        label: "Original specimen 1",
+        label: "Specimen 1",
     },
     Specimen {
         key: "original-1",
         component_id: ComponentId(96021),
         document_id: Some("tui.status-badge"),
-        label: "Original specimen 2",
+        label: "Specimen 2",
     },
     Specimen {
         key: "original-2",
         component_id: ComponentId(96022),
         document_id: Some("tui.status-badge"),
-        label: "Original specimen 3",
+        label: "Specimen 3",
     },
     Specimen {
         key: "original-3",
         component_id: ComponentId(96023),
         document_id: Some("tui.status-badge"),
-        label: "Original specimen 4",
+        label: "Specimen 4",
     },
 ];
 const PROGRESS: &[Specimen] = &[
@@ -165,113 +165,113 @@ const LINK: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.link"),
-    label: "Original link action",
+    label: "Link action",
 }];
 const SEGMENTED: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.segmented-control"),
-    label: "Original interval selection",
+    label: "Interval selection",
 }];
 const BREADCRUMB: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.breadcrumb"),
-    label: "Original ancestor navigation",
+    label: "Ancestor navigation",
 }];
 const TOOLBAR: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.toolbar"),
-    label: "Original Create / Rename / Remove actions",
+    label: "Create / Rename / Remove actions",
 }];
 const NUMBER_FIELD: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.number-field"),
-    label: "Original bounded stepper",
+    label: "Bounded stepper",
 }];
 const ICONS: &[Specimen] = &[
     Specimen {
         key: "catalogue",
         component_id: workbench::apphost_icons::SPECIMEN,
         document_id: Some("tui.icon"),
-        label: "Original icon catalogue",
+        label: "Icon catalogue",
     },
     Specimen {
         key: "query",
         component_id: workbench::apphost_icons::SEARCH,
         document_id: Some("tui.search-field"),
-        label: "Original catalogue Search",
+        label: "Catalogue Search",
     },
 ];
 const TEXT_DOCUMENT: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(99001),
     document_id: Some("tui.text"),
-    label: "Original reading surface",
+    label: "Reading surface",
 }];
 const SCROLL_DOCUMENT: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(99001),
     document_id: Some("tui.scroll-area"),
-    label: "Original scroll surface",
+    label: "Scroll surface",
 }];
 const INTERNAL_EDITORS: &[Specimen] = &[
     Specimen {
         key: "single-line",
         component_id: ComponentId(99001),
         document_id: None,
-        label: "Original single-line editor",
+        label: "Single-line editor",
     },
     Specimen {
         key: "multiline",
         component_id: ComponentId(99002),
         document_id: None,
-        label: "Original multiline editor",
+        label: "Multiline editor",
     },
 ];
 const FEEDBACK_TOOLTIP: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(103020),
     document_id: Some("tui.tooltip"),
-    label: "Original tooltip",
+    label: "Tooltip",
 }];
 const FEEDBACK_POPOVER: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(103020),
     document_id: Some("tui.popover"),
-    label: "Original popover",
+    label: "Popover",
 }];
 const FEEDBACK_TOAST: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(103020),
     document_id: Some("tui.toast"),
-    label: "Original toast",
+    label: "Toast",
 }];
 const FEEDBACK_BANNER: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(103020),
     document_id: Some("tui.banner"),
-    label: "Original banner",
+    label: "Banner",
 }];
 const FEEDBACK_EMPTY_STATE: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(103020),
     document_id: Some("tui.empty-state"),
-    label: "Original empty-state",
+    label: "Empty-state",
 }];
 const FEEDBACK_MENU: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(103020),
     document_id: Some("tui.menu"),
-    label: "Original menu",
+    label: "Menu",
 }];
 const FEEDBACK_DIALOG: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(103020),
     document_id: Some("tui.dialog"),
-    label: "Original dialog",
+    label: "Dialog",
 }];
 const LAUNCHER: &[Specimen] = &[Specimen {
     key: "open",
@@ -284,20 +284,20 @@ const SPLIT: &[Specimen] = &[
         key: "original",
         component_id: ComponentId(92020),
         document_id: Some("tui.split-view"),
-        label: "Original SplitView",
+        label: "SplitView",
     },
     Specimen {
         key: "divider",
         component_id: ComponentId(123003),
         document_id: Some("tui.split-view"),
-        label: "Original split divider",
+        label: "Split divider",
     },
 ];
 const ICON_BUTTON: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.icon-button"),
-    label: "Original named icon Button",
+    label: "Named icon Button",
 }];
 const BRAND: &[Specimen] = &[
     Specimen {
@@ -318,111 +318,111 @@ const COMMAND_PALETTE: &[Specimen] = &[
         key: "original",
         component_id: ComponentId(92020),
         document_id: Some("tui.command-palette"),
-        label: "Original CommandPalette",
+        label: "CommandPalette",
     },
     Specimen {
         key: "query",
         component_id: ComponentId(121001),
         document_id: Some("tui.text-field"),
-        label: "Original command query",
+        label: "Command query",
     },
 ];
 const PATTERN_INPUT: &[Specimen] = &[Specimen {
     key: "input",
     component_id: ComponentId(27501),
     document_id: Some("tui.text-field"),
-    label: "Original pattern input",
+    label: "Pattern input",
 }];
 const MASTER: &[Specimen] = &[Specimen {
     key: "list",
     component_id: ComponentId(27403),
     document_id: Some("tui.list"),
-    label: "Original document list",
+    label: "Document list",
 }];
 const DANGER: &[Specimen] = &[Specimen {
     key: "dialog",
     component_id: ComponentId(110006),
     document_id: Some("tui.dialog"),
-    label: "Original destructive confirmation",
+    label: "Destructive confirmation",
 }];
 const FIELD_META: &[Specimen] = &[Specimen {
     key: "field",
     component_id: ComponentId(27501),
     document_id: Some("tui.field"),
-    label: "Original Field metadata and editor",
+    label: "Field metadata and editor",
 }];
 const LIST: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.list"),
-    label: "Original List",
+    label: "List",
 }];
 const TREE: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.tree"),
-    label: "Original Tree",
+    label: "Tree",
 }];
 const TABLE: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.data-table"),
-    label: "Original DataTable",
+    label: "DataTable",
 }];
 const CHART: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.chart"),
-    label: "Original Chart",
+    label: "Chart",
 }];
 const TABS: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.tabs"),
-    label: "Original Tabs",
+    label: "Tabs",
 }];
 const DISCLOSURE: &[Specimen] = &[Specimen {
     key: "original",
     component_id: ComponentId(92020),
     document_id: Some("tui.disclosure"),
-    label: "Original Disclosure",
+    label: "Disclosure",
 }];
 const CALIBRATION: &[Specimen] = &[Specimen {
     key: "original",
     component_id: workbench::apphost_text_pages::CALIBRATION,
     document_id: None,
-    label: "Original StaticText calibration",
+    label: "StaticText calibration",
 }];
 const GEOMETRY: &[Specimen] = &[Specimen {
     key: "original-reference",
     component_id: workbench::apphost_quality::PREVIEW,
     document_id: None,
-    label: "Original raster alignment reference",
+    label: "Raster alignment reference",
 }];
 const MOTION: &[Specimen] = &[Specimen {
     key: "original-motion",
     component_id: ComponentId(97020),
     document_id: None,
-    label: "Original Motion preview",
+    label: "Motion preview",
 }];
 const FOUNDATIONS: &[Specimen] = &[Specimen {
     key: "original-reference",
     component_id: ComponentId(97804),
     document_id: None,
-    label: "Original foundation reference",
+    label: "Foundation reference",
 }];
 const SCENE3D: &[Specimen] = &[Specimen {
     key: "original-scene3d",
     component_id: workbench::apphost_scene3d::SPECIMEN,
     document_id: None,
-    label: "Original Scene3D preview",
+    label: "Scene3D preview",
 }];
 const SWITCH: &[Specimen] = &[
     Specimen {
         key: "original",
         component_id: ComponentId(92020),
         document_id: Some("tui.switch"),
-        label: "Original Playground",
+        label: "Playground",
     },
     Specimen {
         key: "matrix-0",
@@ -490,7 +490,7 @@ const SLIDER: &[Specimen] = &[
         key: "original",
         component_id: ComponentId(92020),
         document_id: Some("tui.slider"),
-        label: "Original Playground",
+        label: "Playground",
     },
     Specimen {
         key: "matrix-0",
@@ -534,7 +534,7 @@ const RADIO: &[Specimen] = &[
         key: "original",
         component_id: ComponentId(92020),
         document_id: Some("tui.radio-group"),
-        label: "Original Playground",
+        label: "Playground",
     },
     Specimen {
         key: "matrix-0",
@@ -656,7 +656,7 @@ const BUTTON: &[Specimen] = &[
         key: "original-button",
         component_id: ComponentId(92020),
         document_id: Some("tui.button"),
-        label: "Original Button Playground",
+        label: "Playground",
     },
     Specimen {
         key: "matrix-default",
@@ -736,7 +736,7 @@ const CHECKBOX: &[Specimen] = &[
         key: "original-checkbox",
         component_id: ComponentId(92020),
         document_id: Some("tui.checkbox"),
-        label: "Original Checkbox Playground",
+        label: "Playground",
     },
     Specimen {
         key: "matrix-unchecked",
@@ -840,7 +840,7 @@ const FORM: &[Specimen] = &[
         key: "original-field",
         component_id: ComponentId(27501),
         document_id: Some("tui.text-field"),
-        label: "Original TextField Playground",
+        label: "Playground",
     },
     Specimen {
         key: "name",

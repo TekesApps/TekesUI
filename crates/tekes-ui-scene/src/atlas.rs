@@ -43,12 +43,15 @@
 //! # 空字形
 //!
 //! 光栅化回调返回 `None`、或位图宽高为 0（空格等）时，缓存为"没有位图"，
-//! 之后同一个键直接返回 `None`，不会每帧重新光栅化。这类记录不占页，不随页淘汰。
+//! 之后同一个键直接返回 `None`，不会每帧重新光栅化。这类记录不占页，采用独立的有界 FIFO。淘汰后再次遇到该键会重新光栅化。
 
 use crate::glyph::{AtlasGlyph, GlyphKey, RasterGlyph};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+// A font or scale change can produce fresh misses without touching a page.
+// Bound those entries separately so page eviction still protects live glyphs.
+const MAX_EMPTY_GLYPHS: usize = 4096;
 const MAX_CONSUMERS: usize = 32;
 const MAX_PAGE_WRITES: usize = 128;
 
@@ -168,6 +171,7 @@ pub struct GlyphAtlas {
     pages: Vec<Page>,
     /// `None` 表示"没有位图"。
     map: HashMap<GlyphKey, Option<AtlasGlyph>>,
+    empty_keys: VecDeque<GlyphKey>,
     /// 本帧已经确认放不下的键，避免同一帧里重复光栅化。
     dropped_this_frame: HashSet<GlyphKey>,
     /// Per-consumer last drained revision (LRU-bounded).
@@ -203,6 +207,7 @@ impl GlyphAtlas {
             revision: 0,
             pages: Vec::new(),
             map: HashMap::new(),
+            empty_keys: VecDeque::new(),
             dropped_this_frame: HashSet::new(),
             consumers: VecDeque::new(),
             stats: AtlasStats::default(),
@@ -252,10 +257,19 @@ impl GlyphAtlas {
             .saturating_mul(4)
     }
 
+    fn remember_empty(&mut self, key: GlyphKey) {
+        if self.empty_keys.len() == MAX_EMPTY_GLYPHS {
+            let oldest = self.empty_keys.pop_front().unwrap();
+            self.map.remove(&oldest);
+        }
+        self.empty_keys.push_back(key);
+        self.map.insert(key, None);
+    }
+
     /// 取已缓存的字形，没有就调用 `raster` 光栅化并放进 atlas。
     ///
     /// 返回 `None` 表示这个字形不画：没有位图（空格等，`raster` 返回 `None` 或宽高为 0）、
-    /// 位图比页还大、或者本帧所有页都被固定而放不下。前两种会缓存，不会再调用 `raster`；
+    /// 位图比页还大、或者本帧所有页都被固定而放不下。前两种在有界空字形缓存内命中时不再调用 `raster`；
     /// 最后一种不缓存，下一帧重试。命中或放入都会把所在页标为本帧已用。
     pub fn get_or_insert_with<F>(&mut self, key: GlyphKey, raster: F) -> Option<AtlasGlyph>
     where
@@ -275,16 +289,16 @@ impl GlyphAtlas {
             return None;
         }
         let Some(r) = raster() else {
-            self.map.insert(key, None);
+            self.remember_empty(key);
             return None;
         };
         if r.width == 0 || r.height == 0 {
-            self.map.insert(key, None);
+            self.remember_empty(key);
             return None;
         }
         if r.width > self.config.page_size || r.height > self.config.page_size {
             // 永远放不下：缓存成"没有位图"，不再重试。
-            self.map.insert(key, None);
+            self.remember_empty(key);
             self.stats.dropped += 1;
             return None;
         }
@@ -300,7 +314,7 @@ impl GlyphAtlas {
             if expected.is_some() {
                 debug_assert!(false, "RasterGlyph.pixels 长度与宽高不符");
             }
-            self.map.insert(key, None);
+            self.remember_empty(key);
             self.stats.dropped += 1;
             return None;
         }
@@ -470,6 +484,7 @@ impl GlyphAtlas {
     /// 不计入 `evictions`。已经编进 scene 的 [`AtlasGlyph`] 全部作废。
     pub fn clear(&mut self) {
         self.map.clear();
+        self.empty_keys.clear();
         self.dropped_this_frame.clear();
         self.stats.glyphs = 0;
         for p in &mut self.pages {
@@ -644,6 +659,29 @@ mod tests {
         assert_eq!(calls, 1);
         let s = a.stats();
         assert_eq!((s.hits, s.misses, s.glyphs), (1, 1, 1));
+    }
+
+    #[test]
+    fn empty_cache_is_bounded_and_does_not_retire_bitmap_keys() {
+        let mut atlas = small(1);
+        let bitmap_key = key(u16::MAX);
+        let live = atlas.get_or_insert_with(bitmap_key, || Some(bitmap(1, 1, 9)));
+        for id in 0..=MAX_EMPTY_GLYPHS {
+            atlas.get_or_insert_with(key(id as u16), || None);
+        }
+        assert_eq!(atlas.map.len(), MAX_EMPTY_GLYPHS + 1);
+        assert_eq!(
+            atlas.get_or_insert_with(bitmap_key, || unreachable!()),
+            live
+        );
+        assert!(
+            atlas
+                .get_or_insert_with(key(0), || Some(bitmap(2, 2, 7)))
+                .is_some()
+        );
+        atlas.clear();
+        assert!(atlas.empty_keys.is_empty());
+        assert!(atlas.map.is_empty());
     }
 
     #[test]

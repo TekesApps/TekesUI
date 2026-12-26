@@ -353,14 +353,19 @@ impl Pipelines {
             multiview_mask: None,
         });
         pass.set_bind_group(0, &self.globals.bind_group, &[0]);
+        let mut bound = None;
+        let mut current_slot = 0;
         let mut visible = true;
         for b in &self.batches {
             if let Batch::Clip([x, y, w, h], slot) = b {
-                pass.set_bind_group(
-                    0,
-                    &self.globals.bind_group,
-                    &[slot * self.globals.alignment],
-                );
+                if *slot != current_slot {
+                    current_slot = *slot;
+                    pass.set_bind_group(
+                        0,
+                        &self.globals.bind_group,
+                        &[slot * self.globals.alignment],
+                    );
+                }
                 visible = *w > 0 && *h > 0;
                 if visible {
                     pass.set_scissor_rect(*x, *y, *w, *h);
@@ -373,26 +378,35 @@ impl Pipelines {
             match b {
                 Batch::Clip(_, _) => unreachable!(),
                 Batch::Quads(r) => {
-                    pass.set_pipeline(&self.quad.pipeline);
-                    pass.set_vertex_buffer(0, self.quad.instances.buffer().slice(..));
+                    if bound != Some(Kind::Quads) {
+                        pass.set_pipeline(&self.quad.pipeline);
+                        pass.set_vertex_buffer(0, self.quad.instances.buffer().slice(..));
+                        bound = Some(Kind::Quads);
+                    }
                     pass.draw(0..4, r.clone());
                 }
                 Batch::Glyphs(r) => {
                     let Some(tex) = &self.glyph.atlas else {
                         continue;
                     };
-                    pass.set_pipeline(&self.glyph.pipeline);
-                    pass.set_bind_group(1, &tex.bind_group, &[]);
-                    pass.set_vertex_buffer(0, self.glyph.instances.buffer().slice(..));
+                    if bound != Some(Kind::Glyphs) {
+                        pass.set_pipeline(&self.glyph.pipeline);
+                        pass.set_bind_group(1, &tex.bind_group, &[]);
+                        pass.set_vertex_buffer(0, self.glyph.instances.buffer().slice(..));
+                        bound = Some(Kind::Glyphs);
+                    }
                     pass.draw(0..4, r.clone());
                 }
                 Batch::Image(id, r) => {
                     let Some(bg) = self.image.bind_group(*id) else {
                         continue;
                     };
-                    pass.set_pipeline(&self.image.pipeline);
-                    pass.set_bind_group(1, bg, &[]);
-                    pass.set_vertex_buffer(0, self.image.instances.buffer().slice(..));
+                    if bound != Some(Kind::Image(*id)) {
+                        pass.set_pipeline(&self.image.pipeline);
+                        pass.set_bind_group(1, bg, &[]);
+                        pass.set_vertex_buffer(0, self.image.instances.buffer().slice(..));
+                        bound = Some(Kind::Image(*id));
+                    }
                     pass.draw(0..4, r.clone());
                 }
             }
@@ -410,6 +424,7 @@ impl Pipelines {
     }
 }
 
+#[derive(PartialEq, Eq)]
 enum Kind {
     Quads,
     Glyphs,
