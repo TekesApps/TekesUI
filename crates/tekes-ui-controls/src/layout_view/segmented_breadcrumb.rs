@@ -171,6 +171,7 @@ impl SegmentedControlView {
         }
         self.buttons[index].apply_content_action(button);
         self.pressed = Some(index);
+        self.hovered = Some(index);
         self.focused = Some(index);
         self.focus_visible = false;
     }
@@ -359,8 +360,6 @@ impl SegmentedControlView {
             button.state.selected = model.selected == i;
             button.state.focused = self.window_active && self.focused == Some(i);
             button.state.focus_visible = button.state.focused && self.focus_visible;
-            button.state.hovered = self.window_active && self.hovered == Some(i);
-            button.state.pressed = self.window_active && self.pressed == Some(i);
             button.frame_policy = crate::ButtonFramePolicy::Exact;
             let max_label_w = (cells[i].size.width - h_inset * 2.0).max(0.0);
             let label_size = if labels[i].is_empty() {
@@ -378,6 +377,10 @@ impl SegmentedControlView {
                 ButtonTextAlign::Center,
                 Some(label_size),
             );
+            // Layout refreshes the child button's last pointer. The segment owns
+            // capture and hit testing, including drag-out and re-entry.
+            button.state.hovered = self.window_active && !disabled && self.hovered == Some(i);
+            button.state.pressed = button.state.hovered && self.pressed == Some(i);
             let eff_h_inset = h_inset.min(cells[i].size.width * 0.5).max(0.0);
             let content_h = label_size.height.min(cells[i].size.height).max(0.0);
             item.content = Rect::new(

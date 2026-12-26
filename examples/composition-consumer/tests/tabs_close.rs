@@ -227,7 +227,7 @@ fn close_cross_has_no_background_in_pointer_states_and_keeps_keyboard_focus() {
         let focus_width = if theme.is_increased() {
             proposal::metric("stroke", "c-focus-width").unwrap()
         } else {
-            1.0
+            proposal::metric("stroke", "c-focus-stroke-width").unwrap()
         };
         assert!(
             scene.primitives().iter().any(|p| matches!(p,

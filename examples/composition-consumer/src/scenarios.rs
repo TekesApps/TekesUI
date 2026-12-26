@@ -82,7 +82,11 @@ impl Component for ActionRow {
         self.clip = c;
         let mut stack =
             StackContent::horizontal(Spacing::Regular.value(), std::mem::take(&mut self.children));
-        stack.arrange(t, f, c);
+        // A labeled switch claims its entire assigned width. Leave the trailing
+        // part of this compound row available for the independent row action.
+        let mut child_frame = f;
+        child_frame.size.width = (f.size.width - Spacing::Regular.value()).max(0.);
+        stack.arrange(t, child_frame, c);
         self.children = std::mem::take(stack.children_mut());
     }
     fn children(&self) -> &[Content] {

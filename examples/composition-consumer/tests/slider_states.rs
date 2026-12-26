@@ -82,7 +82,7 @@ fn production_slider_states_use_live_geometry_events_and_actual_tokens() {
                             }
                         })
                         .collect::<Vec<_>>();
-                    let expected_focus_quads = if theme.is_increased() { 4 } else { 5 };
+                    let expected_focus_quads = 4; // Three base quads plus one focus stroke.
                     assert_eq!(
                         quads.len(),
                         if state == "focus" {

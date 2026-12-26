@@ -3771,7 +3771,7 @@
                 "expected": "791439dcf9f778811e60af719458d8b871c82d4303a6727b28733bd840469825"
               },
               "crates/tekes-ui-gallery/src/gallery/text_demo.rs": {
-                "actual": "2d4412eb7bdf8a26abfd5e52eb8f8579defaeafad8581e2f4ad29bdee3c414a0",
+                "actual": "161b83f16f9c163ba2c71122ffddd91f8844f8fede513e13d339677d27bf0966",
                 "expected": "5377b74f83af60160af14ea69905b479ddca9a2952801bb31f6ce6eeaca2a946"
               },
               "examples/composition-consumer/tests/scroll_area_theme.rs": {
@@ -4427,7 +4427,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -4457,7 +4457,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -4874,7 +4874,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -4904,7 +4904,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -5321,7 +5321,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -5351,7 +5351,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -5768,7 +5768,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -5798,7 +5798,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -6215,7 +6215,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -6245,7 +6245,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -6662,7 +6662,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -6692,7 +6692,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -7103,7 +7103,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -7133,7 +7133,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -7544,7 +7544,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -7574,7 +7574,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -7985,7 +7985,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -8015,7 +8015,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -8420,7 +8420,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -8450,7 +8450,7 @@
             "path": "examples/composition-consumer/src/toolbar_groups.rs"
           },
           {
-            "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+            "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
             "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
             "path": "examples/composition-consumer/tests/scenarios.rs"
           },
@@ -8891,7 +8891,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -8921,7 +8921,7 @@
               "path": "examples/composition-consumer/src/toolbar_groups.rs"
             },
             {
-              "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+              "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
               "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
               "path": "examples/composition-consumer/tests/scenarios.rs"
             },
@@ -11132,11 +11132,11 @@
                 "expected": "791439dcf9f778811e60af719458d8b871c82d4303a6727b28733bd840469825"
               },
               "crates/tekes-ui-gallery/src/gallery/text.rs": {
-                "actual": "be7b4c09ae82186424f58e968b238489e4dbc0d38488de9b5f1580815ba83391",
+                "actual": "981e1dc43ebd91c0db4590d679bee2f11dc351b5728d38a790b7e6b87db62615",
                 "expected": "7d32a99059494d8e5dbee04522dcfd5132d41e4b1d189323a19d3ea2f3d493f4"
               },
               "crates/tekes-ui-gallery/src/gallery/text_demo.rs": {
-                "actual": "2d4412eb7bdf8a26abfd5e52eb8f8579defaeafad8581e2f4ad29bdee3c414a0",
+                "actual": "161b83f16f9c163ba2c71122ffddd91f8844f8fede513e13d339677d27bf0966",
                 "expected": "fb8612fca83c4a4fab7d2b6f8247389ad320bc935b7ca1b8c3209976ff1b76b1"
               },
               "crates/tekes-ui-render/src/quad.wgsl": {
@@ -11144,7 +11144,7 @@
                 "expected": "f8a48768ec52fabb7fa3e8939425e20814557d9e4de0349a04461b8e40b03b61"
               },
               "examples/composition-consumer/tests/text_theme.rs": {
-                "actual": "87e90ca9b312fd32e7de79686ebeaa09fc8a5ee66566b537018433447132cbbd",
+                "actual": "77d40845ffd8a31f9b48642cedb4f24dead23e23e951c86e19f490e1fcff265a",
                 "expected": "d06f5da2ccd134369542047ad10ac91ac4bc835ee371f4713012265049a4b210"
               }
             },
@@ -11628,7 +11628,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -11910,7 +11910,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -12192,7 +12192,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -12474,7 +12474,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -12756,7 +12756,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -13038,7 +13038,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -13308,7 +13308,7 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+            "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
             "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
             "path": "crates/tekes-ui-controls/tests/action_contract.rs"
           },
@@ -13810,7 +13810,7 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+              "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
               "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
               "path": "crates/tekes-ui-controls/tests/action_contract.rs"
             },
@@ -14315,7 +14315,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -14597,7 +14597,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -14879,7 +14879,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -15161,7 +15161,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -15443,7 +15443,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -15725,7 +15725,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -15995,7 +15995,7 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+            "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
             "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
             "path": "crates/tekes-ui-controls/tests/action_contract.rs"
           },
@@ -16328,7 +16328,7 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+              "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
               "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
               "path": "crates/tekes-ui-controls/tests/action_contract.rs"
             },
@@ -16830,7 +16830,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -17112,7 +17112,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -17394,7 +17394,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -17676,7 +17676,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -17958,7 +17958,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -18228,7 +18228,7 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+            "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
             "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
             "path": "crates/tekes-ui-controls/tests/action_contract.rs"
           },
@@ -18564,7 +18564,7 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+              "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
               "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
               "path": "crates/tekes-ui-controls/tests/action_contract.rs"
             },
@@ -22207,7 +22207,7 @@
                 "expected": "043c46f6746522b6f6d3feb6a895e914a465d867e9ac2a3f18e8be43d1d26e25"
               },
               "examples/composition-consumer/tests/text_area_theme.rs": {
-                "actual": "830228a188c179e9361d3294b666d470bbcbac4c0df5dcf1bcfff431b8d7db92",
+                "actual": "31f9d7fe4ee08202715e761dfd74fc6b0423b3addcb6e956efc6a62ef8943093",
                 "expected": "cf7792f60f0ccf11c7a675c44a1d13a5d5d165615d0aae25a7fa89caee2b558f"
               }
             },
@@ -29347,7 +29347,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -29382,7 +29382,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -29814,7 +29814,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -29849,7 +29849,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -30281,7 +30281,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -30316,7 +30316,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -30748,7 +30748,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -30783,7 +30783,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -31215,7 +31215,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -31250,7 +31250,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -31682,7 +31682,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -31717,7 +31717,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -32143,7 +32143,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -32178,7 +32178,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -32604,7 +32604,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -32639,7 +32639,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -33071,7 +33071,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -33106,7 +33106,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -33538,7 +33538,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -33573,7 +33573,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -33993,7 +33993,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -34028,7 +34028,7 @@
             "path": "examples/composition-consumer/tests/choice_status.rs"
           },
           {
-            "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+            "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
             "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
             "path": "examples/composition-consumer/tests/combo_status.rs"
           },
@@ -34472,7 +34472,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -34507,7 +34507,7 @@
               "path": "examples/composition-consumer/tests/choice_status.rs"
             },
             {
-              "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+              "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
               "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
               "path": "examples/composition-consumer/tests/combo_status.rs"
             },
@@ -35218,7 +35218,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -35253,7 +35253,7 @@
                 "path": "examples/composition-consumer/tests/slider_content.rs"
               },
               {
-                "actual_sha256": "2c47d58e84f01f3525c1299ecd3d4c85906bc15c52315c60d6245ca01e1436a9",
+                "actual_sha256": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
                 "expected_sha256": "9ba39cb152181ee5ab65b94d83e5573417fc706582a67eb6dc7712db5a1fc184",
                 "path": "examples/composition-consumer/tests/slider_states.rs"
               },
@@ -35680,7 +35680,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -35715,7 +35715,7 @@
                 "path": "examples/composition-consumer/tests/slider_content.rs"
               },
               {
-                "actual_sha256": "2c47d58e84f01f3525c1299ecd3d4c85906bc15c52315c60d6245ca01e1436a9",
+                "actual_sha256": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
                 "expected_sha256": "9ba39cb152181ee5ab65b94d83e5573417fc706582a67eb6dc7712db5a1fc184",
                 "path": "examples/composition-consumer/tests/slider_states.rs"
               },
@@ -36142,7 +36142,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -36177,7 +36177,7 @@
                 "path": "examples/composition-consumer/tests/slider_content.rs"
               },
               {
-                "actual_sha256": "2c47d58e84f01f3525c1299ecd3d4c85906bc15c52315c60d6245ca01e1436a9",
+                "actual_sha256": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
                 "expected_sha256": "9ba39cb152181ee5ab65b94d83e5573417fc706582a67eb6dc7712db5a1fc184",
                 "path": "examples/composition-consumer/tests/slider_states.rs"
               },
@@ -36604,7 +36604,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -36639,7 +36639,7 @@
                 "path": "examples/composition-consumer/tests/slider_content.rs"
               },
               {
-                "actual_sha256": "2c47d58e84f01f3525c1299ecd3d4c85906bc15c52315c60d6245ca01e1436a9",
+                "actual_sha256": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
                 "expected_sha256": "9ba39cb152181ee5ab65b94d83e5573417fc706582a67eb6dc7712db5a1fc184",
                 "path": "examples/composition-consumer/tests/slider_states.rs"
               },
@@ -37066,7 +37066,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -37101,7 +37101,7 @@
                 "path": "examples/composition-consumer/tests/slider_content.rs"
               },
               {
-                "actual_sha256": "2c47d58e84f01f3525c1299ecd3d4c85906bc15c52315c60d6245ca01e1436a9",
+                "actual_sha256": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
                 "expected_sha256": "9ba39cb152181ee5ab65b94d83e5573417fc706582a67eb6dc7712db5a1fc184",
                 "path": "examples/composition-consumer/tests/slider_states.rs"
               },
@@ -37528,7 +37528,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -37563,7 +37563,7 @@
                 "path": "examples/composition-consumer/tests/slider_content.rs"
               },
               {
-                "actual_sha256": "2c47d58e84f01f3525c1299ecd3d4c85906bc15c52315c60d6245ca01e1436a9",
+                "actual_sha256": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
                 "expected_sha256": "9ba39cb152181ee5ab65b94d83e5573417fc706582a67eb6dc7712db5a1fc184",
                 "path": "examples/composition-consumer/tests/slider_states.rs"
               },
@@ -37978,7 +37978,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -38013,7 +38013,7 @@
             "path": "examples/composition-consumer/tests/slider_content.rs"
           },
           {
-            "actual_sha256": "2c47d58e84f01f3525c1299ecd3d4c85906bc15c52315c60d6245ca01e1436a9",
+            "actual_sha256": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
             "expected_sha256": "9ba39cb152181ee5ab65b94d83e5573417fc706582a67eb6dc7712db5a1fc184",
             "path": "examples/composition-consumer/tests/slider_states.rs"
           },
@@ -38452,7 +38452,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -38487,7 +38487,7 @@
               "path": "examples/composition-consumer/tests/slider_content.rs"
             },
             {
-              "actual_sha256": "2c47d58e84f01f3525c1299ecd3d4c85906bc15c52315c60d6245ca01e1436a9",
+              "actual_sha256": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
               "expected_sha256": "9ba39cb152181ee5ab65b94d83e5573417fc706582a67eb6dc7712db5a1fc184",
               "path": "examples/composition-consumer/tests/slider_states.rs"
             },
@@ -47663,7 +47663,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -47945,7 +47945,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -48227,7 +48227,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -48509,7 +48509,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -48791,7 +48791,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -49073,7 +49073,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -49343,7 +49343,7 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+            "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
             "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
             "path": "crates/tekes-ui-controls/tests/action_contract.rs"
           },
@@ -49678,7 +49678,7 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+              "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
               "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
               "path": "crates/tekes-ui-controls/tests/action_contract.rs"
             },
@@ -50178,7 +50178,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -50584,7 +50584,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -50979,7 +50979,7 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+            "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
             "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
             "path": "crates/tekes-ui-controls/tests/action_contract.rs"
           },
@@ -51399,7 +51399,7 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+              "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
               "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
               "path": "crates/tekes-ui-controls/tests/action_contract.rs"
             },
@@ -52287,7 +52287,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -52322,7 +52322,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -52754,7 +52754,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -52789,7 +52789,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -53221,7 +53221,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -53256,7 +53256,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -53688,7 +53688,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -53723,7 +53723,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -54155,7 +54155,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -54190,7 +54190,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -54622,7 +54622,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -54657,7 +54657,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -55083,7 +55083,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -55118,7 +55118,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -55544,7 +55544,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -55579,7 +55579,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -56011,7 +56011,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -56046,7 +56046,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -56478,7 +56478,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -56513,7 +56513,7 @@
                 "path": "examples/composition-consumer/tests/choice_status.rs"
               },
               {
-                "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+                "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
                 "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
                 "path": "examples/composition-consumer/tests/combo_status.rs"
               },
@@ -56933,7 +56933,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -56968,7 +56968,7 @@
             "path": "examples/composition-consumer/tests/choice_status.rs"
           },
           {
-            "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+            "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
             "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
             "path": "examples/composition-consumer/tests/combo_status.rs"
           },
@@ -57412,7 +57412,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -57447,7 +57447,7 @@
               "path": "examples/composition-consumer/tests/choice_status.rs"
             },
             {
-              "actual_sha256": "72b34486287ba505ad196ad399e32b304feecfe8bfe000fe8348bc900876e955",
+              "actual_sha256": "5627929bc7e51daef9ee7d4c6c2527607a951b8006a340e1720852ab6784bffd",
               "expected_sha256": "03192f0431b6f1a2187ae17b892e202aa6221f89b088fbc5131668af87dc32f5",
               "path": "examples/composition-consumer/tests/combo_status.rs"
             },
@@ -57721,7 +57721,7 @@
                 "expected": "cc3c0331b69a863940f6ed56b8c0c86338737eb3f0834d86a35b9d02a3eb1d5d"
               },
               "examples/composition-consumer/tests/number_field_theme.rs": {
-                "actual": "e55b71dcbd52a9b0e2ff58a0bdc88cfc1a26b591fe1bd4fc1b112f7f70ecf362",
+                "actual": "6dab34ed3a57887a7575735250ed1fe23bb4c6d77c0d0d0be11718e273a3c016",
                 "expected": "e24cab838a65de38b396f0e90e43a3ff60fdc08d741b1fcba9bf7e7c8eeff84a"
               }
             },
@@ -57923,7 +57923,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -58329,7 +58329,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -58735,7 +58735,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -59141,7 +59141,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -59547,7 +59547,7 @@
                 "path": "crates/tekes-ui-controls/src/widgets.rs"
               },
               {
-                "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+                "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
                 "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
                 "path": "crates/tekes-ui-controls/tests/action_contract.rs"
               },
@@ -59942,7 +59942,7 @@
             "path": "crates/tekes-ui-controls/src/widgets.rs"
           },
           {
-            "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+            "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
             "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
             "path": "crates/tekes-ui-controls/tests/action_contract.rs"
           },
@@ -60361,7 +60361,7 @@
               "path": "crates/tekes-ui-controls/src/widgets.rs"
             },
             {
-              "actual_sha256": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+              "actual_sha256": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
               "expected_sha256": "6947bd4e8ae3fee2e8fe5c254a1e36cad8dbb8beb2a18abc840ba61aa1c50bcf",
               "path": "crates/tekes-ui-controls/tests/action_contract.rs"
             },
@@ -61248,7 +61248,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -61278,7 +61278,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -61695,7 +61695,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -61725,7 +61725,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -62142,7 +62142,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -62172,7 +62172,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -62589,7 +62589,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -62619,7 +62619,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -63036,7 +63036,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -63066,7 +63066,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -63483,7 +63483,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -63513,7 +63513,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -63924,7 +63924,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -63954,7 +63954,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -64365,7 +64365,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -64395,7 +64395,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -64806,7 +64806,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -64836,7 +64836,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -65241,7 +65241,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -65271,7 +65271,7 @@
             "path": "examples/composition-consumer/src/toolbar_groups.rs"
           },
           {
-            "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+            "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
             "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
             "path": "examples/composition-consumer/tests/scenarios.rs"
           },
@@ -65769,7 +65769,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -65799,7 +65799,7 @@
               "path": "examples/composition-consumer/src/toolbar_groups.rs"
             },
             {
-              "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+              "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
               "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
               "path": "examples/composition-consumer/tests/scenarios.rs"
             },
@@ -65980,7 +65980,7 @@
             "symbol": "Breadcrumb"
           },
           "tekes_ui_controls::layout_view::BreadcrumbView": {
-            "line": 974,
+            "line": 977,
             "source": "crates/tekes-ui-controls/src/layout_view/segmented_breadcrumb.rs",
             "symbol": "BreadcrumbView"
           }
@@ -66485,7 +66485,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -66515,7 +66515,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -66932,7 +66932,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -66962,7 +66962,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -67379,7 +67379,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -67409,7 +67409,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -67826,7 +67826,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -67856,7 +67856,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -68273,7 +68273,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -68303,7 +68303,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+                "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
                 "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
                 "path": "examples/composition-consumer/tests/scenarios.rs"
               },
@@ -68708,7 +68708,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -68738,7 +68738,7 @@
             "path": "examples/composition-consumer/src/toolbar_groups.rs"
           },
           {
-            "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+            "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
             "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
             "path": "examples/composition-consumer/tests/scenarios.rs"
           },
@@ -69168,7 +69168,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -69198,7 +69198,7 @@
               "path": "examples/composition-consumer/src/toolbar_groups.rs"
             },
             {
-              "actual_sha256": "51352bfa699d1b8ce293284fd37a3fa8a3d649b52cc0746c0bc3959e83d03e36",
+              "actual_sha256": "067a143dc8fe0f5d28e54dc8c3db0c54f60af7a60659e0eeda8c2c1b276e683d",
               "expected_sha256": "23cc79989007b39fe67062a0d2737f613dc57b12d8a35c3c45a4fd45efc32ba0",
               "path": "examples/composition-consumer/tests/scenarios.rs"
             },
@@ -69454,7 +69454,7 @@
                 "expected": "309aedada5e9c30fc12898957b34ef44a487b6f2f4ec8763f79431b8c967cc86"
               },
               "examples/composition-consumer/tests/command_palette_theme.rs": {
-                "actual": "987d900201622bcc74e32177c173f653b7c2d9984c26869341e312caa0654c49",
+                "actual": "fd3c970e4a510e79b4de766a6c98be154a1fc51441fb8bf179c18b6024d2679e",
                 "expected": "eadd793e9e828b460bebaae52fa3cd935c88095f8e408536c96617b75f19f7d2"
               },
               "examples/composition-consumer/tests/support/coretext.rs": {
@@ -69896,7 +69896,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -69926,7 +69926,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -70358,7 +70358,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -70388,7 +70388,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -70820,7 +70820,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -70850,7 +70850,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -71282,7 +71282,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -71312,7 +71312,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -71744,7 +71744,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -71774,7 +71774,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -72206,7 +72206,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -72236,7 +72236,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -72662,7 +72662,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -72692,7 +72692,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -73118,7 +73118,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -73148,7 +73148,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -73580,7 +73580,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -73610,7 +73610,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -74042,7 +74042,7 @@
                 "path": "examples/composition-consumer/src/reading_stream.rs"
               },
               {
-                "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+                "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
                 "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
                 "path": "examples/composition-consumer/src/scenarios.rs"
               },
@@ -74072,7 +74072,7 @@
                 "path": "examples/composition-consumer/src/toolbar_groups.rs"
               },
               {
-                "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+                "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
                 "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
                 "path": "examples/composition-consumer/tests/command_status.rs"
               },
@@ -74492,7 +74492,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -74522,7 +74522,7 @@
             "path": "examples/composition-consumer/src/toolbar_groups.rs"
           },
           {
-            "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+            "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
             "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
             "path": "examples/composition-consumer/tests/command_status.rs"
           },
@@ -74965,7 +74965,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -74995,7 +74995,7 @@
               "path": "examples/composition-consumer/src/toolbar_groups.rs"
             },
             {
-              "actual_sha256": "6b5671a24bbc0b923adb998b05fa428eaad6a1d6f6c86adcf855479662195e39",
+              "actual_sha256": "5c06b28ccbcb6766fbe58f31d8867a24b941ff751250c7d6278a6c5519e85baf",
               "expected_sha256": "819f5d01200bfc6e0abfb3ff2e4aa57c1def1f6aa1689a8ccba718e06622e838",
               "path": "examples/composition-consumer/tests/command_status.rs"
             },
@@ -84770,7 +84770,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -85235,7 +85235,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -87381,7 +87381,7 @@
             "path": "examples/composition-consumer/src/reading_stream.rs"
           },
           {
-            "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+            "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
             "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
             "path": "examples/composition-consumer/src/scenarios.rs"
           },
@@ -87877,7 +87877,7 @@
               "path": "examples/composition-consumer/src/reading_stream.rs"
             },
             {
-              "actual_sha256": "97c531cada790fd04bf93f29ac4c77f059339a6e7919156d0c250024ef0ccc24",
+              "actual_sha256": "9a664bdd5b49521936a2665677bb3934368ebc7fc9769d819741cf68e9110ac9",
               "expected_sha256": "a039e25e108bcc4860cc3b1c6f15632b107e374231d07f303420563e2d2bb7bf",
               "path": "examples/composition-consumer/src/scenarios.rs"
             },
@@ -94872,7 +94872,7 @@
     "crates/tekes-ui-controls/src/layout_view/combo_command.rs": "8064d1f76e73e8f347dc345b31f0498164b900164ebd3911cff74d18d0950e3f",
     "crates/tekes-ui-controls/src/layout_view/disclosure_link.rs": "08d5e883eeaac8e989ab28b37d4d391ecdb1c1967f6943a820c7fd5eb063f040",
     "crates/tekes-ui-controls/src/layout_view/menus_and_pickers.rs": "06543d35cf075cacd8e4b5895e019979038e67dc50721f624a44fb8663280b1d",
-    "crates/tekes-ui-controls/src/layout_view/segmented_breadcrumb.rs": "db03f70c5ffecb1c270f581ebed9b56913d9eb028a03dfe95d12561d24f7ca63",
+    "crates/tekes-ui-controls/src/layout_view/segmented_breadcrumb.rs": "01b22980f200a61da7f999530bdac27b457d674d42714e58cb17065c7ed64139",
     "crates/tekes-ui-controls/src/layout_view/tests.rs": "af7ce158b34f440295947b730de687ed20a51d31c4b5243eef0d4cd07ab1f8c3",
     "crates/tekes-ui-controls/src/lib.rs": "12dc96cbb0a07d7ff3b0927d58c0df28703220573e51f21a39403262e3f19f69",
     "crates/tekes-ui-controls/src/paint.rs": "be476c44507d81582ea1407d684066ab12c310ec62046df1d963cea6f3416710",
@@ -94892,7 +94892,7 @@
     "crates/tekes-ui-controls/src/widgets/models.rs": "5144b3dd7193c64cb79007b8cf31144a731b778393d8239aa6639e881edb1730",
     "crates/tekes-ui-controls/src/widgets/tests_1.rs": "381ed9f64ecf24195c26d72faec63e731e1ad3c1c8ae1a924666646bc7944f2a",
     "crates/tekes-ui-controls/src/widgets/tests_2.rs": "982a5a46f0379aff83b490b19c996ccac6bafe09ec8128e4c61ea65801cb52d9",
-    "crates/tekes-ui-controls/tests/action_contract.rs": "48dfbcf921e788849f746f5bf637e0ac5056ea7d4870c862726827d2e9200e78",
+    "crates/tekes-ui-controls/tests/action_contract.rs": "e297eec5b30290a35a51a6cb1a8681305c450f6ede03d8901fb9930f12b4e212",
     "crates/tekes-ui-controls/tests/audit_collections_perf.rs": "ba0f2876163a4b26ed55cb55343626e5f765a94cc152baca60682cd1d274605f",
     "crates/tekes-ui-controls/tests/audit_overlay_theme_ax.rs": "06df58d1b65cd77fe94259ca7e2c3f23346385e8505d5cd42becdb4c029cbfe5",
     "crates/tekes-ui-controls/tests/bitmap_content_consumer.rs": "f8aec27f46490064666d324392d2ec854f331b708ba05e354cf2b0bd75a67d10",
@@ -95029,8 +95029,8 @@
     "crates/tekes-ui-gallery/src/gallery/snapshot.rs": "93d3a0743d14eccceaf9cae54b126f7329bbfddd8ba281bef564fe77a284846b",
     "crates/tekes-ui-gallery/src/gallery/static_text.rs": "c7a4a44eb826442a33be229eb0494db3be032424c33d339313cec9d4975f286c",
     "crates/tekes-ui-gallery/src/gallery/symbol_assets.rs": "7297cfc6d4cf22dbf5da98f4e599654fe167136321140364eb33f89865331558",
-    "crates/tekes-ui-gallery/src/gallery/text.rs": "be7b4c09ae82186424f58e968b238489e4dbc0d38488de9b5f1580815ba83391",
-    "crates/tekes-ui-gallery/src/gallery/text_demo.rs": "2d4412eb7bdf8a26abfd5e52eb8f8579defaeafad8581e2f4ad29bdee3c414a0",
+    "crates/tekes-ui-gallery/src/gallery/text.rs": "981e1dc43ebd91c0db4590d679bee2f11dc351b5728d38a790b7e6b87db62615",
+    "crates/tekes-ui-gallery/src/gallery/text_demo.rs": "161b83f16f9c163ba2c71122ffddd91f8844f8fede513e13d339677d27bf0966",
     "crates/tekes-ui-gallery/src/gallery/theme.rs": "155db49a5ebc068b6780810d09e3f462e90bb3a98d993db48ae394f52b1c6210",
     "crates/tekes-ui-gallery/src/gallery/workbench.rs": "0e1f07efb18b21022fbe4f8856ee402c5a511e657084aa7b991c8c366393d3ad",
     "crates/tekes-ui-gallery/src/gallery/workbench/accessibility.rs": "e25771a4d5cd00d080f7748e57f7cf9390a09bd4ac16836827d6c1dd0b747c29",
@@ -95345,7 +95345,7 @@
     "examples/composition-consumer/tests/checkbox_theme.rs": "849080ccac69b56bdaa6f751e708f91ed93e8383143414cccbb0baa2dc2969fc",
     "examples/composition-consumer/tests/code_block_theme.rs": "f4dde225a14755b9fff62c792685b74c80fffd3fabf6891bb688a5e14de5bd96",
     "examples/composition-consumer/tests/combo_box_theme.rs": "323670afeea448a2335466ecacaecafa1c04b0d25ccc8a0a07221fd1d9e8913d",
-    "examples/composition-consumer/tests/command_palette_theme.rs": "987d900201622bcc74e32177c173f653b7c2d9984c26869341e312caa0654c49",
+    "examples/composition-consumer/tests/command_palette_theme.rs": "fd3c970e4a510e79b4de766a6c98be154a1fc51441fb8bf179c18b6024d2679e",
     "examples/composition-consumer/tests/data_table_theme.rs": "f2ae5fea01dd2615fdc41789d4b65a3ce495218180f724ea3d860e07a6184cc9",
     "examples/composition-consumer/tests/dialog_theme.rs": "e8c039f8ed660a09ae8bc5b8e9c32c2e2701a3e2e431b9a7556d5dd46e2c74b5",
     "examples/composition-consumer/tests/diff_view_theme.rs": "55bcfd5582bdcc2cd786382372a23d1d3930eb0ffa35ea3ce3b708cc1ed3d511",
@@ -95357,7 +95357,7 @@
     "examples/composition-consumer/tests/list_theme.rs": "419c5904e3c120d312e103f6c346627120747f1ebac5c283e0719fe0196c4c7f",
     "examples/composition-consumer/tests/markdown_theme.rs": "2455d46477d27ca08517164b06f830df9ab92362858fcad85114e02dfa8bfe89",
     "examples/composition-consumer/tests/menu_theme.rs": "b334b60466dfae0e30aaa80ac410830b5393d55344a51f1935e12ae7d6c95d98",
-    "examples/composition-consumer/tests/number_field_theme.rs": "e55b71dcbd52a9b0e2ff58a0bdc88cfc1a26b591fe1bd4fc1b112f7f70ecf362",
+    "examples/composition-consumer/tests/number_field_theme.rs": "6dab34ed3a57887a7575735250ed1fe23bb4c6d77c0d0d0be11718e273a3c016",
     "examples/composition-consumer/tests/radio_group_theme.rs": "74dcdf3d2faf1906b96bc1a00a3f931b9fbfdc1d551e27d0fc81cdbed48aadba",
     "examples/composition-consumer/tests/scroll_area_theme.rs": "753e7dd161393e9e4cf40b74f957f89aa0244543485cf6f38f65abdaaee74455",
     "examples/composition-consumer/tests/search_theme.rs": "114e3cbc7f7073b206913f5a3ea731005a24b961454c0acf7a599c4c2d709d14",
@@ -95374,9 +95374,9 @@
     "examples/composition-consumer/tests/surface_theme.rs": "ea80660bf10c7af0092bf43ff8dca05c3414eedb21452e40be5c80b83aa9edbf",
     "examples/composition-consumer/tests/switch_theme.rs": "87d33e94b67eb0a0987906c937a75f965a5c3e58d39e32f5eab254f7f8423543",
     "examples/composition-consumer/tests/tabs_theme.rs": "ab4bc578db0dcfc44d8f69fadeefc41e8bd22c1b57052c0bcebcce0ec48bddd6",
-    "examples/composition-consumer/tests/text_area_theme.rs": "830228a188c179e9361d3294b666d470bbcbac4c0df5dcf1bcfff431b8d7db92",
+    "examples/composition-consumer/tests/text_area_theme.rs": "31f9d7fe4ee08202715e761dfd74fc6b0423b3addcb6e956efc6a62ef8943093",
     "examples/composition-consumer/tests/text_field_theme.rs": "ec7a51cd67d854e2d261e92f1bba7b8b409f51b4b498f5575f72aac5ef955e57",
-    "examples/composition-consumer/tests/text_theme.rs": "87e90ca9b312fd32e7de79686ebeaa09fc8a5ee66566b537018433447132cbbd",
+    "examples/composition-consumer/tests/text_theme.rs": "77d40845ffd8a31f9b48642cedb4f24dead23e23e951c86e19f490e1fcff265a",
     "examples/composition-consumer/tests/toolbar_theme.rs": "ca5d9222b9f0099148163e89708a368de062207dc0b5bf18324773fb40481736",
     "examples/composition-consumer/tests/tree_theme.rs": "9370a76f9232411390096da9b7b01b462fc8bd2827bae7c5f894b49f4678f45e",
     "scripts/component-context.py": "cf614906eb19f6e3ca176c4613107ea6fc8c16b8d31aeea0696ce292723a4c74",

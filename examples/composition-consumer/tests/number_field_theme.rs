@@ -141,21 +141,10 @@ fn number_field_retained_themes_keep_draft_committed_value_and_actual_numeric_in
             });
             if !theme.is_increased() && !surface.error() {
                 assert_eq!(background.border_color.a, 0.28);
-                let halo = halos.next().expect("valid numeric draft needs the F1 halo");
-                assert_eq!(halo.rect, surface.outer().inset(-2.5));
-                assert_eq!(halo.border_width, 2.5);
-                assert_eq!(halo.border_color, palette.color("focus-ring-halo").unwrap());
-                assert_eq!(halo.border_color.a, 0.07);
                 let rest = palette.color("input-border").unwrap();
                 assert!(
                     edge_contrast > contrast(rest, background.fill),
                     "{theme:?}: the composited F1 edge must be clearer than the resting input border"
-                );
-                // The halo is outside the field on the surrounding canvas.
-                let canvas = palette.color("document-canvas").unwrap();
-                let halo_contrast = contrast(halo.border_color, canvas);
-                assert!(
-                    halo_contrast > 1. && halo_contrast < contrast(background.border_color, canvas)
                 );
             } else {
                 assert_eq!(background.border_color.a, 1.);
@@ -166,7 +155,7 @@ fn number_field_retained_themes_keep_draft_committed_value_and_actual_numeric_in
             }
             assert!(
                 halos.next().is_none(),
-                "only valid ordinary-theme drafts have a single halo: {theme:?} {draft:?}"
+                "numeric draft focus must not emit a halo: {theme:?} {draft:?}"
             );
             let regions = [
                 (surface.inner(), false, background.fill, "primary-text"),

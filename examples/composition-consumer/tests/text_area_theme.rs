@@ -142,14 +142,11 @@ fn has_attached_focus(scene: &Scene, frame: Rect, palette: Palette) -> bool {
                 p,
                 Primitive::Quad(q)
                     if q.rect == frame
-                        && q.border_width == proposal::metric("stroke", "stroke-rule").unwrap()
+                        && q.border_width == proposal::metric("stroke", "c-focus-stroke-width").unwrap()
                         && q.border_color == palette.color("border-focused").unwrap()
             )
         });
-        assert_eq!(
-            has_halo, has_crisp,
-            "standard-theme Field focus paints a 2pt soft outer halo iff crisp focus border is active"
-        );
+        assert!(!has_halo, "standard Field focus has no outer halo");
         has_crisp
     }
 }

@@ -528,8 +528,8 @@ fn action_family_required_states_use_real_public_events_and_token_painters() {
                         // Image-only Button shares ordinary Button chrome; only its
                         // image extent uses the icon token. This is not a Toolbar slot.
                         for (family, token) in [
-                            ("radius", "c-button-md-radius"),
-                            ("size", "size-action-button"),
+                            ("radius", "c-button-sm-radius"),
+                            ("size", "size-button-sm"),
                             ("size", "size-icon-standard"),
                         ] {
                             assert!(
