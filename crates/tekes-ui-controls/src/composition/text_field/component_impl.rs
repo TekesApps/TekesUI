@@ -20,6 +20,78 @@ pub(in crate::composition) struct PreparedFieldAction {
 }
 
 impl TextFieldContent {
+    fn paint_clear(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut dyn ButtonTextRenderer,
+        clip: Rect,
+        palette: Palette,
+    ) {
+        let Some(visible) = self
+            .clear_clip
+            .and_then(|r| r.intersection(&clip))
+            .filter(|r| !r.is_empty() && self.clear_visible())
+        else {
+            self.clear_icon = None;
+            return;
+        };
+        let target = self.clear_frame;
+        let diameter = proposal::metric("size", "size-icon-standard")
+            .expect("standard icon size")
+            .min(target.size.width)
+            .min(target.size.height);
+        let centered = |side: f32| {
+            let center = target.center();
+            Rect::new(center.x - side * 0.5, center.y - side * 0.5, side, side)
+        };
+        let color = |role| crate::paint::color(palette, role);
+        let fill = if self.clear.is_disabled() {
+            color("disabled-text")
+        } else if self.clear.is_pressed() {
+            color("primary-text")
+        } else if self.clear.is_hovered() {
+            crate::paint::mix_rgba_linear(color("secondary-text"), color("primary-text"), 0.5)
+        } else {
+            color("secondary-text")
+        };
+        let ink = color(if self.surface.input.read_only {
+            "surface-1"
+        } else {
+            "input-surface"
+        });
+        scene.push_clip(visible);
+        scene.push_quad(
+            tekes_ui_scene::Quad::new(centered(diameter), fill).with_corner_radius(diameter * 0.5),
+        );
+        // The remove-one strokes occupy 9 of 24 artboard units. At 20 pt
+        // the cross is 7.5 pt wide inside the 16 pt disc.
+        let side = diameter * 1.25;
+        let scale = text.backing_scale();
+        self.clear_icon = text.icon_renderer().and_then(|icons| {
+            icons
+                .prepare_icon("tekes-remove-one", side, scale, ink)
+                .ok()
+        });
+        if let Some(icon) = &self.clear_icon {
+            scene.push_image(tekes_ui_scene::ImageQuad {
+                image: icon.id(),
+                rect: centered(side),
+                opacity: 1.,
+            });
+        } else {
+            // Text-only hosts keep a usable Clear action without an icon service.
+            text.draw(
+                scene,
+                "×",
+                proposal::TextRole::UiBody,
+                centered(diameter),
+                ButtonTextAlign::Center,
+                ink,
+            );
+        }
+        scene.pop_clip();
+    }
+
     pub(in crate::composition) fn decide_action(
         &self,
         request: &action_preparation::OwnedActionRequest,
@@ -369,13 +441,7 @@ impl Component for TextFieldContent {
         self.surface.trailing_action_width = if width > 0. { width + inset } else { 0. };
         self.editor_frame = self.effective_frame(text, frame);
         self.editor_arrange(text, frame, clip);
-        let clear_radius = tekes_ui_tokens::metrics::CornerRadius::concentric(
-            proposal::metric("radius", "radius-control").expect("input corner radius"),
-            inset,
-        );
-        self.clear
-            .button
-            .set_corner_radii(Some(tekes_ui_scene::CornerRadii::uniform(clear_radius)));
+        // The entire slot remains the pointer and accessibility target.
         self.clear.button.frame_policy = crate::ButtonFramePolicy::Exact;
         if self.clear_clip.is_some() {
             self.clear.arrange(text, self.clear_frame, clip);
@@ -402,9 +468,7 @@ impl Component for TextFieldContent {
     ) {
         self.sync_clear();
         self.editor_paint(scene, text, frame, clip, theme);
-        if self.clear_visible() && self.clear_clip.is_some() {
-            self.clear.paint(scene, text, self.clear_frame, clip, theme);
-        }
+        self.paint_clear(scene, text, clip, theme.palette);
         if self.text().is_empty()
             && self.surface.input.marked.is_none()
             && self.placeholder.is_some()

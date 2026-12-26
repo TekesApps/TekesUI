@@ -815,16 +815,27 @@ mod placeholder_tests {
         assert!(layout.slot.size.height >= 32.);
         assert_eq!(emphasized.surface().outer(), layout.slot);
 
-        // Message-free TextField omits slot-to-message phantom gap, and Clear inherits concentric 6pt radius.
+        // Message-free TextField omits slot-to-message phantom gap.
         let mut no_help = TextFieldContent::new("Workspace name", "Studio");
         let no_help_size = no_help.measure(&mut text, Size::new(820., 400.)).size;
         let no_help_frame = Rect::new(0., 0., 820., no_help_size.height);
         no_help.arrange(&mut text, no_help_frame, no_help_frame);
         assert_eq!(no_help_size.height, no_help.view().layout().slot.max_y());
-        assert_eq!(
-            emphasized.clear.button.corner_radii,
-            Some(tekes_ui_scene::CornerRadii::uniform(6.0))
+        let mut scene = Scene::new();
+        emphasized.paint(
+            &mut scene,
+            &mut text,
+            frame,
+            frame,
+            Palette::from(tekes_ui_tokens::Theme::LIGHT).into(),
         );
+        let target = emphasized.clear_frame;
+        assert!(target.size.width > 16.);
+        assert!(scene.primitives().iter().any(|p| matches!(
+            p, tekes_ui_scene::Primitive::Quad(q) if q.rect.center() == target.center()
+                && q.rect.size == Size::new(16., 16.)
+                && q.corner_radii == tekes_ui_scene::CornerRadii::uniform(8.)
+        )));
 
         let panel_theme = ContentTheme {
             surface: "panel",

@@ -468,7 +468,12 @@ fn search_clear_host_exit_preserves_query_focus_capture_and_actions() {
                 .iter()
                 .rev()
                 .find_map(|p| match p {
-                    Primitive::Quad(q) if q.rect.contains(clear) => Some(q.fill),
+                    Primitive::Quad(q) if q.rect.contains(clear) => {
+                        assert_eq!(q.rect.center(), clear);
+                        assert_eq!(q.rect.size, Size::new(16., 16.));
+                        assert_eq!(q.corner_radii, tekes_ui_scene::CornerRadii::uniform(8.));
+                        Some(q.fill)
+                    }
                     _ => None,
                 })
                 .expect("original Clear chrome");
@@ -604,6 +609,21 @@ fn search_clear_keeps_intrinsic_height_in_a_tall_host_allocation() {
                         .unwrap()
                         .query(),
                     "query"
+                );
+                // The transparent margin around the disc remains clickable.
+                let edge = Point::new(part.min_x() + 1., part.center().y);
+                assert!(part.center().x - edge.x > 8.);
+                for phase in [PointerPhase::Down, PointerPhase::Up] {
+                    host.event_with_text(&pointer(edge, phase), &mut text)
+                        .unwrap();
+                }
+                assert!(
+                    host.get(SEARCH)
+                        .unwrap()
+                        .component::<SearchFieldContent>()
+                        .unwrap()
+                        .query()
+                        .is_empty()
                 );
             }
         }

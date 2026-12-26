@@ -111,6 +111,7 @@ pub struct TextFieldContent {
     /// metadata and the original TextSurface chrome/editing remain available.
     pub show_metadata: bool,
     pub(super) clear: Button,
+    clear_icon: Option<IconImage>,
     pub(super) clear_enabled: bool,
     pub(super) editor_frame: Rect,
     pub(super) clear_frame: Rect,
@@ -180,6 +181,7 @@ impl TextFieldContent {
             viewport: TextViewport::Form,
             show_metadata: true,
             clear: Button::new("×").with_accessible_name("Clear"),
+            clear_icon: None,
             clear_enabled: true,
             editor_frame: Rect::default(),
             clear_frame: Rect::default(),
