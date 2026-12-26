@@ -1,6 +1,6 @@
 {
   "name": "@tekesui/icons",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Complete platform-neutral TekesUI SVG icon catalog",
   "license": "MIT",
   "type": "module",
