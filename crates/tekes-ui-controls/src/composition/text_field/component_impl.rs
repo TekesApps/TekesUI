@@ -25,7 +25,7 @@ impl TextFieldContent {
         scene: &mut Scene,
         text: &mut dyn ButtonTextRenderer,
         clip: Rect,
-        palette: Palette,
+        theme: ContentTheme,
     ) {
         let Some(visible) = self
             .clear_clip
@@ -44,21 +44,28 @@ impl TextFieldContent {
             let center = target.center();
             Rect::new(center.x - side * 0.5, center.y - side * 0.5, side, side)
         };
-        let color = |role| crate::paint::color(palette, role);
-        let fill = if self.clear.is_disabled() {
-            color("disabled-text")
-        } else if self.clear.is_pressed() {
-            color("primary-text")
+        // Clear stays neutral even when the field shows a validation error.
+        let disabled = self.clear.is_disabled();
+        let colors = tekes_ui_tokens::surface_palette::resolve_surface_with_options(
+            theme.palette,
+            theme.surface(),
+            "input",
+            if disabled { "disabled" } else { "rest" },
+            tekes_ui_tokens::surface_palette::SurfaceOptions {
+                error: false,
+                read_only: self.input().read_only,
+            },
+        )
+        .expect("validated input Surface");
+        let neutral = colors.helper.expect("input helper ink");
+        let fill = if disabled || self.clear.is_pressed() {
+            colors.icon
         } else if self.clear.is_hovered() {
-            crate::paint::mix_rgba_linear(color("secondary-text"), color("primary-text"), 0.5)
+            crate::paint::mix_rgba_linear(neutral, colors.icon, 0.5)
         } else {
-            color("secondary-text")
+            neutral
         };
-        let ink = color(if self.surface.input.read_only {
-            "surface-1"
-        } else {
-            "input-surface"
-        });
+        let ink = colors.background;
         scene.push_clip(visible);
         scene.push_quad(
             tekes_ui_scene::Quad::new(centered(diameter), fill).with_corner_radius(diameter * 0.5),
@@ -468,7 +475,7 @@ impl Component for TextFieldContent {
     ) {
         self.sync_clear();
         self.editor_paint(scene, text, frame, clip, theme);
-        self.paint_clear(scene, text, clip, theme.palette);
+        self.paint_clear(scene, text, clip, theme);
         if self.text().is_empty()
             && self.surface.input.marked.is_none()
             && self.placeholder.is_some()
