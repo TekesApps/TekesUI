@@ -27,6 +27,12 @@ use tekes_ui_tokens::{Palette, PaletteSource, Rgba, Theme};
 pub(super) trait HostEventWindow: tekes_ui_module_runtime::ContentClipboard {
     fn is_active(&self) -> bool;
     fn is_key_window(&self) -> bool;
+    fn is_animating(&self) -> bool {
+        false
+    }
+    fn is_live_resizing(&self) -> bool {
+        false
+    }
     fn request_redraw(&self);
     fn set_text_input_state(&self, state: Option<tekes_ui_platform_macos::TextInputState>);
     fn accessibility_publication(
@@ -45,6 +51,21 @@ pub(super) trait HostEventWindow: tekes_ui_module_runtime::ContentClipboard {
     ) -> Result<()>;
     fn set_vibrancy(&self, _vibrancy: Option<WindowVibrancy>) {}
     fn sync_vibrancy_layer(&self) {}
+    fn last_accessibility_publish_timing(
+        &self,
+    ) -> tekes_ui_platform_macos::AccessibilityPublishTiming {
+        Default::default()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct AccessibilityBuildTiming {
+    pub(super) toolbar_map_ns: u64,
+    pub(super) panels_ns: u64,
+    pub(super) chrome_ns: u64,
+    pub(super) prepare_ns: u64,
+    pub(super) total_nodes: usize,
+    pub(super) total_layouts: usize,
 }
 
 impl HostEventWindow for Window {
@@ -53,6 +74,12 @@ impl HostEventWindow for Window {
     }
     fn is_key_window(&self) -> bool {
         Window::is_key_window(self)
+    }
+    fn is_animating(&self) -> bool {
+        Window::is_animating(self)
+    }
+    fn is_live_resizing(&self) -> bool {
+        Window::is_live_resizing(self)
     }
     fn request_redraw(&self) {
         Window::request_redraw(self);
@@ -96,6 +123,11 @@ impl HostEventWindow for Window {
     }
     fn sync_vibrancy_layer(&self) {
         Window::sync_vibrancy_layer(self);
+    }
+    fn last_accessibility_publish_timing(
+        &self,
+    ) -> tekes_ui_platform_macos::AccessibilityPublishTiming {
+        Window::last_accessibility_publish_timing(self)
     }
 }
 const MIN_COLUMN: f32 = 120.;
@@ -377,6 +409,13 @@ enum ToolbarTarget {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ModalOverlayBarrier {
+    None,
+    WindowOrOverlay,
+    PanelModal(usize),
+}
+
 struct NavigationCoordinator {
     navigation_options: Option<NavigationOptions>,
     navigation: Option<WindowNavigation>,
@@ -470,6 +509,11 @@ pub struct Host {
     last_cursor_resize_regions: Vec<(Rect, Axis)>,
     last_cursor_transitioning: bool,
     ax_publication_rebuild_count: u64,
+    needs_immediate_redraw: bool,
+    host_window_id: u64,
+    window_active: bool,
+    active_document_id: Option<String>,
+    app_command_responder: Option<crate::ApplicationCommandResponder>,
 }
 impl Host {
     fn cursor_region(
@@ -783,6 +827,15 @@ impl Host {
             last_cursor_resize_regions: Vec::new(),
             last_cursor_transitioning: false,
             ax_publication_rebuild_count: 0,
+            needs_immediate_redraw: false,
+            host_window_id: {
+                static NEXT_WIN_ID: std::sync::atomic::AtomicU64 =
+                    std::sync::atomic::AtomicU64::new(1);
+                NEXT_WIN_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            },
+            window_active: true,
+            active_document_id: None,
+            app_command_responder: None,
         }
     }
 
@@ -1072,6 +1125,7 @@ impl Host {
         }
     }
     fn draw(&mut self, w: &Window) -> Result<()> {
+        self.needs_immediate_redraw = false;
         let redraw_generation = w.redraw_generation();
         // One opt-in summary at the end avoids synchronous stage logging inside
         // the measured layout path. These are CPU boundaries, not presentation.
@@ -1640,16 +1694,32 @@ impl Host {
         let existing_ax_current = w
             .content_accessibility_publication()
             .is_some_and(|publication| publication.is_current());
-        if let Some(ax_key) =
-            self.should_rebuild_accessibility_publication(w.is_active(), existing_ax_current)
-        {
-            w.set_content_accessibility_publication(
-                self.content_accessibility_publication(w.is_active()),
-            );
+        let rebuild_key =
+            self.should_rebuild_accessibility_publication(w.is_active(), existing_ax_current);
+        let after_ax_check = diagnostic.map(|_| std::time::Instant::now());
+        let mut ax_rebuilt = false;
+        let mut ax_build_timing = AccessibilityBuildTiming::default();
+        let mut ax_publish_timing = tekes_ui_platform_macos::AccessibilityPublishTiming::default();
+        let mut after_ax_build = after_ax_check;
+        let mut after_ax_publish = after_ax_check;
+        if let Some(ax_key) = rebuild_key {
+            let (publication, build_timing) =
+                self.content_accessibility_publication_timed(w.is_active(), diagnostic.is_some());
+            after_ax_build = diagnostic.map(|_| std::time::Instant::now());
+            w.set_content_accessibility_publication(publication);
+            after_ax_publish = diagnostic.map(|_| std::time::Instant::now());
+            ax_rebuilt = true;
+            ax_build_timing = build_timing;
+            if diagnostic.is_some() {
+                ax_publish_timing = HostEventWindow::last_accessibility_publish_timing(w);
+            }
             self.last_ax_publication_key = Some(ax_key);
             self.ax_publication_rebuild_count += 1;
         }
-        w.set_text_input_state(self.local_text_state(w.is_active()));
+        let ime_state = self.local_text_state(w.is_active());
+        let after_ime_collect = diagnostic.map(|_| std::time::Instant::now());
+        w.set_text_input_state(ime_state);
+        let after_ime_apply = diagnostic.map(|_| std::time::Instant::now());
         if cfg!(debug_assertions)
             && (transitioning || w.is_animating())
             && let Some(nav) = &self.nav_mgr.navigation
@@ -1750,8 +1820,23 @@ impl Host {
             let offset = |boundary: Option<std::time::Instant>| {
                 boundary.map(|at| at.duration_since(begin).as_nanos())
             };
+            let delta_ns = |a: Option<std::time::Instant>, b: Option<std::time::Instant>| -> u128 {
+                match (a, b) {
+                    (Some(a), Some(b)) => b.duration_since(a).as_nanos(),
+                    _ => 0,
+                }
+            };
+            let ax_check_ns = delta_ns(renderer_return, after_ax_check);
+            let ax_build_ns = delta_ns(after_ax_check, after_ax_build);
+            let ax_publish_ns = delta_ns(after_ax_build, after_ax_publish);
+            let ime_state_ns = delta_ns(after_ax_publish, after_ime_apply);
+            let ime_collect_ns = delta_ns(after_ax_publish, after_ime_collect);
+            let ime_apply_ns = delta_ns(after_ime_collect, after_ime_apply);
+            let nav_schedule_ns = after_ime_apply
+                .map(|t| end.duration_since(t).as_nanos())
+                .unwrap_or(0);
             eprintln!(
-                "APPHOST_DRAW_DIAGNOSTIC pid={} window={} event={} draw={} begin_monotonic={begin:?} end_monotonic={end:?} initialized_ns={:?} geometry_ready_ns={:?} body_scene_ready_ns={:?} toolbar_scene_ready_ns={:?} renderer_begin_ns={:?} renderer_return_ns={:?} total_ns={} cpu_only=true drawable_before={drawable_before:?} drawable_after={drawable_after:?} paragraph_layout={:?}",
+                "APPHOST_DRAW_DIAGNOSTIC pid={} window={} event={} draw={} begin_monotonic={begin:?} end_monotonic={end:?} initialized_ns={:?} geometry_ready_ns={:?} body_scene_ready_ns={:?} toolbar_scene_ready_ns={:?} renderer_begin_ns={:?} renderer_return_ns={:?} total_ns={} cpu_only=true drawable_before={drawable_before:?} drawable_after={drawable_after:?} paragraph_layout={:?} ax_rebuilt={ax_rebuilt} ax_check_ns={ax_check_ns} ax_build_ns={ax_build_ns} ax_publish_ns={ax_publish_ns} ime_state_ns={ime_state_ns} ime_collect_ns={ime_collect_ns} ime_apply_ns={ime_apply_ns} nav_schedule_ns={nav_schedule_ns} ax_pub_tmap_ns={} ax_pub_panels_ns={} ax_pub_chrome_ns={} ax_pub_prepare_ns={} ax_nodes={} ax_layouts={} lease_validate_ns={} lease_copy_ns={} view_diff_ns={} ax_notify_ns={} ax_elements={} ax_structural={} ax_val_changed={} ax_sel_changed={}",
                 std::process::id(),
                 w.native_window_number(),
                 event,
@@ -1764,6 +1849,20 @@ impl Host {
                 offset(renderer_return),
                 end.duration_since(begin).as_nanos(),
                 self.text.paragraph_layout_diagnostic(),
+                ax_build_timing.toolbar_map_ns,
+                ax_build_timing.panels_ns,
+                ax_build_timing.chrome_ns,
+                ax_build_timing.prepare_ns,
+                ax_build_timing.total_nodes,
+                ax_build_timing.total_layouts,
+                ax_publish_timing.validate_ns,
+                ax_publish_timing.copy_ns,
+                ax_publish_timing.view_diff_ns,
+                ax_publish_timing.notify_ns,
+                ax_publish_timing.elements_count,
+                ax_publish_timing.structural,
+                ax_publish_timing.value_changed_count,
+                ax_publish_timing.selection_changed_count,
             );
         }
         Ok(())
@@ -2123,6 +2222,7 @@ impl Host {
             Event::CloseRequested => false,
             _ => w.is_active(),
         };
+        self.window_active = active;
         for panel in &mut self.panel_mgr.panels {
             if let Some(local) = &mut panel.local {
                 local.set_active(active && panel.logically_visible && panel.bounds.size.width > 0.);
@@ -2404,6 +2504,11 @@ impl Host {
         event: Event,
         w: &W,
     ) -> Result<bool> {
+        match &event {
+            Event::Focus(active) => self.window_active = *active,
+            Event::CloseRequested => self.window_active = false,
+            _ => {}
+        }
         match self.navigation_recovery_event(&event, w)? {
             window_navigation_recovery::RecoveryEventResult::Unhandled => {}
             window_navigation_recovery::RecoveryEventResult::ConsumedNoDraw => return Ok(true),
@@ -2504,7 +2609,15 @@ impl Host {
                 w.draw_host(self)?;
                 w.sync_vibrancy_layer();
             }
-            Event::Redraw | Event::Wake | Event::AnimationFrame(_) => {
+            Event::Redraw | Event::Wake
+                if !w.is_animating() || w.is_live_resizing() || self.needs_immediate_redraw =>
+            {
+                self.needs_immediate_redraw = false;
+                w.draw_host(self)?;
+            }
+            Event::Redraw | Event::Wake => {}
+            Event::AnimationFrame(_) => {
+                self.needs_immediate_redraw = false;
                 w.draw_host(self)?;
             }
             Event::Resized {
@@ -2512,6 +2625,7 @@ impl Host {
                 scale,
                 ..
             } => {
+                self.needs_immediate_redraw = true;
                 if let Some(header) = &mut self.layout.presentation_tabs {
                     header.event(&ContentEvent::Cancel);
                 }
@@ -2859,7 +2973,7 @@ impl Host {
                 if let Some(recovery) = &mut self.nav_mgr.recovery_surface {
                     recovery.host.set_window_active(true);
                 }
-                w.set_menu_bar(&self.menu_bar())
+                w.set_menu_bar_with_file_items(&self.menu_bar(), &self.file_menu_items())
                     .map_err(|error| anyhow::anyhow!("AppHost menu: {error}"))?;
                 if let Some(panel) = self.panel_mgr.panels.get(self.toolbar_mgr.toolbar_index) {
                     host_diag!(
@@ -2955,8 +3069,697 @@ impl Host {
         }
     }
 
+    pub(crate) fn with_application_command(
+        mut self,
+        responder: Option<crate::ApplicationCommandResponder>,
+    ) -> Self {
+        self.app_command_responder = responder;
+        self
+    }
+    pub(crate) fn window_id(&self) -> u64 {
+        self.host_window_id
+    }
+    pub(crate) fn set_active_document(&mut self, container_id: Option<String>) {
+        self.active_document_id = container_id;
+    }
+    pub(crate) fn panel_instance(&self, container_id: &str) -> Option<u64> {
+        self.panel_mgr
+            .panels
+            .iter()
+            .find(|p| !p.retired && p.module_id == container_id)
+            .map(|p| p.instance)
+    }
+    pub(crate) fn is_panel_effectively_visible(&self, idx: usize) -> bool {
+        let Some(panel) = self.panel_mgr.panels.get(idx) else {
+            return false;
+        };
+        if panel.retired || !panel.logically_visible {
+            return false;
+        }
+        let Some(state) = self.layout.presentation.as_ref() else {
+            return true;
+        };
+        let id = panel.module_id.as_str();
+        if state.nav_bar_id() == Some(id) && state.nav_bar_visible() {
+            return true;
+        }
+        if state.focus_id() == id && !state.others_expanded() {
+            return true;
+        }
+        if state.others_visible() {
+            match state.selected_tab() {
+                Some(crate::OthersTab::Container(selected)) if selected == id => return true,
+                Some(crate::OthersTab::List) if state.list_ids().contains(&id) => return true,
+                _ => {}
+            }
+        }
+        false
+    }
+    pub(crate) fn composition_in_progress_ref(&self) -> bool {
+        if self
+            .layout
+            .presentation_tabs
+            .as_ref()
+            .is_some_and(|tabs| tabs.content_host().has_marked_text())
+            || self
+                .layout
+                .presentation_creation_grid
+                .as_ref()
+                .is_some_and(|grid| grid.host.has_marked_text())
+        {
+            return true;
+        }
+        for (idx, panel) in self.panel_mgr.panels.iter().enumerate() {
+            if !self.is_panel_effectively_visible(idx) {
+                continue;
+            }
+            if panel.mounted_toolbar.host.content_host().has_marked_text() {
+                return true;
+            }
+            if let Some(local) = &panel.local {
+                let mut marked = false;
+                local.with_host_ref(&mut |h| marked = h.has_marked_text());
+                if marked {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    #[cfg(test)]
+    pub(crate) fn set_window_active_for_test(&mut self, active: bool) {
+        self.window_active = active;
+        for panel in &mut self.panel_mgr.panels {
+            if let Some(local) = &mut panel.local {
+                local.set_active(active && panel.logically_visible);
+            }
+        }
+    }
+    fn modal_overlay_barrier(&self) -> ModalOverlayBarrier {
+        if self.open_toolbar().is_some() || self.switcher_overlay_active() {
+            return ModalOverlayBarrier::WindowOrOverlay;
+        }
+        let mut modal_panel = None;
+        for (idx, panel) in self.panel_mgr.panels.iter().enumerate() {
+            if !self.is_panel_effectively_visible(idx) {
+                continue;
+            }
+            if panel.mounted_toolbar.modal() {
+                return ModalOverlayBarrier::WindowOrOverlay;
+            }
+            if let Some(local) = &panel.local {
+                let mut has_overlay = false;
+                let mut has_modal = false;
+                local.with_host_ref(&mut |h| {
+                    has_modal = h.has_modal();
+                    has_overlay =
+                        h.has_overlay() || (!has_modal && h.input_overlay_owner().is_some());
+                });
+                if has_overlay {
+                    return ModalOverlayBarrier::WindowOrOverlay;
+                }
+                if has_modal {
+                    if modal_panel.is_some() {
+                        return ModalOverlayBarrier::WindowOrOverlay;
+                    }
+                    modal_panel = Some(idx);
+                }
+            }
+        }
+        modal_panel.map_or(ModalOverlayBarrier::None, ModalOverlayBarrier::PanelModal)
+    }
+    fn focused_focus_epoch(&self) -> Option<u64> {
+        let local = self
+            .panel_mgr
+            .panels
+            .get(self.layout.focused)?
+            .local
+            .as_ref()?;
+        let mut epoch = None;
+        local.with_host_ref(&mut |h| epoch = Some(h.focus_epoch()));
+        epoch
+    }
+    pub(crate) fn resolve_command(
+        &self,
+        command: u64,
+        _source: crate::CommandSource,
+        explicit_target: Option<&crate::ExplicitCommandTarget>,
+    ) -> crate::CommandResolution {
+        use crate::{CommandOwner, CommandResolution, CommandStatus, ExplicitCommandTarget};
+        let focus_epoch = self.focused_focus_epoch();
+        let make = |status, owner| CommandResolution {
+            command,
+            status,
+            owner,
+            focus_epoch,
+        };
+        let protected = matches!(command, crate::SAVE_DOCUMENT_COMMAND | crate::CLOSE_COMMAND);
+        let close_title = || self.closable_active_tab().map(|_| "Close Tab".to_owned());
+
+        // 1. Explicit target: strictly isolated to the bound object; never drifts or falls back.
+        if let Some(target) = explicit_target
+            && target.window_id() != self.host_window_id
+        {
+            return make(
+                CommandStatus::disabled_with_reason("Target belongs to another window"),
+                None,
+            );
+        }
+        if !self.window_active {
+            let title = (command == crate::CLOSE_COMMAND)
+                .then(close_title)
+                .flatten();
+            return make(
+                CommandStatus::Disabled {
+                    title,
+                    reason: Some("Window inactive".into()),
+                },
+                None,
+            );
+        }
+        let barrier = self.modal_overlay_barrier();
+
+        if let Some(target) = explicit_target {
+            if protected && self.composition_in_progress_ref() {
+                let title = (command == crate::CLOSE_COMMAND)
+                    .then(close_title)
+                    .flatten();
+                return make(
+                    CommandStatus::Disabled {
+                        title,
+                        reason: Some("Composition in progress".into()),
+                    },
+                    None,
+                );
+            }
+            match target {
+                ExplicitCommandTarget::Window { .. } => {
+                    if barrier != ModalOverlayBarrier::None {
+                        let title = (command == crate::CLOSE_COMMAND)
+                            .then(close_title)
+                            .flatten();
+                        return make(
+                            CommandStatus::Disabled {
+                                title,
+                                reason: Some("Modal or overlay active".into()),
+                            },
+                            Some(CommandOwner::Window),
+                        );
+                    }
+                    if command == crate::CLOSE_COMMAND {
+                        if !self.settings_mgr.is_settings_window
+                            && self.closable_active_tab().is_some()
+                        {
+                            return make(
+                                CommandStatus::enabled_titled("Close Tab"),
+                                Some(CommandOwner::Window),
+                            );
+                        }
+                        return make(CommandStatus::Unsupported, None);
+                    }
+                    return self.resolve_window_document_command(command, focus_epoch);
+                }
+                ExplicitCommandTarget::Container {
+                    container_id,
+                    panel_instance,
+                    ..
+                } => {
+                    let Some(idx) = self.panel_mgr.panels.iter().position(|p| {
+                        p.module_id == *container_id && p.instance == *panel_instance
+                    }) else {
+                        return make(
+                            CommandStatus::disabled_with_reason("Target container unavailable"),
+                            None,
+                        );
+                    };
+                    if !self.is_panel_effectively_visible(idx) {
+                        return make(
+                            CommandStatus::disabled_with_reason("Target container unavailable"),
+                            None,
+                        );
+                    }
+                    if barrier != ModalOverlayBarrier::None {
+                        return make(
+                            CommandStatus::disabled_with_reason("Modal or overlay active"),
+                            None,
+                        );
+                    }
+                    let panel = &self.panel_mgr.panels[idx];
+                    if let Some(local) = &panel.local {
+                        let status = local.query_command(command);
+                        if !status.is_unsupported() {
+                            return make(
+                                status,
+                                Some(CommandOwner::Container {
+                                    container_id: panel.module_id.clone(),
+                                    panel_instance: panel.instance,
+                                }),
+                            );
+                        }
+                        return make(CommandStatus::Unsupported, None);
+                    }
+                    let status = self.query_process_panel_command(panel, command);
+                    if !status.is_unsupported() {
+                        return make(
+                            status,
+                            Some(CommandOwner::Container {
+                                container_id: panel.module_id.clone(),
+                                panel_instance: panel.instance,
+                            }),
+                        );
+                    }
+                    return make(CommandStatus::Unsupported, None);
+                }
+                ExplicitCommandTarget::Component {
+                    container_id,
+                    panel_instance,
+                    component,
+                    mount,
+                    ..
+                } => {
+                    let Some(idx) = self.panel_mgr.panels.iter().position(|p| {
+                        p.module_id == *container_id && p.instance == *panel_instance
+                    }) else {
+                        return make(
+                            CommandStatus::disabled_with_reason("Target container unavailable"),
+                            None,
+                        );
+                    };
+                    if !self.is_panel_effectively_visible(idx) {
+                        return make(
+                            CommandStatus::disabled_with_reason("Target container unavailable"),
+                            None,
+                        );
+                    }
+                    let panel = &self.panel_mgr.panels[idx];
+                    let Some(local) = &panel.local else {
+                        return make(
+                            CommandStatus::disabled_with_reason("Target component unavailable"),
+                            None,
+                        );
+                    };
+                    match barrier {
+                        ModalOverlayBarrier::WindowOrOverlay => {
+                            return make(
+                                CommandStatus::disabled_with_reason("Modal or overlay active"),
+                                None,
+                            );
+                        }
+                        ModalOverlayBarrier::PanelModal(modal_idx) if modal_idx != idx => {
+                            return make(
+                                CommandStatus::disabled_with_reason("Modal or overlay active"),
+                                None,
+                            );
+                        }
+                        ModalOverlayBarrier::PanelModal(_) => {
+                            let mut in_modal_scope = false;
+                            let mut comp_res = (CommandStatus::Unsupported, None);
+                            local.with_host_ref(&mut |h| {
+                                in_modal_scope = h.is_mounted_in_scope(*component, *mount);
+                                if in_modal_scope {
+                                    comp_res =
+                                        h.query_command_chain(command, Some((*component, *mount)));
+                                }
+                            });
+                            if in_modal_scope && !comp_res.0.is_unsupported() {
+                                let owner = comp_res.1.map(|(cid, m)| CommandOwner::Component {
+                                    container_id: panel.module_id.clone(),
+                                    panel_instance: panel.instance,
+                                    component: cid,
+                                    mount: m,
+                                });
+                                return make(comp_res.0, owner);
+                            }
+                            return make(
+                                CommandStatus::disabled_with_reason("Modal or overlay active"),
+                                None,
+                            );
+                        }
+                        ModalOverlayBarrier::None => {}
+                    }
+                    let mut comp_res = (CommandStatus::Unsupported, None);
+                    local.with_host_ref(&mut |h| {
+                        comp_res = h.query_command_chain(command, Some((*component, *mount)));
+                    });
+                    if !comp_res.0.is_unsupported() {
+                        let owner = comp_res.1.map(|(cid, m)| CommandOwner::Component {
+                            container_id: panel.module_id.clone(),
+                            panel_instance: panel.instance,
+                            component: cid,
+                            mount: m,
+                        });
+                        return make(comp_res.0, owner);
+                    }
+                    let status = local.query_command(command);
+                    if !status.is_unsupported() {
+                        return make(
+                            status,
+                            Some(CommandOwner::Container {
+                                container_id: panel.module_id.clone(),
+                                panel_instance: panel.instance,
+                            }),
+                        );
+                    }
+                    return make(CommandStatus::Unsupported, None);
+                }
+            }
+        }
+
+        // 2. Unqualified focus chain: composition protects Save/Close.
+        if protected && self.composition_in_progress_ref() {
+            let title = (command == crate::CLOSE_COMMAND)
+                .then(close_title)
+                .flatten();
+            return make(
+                CommandStatus::Disabled {
+                    title,
+                    reason: Some("Composition in progress".into()),
+                },
+                None,
+            );
+        }
+
+        // Modal / overlay barrier: only components inside the active modal scope may answer.
+        match barrier {
+            ModalOverlayBarrier::PanelModal(modal_idx) => {
+                if let Some(panel) = self.panel_mgr.panels.get(modal_idx)
+                    && let Some(local) = &panel.local
+                {
+                    let mut modal_res = (CommandStatus::Unsupported, None);
+                    local.with_host_ref(&mut |h| {
+                        modal_res = h.query_command_chain(command, None);
+                    });
+                    if !modal_res.0.is_unsupported() {
+                        let owner = modal_res.1.map(|(cid, m)| CommandOwner::Component {
+                            container_id: panel.module_id.clone(),
+                            panel_instance: panel.instance,
+                            component: cid,
+                            mount: m,
+                        });
+                        return make(modal_res.0, owner);
+                    }
+                }
+                let title = (command == crate::CLOSE_COMMAND)
+                    .then(|| protected.then(close_title).flatten())
+                    .flatten();
+                return make(
+                    CommandStatus::Disabled {
+                        title,
+                        reason: Some("Modal or overlay active".into()),
+                    },
+                    None,
+                );
+            }
+            ModalOverlayBarrier::WindowOrOverlay => {
+                let title = (command == crate::CLOSE_COMMAND)
+                    .then(|| protected.then(close_title).flatten())
+                    .flatten();
+                return make(
+                    CommandStatus::Disabled {
+                        title,
+                        reason: Some("Modal or overlay active".into()),
+                    },
+                    None,
+                );
+            }
+            ModalOverlayBarrier::None => {}
+        }
+
+        // Focused panel: Component chain -> Container.
+        if self.is_panel_effectively_visible(self.layout.focused)
+            && let Some(panel) = self.panel_mgr.panels.get(self.layout.focused)
+        {
+            if let Some(local) = &panel.local {
+                let mut comp_res = (CommandStatus::Unsupported, None);
+                local.with_host_ref(&mut |h| {
+                    comp_res = h.query_command_chain(command, None);
+                });
+                if !comp_res.0.is_unsupported() {
+                    let owner = comp_res.1.map(|(cid, m)| CommandOwner::Component {
+                        container_id: panel.module_id.clone(),
+                        panel_instance: panel.instance,
+                        component: cid,
+                        mount: m,
+                    });
+                    return make(comp_res.0, owner);
+                }
+                let status = local.query_command(command);
+                if !status.is_unsupported() {
+                    return make(
+                        status,
+                        Some(CommandOwner::Container {
+                            container_id: panel.module_id.clone(),
+                            panel_instance: panel.instance,
+                        }),
+                    );
+                }
+            } else {
+                let status = self.query_process_panel_command(panel, command);
+                if !status.is_unsupported() {
+                    return make(
+                        status,
+                        Some(CommandOwner::Container {
+                            container_id: panel.module_id.clone(),
+                            panel_instance: panel.instance,
+                        }),
+                    );
+                }
+            }
+        }
+
+        // Window scope: Close Tab or unique explicitly registered active document.
+        if command == crate::CLOSE_COMMAND {
+            if !self.settings_mgr.is_settings_window && self.closable_active_tab().is_some() {
+                return make(
+                    CommandStatus::enabled_titled("Close Tab"),
+                    Some(CommandOwner::Window),
+                );
+            }
+            return make(CommandStatus::Unsupported, None);
+        }
+        let doc_res = self.resolve_window_document_command(command, focus_epoch);
+        if !doc_res.status.is_unsupported() {
+            return doc_res;
+        }
+
+        // Application scope (cross-window commands only when Window returned Unsupported).
+        if let Some(app) = self.app_command_responder.as_ref() {
+            let status = (app.query)(command);
+            if !status.is_unsupported() {
+                return make(status, Some(CommandOwner::Application));
+            }
+        }
+
+        make(CommandStatus::Unsupported, None)
+    }
+    fn query_process_panel_command(&self, panel: &Panel, command: u64) -> crate::CommandStatus {
+        let Some(item) = panel.toolbar.iter().find(|t| t.id == command) else {
+            return crate::CommandStatus::Unsupported;
+        };
+        if panel.retired
+            || panel.failed.is_some()
+            || panel.connection.as_ref().is_none_or(|c| {
+                !matches!(
+                    c.status(),
+                    tekes_ui_module_runtime::ProcessStatus::Starting
+                        | tekes_ui_module_runtime::ProcessStatus::Ready { .. }
+                )
+            })
+        {
+            return crate::CommandStatus::disabled_titled(
+                item.title.clone(),
+                Some("Remote container unavailable".into()),
+            );
+        }
+        if !item.enabled {
+            return crate::CommandStatus::disabled_titled(item.title.clone(), None);
+        }
+        if item.geometry_dependent && panel.frame_viewport != panel.viewport {
+            return crate::CommandStatus::disabled_titled(
+                item.title.clone(),
+                Some("Viewport stale".into()),
+            );
+        }
+        crate::CommandStatus::enabled_titled(item.title.clone())
+    }
+    fn resolve_window_document_command(
+        &self,
+        command: u64,
+        focus_epoch: Option<u64>,
+    ) -> crate::CommandResolution {
+        use crate::{CommandOwner, CommandResolution, CommandStatus};
+        let make = |status, owner| CommandResolution {
+            command,
+            status,
+            owner,
+            focus_epoch,
+        };
+        if self.settings_mgr.is_settings_window {
+            return make(CommandStatus::Unsupported, None);
+        }
+        if let Some(active_id) = self.active_document_id.as_deref() {
+            let Some(idx) = self
+                .panel_mgr
+                .panels
+                .iter()
+                .position(|p| p.module_id == active_id && !p.retired)
+            else {
+                return make(CommandStatus::Unsupported, None);
+            };
+            if !self.is_panel_effectively_visible(idx) {
+                return make(CommandStatus::Unsupported, None);
+            }
+            let panel = &self.panel_mgr.panels[idx];
+            if !panel.document_commands.contains(&command) {
+                return make(CommandStatus::Unsupported, None);
+            }
+            if let Some(local) = &panel.local {
+                let status = local.query_command(command);
+                if !status.is_unsupported() {
+                    return make(
+                        status,
+                        Some(CommandOwner::WindowDocument {
+                            container_id: panel.module_id.clone(),
+                            panel_instance: panel.instance,
+                        }),
+                    );
+                }
+            }
+            return make(CommandStatus::Unsupported, None);
+        }
+        let matches: Vec<usize> = self
+            .panel_mgr
+            .panels
+            .iter()
+            .enumerate()
+            .filter(|(idx, p)| {
+                self.is_panel_effectively_visible(*idx) && p.document_commands.contains(&command)
+            })
+            .map(|(idx, _)| idx)
+            .collect();
+        match matches.as_slice() {
+            [] => make(CommandStatus::Unsupported, None),
+            [idx] => {
+                let panel = &self.panel_mgr.panels[*idx];
+                if let Some(local) = &panel.local {
+                    let status = local.query_command(command);
+                    if !status.is_unsupported() {
+                        return make(
+                            status,
+                            Some(CommandOwner::WindowDocument {
+                                container_id: panel.module_id.clone(),
+                                panel_instance: panel.instance,
+                            }),
+                        );
+                    }
+                }
+                make(CommandStatus::Unsupported, None)
+            }
+            _ => make(
+                CommandStatus::disabled_with_reason("Ambiguous active document"),
+                Some(CommandOwner::Window),
+            ),
+        }
+    }
+    pub(crate) fn dispatch_command(
+        &mut self,
+        command: u64,
+        source: crate::CommandSource,
+        explicit_target: Option<&crate::ExplicitCommandTarget>,
+    ) -> Result<crate::CommandDispatchOutcome> {
+        use crate::{CommandDispatchOutcome, CommandOwner};
+        let res = self.resolve_command(command, source, explicit_target);
+        if !res.status.is_enabled() {
+            return Ok(CommandDispatchOutcome::Blocked(res));
+        }
+        let executed = match &res.owner {
+            Some(CommandOwner::Component {
+                panel_instance,
+                component,
+                mount,
+                ..
+            }) => {
+                let Some(panel) = self
+                    .panel_mgr
+                    .panels
+                    .iter_mut()
+                    .find(|p| p.instance == *panel_instance && !p.retired)
+                else {
+                    return Ok(CommandDispatchOutcome::Blocked(res));
+                };
+                let Some(local) = panel.local.as_mut() else {
+                    return Ok(CommandDispatchOutcome::Blocked(res));
+                };
+                let mut result = Ok(false);
+                local.with_host(&mut |h| {
+                    result = h.execute_command_at(*component, *mount, command);
+                });
+                result.map_err(|e| anyhow::anyhow!(e))?
+            }
+            Some(CommandOwner::Container { panel_instance, .. })
+            | Some(CommandOwner::WindowDocument { panel_instance, .. }) => {
+                let Some(panel) = self
+                    .panel_mgr
+                    .panels
+                    .iter_mut()
+                    .find(|p| p.instance == *panel_instance && !p.retired)
+                else {
+                    return Ok(CommandDispatchOutcome::Blocked(res));
+                };
+                if let Some(local) = panel.local.as_mut() {
+                    local.execute_declared_command(command)?
+                } else {
+                    panel.dispatch_remote_command(command)?
+                }
+            }
+            Some(CommandOwner::Window) if command == crate::CLOSE_COMMAND => {
+                self.close_active_tab()?
+            }
+            Some(CommandOwner::Window) => false,
+            Some(CommandOwner::Application) => {
+                let Some(app) = self.app_command_responder.as_mut() else {
+                    return Ok(CommandDispatchOutcome::Blocked(res));
+                };
+                (app.execute)(command)?;
+                true
+            }
+            None => false,
+        };
+        if executed {
+            Ok(CommandDispatchOutcome::Executed(res))
+        } else {
+            Ok(CommandDispatchOutcome::Blocked(res))
+        }
+    }
+    pub(crate) fn command_enabled(&self, id: tekes_ui_platform_macos::CommandId) -> bool {
+        let cmd = u64::from(id.0);
+        if cmd == crate::SAVE_DOCUMENT_COMMAND {
+            return self
+                .resolve_command(cmd, crate::CommandSource::Menu, None)
+                .status
+                .is_enabled();
+        }
+        if cmd == crate::CLOSE_COMMAND {
+            return self.close_menu_enabled();
+        }
+        !self
+            .resolve_command(cmd, crate::CommandSource::Menu, None)
+            .status
+            .is_disabled()
+    }
+    pub(crate) fn close_menu_enabled(&self) -> bool {
+        !self
+            .resolve_command(crate::CLOSE_COMMAND, crate::CommandSource::Menu, None)
+            .status
+            .is_disabled()
+    }
     pub(crate) fn close_menu_title(&self) -> Option<&'static str> {
-        self.closable_active_tab().map(|_| "Close Tab")
+        let res = self.resolve_command(crate::CLOSE_COMMAND, crate::CommandSource::Menu, None);
+        if res.status.title() == Some("Close Tab") {
+            Some("Close Tab")
+        } else {
+            None
+        }
     }
 
     pub(crate) fn close_active_tab(&mut self) -> Result<bool> {
@@ -2997,24 +3800,43 @@ impl WindowHandler for Host {
         })
     }
 
+    fn command_enabled(&self, id: tekes_ui_platform_macos::CommandId) -> bool {
+        Host::command_enabled(self, id)
+    }
+
     fn close_menu_title(&self) -> Option<&'static str> {
         Host::close_menu_title(self)
     }
 
+    fn close_menu_enabled(&self) -> bool {
+        Host::close_menu_enabled(self)
+    }
+
     fn handle_close_shortcut(&mut self, w: &mut Window) -> bool {
-        match self.close_active_tab() {
-            Ok(true) => {
-                if let Err(e) = self.draw(w) {
-                    host_diag!("HOST_ERROR {e:#}");
-                    w.set_title(&format!("AppHost error: {e}"));
+        let res = self.resolve_command(crate::CLOSE_COMMAND, crate::CommandSource::Shortcut, None);
+        match res.status {
+            crate::CommandStatus::Disabled { .. } => true,
+            crate::CommandStatus::Unsupported => false,
+            crate::CommandStatus::Enabled { .. } => {
+                match self.dispatch_command(
+                    crate::CLOSE_COMMAND,
+                    crate::CommandSource::Shortcut,
+                    None,
+                ) {
+                    Ok(crate::CommandDispatchOutcome::Executed(_)) => {
+                        if let Err(e) = self.draw(w) {
+                            host_diag!("HOST_ERROR {e:#}");
+                            w.set_title(&format!("AppHost error: {e}"));
+                        }
+                        true
+                    }
+                    Ok(crate::CommandDispatchOutcome::Blocked(_)) => true,
+                    Err(e) => {
+                        host_diag!("HOST_ERROR {e:#}");
+                        w.set_title(&format!("AppHost error: {e}"));
+                        true
+                    }
                 }
-                true
-            }
-            Ok(false) => false,
-            Err(e) => {
-                host_diag!("HOST_ERROR {e:#}");
-                w.set_title(&format!("AppHost error: {e}"));
-                true
             }
         }
     }
@@ -3146,65 +3968,74 @@ impl Host {
         Ok(())
     }
     pub(crate) fn handle_save_event(&mut self, event: &Event, active: bool) -> Result<bool> {
-        let is_save_cmd = matches!(
+        let source = if matches!(
             event,
             Event::Command(tekes_ui_platform_macos::CommandId(c))
                 if *c == crate::SAVE_DOCUMENT_COMMAND as u32
-        );
-        let is_save_key = active
-            && !self.settings_mgr.is_settings_window
-            && !self.composition_in_progress()
-            && matches!(
-                event,
-                Event::Key(k)
-                    if k.kind == KeyEventKind::Down
-                        && k.modifiers.command
-                        && !k.modifiers.control
-                        && !k.modifiers.alt
-                        && !k.modifiers.shift
-                        && !k.modifiers.function
-                        && k.characters_ignoring_modifiers.eq_ignore_ascii_case("s")
-            );
-        if !is_save_cmd && !is_save_key {
+        ) {
+            crate::CommandSource::Menu
+        } else if matches!(
+            event,
+            Event::Key(k)
+                if k.kind == KeyEventKind::Down
+                    && k.modifiers.command
+                    && !k.modifiers.control
+                    && !k.modifiers.alt
+                    && !k.modifiers.shift
+                    && !k.modifiers.function
+                    && k.characters_ignoring_modifiers.eq_ignore_ascii_case("s")
+        ) {
+            crate::CommandSource::Shortcut
+        } else {
             return Ok(false);
+        };
+        if !active {
+            return Ok(matches!(source, crate::CommandSource::Menu));
         }
         if self.settings_mgr.is_settings_window {
             return Ok(true);
         }
-        let target_idx = {
-            let focused_is_artifact = self
-                .panel_mgr
-                .panels
-                .get(self.layout.focused)
-                .filter(|p| p.logically_visible)
-                .and_then(|p| p.local.as_ref())
-                .is_some_and(|l| l.id().starts_with("artifact-viewer") && l.has_command());
-            if focused_is_artifact {
-                Some(self.layout.focused)
-            } else if let Some(idx) = self.panel_mgr.panels.iter().position(|p| {
-                p.logically_visible
-                    && p.local
-                        .as_ref()
-                        .is_some_and(|l| l.id().starts_with("artifact-viewer") && l.has_command())
-            }) {
-                Some(idx)
-            } else {
-                self.panel_mgr
-                    .panels
-                    .get(self.layout.focused)
-                    .filter(|p| p.logically_visible)
-                    .and_then(|p| p.local.as_ref())
-                    .filter(|l| l.has_command())
-                    .map(|_| self.layout.focused)
-            }
-        };
-        if let Some(idx) = target_idx
-            && let Some(panel) = self.panel_mgr.panels.get_mut(idx)
-            && let Some(local) = panel.local.as_mut()
-        {
-            let _ = local.command(crate::SAVE_DOCUMENT_COMMAND);
-        }
+        let _ = self.dispatch_command(crate::SAVE_DOCUMENT_COMMAND, source, None)?;
         Ok(true)
+    }
+
+    fn offers_save_menu_item(&self) -> bool {
+        if self.settings_mgr.is_settings_window {
+            return false;
+        }
+        let save = crate::SAVE_DOCUMENT_COMMAND;
+        for panel in &self.panel_mgr.panels {
+            if panel.retired {
+                continue;
+            }
+            if panel.document_commands.contains(&save) {
+                return true;
+            }
+            if let Some(local) = &panel.local {
+                if local.query_command(save).is_enabled() {
+                    return true;
+                }
+                let mut component_enabled = false;
+                local.with_host_ref(&mut |h| {
+                    component_enabled = h.query_command_chain(save, None).0.is_enabled();
+                });
+                if component_enabled {
+                    return true;
+                }
+            }
+        }
+        if let Some(columns) = &self.panel_mgr.column_definitions {
+            for col in columns {
+                if let crate::Column::Container(c) = col
+                    && (c.document_commands.contains(&save) || c.query_command(save).is_enabled())
+                {
+                    return true;
+                }
+            }
+        }
+        self.app_command_responder
+            .as_ref()
+            .is_some_and(|a| !(a.query)(save).is_unsupported())
     }
 
     pub(crate) fn menu_bar(&self) -> MenuBar {
@@ -3225,20 +4056,25 @@ impl Host {
             );
         }
         if !self.settings_mgr.is_settings_window && self.layout.presentation.is_some() {
-            menus.menus.push(tekes_ui_platform_macos::Menu::new(
-                "File",
-                vec![tekes_ui_platform_macos::MenuItem::Command(
-                    tekes_ui_platform_macos::MenuCommand::new(
-                        "Save",
-                        tekes_ui_platform_macos::CommandId(crate::SAVE_DOCUMENT_COMMAND as u32),
-                    )
-                    .key(tekes_ui_platform_macos::KeyEquivalent::command('s')),
-                )],
-            ));
             menus.menus.push(self.presentation_menu());
         }
         menus
     }
+
+    pub(crate) fn file_menu_items(&self) -> Vec<tekes_ui_platform_macos::MenuItem> {
+        if !self.settings_mgr.is_settings_window && self.offers_save_menu_item() {
+            vec![tekes_ui_platform_macos::MenuItem::Command(
+                tekes_ui_platform_macos::MenuCommand::new(
+                    "Save",
+                    tekes_ui_platform_macos::CommandId(crate::SAVE_DOCUMENT_COMMAND as u32),
+                )
+                .key(tekes_ui_platform_macos::KeyEquivalent::command('s')),
+            )]
+        } else {
+            Vec::new()
+        }
+    }
+
     pub(crate) fn open(
         mut self,
         parent: &Window,
@@ -3247,7 +4083,8 @@ impl Host {
     ) -> Result<tekes_ui_platform_macos::WindowHandle> {
         self.mount_initial_containers();
         self.configure_settings(settings)?;
-        self.menu_bar().validate()?;
+        self.menu_bar()
+            .validate_with_file_items(&self.file_menu_items())?;
         Ok(parent.open_window(config, self))
     }
 
@@ -3737,10 +4574,12 @@ pub(crate) fn run(mut app: crate::AppWindow, acceptance: bool) -> Result<()> {
     );
     host.configure_settings(settings)?;
     let menus = host.menu_bar();
+    let file_menu_items = host.file_menu_items();
     App::new(AppConfig {
         name: Some(app_name),
         quit_after_last_window_closed,
     })
+    .with_file_menu_items(file_menu_items)
     .run(
         WindowConfig {
             title: window_title,
@@ -5995,10 +6834,12 @@ mod shared_settings_owner_tests {
 
     #[test]
     fn cmd_s_and_save_menu_command_route_to_visible_artifact_viewer() {
-        use crate::{AppWindow, LocalContainer, OthersOptions, PresentationOptions};
+        use crate::{AppWindow, CommandStatus, LocalContainer, OthersOptions, PresentationOptions};
         use tekes_ui_controls::composition::Content;
         let saved = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u64>::new()));
         let saved_clone = std::sync::Arc::clone(&saved);
+        let legacy_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let legacy_calls_clone = std::sync::Arc::clone(&legacy_calls);
         let focus = LocalContainer::new(
             "agent-run",
             Content::new(
@@ -6008,30 +6849,61 @@ mod shared_settings_owner_tests {
         )
         .unwrap()
         .title("Agent");
-        let artifact = LocalContainer::new(
+        // Legacy artifact-viewer-1 with only .on_command must NEVER receive Save.
+        let legacy_artifact = LocalContainer::new(
             "artifact-viewer-1",
             Content::new(
                 ComponentId(2),
+                tekes_ui_controls::composition::TextContent::new("ro"),
+            ),
+        )
+        .unwrap()
+        .title("artifact.rs")
+        .on_command(move |_, _| {
+            legacy_calls_clone.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        });
+        // Arbitrary writable doc ID explicitly declares Save capability.
+        let writable_doc = LocalContainer::new(
+            "notes-doc",
+            Content::new(
+                ComponentId(3),
                 tekes_ui_controls::composition::TextContent::new("md"),
             ),
         )
         .unwrap()
         .title("notes.md")
-        .on_command(move |_, cmd| {
-            saved_clone.lock().unwrap().push(cmd);
-            Ok(())
-        });
-        let others = OthersOptions::new(vec!["artifact-viewer-1".into()]);
+        .document_commands([crate::SAVE_DOCUMENT_COMMAND])
+        .command_responder(
+            |_, cmd| {
+                if cmd == crate::SAVE_DOCUMENT_COMMAND {
+                    CommandStatus::enabled()
+                } else {
+                    CommandStatus::Unsupported
+                }
+            },
+            move |_, cmd| {
+                saved_clone.lock().unwrap().push(cmd);
+                Ok(())
+            },
+        );
+        let others = OthersOptions::new(vec!["artifact-viewer-1".into(), "notes-doc".into()]);
         let pres = PresentationOptions::new("agent-run").others(others);
-        let mut h = AppWindow::from_containers(vec![focus.into(), artifact.into()], pres)
-            .unwrap()
-            .into_host(false);
+        let mut h = AppWindow::from_containers(
+            vec![focus.into(), legacy_artifact.into(), writable_doc.into()],
+            pres,
+        )
+        .unwrap()
+        .into_host(false);
         h.mount_initial_containers();
         h.layout.focused = 0;
 
         let bar = h.menu_bar();
-        assert!(bar.validate().is_ok());
-        assert!(bar.commands().any(|c| c.command
+        let file_items = h.file_menu_items();
+        assert!(bar.validate_with_file_items(&file_items).is_ok());
+        assert!(!bar.menus.iter().any(|m| m.title == "File"));
+        assert_eq!(file_items.len(), 1);
+        assert!(bar.commands_with_file_items(&file_items).any(|c| c.command
             == tekes_ui_platform_macos::CommandId(crate::SAVE_DOCUMENT_COMMAND as u32)));
 
         let key_event = Event::Key(KeyEvent {
@@ -6045,14 +6917,39 @@ mod shared_settings_owner_tests {
                 ..tekes_ui_platform_macos::Modifiers::NONE
             },
         });
-        assert!(h.handle_save_event(&key_event, true).unwrap());
         let cmd_event = Event::Command(tekes_ui_platform_macos::CommandId(
             crate::SAVE_DOCUMENT_COMMAND as u32,
         ));
+
+        // While legacy artifact-viewer-1 is selected (notes-doc hidden), Save is disabled and sends 0 calls.
+        assert!(!h.command_enabled(tekes_ui_platform_macos::CommandId(
+            crate::SAVE_DOCUMENT_COMMAND as u32
+        )));
+        assert!(h.handle_save_event(&key_event, true).unwrap());
+        assert_eq!(saved.lock().unwrap().len(), 0);
+        assert_eq!(legacy_calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        // Selecting notes-doc makes it visible and enables Cmd+S and menu Save.
+        h.layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .select_tab(crate::OthersTab::Container("notes-doc".into()))
+            .unwrap();
+        assert!(h.command_enabled(tekes_ui_platform_macos::CommandId(
+            crate::SAVE_DOCUMENT_COMMAND as u32
+        )));
+
+        assert!(h.handle_save_event(&key_event, true).unwrap());
         assert!(h.handle_save_event(&cmd_event, true).unwrap());
         assert_eq!(
             saved.lock().unwrap().as_slice(),
             &[crate::SAVE_DOCUMENT_COMMAND, crate::SAVE_DOCUMENT_COMMAND]
+        );
+        assert_eq!(
+            legacy_calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "legacy on_command on artifact-viewer-* must not be inferred as Save handler"
         );
     }
 
@@ -6851,5 +7748,1210 @@ mod shared_settings_owner_tests {
             .with_host(&mut |h| main_inherited = Some(h.inherited_surface()));
         assert_eq!(nav_inherited, Some("sidebar"));
         assert_eq!(main_inherited, Some("canvas"));
+    }
+
+    #[test]
+    fn animating_host_defers_redraw_and_wake_to_animation_frame_except_resize() {
+        use std::cell::Cell;
+        struct AnimMockWindow {
+            animating: Cell<bool>,
+            live_resizing: Cell<bool>,
+            draws: Cell<usize>,
+        }
+        impl tekes_ui_module_runtime::ContentClipboard for AnimMockWindow {
+            fn clipboard_text(&self) -> Option<String> {
+                None
+            }
+            fn set_clipboard_text(&self, _: &str) {}
+        }
+        impl HostEventWindow for AnimMockWindow {
+            fn is_active(&self) -> bool {
+                true
+            }
+            fn is_key_window(&self) -> bool {
+                true
+            }
+            fn is_animating(&self) -> bool {
+                self.animating.get()
+            }
+            fn is_live_resizing(&self) -> bool {
+                self.live_resizing.get()
+            }
+            fn request_redraw(&self) {}
+            fn set_text_input_state(&self, _: Option<tekes_ui_platform_macos::TextInputState>) {}
+            fn accessibility_publication(
+                &self,
+            ) -> Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication>
+            {
+                None
+            }
+            fn try_titlebar_double_click(&self) -> bool {
+                false
+            }
+            fn try_begin_titlebar_drag(&self) -> bool {
+                false
+            }
+            fn titlebar_safe_area(&self) -> (f64, f64) {
+                (0., 0.)
+            }
+            fn draw_host(&self, host: &mut Host) -> Result<()> {
+                host.needs_immediate_redraw = false;
+                self.draws.set(self.draws.get() + 1);
+                Ok(())
+            }
+            fn open_settings_on_host(&self, _: &mut Host) -> Result<()> {
+                Ok(())
+            }
+            fn set_title(&self, _: &str) {}
+            fn open_app_window(
+                &self,
+                _: crate::AppWindow,
+                _: tekes_ui_platform_macos::WindowConfig,
+            ) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        use tekes_ui_controls::composition::{Content, StackContent};
+        let main = crate::LocalContainer::new(
+            "main",
+            Content::new(ComponentId(1), StackContent::vertical(0., Vec::new())),
+        )
+        .unwrap();
+        let mut host = crate::AppWindow::from_containers(
+            vec![main.into()],
+            crate::PresentationOptions::new("main"),
+        )
+        .unwrap()
+        .into_host(false);
+        host.mount_initial_containers();
+        let mock = AnimMockWindow {
+            animating: Cell::new(true),
+            live_resizing: Cell::new(false),
+            draws: Cell::new(0),
+        };
+        let frame = tekes_ui_platform_macos::AnimationFrame::new(0.0, 0.016, 0.0, 0.016);
+
+        // When animating and not live-resizing, Redraw and Wake defer to AnimationFrame.
+        host.handle_non_settings_event(Event::Redraw, &mock)
+            .unwrap();
+        host.handle_non_settings_event(Event::Wake, &mock).unwrap();
+        assert_eq!(mock.draws.get(), 0);
+        host.handle_non_settings_event(Event::AnimationFrame(frame), &mock)
+            .unwrap();
+        assert_eq!(mock.draws.get(), 1);
+
+        // After Resized, the next Redraw runs immediately and clears the flag.
+        host.handle_non_settings_event(
+            Event::Resized {
+                size: WindowSize {
+                    width: 800.,
+                    height: 600.,
+                },
+                scale: 2.0,
+                drawable_size: (1600, 1200),
+            },
+            &mock,
+        )
+        .unwrap();
+        host.handle_non_settings_event(Event::Redraw, &mock)
+            .unwrap();
+        assert_eq!(mock.draws.get(), 2);
+        assert!(!host.needs_immediate_redraw);
+        host.handle_non_settings_event(Event::Redraw, &mock)
+            .unwrap();
+        assert_eq!(mock.draws.get(), 2);
+
+        // Live resize always draws immediately even while animating.
+        mock.live_resizing.set(true);
+        host.handle_non_settings_event(Event::Redraw, &mock)
+            .unwrap();
+        assert_eq!(mock.draws.get(), 3);
+
+        // When not animating, Redraw and Wake draw normally.
+        mock.live_resizing.set(false);
+        mock.animating.set(false);
+        host.handle_non_settings_event(Event::Redraw, &mock)
+            .unwrap();
+        host.handle_non_settings_event(Event::Wake, &mock).unwrap();
+        assert_eq!(mock.draws.get(), 5);
+    }
+
+    #[test]
+    fn command_responder_chain_precedence_and_error_propagation() {
+        use crate::{
+            AppWindow, ApplicationCommandResponder, CommandDispatchOutcome, CommandOwner,
+            CommandSource, CommandStatus, LocalContainer, OthersOptions, PresentationOptions,
+        };
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tekes_ui_controls::composition::{Content, StackContent, TextFieldContent};
+
+        const CMD_COMP: u64 = 0x7001;
+        const CMD_PARENT: u64 = 0x7002;
+        const CMD_CONTAINER: u64 = 0x7003;
+        const CMD_BLOCK_COMP: u64 = 0x7004;
+        const CMD_ERR_COMP: u64 = 0x7005;
+        const CMD_APP: u64 = 0x7006;
+
+        let comp_exec = Arc::new(AtomicUsize::new(0));
+        let parent_exec = Arc::new(AtomicUsize::new(0));
+        let container_exec = Arc::new(AtomicUsize::new(0));
+        let app_exec = Arc::new(AtomicUsize::new(0));
+
+        let ce = Arc::clone(&comp_exec);
+        let pe = Arc::clone(&parent_exec);
+        let cte = Arc::clone(&container_exec);
+        let ae = Arc::clone(&app_exec);
+
+        let leaf = Content::new(ComponentId(102), TextFieldContent::new("leaf", "x"));
+        let parent = Content::new(ComponentId(101), StackContent::vertical(0., vec![leaf]));
+        let root = Content::new(ComponentId(100), StackContent::vertical(0., vec![parent]));
+        let mut c1 = LocalContainer::new("editor", root)
+            .unwrap()
+            .command_responder(
+                |_, cmd| match cmd {
+                    CMD_CONTAINER => CommandStatus::enabled(),
+                    _ => CommandStatus::Unsupported,
+                },
+                move |_, _| {
+                    cte.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            );
+        c1.with_host(&mut |ch| {
+            let pe_inner = Arc::clone(&pe);
+            ch.register_command_responder(
+                ComponentId(101),
+                |_, _, cmd| {
+                    if cmd == CMD_PARENT {
+                        CommandStatus::enabled()
+                    } else {
+                        CommandStatus::Unsupported
+                    }
+                },
+                move |_, _, _| {
+                    pe_inner.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            let ce_inner = Arc::clone(&ce);
+            ch.register_command_responder(
+                ComponentId(102),
+                |_, _, cmd| match cmd {
+                    CMD_COMP | CMD_ERR_COMP => CommandStatus::enabled(),
+                    CMD_BLOCK_COMP => CommandStatus::disabled_with_reason("leaf blocks"),
+                    _ => CommandStatus::Unsupported,
+                },
+                move |_, _, cmd| {
+                    ce_inner.fetch_add(1, Ordering::SeqCst);
+                    if cmd == CMD_ERR_COMP {
+                        Err("exact disk failure".into())
+                    } else {
+                        Ok(())
+                    }
+                },
+            )
+            .unwrap();
+            ch.focus(Some(ComponentId(102)), true);
+        });
+        let doc = LocalContainer::new(
+            "doc-b",
+            Content::new(
+                ComponentId(200),
+                tekes_ui_controls::composition::TextContent::new("d"),
+            ),
+        )
+        .unwrap();
+        let pres =
+            PresentationOptions::new("editor").others(OthersOptions::new(vec!["doc-b".into()]));
+        let mut h = AppWindow::from_containers(vec![c1.into(), doc.into()], pres)
+            .unwrap()
+            .on_application_command(ApplicationCommandResponder::new(
+                |cmd| {
+                    if cmd == CMD_APP {
+                        CommandStatus::enabled()
+                    } else {
+                        CommandStatus::Unsupported
+                    }
+                },
+                move |_| {
+                    ae.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            ))
+            .into_host(false);
+        h.mount_initial_containers();
+        h.layout.focused = 0;
+
+        // Repeatable pure validation has zero side effects.
+        for _ in 0..5 {
+            assert!(h.command_enabled(tekes_ui_platform_macos::CommandId(CMD_COMP as u32)));
+            assert!(!h.command_enabled(tekes_ui_platform_macos::CommandId(CMD_BLOCK_COMP as u32)));
+            assert!(h.command_enabled(tekes_ui_platform_macos::CommandId(CMD_APP as u32)));
+        }
+        assert_eq!(comp_exec.load(Ordering::SeqCst), 0);
+        assert_eq!(parent_exec.load(Ordering::SeqCst), 0);
+        assert_eq!(container_exec.load(Ordering::SeqCst), 0);
+        assert_eq!(app_exec.load(Ordering::SeqCst), 0);
+
+        // Component, Parent, Container, Application each win at their exact level.
+        let r1 = h
+            .dispatch_command(CMD_COMP, CommandSource::Menu, None)
+            .unwrap();
+        assert!(
+            matches!(r1, CommandDispatchOutcome::Executed(r) if matches!(r.owner, Some(CommandOwner::Component { .. })))
+        );
+        let r2 = h
+            .dispatch_command(CMD_PARENT, CommandSource::Menu, None)
+            .unwrap();
+        assert!(
+            matches!(r2, CommandDispatchOutcome::Executed(r) if matches!(r.owner, Some(CommandOwner::Component { component: ComponentId(101), .. })))
+        );
+        let r3 = h
+            .dispatch_command(CMD_CONTAINER, CommandSource::Menu, None)
+            .unwrap();
+        assert!(
+            matches!(r3, CommandDispatchOutcome::Executed(r) if matches!(r.owner, Some(CommandOwner::Container { .. })))
+        );
+        let r4 = h
+            .dispatch_command(CMD_APP, CommandSource::Menu, None)
+            .unwrap();
+        assert!(
+            matches!(r4, CommandDispatchOutcome::Executed(r) if matches!(r.owner, Some(CommandOwner::Application)))
+        );
+        assert_eq!(comp_exec.load(Ordering::SeqCst), 1);
+        assert_eq!(parent_exec.load(Ordering::SeqCst), 1);
+        assert_eq!(container_exec.load(Ordering::SeqCst), 1);
+        assert_eq!(app_exec.load(Ordering::SeqCst), 1);
+
+        // Disabled stops immediately with 0 calls.
+        let rb = h
+            .dispatch_command(CMD_BLOCK_COMP, CommandSource::Shortcut, None)
+            .unwrap();
+        assert!(matches!(rb, CommandDispatchOutcome::Blocked(_)));
+        assert_eq!(comp_exec.load(Ordering::SeqCst), 1);
+        assert_eq!(parent_exec.load(Ordering::SeqCst), 1);
+
+        // Real error propagates verbatim with 0 fallback.
+        let err = h
+            .dispatch_command(CMD_ERR_COMP, CommandSource::Menu, None)
+            .unwrap_err();
+        assert!(err.to_string().contains("exact disk failure"), "got: {err}");
+        assert_eq!(comp_exec.load(Ordering::SeqCst), 2);
+        assert_eq!(parent_exec.load(Ordering::SeqCst), 1);
+        assert_eq!(container_exec.load(Ordering::SeqCst), 1);
+        assert_eq!(app_exec.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn save_document_disambiguates_multiple_docs_and_respects_read_only_focus() {
+        use crate::{
+            AppWindow, CommandDispatchOutcome, CommandSource, CommandStatus, LocalContainer,
+            OthersOptions, PresentationOptions,
+        };
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tekes_ui_controls::composition::{Content, TextContent};
+
+        let saves_a = Arc::new(AtomicUsize::new(0));
+        let saves_b = Arc::new(AtomicUsize::new(0));
+        let sa = Arc::clone(&saves_a);
+        let sb = Arc::clone(&saves_b);
+
+        let composer = LocalContainer::new(
+            "composer",
+            Content::new(ComponentId(1), TextContent::new("c")),
+        )
+        .unwrap();
+        let ro_viewer = LocalContainer::new(
+            "preview-ro",
+            Content::new(ComponentId(2), TextContent::new("ro")),
+        )
+        .unwrap()
+        .command_responder(
+            |_, cmd| {
+                if cmd == crate::SAVE_DOCUMENT_COMMAND {
+                    CommandStatus::disabled_with_reason("Read-only preview")
+                } else {
+                    CommandStatus::Unsupported
+                }
+            },
+            |_, _| Ok(()),
+        );
+        let doc_a =
+            LocalContainer::new("doc-a", Content::new(ComponentId(3), TextContent::new("a")))
+                .unwrap()
+                .document_commands([crate::SAVE_DOCUMENT_COMMAND])
+                .command_responder(
+                    |_, cmd| {
+                        if cmd == crate::SAVE_DOCUMENT_COMMAND {
+                            CommandStatus::enabled()
+                        } else {
+                            CommandStatus::Unsupported
+                        }
+                    },
+                    move |_, _| {
+                        sa.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                );
+        let doc_b =
+            LocalContainer::new("doc-b", Content::new(ComponentId(4), TextContent::new("b")))
+                .unwrap()
+                .document_commands([crate::SAVE_DOCUMENT_COMMAND])
+                .command_responder(
+                    |_, cmd| {
+                        if cmd == crate::SAVE_DOCUMENT_COMMAND {
+                            CommandStatus::enabled()
+                        } else {
+                            CommandStatus::Unsupported
+                        }
+                    },
+                    move |_, _| {
+                        sb.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                );
+        let pres = PresentationOptions::new("doc-a").others(OthersOptions::new(vec![
+            "doc-b".into(),
+            "preview-ro".into(),
+        ]));
+        let mut h = AppWindow::from_containers(
+            vec![
+                composer.into(),
+                ro_viewer.into(),
+                doc_a.into(),
+                doc_b.into(),
+            ],
+            pres,
+        )
+        .unwrap()
+        .into_host(false);
+        h.mount_initial_containers();
+        h.layout.focused = 0; // composer (not mounted in presentation) -> falls through to window doc scan
+
+        // 2 visible writable docs (doc-a focus + doc-b selected tab) without active_document_id => Ambiguous Disabled.
+        let amb = h.resolve_command(crate::SAVE_DOCUMENT_COMMAND, CommandSource::Menu, None);
+        assert!(amb.status.is_disabled());
+        assert_eq!(
+            amb.status.disabled_reason(),
+            Some("Ambiguous active document")
+        );
+        assert!(!h.command_enabled(tekes_ui_platform_macos::CommandId(
+            crate::SAVE_DOCUMENT_COMMAND as u32
+        )));
+        assert!(matches!(
+            h.dispatch_command(crate::SAVE_DOCUMENT_COMMAND, CommandSource::Shortcut, None)
+                .unwrap(),
+            CommandDispatchOutcome::Blocked(_)
+        ));
+        assert_eq!(saves_a.load(Ordering::SeqCst), 0);
+        assert_eq!(saves_b.load(Ordering::SeqCst), 0);
+
+        // Explicit active document disambiguates cleanly to doc-a.
+        h.active_document_id = Some("doc-a".into());
+        assert!(h.command_enabled(tekes_ui_platform_macos::CommandId(
+            crate::SAVE_DOCUMENT_COMMAND as u32
+        )));
+        assert!(matches!(
+            h.dispatch_command(crate::SAVE_DOCUMENT_COMMAND, CommandSource::Menu, None)
+                .unwrap(),
+            CommandDispatchOutcome::Executed(_)
+        ));
+        assert_eq!(saves_a.load(Ordering::SeqCst), 1);
+        assert_eq!(saves_b.load(Ordering::SeqCst), 0);
+
+        // Switching to and focusing read-only preview blocks Save even with active_document_id = Some("doc-a").
+        h.layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .select_tab(crate::OthersTab::Container("preview-ro".into()))
+            .unwrap();
+        h.layout.focused = 1;
+        assert!(!h.command_enabled(tekes_ui_platform_macos::CommandId(
+            crate::SAVE_DOCUMENT_COMMAND as u32
+        )));
+        let ro_res = h.resolve_command(crate::SAVE_DOCUMENT_COMMAND, CommandSource::Menu, None);
+        assert!(ro_res.status.is_disabled());
+        assert_eq!(ro_res.status.disabled_reason(), Some("Read-only preview"));
+        assert!(matches!(
+            h.dispatch_command(crate::SAVE_DOCUMENT_COMMAND, CommandSource::Shortcut, None)
+                .unwrap(),
+            CommandDispatchOutcome::Blocked(_)
+        ));
+        assert_eq!(saves_a.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn explicit_command_target_isolation_and_zero_rebuild_500_nodes() {
+        use crate::{
+            AppWindow, CommandDispatchOutcome, CommandSource, CommandStatus, ExplicitCommandTarget,
+            LocalContainer, OthersOptions, PresentationOptions,
+        };
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tekes_ui_controls::composition::{
+            Content, StackContent, TextContent, TextFieldContent,
+        };
+
+        const TARGET: ComponentId = ComponentId(500);
+        const CMD: u64 = 0x7050;
+
+        let mut children = Vec::with_capacity(500);
+        children.push(Content::new(
+            TARGET,
+            TextFieldContent::new("target", "note"),
+        ));
+        for i in 0..499u64 {
+            children.push(Content::new(ComponentId(600 + i), TextContent::new("row")));
+        }
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_e = Arc::clone(&calls);
+        let mut c = LocalContainer::new(
+            "notes",
+            Content::new(ComponentId(499), StackContent::vertical(0., children)),
+        )
+        .unwrap();
+        let mut target_mount = 0;
+        c.with_host(&mut |ch| {
+            let calls_inner = Arc::clone(&calls_e);
+            target_mount = ch
+                .register_command_responder(
+                    TARGET,
+                    |_, _, cmd| {
+                        if cmd == CMD {
+                            CommandStatus::enabled()
+                        } else {
+                            CommandStatus::Unsupported
+                        }
+                    },
+                    move |_, _, _| {
+                        calls_inner.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+            ch.focus(Some(TARGET), true);
+        });
+        let other = LocalContainer::new(
+            "other",
+            Content::new(ComponentId(1200), TextContent::new("o")),
+        )
+        .unwrap();
+        let pres =
+            PresentationOptions::new("notes").others(OthersOptions::new(vec!["other".into()]));
+        let mut h = AppWindow::from_containers(vec![c.into(), other.into()], pres)
+            .unwrap()
+            .into_host(false);
+        h.mount_initial_containers();
+        h.layout.focused = 0;
+
+        let win_id = h.host_window_id;
+        let inst = h.panel_mgr.panels[0].instance;
+
+        // Wrong window_id => Disabled, 0 calls.
+        let wrong_win = ExplicitCommandTarget::Component {
+            window_id: win_id + 1,
+            container_id: "notes".into(),
+            panel_instance: inst,
+            component: TARGET,
+            mount: target_mount,
+        };
+        assert!(
+            h.resolve_command(CMD, CommandSource::Menu, Some(&wrong_win))
+                .status
+                .is_disabled()
+        );
+        assert!(matches!(
+            h.dispatch_command(CMD, CommandSource::Menu, Some(&wrong_win))
+                .unwrap(),
+            CommandDispatchOutcome::Blocked(_)
+        ));
+
+        // Stale mount => Disabled, 0 calls.
+        let stale_mount = ExplicitCommandTarget::Component {
+            window_id: win_id,
+            container_id: "notes".into(),
+            panel_instance: inst,
+            component: TARGET,
+            mount: target_mount + 999,
+        };
+        assert!(
+            h.resolve_command(CMD, CommandSource::Menu, Some(&stale_mount))
+                .status
+                .is_disabled()
+        );
+
+        // Valid explicit target executes once.
+        let good = ExplicitCommandTarget::Component {
+            window_id: win_id,
+            container_id: "notes".into(),
+            panel_instance: inst,
+            component: TARGET,
+            mount: target_mount,
+        };
+        assert!(matches!(
+            h.dispatch_command(CMD, CommandSource::Menu, Some(&good))
+                .unwrap(),
+            CommandDispatchOutcome::Executed(_)
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // 500-node tree: 50x resolve_command causes 0 incremental parent-index rebuilds.
+        let mut before_rebuilds = 0;
+        h.panel_mgr.panels[0]
+            .local
+            .as_ref()
+            .unwrap()
+            .with_host_ref(&mut |ch| {
+                before_rebuilds = ch.command_parent_index_rebuild_count();
+            });
+        for _ in 0..50 {
+            assert!(
+                h.resolve_command(CMD, CommandSource::Shortcut, None)
+                    .status
+                    .is_enabled()
+            );
+        }
+        let mut after_rebuilds = 0;
+        h.panel_mgr.panels[0]
+            .local
+            .as_ref()
+            .unwrap()
+            .with_host_ref(&mut |ch| {
+                after_rebuilds = ch.command_parent_index_rebuild_count();
+            });
+        assert_eq!(after_rebuilds, before_rebuilds);
+    }
+
+    #[test]
+    fn close_command_menu_and_shortcut_stay_unified_with_barriers() {
+        use crate::{AppWindow, CommandStatus, LocalContainer, OthersOptions, PresentationOptions};
+        use tekes_ui_controls::composition::{Content, TextFieldContent};
+
+        // 1. IME marked text disables Close Tab while keeping title unified.
+        let mut editor = LocalContainer::new(
+            "main",
+            Content::new(ComponentId(10), TextFieldContent::new("editor", "hello")),
+        )
+        .unwrap();
+        editor.with_host(&mut |ch| {
+            ch.focus(Some(ComponentId(10)), true);
+            ch.get_mut(ComponentId(10))
+                .unwrap()
+                .component_mut::<TextFieldContent>()
+                .unwrap()
+                .set_marked_range(Some(0..2));
+        });
+        let tab = LocalContainer::new(
+            "tab-1",
+            Content::new(
+                ComponentId(11),
+                tekes_ui_controls::composition::TextContent::new("t"),
+            ),
+        )
+        .unwrap();
+        let pres =
+            PresentationOptions::new("main").others(OthersOptions::new(vec!["tab-1".into()]));
+        let mut h = AppWindow::from_containers(vec![editor.into(), tab.into()], pres)
+            .unwrap()
+            .into_host(false);
+        h.mount_initial_containers();
+        h.layout.focused = 1;
+        assert_eq!(h.close_menu_title(), Some("Close Tab"));
+        assert!(!h.close_menu_enabled());
+        assert!(!h.command_enabled(tekes_ui_platform_macos::CommandId(
+            crate::CLOSE_COMMAND as u32
+        )));
+
+        // 2. Container returning Disabled for CLOSE_COMMAND disables Close menu cleanly.
+        let guarded = LocalContainer::new(
+            "guarded",
+            Content::new(
+                ComponentId(20),
+                tekes_ui_controls::composition::TextContent::new("g"),
+            ),
+        )
+        .unwrap()
+        .command_responder(
+            |_, cmd| {
+                if cmd == crate::CLOSE_COMMAND {
+                    CommandStatus::disabled_titled("Close Tab", Some("Unsaved".into()))
+                } else {
+                    CommandStatus::Unsupported
+                }
+            },
+            |_, _| Ok(()),
+        );
+        let pres2 = PresentationOptions::new("guarded");
+        let mut h2 = AppWindow::from_containers(vec![guarded.into()], pres2)
+            .unwrap()
+            .into_host(false);
+        h2.mount_initial_containers();
+        h2.layout.focused = 0;
+        assert_eq!(h2.close_menu_title(), Some("Close Tab"));
+        assert!(!h2.close_menu_enabled());
+        assert!(!h2.command_enabled(tekes_ui_platform_macos::CommandId(
+            crate::CLOSE_COMMAND as u32
+        )));
+    }
+
+    #[test]
+    fn file_menu_is_capability_driven_and_merged_into_standard_file_menu() {
+        use crate::{AppWindow, CommandStatus, LocalContainer, OthersOptions, PresentationOptions};
+        use tekes_ui_controls::composition::{Content, TextContent};
+
+        // Read-only presentation host emits NO File menu contribution or Save command.
+        let focus = LocalContainer::new(
+            "chat",
+            Content::new(ComponentId(1), TextContent::new("chat")),
+        )
+        .unwrap();
+        let ro_preview = LocalContainer::new(
+            "preview",
+            Content::new(ComponentId(2), TextContent::new("ro")),
+        )
+        .unwrap()
+        .command_responder(
+            |_, cmd| {
+                if cmd == crate::SAVE_DOCUMENT_COMMAND {
+                    CommandStatus::disabled_with_reason("Read-only preview")
+                } else {
+                    CommandStatus::Unsupported
+                }
+            },
+            |_, _| Ok(()),
+        );
+        let ro_pres =
+            PresentationOptions::new("chat").others(OthersOptions::new(vec!["preview".into()]));
+        let mut ro_host =
+            AppWindow::from_containers(vec![focus.into(), ro_preview.into()], ro_pres)
+                .unwrap()
+                .into_host(false);
+        let save_id = tekes_ui_platform_macos::CommandId(crate::SAVE_DOCUMENT_COMMAND as u32);
+        let bar_before = ro_host.menu_bar();
+        let file_before = ro_host.file_menu_items();
+        assert!(!bar_before.menus.iter().any(|m| m.title == "File"));
+        assert!(file_before.is_empty());
+        assert!(
+            !bar_before
+                .commands_with_file_items(&file_before)
+                .any(|c| c.command == save_id)
+        );
+        ro_host.mount_initial_containers();
+        let bar_after = ro_host.menu_bar();
+        let file_after = ro_host.file_menu_items();
+        assert!(!bar_after.menus.iter().any(|m| m.title == "File"));
+        assert!(file_after.is_empty());
+        assert!(
+            !bar_after
+                .commands_with_file_items(&file_after)
+                .any(|c| c.command == save_id)
+        );
+
+        // Writable doc host emits Save exclusively via file_menu_items() both pre-mount and post-mount.
+        let composer = LocalContainer::new(
+            "composer",
+            Content::new(ComponentId(10), TextContent::new("composer")),
+        )
+        .unwrap();
+        let doc = LocalContainer::new(
+            "notes-doc",
+            Content::new(ComponentId(11), TextContent::new("notes")),
+        )
+        .unwrap()
+        .document_commands([crate::SAVE_DOCUMENT_COMMAND])
+        .command_responder(
+            |_, cmd| {
+                if cmd == crate::SAVE_DOCUMENT_COMMAND {
+                    CommandStatus::enabled()
+                } else {
+                    CommandStatus::Unsupported
+                }
+            },
+            |_, _| Ok(()),
+        );
+        let rw_pres = PresentationOptions::new("composer")
+            .others(OthersOptions::new(vec!["notes-doc".into()]));
+        let mut rw_host = AppWindow::from_containers(vec![composer.into(), doc.into()], rw_pres)
+            .unwrap()
+            .into_host(false);
+        let pre = rw_host.menu_bar();
+        let pre_file = rw_host.file_menu_items();
+        assert!(pre.validate_with_file_items(&pre_file).is_ok());
+        assert!(!pre.menus.iter().any(|m| m.title == "File"));
+        assert_eq!(pre_file.len(), 1);
+        assert!(
+            pre.commands_with_file_items(&pre_file)
+                .any(|c| c.command == save_id)
+        );
+        rw_host.mount_initial_containers();
+        let post = rw_host.menu_bar();
+        let post_file = rw_host.file_menu_items();
+        assert!(post.validate_with_file_items(&post_file).is_ok());
+        assert!(!post.menus.iter().any(|m| m.title == "File"));
+        assert_eq!(post_file.len(), 1);
+        assert!(
+            post.commands_with_file_items(&post_file)
+                .any(|c| c.command == save_id)
+        );
+    }
+
+    #[test]
+    fn explicit_target_modal_overlay_and_unfocused_window_barriers() {
+        use crate::{
+            AppWindow, CommandDispatchOutcome, CommandSource, CommandStatus, ExplicitCommandTarget,
+            LocalContainer, OthersOptions, PresentationOptions,
+        };
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tekes_ui_controls::composition::{Content, DialogContent, StackContent, TextContent};
+
+        const ROOT_A: ComponentId = ComponentId(8001);
+        const BG_BTN: ComponentId = ComponentId(8002);
+        const DIALOG_ID: ComponentId = ComponentId(8003);
+        const DIALOG_HDR: ComponentId = ComponentId(8004);
+        const DIALOG_BODY: ComponentId = ComponentId(8005);
+        const DIALOG_FTR: ComponentId = ComponentId(8006);
+        const DIALOG_BTN: ComponentId = ComponentId(8007);
+        const ROOT_B: ComponentId = ComponentId(8101);
+        const PANEL_B_BTN: ComponentId = ComponentId(8102);
+        const CMD_ACT: u64 = 0x7101;
+
+        let bg_calls = Arc::new(AtomicUsize::new(0));
+        let dlg_calls = Arc::new(AtomicUsize::new(0));
+        let b_calls = Arc::new(AtomicUsize::new(0));
+        let bc = Arc::clone(&bg_calls);
+        let dc = Arc::clone(&dlg_calls);
+        let pbc = Arc::clone(&b_calls);
+        let pbc_container = Arc::clone(&b_calls);
+        let a_container_calls = Arc::new(AtomicUsize::new(0));
+        let acc = Arc::clone(&a_container_calls);
+
+        let dialog = Content::new(
+            DIALOG_ID,
+            DialogContent::new(
+                "Confirm",
+                Content::new(DIALOG_HDR, TextContent::new("Header")),
+                Content::new(DIALOG_BODY, TextContent::new("Body")),
+                Content::new(
+                    DIALOG_FTR,
+                    StackContent::vertical(
+                        0.,
+                        vec![Content::new(DIALOG_BTN, TextContent::new("OK"))],
+                    ),
+                ),
+            ),
+        );
+        let root_a = Content::new(
+            ROOT_A,
+            StackContent::vertical(
+                0.,
+                vec![Content::new(BG_BTN, TextContent::new("BG")), dialog],
+            ),
+        );
+        let mut panel_a = LocalContainer::new("panel-a", root_a)
+            .unwrap()
+            .document_commands([crate::SAVE_DOCUMENT_COMMAND])
+            .command_responder(
+                |_, cmd| {
+                    if cmd == CMD_ACT || cmd == crate::SAVE_DOCUMENT_COMMAND {
+                        CommandStatus::enabled()
+                    } else {
+                        CommandStatus::Unsupported
+                    }
+                },
+                move |_, _| {
+                    acc.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            );
+        let mut bg_mount = 0;
+        let mut dlg_mount = 0;
+        panel_a.with_host(&mut |ch| {
+            let bc_inner = Arc::clone(&bc);
+            bg_mount = ch
+                .register_command_responder(
+                    BG_BTN,
+                    |_, _, cmd| {
+                        if cmd == CMD_ACT {
+                            CommandStatus::enabled()
+                        } else {
+                            CommandStatus::Unsupported
+                        }
+                    },
+                    move |_, _, _| {
+                        bc_inner.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+            ch.show_dialog(DIALOG_ID).unwrap();
+            let dc_inner = Arc::clone(&dc);
+            dlg_mount = ch
+                .register_command_responder(
+                    DIALOG_BTN,
+                    |_, _, cmd| {
+                        if cmd == CMD_ACT {
+                            CommandStatus::enabled()
+                        } else {
+                            CommandStatus::Unsupported
+                        }
+                    },
+                    move |_, _, _| {
+                        dc_inner.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+            ch.focus(Some(DIALOG_BTN), true);
+        });
+
+        let root_b = Content::new(
+            ROOT_B,
+            StackContent::vertical(0., vec![Content::new(PANEL_B_BTN, TextContent::new("B"))]),
+        );
+        let mut panel_b = LocalContainer::new("panel-b", root_b)
+            .unwrap()
+            .command_responder(
+                |_, cmd| {
+                    if cmd == CMD_ACT {
+                        CommandStatus::enabled()
+                    } else {
+                        CommandStatus::Unsupported
+                    }
+                },
+                move |_, _| {
+                    pbc_container.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            );
+        let mut b_mount = 0;
+        panel_b.with_host(&mut |ch| {
+            let pbc_inner = Arc::clone(&pbc);
+            b_mount = ch
+                .register_command_responder(
+                    PANEL_B_BTN,
+                    |_, _, cmd| {
+                        if cmd == CMD_ACT {
+                            CommandStatus::enabled()
+                        } else {
+                            CommandStatus::Unsupported
+                        }
+                    },
+                    move |_, _, _| {
+                        pbc_inner.fetch_add(1, Ordering::SeqCst);
+                        Ok(())
+                    },
+                )
+                .unwrap();
+        });
+
+        let pres =
+            PresentationOptions::new("panel-a").others(OthersOptions::new(vec!["panel-b".into()]));
+        let mut h = AppWindow::from_containers(vec![panel_a.into(), panel_b.into()], pres)
+            .unwrap()
+            .into_host(false);
+        h.mount_initial_containers();
+        h.layout.focused = 0;
+
+        let win_id = h.window_id();
+        let inst_a = h.panel_instance("panel-a").unwrap();
+        let inst_b = h.panel_instance("panel-b").unwrap();
+
+        let tgt_b_comp = ExplicitCommandTarget::Component {
+            window_id: win_id,
+            container_id: "panel-b".into(),
+            panel_instance: inst_b,
+            component: PANEL_B_BTN,
+            mount: b_mount,
+        };
+        let tgt_b_cont = ExplicitCommandTarget::Container {
+            window_id: win_id,
+            container_id: "panel-b".into(),
+            panel_instance: inst_b,
+        };
+        let tgt_a_cont = ExplicitCommandTarget::Container {
+            window_id: win_id,
+            container_id: "panel-a".into(),
+            panel_instance: inst_a,
+        };
+        let tgt_a_bg = ExplicitCommandTarget::Component {
+            window_id: win_id,
+            container_id: "panel-a".into(),
+            panel_instance: inst_a,
+            component: BG_BTN,
+            mount: bg_mount,
+        };
+        let tgt_win = ExplicitCommandTarget::Window { window_id: win_id };
+        let tgt_dlg = ExplicitCommandTarget::Component {
+            window_id: win_id,
+            container_id: "panel-a".into(),
+            panel_instance: inst_a,
+            component: DIALOG_BTN,
+            mount: dlg_mount,
+        };
+
+        // While modal is open in panel-a, all background/window/container targets are blocked.
+        for tgt in [&tgt_b_comp, &tgt_b_cont, &tgt_a_cont, &tgt_a_bg, &tgt_win] {
+            let res = h.resolve_command(CMD_ACT, CommandSource::Menu, Some(tgt));
+            assert!(
+                res.status.is_disabled(),
+                "expected blocked for {tgt:?}, got {res:?}"
+            );
+            assert_eq!(
+                res.status.disabled_reason(),
+                Some("Modal or overlay active")
+            );
+            assert!(matches!(
+                h.dispatch_command(CMD_ACT, CommandSource::Menu, Some(tgt))
+                    .unwrap(),
+                CommandDispatchOutcome::Blocked(_)
+            ));
+        }
+        assert_eq!(bg_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(b_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(a_container_calls.load(Ordering::SeqCst), 0);
+
+        // Unhandled command inside modal must NOT leak to background container.
+        let leaked = h.resolve_command(crate::SAVE_DOCUMENT_COMMAND, CommandSource::Menu, None);
+        assert!(leaked.status.is_disabled());
+        assert_eq!(
+            leaked.status.disabled_reason(),
+            Some("Modal or overlay active")
+        );
+
+        // Explicit target inside active modal scope succeeds once.
+        assert!(matches!(
+            h.dispatch_command(CMD_ACT, CommandSource::Accessibility, Some(&tgt_dlg))
+                .unwrap(),
+            CommandDispatchOutcome::Executed(_)
+        ));
+        assert_eq!(dlg_calls.load(Ordering::SeqCst), 1);
+
+        // Close modal: unfocused window blocks explicit and unqualified commands.
+        h.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |ch| {
+                assert!(ch.close_dialog());
+            });
+        h.set_window_active_for_test(false);
+        for tgt in [&tgt_b_comp, &tgt_b_cont, &tgt_win] {
+            let res = h.resolve_command(CMD_ACT, CommandSource::Menu, Some(tgt));
+            assert!(res.status.is_disabled());
+            assert_eq!(res.status.disabled_reason(), Some("Window inactive"));
+        }
+        let unfocused_save =
+            h.resolve_command(crate::SAVE_DOCUMENT_COMMAND, CommandSource::Shortcut, None);
+        assert!(unfocused_save.status.is_disabled());
+        assert_eq!(
+            unfocused_save.status.disabled_reason(),
+            Some("Window inactive")
+        );
+        assert_eq!(b_calls.load(Ordering::SeqCst), 0);
+
+        // Refocusing restores execution; stale panel_instance fails cleanly.
+        h.set_window_active_for_test(true);
+        assert!(matches!(
+            h.dispatch_command(CMD_ACT, CommandSource::Menu, Some(&tgt_b_comp))
+                .unwrap(),
+            CommandDispatchOutcome::Executed(_)
+        ));
+        assert_eq!(b_calls.load(Ordering::SeqCst), 1);
+        let stale_inst = ExplicitCommandTarget::Container {
+            window_id: win_id,
+            container_id: "panel-b".into(),
+            panel_instance: inst_b + 999,
+        };
+        let stale_res = h.resolve_command(CMD_ACT, CommandSource::Menu, Some(&stale_inst));
+        assert!(stale_res.status.is_disabled());
+        assert_eq!(
+            stale_res.status.disabled_reason(),
+            Some("Target container unavailable")
+        );
+    }
+
+    #[test]
+    fn remote_process_panel_command_query_dispatch_and_failed_isolation() {
+        use crate::{
+            AppWindow, ApplicationCommandResponder, CommandDispatchOutcome, CommandSource,
+            CommandStatus, ExplicitCommandTarget, LocalContainer, OthersOptions,
+            PresentationOptions,
+        };
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tekes_ui_controls::composition::{Content, TextContent};
+
+        const CMD_REMOTE_OK: u64 = 0x7201;
+        const CMD_REMOTE_OFF: u64 = 0x7202;
+        const CMD_REMOTE_GEO: u64 = 0x7203;
+        const CMD_APP: u64 = 0x7204;
+
+        let app_calls = Arc::new(AtomicUsize::new(0));
+        let ac = Arc::clone(&app_calls);
+        let main = LocalContainer::new(
+            "main",
+            Content::new(ComponentId(1), TextContent::new("main")),
+        )
+        .unwrap();
+        let tab = LocalContainer::new(
+            "remote-tab",
+            Content::new(ComponentId(2), TextContent::new("placeholder")),
+        )
+        .unwrap();
+        let pres =
+            PresentationOptions::new("main").others(OthersOptions::new(vec!["remote-tab".into()]));
+        let mut h = AppWindow::from_containers(vec![main.into(), tab.into()], pres)
+            .unwrap()
+            .on_application_command(ApplicationCommandResponder::new(
+                |cmd| {
+                    if cmd == CMD_APP {
+                        CommandStatus::enabled()
+                    } else {
+                        CommandStatus::Unsupported
+                    }
+                },
+                move |_| {
+                    ac.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                },
+            ))
+            .into_host(false);
+        h.mount_initial_containers();
+
+        // Replace panel 1 with a V1 remote Panel backed by an inert ViewConnection.
+        let mut remote = Panel::new(1, "remote-tab".into());
+        remote.logically_visible = true;
+        remote.viewport = 2;
+        remote.frame_viewport = 1;
+        remote.toolbar = vec![
+            ToolbarItem {
+                id: CMD_REMOTE_OK,
+                title: "Sync".into(),
+                enabled: true,
+                geometry_dependent: false,
+            },
+            ToolbarItem {
+                id: CMD_REMOTE_OFF,
+                title: "Disabled".into(),
+                enabled: false,
+                geometry_dependent: false,
+            },
+            ToolbarItem {
+                id: CMD_REMOTE_GEO,
+                title: "Measure".into(),
+                enabled: true,
+                geometry_dependent: true,
+            },
+        ];
+        let remote_inst = remote.instance;
+        h.panel_mgr.panels[1] = remote;
+        h.layout.focused = 1;
+
+        let win_id = h.window_id();
+        // Enabled remote toolbar command resolves Enabled and enqueues exactly one Request.
+        let ok_res = h.resolve_command(CMD_REMOTE_OK, CommandSource::Menu, None);
+        assert!(ok_res.status.is_enabled());
+        assert_eq!(ok_res.status.title(), Some("Sync"));
+        assert!(matches!(
+            h.dispatch_command(CMD_REMOTE_OK, CommandSource::Menu, None)
+                .unwrap(),
+            CommandDispatchOutcome::Executed(_)
+        ));
+        let queued = h.panel_mgr.panels[1]
+            .connection
+            .as_ref()
+            .unwrap()
+            .queued_requests();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].kind, InputKind::Command);
+        assert_eq!(queued[0].command, Some(CMD_REMOTE_OK));
+
+        // Disabled and stale-viewport remote commands return Disabled and enqueue 0 requests.
+        assert!(
+            h.resolve_command(CMD_REMOTE_OFF, CommandSource::Menu, None)
+                .status
+                .is_disabled()
+        );
+        let geo_res = h.resolve_command(CMD_REMOTE_GEO, CommandSource::Menu, None);
+        assert!(geo_res.status.is_disabled());
+        assert_eq!(geo_res.status.disabled_reason(), Some("Viewport stale"));
+        assert_eq!(
+            h.panel_mgr.panels[1]
+                .connection
+                .as_ref()
+                .unwrap()
+                .queued_requests()
+                .len(),
+            1
+        );
+
+        // Stale panel_instance explicit target fails cleanly with 0 extra requests.
+        let stale_target = ExplicitCommandTarget::Container {
+            window_id: win_id,
+            container_id: "remote-tab".into(),
+            panel_instance: remote_inst + 123,
+        };
+        assert_eq!(
+            h.resolve_command(CMD_REMOTE_OK, CommandSource::Menu, Some(&stale_target))
+                .status
+                .disabled_reason(),
+            Some("Target container unavailable")
+        );
+        assert_eq!(
+            h.panel_mgr.panels[1]
+                .connection
+                .as_ref()
+                .unwrap()
+                .queued_requests()
+                .len(),
+            1
+        );
+
+        // Failed remote panel disables its own command WITHOUT affecting Close Tab or App commands.
+        h.panel_mgr.panels[1].failed = Some("worker crashed".into());
+        let failed_ok = h.resolve_command(CMD_REMOTE_OK, CommandSource::Menu, None);
+        assert!(failed_ok.status.is_disabled());
+        assert_eq!(
+            failed_ok.status.disabled_reason(),
+            Some("Remote container unavailable")
+        );
+        assert_eq!(h.close_menu_title(), Some("Close Tab"));
+        assert!(h.close_menu_enabled());
+        assert!(matches!(
+            h.dispatch_command(CMD_APP, CommandSource::Menu, None)
+                .unwrap(),
+            CommandDispatchOutcome::Executed(_)
+        ));
+        assert_eq!(app_calls.load(Ordering::SeqCst), 1);
+
+        // Closed connection clears its queue and disables the remote command cleanly.
+        h.panel_mgr.panels[1].failed = None;
+        h.panel_mgr.panels[1].connection.as_ref().unwrap().close();
+        let closed_ok = h.resolve_command(CMD_REMOTE_OK, CommandSource::Menu, None);
+        assert!(closed_ok.status.is_disabled());
+        assert_eq!(
+            closed_ok.status.disabled_reason(),
+            Some("Remote container unavailable")
+        );
+        assert!(matches!(
+            h.dispatch_command(CMD_REMOTE_OK, CommandSource::Menu, None)
+                .unwrap(),
+            CommandDispatchOutcome::Blocked(_)
+        ));
+        assert_eq!(
+            h.panel_mgr.panels[1]
+                .connection
+                .as_ref()
+                .unwrap()
+                .queued_requests()
+                .len(),
+            0
+        );
     }
 }

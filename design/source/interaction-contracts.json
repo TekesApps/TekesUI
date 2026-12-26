@@ -103,7 +103,7 @@
       "boundary_role": "required-input",
       "error_boundary_role": "error",
       "fill": "input-surface",
-      "focus": "In normal light/dark themes, F1 focus paints a 1pt translucent neutral stroke (c-focus-stroke-width + border-focused, or status-failed on error) plus a 2.5pt soft outer cushion halo (c-focus-halo-width + focus-ring-halo, omitted on error). In increased-contrast themes (light-ic/dark-ic), focus retains a single-edge 2pt opaque border-focused ring (status-failed on error) with no halo. When Palette::focus_ring_visible() is false, focus rings and halos are omitted cleanly while resting borders remain.",
+      "focus": "In normal light/dark themes, F1 focus paints a 0.5pt translucent neutral stroke (c-focus-stroke-width + border-focused, or status-failed on error) with no outer halo (c-focus-halo-width=0). In increased-contrast themes (light-ic/dark-ic), focus retains a single-edge 2pt opaque border-focused ring (status-failed on error) with no halo. When Palette::focus_ring_visible() is false, focus rings are omitted cleanly while resting borders remain.",
       "hover_pressed_overrides": false,
       "motion": "none; no Button wash, tint, border substitution, scaling or press animation",
       "radius": "radius-input",
@@ -197,6 +197,21 @@
     "intrinsic_measurement": "Round intrinsic advances upward at the existing label service 1/64pt fit precision, bounded by the supplied slot; never let float conversion invent last-grapheme overflow."
   },
   "button": {
+    "inline_control_tier": {
+      "peers": [
+        "Button",
+        "MenuContent trigger",
+        "TabStripContent / TabsContent header",
+        "SegmentedControlContent / SegmentedControlView",
+        "SwitchContent with inline size"
+      ],
+      "regular": "size-button-sm (28pt) scaled by resolved ui-body typography; aligns with toolbar box_size, disclosure headers, and regular menu rows",
+      "compact": "size-action-button / size-compact-row (24pt) scaled by resolved ui-body typography; aligns with compact menu and collection rows",
+      "segmented_inset": "space-segmented-inset (2pt) lives inside the outer control height (never added outside); inner thumb height is outer_height - 2 * inset_y with label centered on outer centerline",
+      "alignment": "Same-tier peer controls share equal outer height, horizontal centerline, and single-line text/icon vertical centering across locales and font scales",
+      "toolbar": "Toolbar buttons, toolbar MenuContent triggers, and toolbar TabStripContent tabs share toolbar::metrics().box_size (28pt * ratio) and centerline (row * 0.5); toolbar tabs clamp height only when row - 2 * focus_band < box_size so keyboard focus rings remain unclipped",
+      "preserved_specializations": "Direct ButtonSize::Body callers (LinkView, BreadcrumbView, Field Clear, Stepper), ButtonFramePolicy::Exact, navigation rows/trailing slots, 32pt form inputs/Switch/Select, DialogView buttons, and List/Tree/DataTable rows keep their declared contracts"
+    },
     "compact_action": {
       "frame_policy": "Minimum by default. Explicit ButtonFramePolicy::Exact uses the caller-arranged original action frame for decoration,chrome,hit and AX; no implicit minimum or insets. Standard Button measurement/minimum stays unchanged.",
       "decoration": "CompoundButton keeps one explicit accessible action name. Decorative descendants do not export independent interactive/AX controls. Existing validation rejects interactive descendants.",

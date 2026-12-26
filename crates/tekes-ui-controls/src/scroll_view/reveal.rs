@@ -49,10 +49,22 @@ pub struct ScrollRevealResult {
     pub clamped: bool,
     pub animated: bool,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReadingPageMotion {
+    /// Respects system Reduce Motion by settling immediately when enabled.
+    #[default]
+    Standard,
+    /// Uses a shorter (~180ms), zero-overshoot ease-out transition even when
+    /// system Reduce Motion is enabled, for opt-in reading page transitions.
+    SimplifiedWhenReduced,
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct RevealTransition {
     to: Point,
     elapsed: Duration,
+    primed: bool,
+    allow_when_reduced: bool,
     x: ProgressTransition,
     y: ProgressTransition,
 }
@@ -88,9 +100,53 @@ impl RevealTransition {
         Self {
             to,
             elapsed: Duration::ZERO,
+            primed: true,
+            allow_when_reduced: false,
             x: start_axis(from.x, to.x, velocity.x),
             y: start_axis(from.y, to.y, velocity.y),
         }
+    }
+    /// Short, monotonic, zero-overshoot ease-out transition using the existing
+    /// Design System curve (`disclosure_reveal` / `standard`) and duration token
+    /// (`listExpansion` = 0.3s, or simplified ~0.18s when reduced). Caps the
+    /// very first tick so a long idle gap before starting never snaps straight
+    /// to the endpoint.
+    pub(super) fn new_ease_out(
+        from: Point,
+        to: Point,
+        duration: Duration,
+        curve: [f32; 4],
+        allow_when_reduced: bool,
+    ) -> Self {
+        let motion = Motion::new(MotionSpec::Tween {
+            duration,
+            curve: tekes_ui_motion::TimingCurve::cubic_bezier(
+                f64::from(curve[0]),
+                f64::from(curve[1]),
+                f64::from(curve[2]),
+                f64::from(curve[3]),
+            )
+            .expect("validated Design System ease-out curve"),
+        });
+        let start_axis = |start: f32, target: f32| {
+            let mut axis = ProgressTransition::new(f64::from(start));
+            if start != target {
+                axis.retarget(f64::from(target), motion, Duration::ZERO, false)
+                    .expect("new monotonic ease-out transition");
+            }
+            axis
+        };
+        Self {
+            to,
+            elapsed: Duration::ZERO,
+            primed: false,
+            allow_when_reduced,
+            x: start_axis(from.x, to.x),
+            y: start_axis(from.y, to.y),
+        }
+    }
+    pub(super) fn allow_when_reduced(&self) -> bool {
+        self.allow_when_reduced
     }
     pub(super) fn target(&self) -> Point {
         self.to
@@ -99,7 +155,13 @@ impl RevealTransition {
         Point::new(self.x.velocity() as f32, self.y.velocity() as f32)
     }
     pub(super) fn sample(&mut self, dt: f32) -> (Point, bool) {
-        let elapsed = Duration::try_from_secs_f64(f64::from(dt))
+        let step = if !self.primed {
+            self.primed = true;
+            dt.min(1.0 / 60.0)
+        } else {
+            dt
+        };
+        let elapsed = Duration::try_from_secs_f64(f64::from(step))
             .ok()
             .and_then(|delta| self.elapsed.checked_add(delta));
         let Some(elapsed) = elapsed else {
@@ -170,6 +232,63 @@ impl ScrollView {
             self.offset = prepared.target;
         }
         prepared.result
+    }
+    /// Smoothly animate vertical scroll offset for opt-in paged reading using
+    /// the existing Design System ease-out curve and duration token. Returns
+    /// `true` only when a new in-flight animation was started (same-target calls
+    /// never restart; sub-0.5pt deltas settle immediately). Under
+    /// `ReadingPageMotion::Standard`, reduced motion settles immediately; under
+    /// `ReadingPageMotion::SimplifiedWhenReduced`, reduced motion uses a
+    /// shorter (~180ms) zero-overshoot ease-out transition.
+    pub(crate) fn animate_page_y(&mut self, target_y: f32, policy: ReadingPageMotion) -> bool {
+        if !target_y.is_finite() {
+            return false;
+        }
+        let clamped = target_y.clamp(0.0, self.limit().y);
+        if self.reduced_motion && policy == ReadingPageMotion::Standard {
+            self.page_animation = None;
+            let _ = self.scroll_by(0.0, clamped - self.offset.y);
+            return false;
+        }
+        if (clamped - self.offset.y).abs() <= 0.5 {
+            self.page_animation = None;
+            let _ = self.scroll_by(0.0, clamped - self.offset.y);
+            return false;
+        }
+        if let Some(anim) = &self.page_animation
+            && (anim.target().y - clamped).abs() <= 0.5
+        {
+            return false;
+        }
+        let base_secs = proposal::duration("listExpansion")
+            .unwrap_or(0.3)
+            .max(0.001);
+        let reduced_secs = (base_secs * 0.6).max(proposal::duration("stateChange").unwrap_or(0.15));
+        let secs = if self.reduced_motion {
+            reduced_secs
+        } else {
+            base_secs
+        };
+        let curve = proposal::control_easing("disclosure_reveal").unwrap_or([0.16, 1.0, 0.3, 1.0]);
+        self.page_animation = Some(RevealTransition::new_ease_out(
+            self.offset,
+            Point::new(self.offset.x, clamped),
+            Duration::from_secs_f64(f64::from(secs)),
+            curve,
+            policy == ReadingPageMotion::SimplifiedWhenReduced,
+        ));
+        true
+    }
+    pub(crate) fn is_page_animating(&self) -> bool {
+        self.page_animation.is_some()
+    }
+    pub(crate) fn is_page_animating_to_y(&self, target_y: f32) -> bool {
+        self.page_animation
+            .as_ref()
+            .is_some_and(|anim| (anim.target().y - target_y).abs() <= 0.5)
+    }
+    pub(crate) fn cancel_page_animation(&mut self) {
+        self.page_animation = None;
     }
     pub(crate) fn reveal_target(
         &self,

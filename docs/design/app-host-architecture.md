@@ -59,6 +59,8 @@ When a `ProcessContainer` enables `View` capabilities:
 - Focus traversal, pointer capture, and IME preedit arbitration follow explicit scope boundaries across visible toolbars, optional navigation lists, and active container content.
 - `tekes-ui-macos-bridge::content_accessibility` projects mounted container semantics (`ContentSemantics`), text layouts (`content_text_layouts`), and accessible actions (`content_action`) to AppKit `NSAccessibility` elements when geometry is current (`!requires_curve_geometry()`).
 
+- The [command responder chain](command-responder-chain.md) defines logical targeting, validation, dispatch and scope boundaries after native input handling. A disabled owner blocks fallback.
+
 ## 5. Verification Entrypoints
 
 - Protocol & runtime tests: `cargo test -p tekes-ui-app-protocol -p tekes-ui-module-runtime -p tekes-ui-app-host`

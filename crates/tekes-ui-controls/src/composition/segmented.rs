@@ -81,12 +81,7 @@ impl SegmentedControlContent {
                     return None;
                 };
                 if self.available() {
-                    let target = self
-                        .view
-                        .layout()
-                        .items
-                        .iter()
-                        .position(|l| l.hit_test(*point));
+                    let target = self.view.hit_index(*point);
                     if let Some(index) =
                         target.filter(|&i| self.geometry_available(i) && self.tokens[i].is_some())
                     {
@@ -249,8 +244,15 @@ impl SegmentedControlContent {
             self.revoke();
         }
     }
+    pub fn with_compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
     pub fn set_compact(&mut self, compact: bool) {
         self.compact = compact;
+    }
+    pub fn compact(&self) -> bool {
+        self.compact
     }
     /// Current semantic exposure for a fixed logical slot. Host adapters use
     /// this read-only query instead of treating a business/navigation index as
@@ -445,7 +447,7 @@ impl Component for SegmentedControlContent {
             .enumerate()
             .filter_map(|(i, t)| {
                 let token = (*t)?;
-                let frame = self.view.layout().items.get(i)?.visible?;
+                let frame = self.view.hit_rect(i)?;
                 let mut s = ContentSemantics::new(ContentRole::Segment, &self.labels[i]);
                 s.selected = self.model.selected == i;
                 Some(SemanticPart {
@@ -551,7 +553,12 @@ impl Component for SegmentedControlContent {
             .items
             .iter()
             .enumerate()
-            .filter_map(|(i, l)| self.model.is_enabled(i).then_some(l.visible).flatten())
+            .filter_map(|(i, _)| {
+                self.model
+                    .is_enabled(i)
+                    .then(|| self.view.hit_rect(i))
+                    .flatten()
+            })
             .collect()
     }
     fn action_payload(&self, _: ContentActionKind) -> Option<ContentActionPayload> {

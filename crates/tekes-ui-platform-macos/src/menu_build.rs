@@ -313,11 +313,39 @@ fn replace_application_items(
     }
 }
 
+/// Replace only engine contributions inside the standard File menu.
+/// Standard New Window, its separator, and Close Window retain their identities.
+fn replace_file_items(
+    mtm: MainThreadMarker,
+    menu: &NSMenu,
+    file_items: &[MenuItem],
+    target: &AnyObject,
+) {
+    let old: Vec<_> = menu
+        .itemArray()
+        .iter()
+        .filter(|item| item.action() == Some(command_action()) || item.tag() == ENGINE_MENU_TAG)
+        .collect();
+    for item in old {
+        menu.removeItem(&item);
+    }
+    if file_items.is_empty() {
+        return;
+    }
+    let separator = NSMenuItem::separatorItem(mtm);
+    separator.setTag(ENGINE_MENU_TAG);
+    menu.addItem(&separator);
+    for item in file_items {
+        menu.addItem(&build_menu_item(mtm, item, target, true));
+    }
+}
+
 /// 构建整条菜单栏并安装到 NSApplication。
 pub(crate) fn install(
     mtm: MainThreadMarker,
     app_name: &str,
     bar: &MenuBar,
+    file_items: &[MenuItem],
     target: &AnyObject,
     about: Option<&MenuCommand>,
 ) {
@@ -329,6 +357,7 @@ pub(crate) fn install(
     main.addItem(&top_level(mtm, &application));
 
     let file = file_menu(mtm, target);
+    replace_file_items(mtm, &file, file_items, target);
     let file_item = top_level(mtm, &file);
     file_item.setTitle(&NSString::from_str("File"));
     main.addItem(&file_item);
@@ -363,8 +392,15 @@ fn about_command(application: &NSMenu) -> Option<Retained<NSMenuItem>> {
         .filter(|item| item.action() == Some(command_action()))
 }
 
-pub(crate) fn validate_about_id(bar: &MenuBar, id: CommandId) -> Result<(), &'static str> {
-    if bar.commands().any(|command| command.command == id) {
+pub(crate) fn validate_about_id_with_file_items(
+    bar: &MenuBar,
+    file_items: &[MenuItem],
+    id: CommandId,
+) -> Result<(), &'static str> {
+    if bar
+        .commands_with_file_items(file_items)
+        .any(|command| command.command == id)
+    {
         return Err("menu bar reuses the application About command ID");
     }
     Ok(())
@@ -375,6 +411,7 @@ pub(crate) fn validate_about_id(bar: &MenuBar, id: CommandId) -> Result<(), &'st
 pub(crate) fn replace_engine_menus(
     mtm: MainThreadMarker,
     bar: &MenuBar,
+    file_items: &[MenuItem],
     target: &AnyObject,
 ) -> Result<(), &'static str> {
     let app = NSApplication::sharedApplication(mtm);
@@ -384,7 +421,7 @@ pub(crate) fn replace_engine_menus(
         .and_then(|item| item.submenu())
         .ok_or("standard application submenu is unavailable")?;
     if let Some(about) = about_command(&application) {
-        validate_about_id(bar, CommandId(about.tag() as u32))?;
+        validate_about_id_with_file_items(bar, file_items, CommandId(about.tag() as u32))?;
     }
     let old: Vec<_> = main
         .itemArray()
@@ -395,6 +432,11 @@ pub(crate) fn replace_engine_menus(
         main.removeItem(&item);
     }
     replace_application_items(mtm, &application, bar, target);
+    let file = main
+        .itemAtIndex(1)
+        .and_then(|item| item.submenu())
+        .ok_or("standard file submenu is unavailable")?;
+    replace_file_items(mtm, &file, file_items, target);
     for (index, menu) in bar
         .menus
         .iter()
@@ -546,7 +588,7 @@ fn update_item_titles(scope: &NSMenu, items: &[MenuItem]) {
 }
 
 /// Update engine-owned copy without reinstalling menus or changing targets/keys.
-pub(crate) fn update_titles(mtm: MainThreadMarker, bar: &MenuBar) {
+pub(crate) fn update_titles(mtm: MainThreadMarker, bar: &MenuBar, file_items: &[MenuItem]) {
     let Some(main) = NSApplication::sharedApplication(mtm).mainMenu() else {
         return;
     };
@@ -569,5 +611,10 @@ pub(crate) fn update_titles(mtm: MainThreadMarker, bar: &MenuBar) {
         } else {
             update_item_titles(&main, &menu.items);
         }
+    }
+    if !file_items.is_empty()
+        && let Some(file_submenu) = main.itemAtIndex(1).and_then(|item| item.submenu())
+    {
+        update_item_titles(&file_submenu, file_items);
     }
 }

@@ -18,7 +18,7 @@ pub use reading::{
     ReadingUpdate, ReadingUpdateError, TextRangeMapping,
 };
 pub use scroll_view::{
-    ScrollPolicy, ScrollRevealError, ScrollRevealOptions, ScrollRevealPlacement,
+    ReadingPageMotion, ScrollPolicy, ScrollRevealError, ScrollRevealOptions, ScrollRevealPlacement,
     ScrollRevealResult, ScrollSnapAxis, ScrollSnapPolicy, ScrollView as ScrollArea,
 };
 mod selection;

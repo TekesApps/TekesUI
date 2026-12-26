@@ -291,6 +291,15 @@
       "reason": "Versioned read-only history update data for existing ReadingController/TextSurface; no standalone component or route."
     },
     {
+      "api": "tekes_ui_controls::ReadingPageMotion",
+      "category": "component-support",
+      "components": [
+        "tui.text",
+        "tui.scroll-area"
+      ],
+      "reason": "Viewport geometry and page motion support the existing reading surface and scrolling host."
+    },
+    {
       "api": "tekes_ui_controls::ReadingSelectionUpdate",
       "category": "component-support",
       "components": [
@@ -682,6 +691,22 @@
       "reason": "Shared read-only document geometry; not an independently rendered document control."
     },
     {
+      "api": "tekes_ui_controls::collections_view::ListRowAction",
+      "category": "component-support",
+      "components": [
+        "tui.list"
+      ],
+      "reason": "List actions and navigation geometry belong to the existing list row and its trailing controls."
+    },
+    {
+      "api": "tekes_ui_controls::collections_view::ListTrailingAction",
+      "category": "component-support",
+      "components": [
+        "tui.list"
+      ],
+      "reason": "List actions and navigation geometry belong to the existing list row and its trailing controls."
+    },
+    {
       "api": "tekes_ui_controls::collections_view::ListView",
       "category": "component",
       "components": [
@@ -837,6 +862,12 @@
         "tui.command-palette"
       ],
       "reason": "Original navigation Content input or adapter, also reachable through its explicit root reexport; belongs to the existing registered family and route."
+    },
+    {
+      "api": "tekes_ui_controls::composition::CommandStatus",
+      "category": "composition",
+      "components": [],
+      "reason": "Command availability is queried on the focused content path without executing the command."
     },
     {
       "api": "tekes_ui_controls::composition::Component",
@@ -1464,12 +1495,44 @@
       "reason": "Public keyed model, dataset/key, display/update, intent, reading, budget, reconcile or error support for the existing tui.list collection contract; not an independent component or route."
     },
     {
+      "api": "tekes_ui_controls::composition::ListRowAction",
+      "category": "component-support",
+      "components": [
+        "tui.list"
+      ],
+      "reason": "List actions and navigation geometry belong to the existing list row and its trailing controls."
+    },
+    {
+      "api": "tekes_ui_controls::composition::ListRowActionIntent",
+      "category": "component-support",
+      "components": [
+        "tui.list"
+      ],
+      "reason": "List actions and navigation geometry belong to the existing list row and its trailing controls."
+    },
+    {
       "api": "tekes_ui_controls::composition::ListRowDisplay",
       "category": "component-support",
       "components": [
         "tui.list"
       ],
       "reason": "Public keyed model, dataset/key, display/update, intent, reading, budget, reconcile or error support for the existing tui.list collection contract; not an independent component or route."
+    },
+    {
+      "api": "tekes_ui_controls::composition::ListRowLevel",
+      "category": "component-support",
+      "components": [
+        "tui.list"
+      ],
+      "reason": "List actions and navigation geometry belong to the existing list row and its trailing controls."
+    },
+    {
+      "api": "tekes_ui_controls::composition::ListTrailingAction",
+      "category": "component-support",
+      "components": [
+        "tui.list"
+      ],
+      "reason": "List actions and navigation geometry belong to the existing list row and its trailing controls."
     },
     {
       "api": "tekes_ui_controls::composition::MarkdownBlockStyle",
@@ -1576,6 +1639,15 @@
       "reason": "Optional UI-thread typography and spacing preferences for read-only RichContent Markdown documents."
     },
     {
+      "api": "tekes_ui_controls::composition::MarqueePhase",
+      "category": "component-support",
+      "components": [
+        "tui.list",
+        "tui.text"
+      ],
+      "reason": "Single-line overflow motion and its observable phases support existing text and list surfaces."
+    },
+    {
       "api": "tekes_ui_controls::composition::MaxWidthContent",
       "category": "composition",
       "components": [],
@@ -1667,6 +1739,22 @@
       "reason": "Modal viewport composition host coordinating invoker content and overlay dialog lifecycle/layout inside a shared container."
     },
     {
+      "api": "tekes_ui_controls::composition::NavigationListRow",
+      "category": "component-support",
+      "components": [
+        "tui.list"
+      ],
+      "reason": "List actions and navigation geometry belong to the existing list row and its trailing controls."
+    },
+    {
+      "api": "tekes_ui_controls::composition::NavigationMetrics",
+      "category": "component-support",
+      "components": [
+        "tui.list"
+      ],
+      "reason": "List actions and navigation geometry belong to the existing list row and its trailing controls."
+    },
+    {
       "api": "tekes_ui_controls::composition::NumberCommitReason",
       "category": "component-support",
       "components": [
@@ -1729,6 +1817,15 @@
         "tui.number-field"
       ],
       "reason": "Numeric format, parsing, editing and committed-value contract for the existing NumberField family; no independent control lifecycle."
+    },
+    {
+      "api": "tekes_ui_controls::composition::OverflowMarqueeSpec",
+      "category": "component-support",
+      "components": [
+        "tui.list",
+        "tui.text"
+      ],
+      "reason": "Single-line overflow motion and its observable phases support existing text and list surfaces."
     },
     {
       "api": "tekes_ui_controls::composition::OverlayAnchor",
@@ -1843,6 +1940,15 @@
         "tui.radio-group"
       ],
       "reason": "Typed intent, selection or rejection value for the existing component adapter; no additional component identity or state machine."
+    },
+    {
+      "api": "tekes_ui_controls::composition::ReadingViewportMetrics",
+      "category": "component-support",
+      "components": [
+        "tui.text",
+        "tui.scroll-area"
+      ],
+      "reason": "Viewport geometry and page motion support the existing reading surface and scrolling host."
     },
     {
       "api": "tekes_ui_controls::composition::Rejected",
@@ -2008,6 +2114,14 @@
       "reason": "SearchField adapter over the original TextFieldContent/TextSurface and inline clear Button; one editor owner, no filtering/results engine. Original contracts #88/#101; current-main recovery tracked in #199."
     },
     {
+      "api": "tekes_ui_controls::composition::SearchNavigationKey",
+      "category": "component-support",
+      "components": [
+        "tui.search-field"
+      ],
+      "reason": "Keyboard navigation is a SearchField interaction, with no separate results engine."
+    },
+    {
       "api": "tekes_ui_controls::composition::SegmentIntent",
       "category": "component-support",
       "components": [
@@ -2095,6 +2209,15 @@
         "tui.separator"
       ],
       "reason": "Registered ordinary public Content presentation of the existing Separator; same component identity and route, original SeparatorView painter, decorative without input/focus/AX ownership."
+    },
+    {
+      "api": "tekes_ui_controls::composition::SingleLineMarqueeSnapshot",
+      "category": "component-support",
+      "components": [
+        "tui.list",
+        "tui.text"
+      ],
+      "reason": "Single-line overflow motion and its observable phases support existing text and list surfaces."
     },
     {
       "api": "tekes_ui_controls::composition::SkeletonContent",

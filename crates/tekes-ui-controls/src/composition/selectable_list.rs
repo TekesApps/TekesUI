@@ -1,12 +1,20 @@
 //! Finite passive rows over the original KeyedList and ListView.
 use super::*;
 use crate::collections_view::{CollectionEvent, ListView};
+pub use crate::collections_view::{ListRowAction, ListTrailingAction};
 use crate::extended::{
     KeyedList, KeyedListSnapshot, ListBudget, ListDatasetKey as D, ListItemKey as K, ListStage,
     ListUpdateError,
 };
 use crate::{ReadingDocumentVersion, ReadingUpdateError};
 use std::{collections::BTreeMap, sync::Arc};
+
+/// High-bit tag for per-row trailing action semantic parts (`…` context menu button).
+/// Disjoint from `MenuContent`'s `1 << (BITS - 1)` identity namespace and sequential exposures.
+pub(super) const TRAILING_ACTION_PART_BIT: usize = 1usize << (usize::BITS - 2);
+/// High-bit tag for per-row direct auxiliary action semantic parts (e.g. `[pin]`).
+/// Disjoint from both `TRAILING_ACTION_PART_BIT` and `MenuContent`'s namespace.
+pub(super) const AUXILIARY_ACTION_PART_BIT: usize = 1usize << (usize::BITS - 3);
 
 #[derive(Debug)]
 #[allow(clippy::large_enum_variant)]
@@ -59,6 +67,31 @@ impl PartialEq for ListIntent {
     }
 }
 impl Eq for ListIntent {}
+/// Owned intent emitted when a row's direct auxiliary action button is triggered.
+#[derive(Clone, Debug)]
+pub struct ListRowActionIntent {
+    origin: Arc<()>,
+    pub dataset: D,
+    pub key: K,
+    pub action_id: String,
+    pub incarnation: u64,
+    pub exposure: usize,
+    pub activity_epoch: u64,
+    pub model_revision: u64,
+}
+impl PartialEq for ListRowActionIntent {
+    fn eq(&self, b: &Self) -> bool {
+        Arc::ptr_eq(&self.origin, &b.origin)
+            && self.dataset == b.dataset
+            && self.key == b.key
+            && self.action_id == b.action_id
+            && self.incarnation == b.incarnation
+            && self.exposure == b.exposure
+            && self.activity_epoch == b.activity_epoch
+            && self.model_revision == b.model_revision
+    }
+}
+impl Eq for ListRowActionIntent {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ListContentError {
     Model(ListUpdateError),
@@ -117,6 +150,7 @@ pub(super) struct ListRowSlot {
     children: Vec<Content>,
     ink: Option<(Rgba, Rgba)>,
     arranged: bool,
+    content_hovered: bool,
 }
 impl Component for ListRowSlot {
     fn host_reveal_passthrough(&self) -> bool {
@@ -138,12 +172,18 @@ impl Component for ListRowSlot {
         MeasuredChild::new(Size::default())
     }
     fn child_theme(&self, t: ContentTheme) -> ContentTheme {
-        self.ink
+        let base = self
+            .ink
             .map_or(t, |(foreground, icon_foreground)| ContentTheme {
                 foreground: Some(foreground),
                 icon_foreground: Some(icon_foreground),
                 ..t
-            })
+            });
+        ContentTheme {
+            in_list_row: true,
+            list_row_content_hovered: self.content_hovered,
+            ..base
+        }
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -229,8 +269,12 @@ pub struct KeyedSelectableListContent {
     validation_cache: ListValidationCache,
     custom_slots: Vec<usize>,
     last_intent: Option<ListIntent>,
+    row_auxiliary_actions: BTreeMap<K, ListRowAction>,
+    last_row_action: Option<ListRowActionIntent>,
     navigation_reveal: Option<Result<HostRevealOutcome, HostRevealError>>,
     slot_metrics_cache: Option<(ListMetricsKey, f32, bool, Vec<Option<Size>>)>,
+    last_hovered_content_row: Option<usize>,
+    last_reduced_motion: bool,
 }
 impl SelectableListContent {
     pub fn keyed(
@@ -240,6 +284,73 @@ impl SelectableListContent {
         budget: ListBudget,
     ) -> Result<KeyedSelectableListContent, ListContentError> {
         KeyedSelectableListContent::new(name, s, rows, budget)
+    }
+
+    /// Compute a finite, overflow-safe `ListBudget` scaled to the actual snapshot
+    /// and passive row display trees so large UTF-8 items or high row counts are
+    /// never silently rejected by a fixed constant limit.
+    pub fn budget_for_rows(
+        name: &str,
+        snapshot: &KeyedListSnapshot,
+        rows: &[ListRowDisplay],
+    ) -> ListBudget {
+        fn measure_passive(c: &Content, depth: usize) -> (usize, usize, usize) {
+            let p = &*c.component;
+            let sem = p.semantics();
+            let mut nodes = 1usize;
+            let mut bytes = sem
+                .name
+                .len()
+                .saturating_add(sem.value.as_ref().map_or(0, String::len))
+                .saturating_add(sem.description.as_ref().map_or(0, String::len));
+            let mut max_depth = depth;
+            for child in p.children() {
+                let (cn, cb, cd) = measure_passive(child, depth.saturating_add(1));
+                nodes = nodes.saturating_add(cn);
+                bytes = bytes.saturating_add(cb);
+                max_depth = max_depth.max(cd);
+            }
+            (nodes, bytes, max_depth)
+        }
+
+        let item_name_cap_bytes = snapshot.items.iter().fold(0usize, |acc, item| {
+            acc.saturating_add(item.name.capacity().max(item.name.len()))
+        });
+        let (display_nodes, display_bytes, max_depth) =
+            rows.iter().fold((0usize, 0usize, 2usize), |acc, row| {
+                let ListDisplayUpdate::Replace(content) = &row.display else {
+                    return acc;
+                };
+                let (n, b, d) = measure_passive(content, 2);
+                (
+                    acc.0.saturating_add(n),
+                    acc.1.saturating_add(b),
+                    acc.2.max(d),
+                )
+            });
+        let max_items = snapshot.items.len().max(64);
+        let max_display_items = snapshot.display_items.len().max(max_items);
+        let max_utf8_bytes = name
+            .len()
+            .saturating_add(item_name_cap_bytes.saturating_mul(6))
+            .saturating_add(display_bytes.saturating_mul(4))
+            .saturating_add(65_536)
+            .max(65_536);
+        let max_staging_units = snapshot
+            .items
+            .len()
+            .saturating_mul(32)
+            .saturating_add(snapshot.display_items.len().saturating_mul(8))
+            .saturating_add(display_nodes.saturating_mul(10))
+            .saturating_add(max_depth)
+            .saturating_add(4_096)
+            .max(4_096);
+        ListBudget {
+            max_items,
+            max_display_items,
+            max_utf8_bytes,
+            max_staging_units,
+        }
     }
 }
 impl KeyedSelectableListContent {
@@ -275,8 +386,12 @@ impl KeyedSelectableListContent {
             validation_cache: ListValidationCache::new(),
             custom_slots: Vec::new(),
             last_intent: None,
+            row_auxiliary_actions: BTreeMap::new(),
+            last_row_action: None,
             navigation_reveal: None,
             slot_metrics_cache: None,
+            last_hovered_content_row: None,
+            last_reduced_motion: false,
         };
         let p = c.prepare(s, rows, (0, 0))?;
         let mut range = actions::reserve_mounts(p.mounts).ok_or(ListContentError::MountCapacity)?;
@@ -309,6 +424,108 @@ impl KeyedSelectableListContent {
     /// Opt list rows into emitting [`ListIntentKind::Activated`] on mouse click.
     pub fn set_activate_on_click(&mut self, activate: bool) {
         self.view.set_activate_on_click(activate);
+    }
+    /// Opt list rows into a fixed trailing context-menu action button (e.g. `…`).
+    /// Clicking it opens the row's bound context menu without selecting or activating the row.
+    pub fn set_trailing_context_action(&mut self, action: Option<ListTrailingAction>) {
+        self.view.set_trailing_action(action);
+        self.slot_metrics_cache = None;
+    }
+    pub fn trailing_context_action(&self) -> Option<&ListTrailingAction> {
+        self.view.trailing_action()
+    }
+    pub fn trailing_action_rect_for_row(&self, row_id: ComponentId) -> Option<Rect> {
+        if !self.available() {
+            return None;
+        }
+        let idx = self
+            .children
+            .iter()
+            .position(|child| child.id() == row_id)?;
+        self.view.trailing_action_rect_for_id(idx)
+    }
+    /// Set generic per-row direct auxiliary actions (e.g. direct pin/toggle icon)
+    /// keyed by `ListItemKey`. Passing an empty map removes all auxiliary slots.
+    pub fn set_row_auxiliary_actions(&mut self, actions: BTreeMap<K, ListRowAction>) {
+        self.row_auxiliary_actions = actions;
+        self.sync_row_auxiliary_actions();
+        self.slot_metrics_cache = None;
+    }
+    fn sync_row_auxiliary_actions(&mut self) {
+        let items = self.model.snapshot().items.as_slice();
+        let mut by_idx = Vec::with_capacity(items.len());
+        for item in items {
+            by_idx.push(self.row_auxiliary_actions.get(&item.key).cloned());
+        }
+        self.view.set_row_auxiliary_actions(by_idx);
+    }
+    pub fn auxiliary_action_rect_for_row(&self, row_id: ComponentId) -> Option<Rect> {
+        if !self.available() {
+            return None;
+        }
+        let idx = self
+            .children
+            .iter()
+            .position(|child| child.id() == row_id)?;
+        self.view.auxiliary_action_rect_for_id(idx)
+    }
+    pub(super) fn is_row_auxiliary_part(&self, part: usize) -> bool {
+        (part & AUXILIARY_ACTION_PART_BIT) != 0
+    }
+    fn row_action_intent_is_current(&self, i: &ListRowActionIntent) -> bool {
+        self.available()
+            && Arc::ptr_eq(&i.origin, &self.model.view_identity())
+            && self.model.snapshot().dataset == i.dataset
+            && self.activity_epoch == i.activity_epoch
+            && self.model.revision() == i.model_revision
+            && self
+                .exposures
+                .get(&i.key)
+                .is_some_and(|e| e.incarnation == i.incarnation && e.token == i.exposure)
+            && self
+                .row_auxiliary_actions
+                .get(&i.key)
+                .is_some_and(|a| !a.disabled && a.id == i.action_id)
+    }
+    fn build_row_action_intent(&self, key: K, action_id: String) -> Option<ListRowActionIntent> {
+        let e = self.exposures.get(&key)?;
+        Some(ListRowActionIntent {
+            origin: self.model.view_identity(),
+            dataset: self.model.snapshot().dataset,
+            key,
+            action_id,
+            incarnation: e.incarnation,
+            exposure: e.token,
+            activity_epoch: self.activity_epoch,
+            model_revision: self.model.revision(),
+        })
+    }
+    pub(super) fn trailing_action_hit(&self, point: Point) -> Option<(ComponentId, Rect)> {
+        if !self.available() {
+            return None;
+        }
+        let (idx, rect) = self.view.trailing_action_hit_id(point)?;
+        let row_id = self.children.get(idx)?.id();
+        Some((row_id, rect))
+    }
+    pub(super) fn trailing_action_target_for_part(
+        &self,
+        part: usize,
+    ) -> Option<(ComponentId, Rect)> {
+        if (part & TRAILING_ACTION_PART_BIT) == 0 || !self.publishable() {
+            return None;
+        }
+        let base_token = part & !TRAILING_ACTION_PART_BIT;
+        let (&key, _) = self.exposures.iter().find(|(_, e)| e.token == base_token)?;
+        let idx = self.model.item_index(key)?;
+        let rect = self.view.trailing_action_rect_for_id(idx)?;
+        let row_id = self.children.get(idx)?.id();
+        Some((row_id, rect))
+    }
+    pub(super) fn set_active_trailing_row_id(&mut self, row_id: Option<ComponentId>) {
+        let idx =
+            row_id.and_then(|target| self.children.iter().position(|child| child.id() == target));
+        self.view.set_active_trailing_id(idx);
     }
     /// Current exposed semantic identity for a visible row key.
     pub fn semantic_part_for_key(&self, key: K) -> Option<usize> {
@@ -735,6 +952,7 @@ impl KeyedSelectableListContent {
                         children: vec![],
                         ink: None,
                         arranged: false,
+                        content_hovered: false,
                     },
                     range.take(),
                 )
@@ -785,6 +1003,8 @@ impl KeyedSelectableListContent {
         self.needs_exposure = !(self.mounted && self.window_active && !self.disabled);
         self.view = p.view;
         self.last_intent = None;
+        self.last_row_action = None;
+        self.sync_row_auxiliary_actions();
         self.custom_slots = custom_slots;
         self.validation_cache.mark_full_clean(self.model.revision());
         self.slot_metrics_cache = None;
@@ -794,13 +1014,23 @@ impl KeyedSelectableListContent {
         debug_assert!(range.exhausted());
     }
     fn revoke(&mut self) {
+        if let Some(prev) = self.last_hovered_content_row.take()
+            && let Some(child) = self.children.get_mut(prev)
+        {
+            if let Some(slot) = child.component_mut::<ListRowSlot>() {
+                slot.content_hovered = false;
+            }
+            child.reset_marquee_subtree();
+        }
         self.navigation_reveal = None;
         self.slot_metrics_cache = None;
         self.exposures.clear();
         self.needs_exposure = true;
         self.view.blur();
+        self.view.clear_auxiliary_press();
         self.view.invalidate_list_layout(&self.model);
         self.last_intent = None;
+        self.last_row_action = None;
         if let Some(n) = self.activity_epoch.checked_add(1) {
             self.activity_epoch = n;
         } else {
@@ -909,7 +1139,9 @@ impl KeyedSelectableListContent {
         )
     }
     fn measured(&mut self, text: &mut dyn ButtonTextRenderer, a: Size) -> Vec<Option<Size>> {
-        let w = ListView::content_width(&mut TextAdapter(text), a.width);
+        let w = self
+            .view
+            .effective_content_width(&mut TextAdapter(text), a.width);
         let mut sizes = vec![None; self.children.len()];
         for &idx in self.model.display_indices() {
             sizes[idx] = self.children[idx]
@@ -936,14 +1168,17 @@ impl KeyedSelectableListContent {
             Self::decide_action,
             Self::apply_action,
             |d| {
-                (
-                    d.response,
-                    if d.response.consumed {
-                        PreparedActionFocus::Owner
-                    } else {
-                        PreparedActionFocus::None
-                    },
-                )
+                let focus = if d.auxiliary_press.is_some()
+                    || d.auxiliary_blocked
+                    || d.auxiliary_trigger.is_some()
+                {
+                    PreparedActionFocus::None
+                } else if d.response.consumed {
+                    PreparedActionFocus::Owner
+                } else {
+                    PreparedActionFocus::None
+                };
+                (d.response, focus)
             },
         )
     }
@@ -1005,6 +1240,14 @@ impl Component for KeyedSelectableListContent {
         if !focused {
             self.navigation_reveal = None;
             self.view.blur();
+            if let Some(prev) = self.last_hovered_content_row.take()
+                && let Some(child) = self.children.get_mut(prev)
+            {
+                if let Some(slot) = child.component_mut::<ListRowSlot>() {
+                    slot.content_hovered = false;
+                }
+                child.reset_marquee_subtree();
+            }
         } else if self.available() {
             if let Some(k) = self.view.focused_keyed(&self.model) {
                 self.view.focus_item_keyed(k, keyboard, &self.model);
@@ -1017,22 +1260,26 @@ impl Component for KeyedSelectableListContent {
         true
     }
     fn action_kinds(&self, _: &ContentResponse) -> Vec<ContentActionKind> {
-        if self.last_intent.is_some() {
+        if self.last_intent.is_some() || self.last_row_action.is_some() {
             vec![ContentActionKind::Activate]
         } else {
             vec![]
         }
     }
     fn action_payload(&self, _: ContentActionKind) -> Option<ContentActionPayload> {
-        self.last_intent
-            .clone()
-            .map(ContentActionPayload::ListIntent)
+        if let Some(action) = self.last_row_action.clone() {
+            Some(ContentActionPayload::ListRowAction(action))
+        } else {
+            self.last_intent
+                .clone()
+                .map(ContentActionPayload::ListIntent)
+        }
     }
     fn action_payload_current(&self, p: &ContentActionPayload) -> bool {
-        if let ContentActionPayload::ListIntent(i) = p {
-            self.intent_is_current(i)
-        } else {
-            true
+        match p {
+            ContentActionPayload::ListIntent(i) => self.intent_is_current(i),
+            ContentActionPayload::ListRowAction(i) => self.row_action_intent_is_current(i),
+            _ => true,
         }
     }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
@@ -1111,6 +1358,19 @@ impl Component for KeyedSelectableListContent {
             return;
         }
         let surface = t.surface_declared.then_some(t.surface());
+        self.last_reduced_motion = text.motion_context().is_some_and(|m| m.reduced_motion);
+        let hovered_content = self.view.hovered_content_row_id();
+        if self.last_hovered_content_row != hovered_content {
+            if let Some(prev) = self.last_hovered_content_row.take()
+                && let Some(child) = self.children.get_mut(prev)
+            {
+                if let Some(slot) = child.component_mut::<ListRowSlot>() {
+                    slot.content_hovered = false;
+                }
+                child.reset_marquee_subtree();
+            }
+            self.last_hovered_content_row = hovered_content;
+        }
         self.view
             .paint_content_keyed(s, &mut TextAdapter(text), &self.model, t.palette, surface);
         let visible_range = self.view.visible_row_range();
@@ -1123,6 +1383,7 @@ impl Component for KeyedSelectableListContent {
                     .and_then(|c| c.component_mut::<ListRowSlot>())
             {
                 w.ink = self.view.list_row_ink_at(ordinal, t.palette, surface);
+                w.content_hovered = hovered_content == Some(item_idx);
             }
         }
     }
@@ -1154,25 +1415,96 @@ impl Component for KeyedSelectableListContent {
         let Some(l) = self.view.layout_keyed(&self.model) else {
             return vec![];
         };
-        l.items
+        let trailing_spec = self.view.trailing_action();
+        let mut out =
+            Vec::with_capacity(l.items.len() * if trailing_spec.is_some() { 2 } else { 1 });
+        for row in &l.items {
+            let Some(frame) = row
+                .visible
+                .filter(|v| v.size.width > 0. && v.size.height > 0.)
+            else {
+                continue;
+            };
+            let Some(item) = self.model.snapshot().items.get(row.id) else {
+                continue;
+            };
+            let Some(e) = self.exposures.get(&item.key) else {
+                continue;
+            };
+            let mut semantics = ContentSemantics::new(ContentRole::ListItem, &item.name);
+            semantics.selected = self.model.selected_key() == Some(item.key);
+            semantics.disabled = self.disabled;
+            out.push(SemanticPart {
+                index: e.token,
+                frame,
+                focused: self.view.focused_keyed(&self.model) == Some(item.key),
+                semantics,
+            });
+            if let Some(aux) = self.row_auxiliary_actions.get(&item.key)
+                && let Some(aux_frame) = self.view.auxiliary_action_rect_for_id(row.id)
+            {
+                let mut aux_semantics = ContentSemantics::new(
+                    ContentRole::Button,
+                    format!("{}: {}", aux.accessible_name, item.name),
+                );
+                aux_semantics.disabled = self.disabled || aux.disabled;
+                out.push(SemanticPart {
+                    index: e.token | AUXILIARY_ACTION_PART_BIT,
+                    frame: aux_frame,
+                    focused: false,
+                    semantics: aux_semantics,
+                });
+            }
+            if let Some(spec) = trailing_spec
+                && let Some(btn_frame) = self.view.trailing_action_rect_for_id(row.id)
+            {
+                let mut btn_semantics = ContentSemantics::new(
+                    ContentRole::Button,
+                    format!("{}: {}", spec.accessible_name, item.name),
+                );
+                btn_semantics.disabled = self.disabled;
+                out.push(SemanticPart {
+                    index: e.token | TRAILING_ACTION_PART_BIT,
+                    frame: btn_frame,
+                    focused: false,
+                    semantics: btn_semantics,
+                });
+            }
+        }
+        out
+    }
+    fn semantic_part_parent(&self, part: usize) -> Option<usize> {
+        if (part & TRAILING_ACTION_PART_BIT) != 0 {
+            Some(part & !TRAILING_ACTION_PART_BIT)
+        } else if (part & AUXILIARY_ACTION_PART_BIT) != 0 {
+            Some(part & !AUXILIARY_ACTION_PART_BIT)
+        } else {
+            None
+        }
+    }
+    fn semantic_part_is_auxiliary_action(&self, part: usize) -> bool {
+        (part & (TRAILING_ACTION_PART_BIT | AUXILIARY_ACTION_PART_BIT)) != 0
+    }
+    fn semantic_part_help(&self, part: usize) -> Option<(&str, u64)> {
+        if !self.last_reduced_motion
+            || (part & (TRAILING_ACTION_PART_BIT | AUXILIARY_ACTION_PART_BIT)) != 0
+        {
+            return None;
+        }
+        let key = self
+            .exposures
             .iter()
-            .filter_map(|row| {
-                let frame = row
-                    .visible
-                    .filter(|v| v.size.width > 0. && v.size.height > 0.)?;
-                let item = self.model.snapshot().items.get(row.id)?;
-                let e = self.exposures.get(&item.key)?;
-                let mut semantics = ContentSemantics::new(ContentRole::ListItem, &item.name);
-                semantics.selected = self.model.selected_key() == Some(item.key);
-                semantics.disabled = self.disabled;
-                Some(SemanticPart {
-                    index: e.token,
-                    frame,
-                    focused: self.view.focused_keyed(&self.model) == Some(item.key),
-                    semantics,
-                })
-            })
-            .collect()
+            .find_map(|(k, e)| (e.token == part).then_some(*k))?;
+        let idx = self.model.item_index(key)?;
+        if !self
+            .children
+            .get(idx)
+            .is_some_and(Content::has_truncated_marquee_label)
+        {
+            return None;
+        }
+        let item = self.model.snapshot().items.get(idx)?;
+        Some((item.name.as_str(), self.model.revision()))
     }
     fn accessibility_action(
         &mut self,
@@ -1180,6 +1512,7 @@ impl Component for KeyedSelectableListContent {
         action: &AccessibilityAction,
     ) -> ContentResponse {
         self.last_intent = None;
+        self.last_row_action = None;
         let Some(d) = self.decide_action(&action_preparation::OwnedActionRequest::Accessibility(
             part,
             action.clone(),
@@ -1192,6 +1525,7 @@ impl Component for KeyedSelectableListContent {
     }
     fn event(&mut self, e: &ContentEvent) -> ContentResponse {
         self.last_intent = None;
+        self.last_row_action = None;
         if matches!(e, ContentEvent::PointerDown(_)) {
             let Some(d) =
                 self.decide_action(&action_preparation::OwnedActionRequest::Pointer(e.clone()))
@@ -1204,12 +1538,38 @@ impl Component for KeyedSelectableListContent {
         }
 
         if matches!(e, ContentEvent::Cancel) {
+            if let Some(prev) = self.last_hovered_content_row.take()
+                && let Some(child) = self.children.get_mut(prev)
+            {
+                if let Some(slot) = child.component_mut::<ListRowSlot>() {
+                    slot.content_hovered = false;
+                }
+                child.reset_marquee_subtree();
+            }
             self.navigation_reveal = None;
             self.view.cancel();
             return ContentResponse::default();
         }
         if !self.available() {
+            self.view.clear_auxiliary_press();
             return ContentResponse::default();
+        }
+        if let ContentEvent::PointerUp(p) = e
+            && self.view.has_auxiliary_press()
+        {
+            if let Some((idx, action_id)) = self.view.finish_auxiliary_press(*p)
+                && let Some(key) = self.model.item_key(idx)
+                && let Some(intent) = self.build_row_action_intent(key, action_id)
+            {
+                self.last_row_action = Some(intent);
+                return ContentResponse {
+                    consumed: true,
+                    changed: true,
+                    activated: true,
+                    ..Default::default()
+                };
+            }
+            return ContentResponse::consumed(true);
         }
         let before = self.model.selected_key();
         let event = match e {
@@ -1243,6 +1603,7 @@ pub(super) struct ListNavigationReveal {
     focus_epoch: u64,
     row: ComponentId,
     row_mount: u64,
+    require_owner_focus: bool,
 }
 impl ContentHost {
     pub(super) fn queue_list_navigation_reveal(&mut self, owner: ComponentId) -> bool {
@@ -1278,6 +1639,7 @@ impl ContentHost {
             focus_epoch: self.focus_epoch,
             row,
             row_mount,
+            require_owner_focus: true,
         });
         self.dirty = true;
         true
@@ -1285,7 +1647,7 @@ impl ContentHost {
     pub(super) fn reconcile_list_navigation_reveal(&mut self) {
         if self.list_navigation_reveal.is_some_and(|request| {
             !self.window_active
-                || self.focused != Some(request.owner)
+                || (request.require_owner_focus && self.focused != Some(request.owner))
                 || self.focus_epoch != request.focus_epoch
                 || self.scope().find_active(request.owner).is_none_or(|node| {
                     node.mount != request.mount || node.component.semantics().disabled
@@ -1331,6 +1693,74 @@ impl ContentHost {
 }
 
 impl ContentHost {
+    /// Move selection in a keyed list (`Up`/`Down`/`Home`/`End`) while keeping keyboard
+    /// focus on another control (e.g. a paired search input), and schedule the real-layout
+    /// host reveal planner so the selected row scrolls into view without assumed row heights.
+    pub fn navigate_keyed_list_preserving_focus(
+        &mut self,
+        id: ComponentId,
+        key: ControlKey,
+    ) -> Result<Option<K>, ListContentError> {
+        let Some(node) = self.scope().find_active(id) else {
+            return Err(ListContentError::InvalidTarget(id));
+        };
+        let mount = node.mount;
+        let Some(list) = node.component::<KeyedSelectableListContent>() else {
+            return Err(ListContentError::InvalidTarget(id));
+        };
+        let display = list.model.snapshot().display_items.clone();
+        if display.is_empty() {
+            return Ok(None);
+        }
+        let current = list
+            .selected_key()
+            .and_then(|k| display.iter().position(|item| *item == k));
+        let enabled = vec![true; display.len()];
+        let next_idx = match key {
+            ControlKey::Down => {
+                match SearchNavigationKey::Next.step_index(current, &enabled, false) {
+                    Some(i) => i,
+                    None => return Ok(None),
+                }
+            }
+            ControlKey::Up => {
+                match SearchNavigationKey::Previous.step_index(current, &enabled, false) {
+                    Some(i) => i,
+                    None => return Ok(None),
+                }
+            }
+            ControlKey::Home => 0,
+            ControlKey::End => display.len() - 1,
+            _ => return Ok(current.map(|i| display[i])),
+        };
+        let target_key = display[next_idx];
+        let row = list.registered.get(&target_key).map(|(row_id, _)| *row_id);
+        let row_mount = row.and_then(|r| self.scope().find_active(r).map(|n| n.mount));
+
+        let list_mut = self
+            .root
+            .find_mut(id)
+            .and_then(|node| node.component_mut::<KeyedSelectableListContent>())
+            .ok_or(ListContentError::InvalidTarget(id))?;
+        let changed = list_mut.select_key(target_key)?;
+        if changed {
+            self.reveal_clock.invalidate_input();
+        }
+        list_mut.navigation_reveal = None;
+        if let (Some(row), Some(row_mount)) = (row, row_mount) {
+            self.list_navigation_reveal = Some(ListNavigationReveal {
+                owner: id,
+                mount,
+                focus_epoch: self.focus_epoch,
+                row,
+                row_mount,
+                require_owner_focus: false,
+            });
+            self.dirty = true;
+        }
+        Ok(Some(target_key))
+    }
+
     /// Publish selection without emitting an action or invalidating unchanged row
     /// geometry. Existing input plans are retired when the selection changes.
     pub fn set_keyed_list_selection(
@@ -1552,6 +1982,9 @@ struct PreparedOwnerAction {
     activity: u64,
     snapshot: crate::collections_view::ListActionSnapshot,
     action: Option<crate::collections_view::CollectionAction>,
+    auxiliary_press: Option<usize>,
+    auxiliary_blocked: bool,
+    auxiliary_trigger: Option<(K, String)>,
     response: ContentResponse,
     before: Option<K>,
 }
@@ -1563,13 +1996,25 @@ impl KeyedSelectableListContent {
         if !self.available() {
             return None;
         }
+        let mut auxiliary_press = None;
+        let mut auxiliary_blocked = false;
+        let mut auxiliary_trigger = None;
         let action = match request {
             action_preparation::OwnedActionRequest::Pointer(e) => {
                 let routed = e.routing_event();
                 let ContentEvent::PointerDown(point) = routed.as_ref() else {
                     return None;
                 };
-                self.view.prepare_list_down(*point, &self.model)
+                if let Some((idx, _, disabled)) = self.view.auxiliary_action_hit_raw(*point) {
+                    if disabled {
+                        auxiliary_blocked = true;
+                    } else {
+                        auxiliary_press = Some(idx);
+                    }
+                    None
+                } else {
+                    self.view.prepare_list_down(*point, &self.model)
+                }
             }
             action_preparation::OwnedActionRequest::Accessibility(part, action) => {
                 if !matches!(
@@ -1578,7 +2023,22 @@ impl KeyedSelectableListContent {
                 ) {
                     return None;
                 }
-                if self.semantic_parts().iter().any(|p| Some(p.index) == *part) {
+                if let Some(p) = *part
+                    && (p & AUXILIARY_ACTION_PART_BIT) != 0
+                    && matches!(action, AccessibilityAction::Press)
+                {
+                    let base = p & !AUXILIARY_ACTION_PART_BIT;
+                    if let Some((&key, _)) = self.exposures.iter().find(|(_, e)| e.token == base)
+                        && let Some(aux) = self.row_auxiliary_actions.get(&key)
+                        && !aux.disabled
+                        && self.model.item_index(key).is_some_and(|idx| {
+                            self.view.auxiliary_action_rect_for_id(idx).is_some()
+                        })
+                    {
+                        auxiliary_trigger = Some((key, aux.id.clone()));
+                    }
+                    None
+                } else if self.semantic_parts().iter().any(|p| Some(p.index) == *part) {
                     self.exposures
                         .iter()
                         .find(|(_, e)| Some(e.token) == *part)
@@ -1594,27 +2054,53 @@ impl KeyedSelectableListContent {
                 }
             }
         };
-        let event = action
-            .as_ref()
-            .map_or(CollectionEvent::Ignored, |a| a.event);
-        let pointer = matches!(request, action_preparation::OwnedActionRequest::Pointer(_));
-        let response = action_preparation::collection_response(
-            event,
-            pointer && event != CollectionEvent::Ignored,
-        );
+        let response = if auxiliary_press.is_some() {
+            ContentResponse {
+                consumed: true,
+                changed: true,
+                capture_pointer: true,
+                ..Default::default()
+            }
+        } else if auxiliary_blocked {
+            ContentResponse::consumed(false)
+        } else if auxiliary_trigger.is_some() {
+            ContentResponse {
+                consumed: true,
+                changed: true,
+                activated: true,
+                ..Default::default()
+            }
+        } else {
+            let event = action
+                .as_ref()
+                .map_or(CollectionEvent::Ignored, |a| a.event);
+            let pointer = matches!(request, action_preparation::OwnedActionRequest::Pointer(_));
+            action_preparation::collection_response(
+                event,
+                pointer && event != CollectionEvent::Ignored,
+            )
+        };
         Some(PreparedOwnerAction {
             identity: action_preparation::OwnerIdentity(self.model.view_identity()),
             revision: self.model.revision(),
             activity: self.activity_epoch,
             snapshot: self.view.list_action_snapshot(),
             action,
+            auxiliary_press,
+            auxiliary_blocked,
+            auxiliary_trigger,
             response,
             before: self.model.selected_key(),
         })
     }
     fn apply_action(&mut self, d: PreparedOwnerAction) {
         self.last_intent = None;
-        if let Some(action) = d.action {
+        self.last_row_action = None;
+        if let Some(idx) = d.auxiliary_press {
+            self.view.begin_auxiliary_press(idx);
+        } else if let Some((key, action_id)) = d.auxiliary_trigger {
+            self.last_row_action = self.build_row_action_intent(key, action_id);
+        } else if let Some(action) = d.action {
             let event = action.event;
             self.model.apply_prepared_action(&mut self.view, action);
             self.response(event, d.before);
@@ -1921,6 +2407,185 @@ mod tests {
         assert!(navigation_key(&mut h, ControlKey::Home).changed);
         navigation_paint(&mut h);
         assert_navigation_row_visible(&h, 1);
+    }
+    #[test]
+    fn navigate_keyed_list_preserving_focus_keeps_input_focus_and_reveals_row() {
+        struct SurfaceText;
+        impl crate::TextSurfaceTextRenderer for SurfaceText {
+            fn push_visible(
+                &mut self,
+                _: &mut Scene,
+                _: &tekes_ui_text::Paragraph,
+                _: Point,
+                _: Rgba,
+                _: Rect,
+            ) {
+            }
+        }
+        impl crate::TextSurfaceHost for SurfaceText {
+            fn shape_surface(
+                &mut self,
+                text: &str,
+                role: proposal::TextRole,
+                _: Option<f32>,
+            ) -> std::rc::Rc<tekes_ui_text::Paragraph> {
+                let len = text.encode_utf16().count();
+                let h = f64::from(role.style().line_height);
+                std::rc::Rc::new(tekes_ui_text::Paragraph {
+                    lines: vec![tekes_ui_text::Line {
+                        index: 0,
+                        utf16: 0..len,
+                        bytes: 0..text.len(),
+                        ascent: h * 0.8,
+                        descent: h * 0.2,
+                        leading: 0.,
+                        height: h,
+                        top: 0.,
+                        baseline_y: h * 0.8,
+                        width: len as f64 * 8.,
+                        width_trimmed: len as f64 * 8.,
+                        runs: vec![],
+                        carets: (0..=len).map(|i| (i, i as f64 * 8.)).collect(),
+                        graphemes: vec![],
+                        has_newline: false,
+                    }],
+                    height: h,
+                    width: len as f64 * 8.,
+                    default_line_height: h,
+                    fonts: vec![],
+                    utf16_len: len,
+                })
+            }
+        }
+        impl ButtonTextRenderer for SurfaceText {
+            fn measure(&mut self, s: &str, _: proposal::TextRole, w: f32) -> Size {
+                Size::new(
+                    (s.len() as f32 * 8.).min(w),
+                    if s.is_empty() {
+                        0.
+                    } else {
+                        20. + 20. * s.matches('\n').count() as f32
+                    },
+                )
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+            fn text_surface_host(&mut self) -> Option<&mut dyn crate::TextSurfaceHost> {
+                Some(self)
+            }
+        }
+        let paint = |h: &mut ContentHost| {
+            let frame = Rect::new(0., 0., 240., 300.);
+            h.render(
+                &mut Scene::new(),
+                &mut SurfaceText,
+                frame,
+                frame,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+        };
+
+        let search = Content::new(ComponentId(200), SearchFieldContent::new("Search", ""));
+        let root = Content::new(
+            ComponentId(201),
+            StackContent::vertical(4., vec![search, navigation_root(true)])
+                .with_flexible_child(ComponentId(1)),
+        );
+        let mut h = ContentHost::new(root).unwrap();
+        h.set_action_events(true);
+        paint(&mut h);
+        assert!(h.focus(Some(ComponentId(200)), true));
+        assert_eq!(h.focused(), Some(ComponentId(200)));
+
+        let assert_revealed_unfocused = |h: &ContentHost, key: u64| {
+            let outcome = list_ref(h)
+                .navigation_reveal_result()
+                .expect("navigation was attempted after layout")
+                .expect("original planner accepted the navigation");
+            assert!(outcome.revealed && !outcome.animated);
+            let row = h.get(ComponentId(100 + key)).unwrap();
+            let visible = row
+                .visible()
+                .expect("selected row enters original clipped viewport");
+            assert_eq!(
+                visible,
+                row.frame(),
+                "the complete variable-height row fits the original clip"
+            );
+            assert_eq!(list_ref(h).selected_key(), Some(K(key)));
+            assert_eq!(list_ref(h).focused_key(), None);
+            assert_eq!(h.focused(), Some(ComponentId(200)));
+        };
+
+        assert_eq!(
+            h.navigate_keyed_list_preserving_focus(ComponentId(10), ControlKey::End)
+                .unwrap(),
+            Some(K(80))
+        );
+        assert_eq!(h.focused(), Some(ComponentId(200)));
+        paint(&mut h);
+        assert_revealed_unfocused(&h, 80);
+
+        assert_eq!(
+            h.navigate_keyed_list_preserving_focus(ComponentId(10), ControlKey::Up)
+                .unwrap(),
+            Some(K(79))
+        );
+        assert_eq!(h.focused(), Some(ComponentId(200)));
+        paint(&mut h);
+        assert_revealed_unfocused(&h, 79);
+
+        assert_eq!(
+            h.navigate_keyed_list_preserving_focus(ComponentId(10), ControlKey::Home)
+                .unwrap(),
+            Some(K(1))
+        );
+        assert_eq!(h.focused(), Some(ComponentId(200)));
+        paint(&mut h);
+        assert_revealed_unfocused(&h, 1);
+    }
+    #[test]
+    fn budget_for_rows_scales_for_large_utf8_and_high_row_counts() {
+        for (n, cjk_len) in [(4usize, 22_000usize), (300usize, 5usize)] {
+            let mut items = Vec::with_capacity(n);
+            let mut display_items = Vec::with_capacity(n);
+            let mut rows = Vec::with_capacity(n);
+            for i in 0..n {
+                let text = format!("{i}{}", "文".repeat(cjk_len));
+                let key = K(i as u64);
+                items.push(KeyedListItem {
+                    key,
+                    name: text.clone(),
+                });
+                display_items.push(key);
+                rows.push(ListRowDisplay {
+                    key,
+                    row_id: ComponentId(10_000 + i as u64),
+                    display: ListDisplayUpdate::Replace(Content::new(
+                        ComponentId(20_000 + i as u64),
+                        TextContent::new(text),
+                    )),
+                });
+            }
+            let snap = KeyedListSnapshot {
+                dataset: D(1),
+                items,
+                display_items,
+            };
+            let budget = SelectableListContent::budget_for_rows("Scaled", &snap, &rows);
+            let list = SelectableListContent::keyed("Scaled", &snap, &mut rows, budget)
+                .expect("budget_for_rows must admit large UTF-8 and high row counts");
+            assert_eq!(list.model().snapshot().items.len(), n);
+        }
     }
     #[test]
     fn keyed_list_navigation_requests_are_not_created_by_other_inputs_and_are_revoked() {

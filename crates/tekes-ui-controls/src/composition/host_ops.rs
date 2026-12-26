@@ -793,6 +793,18 @@ impl ContentHost {
         {
             return ContentResponse::default();
         }
+        let is_list_trailing = root.role == ContentRole::List
+            && matches!(action, AccessibilityAction::Press)
+            && part.is_some_and(|index| node.component.semantic_part_is_auxiliary_action(index));
+        if is_list_trailing
+            && let Some(index) = part
+            && let Some(response) = self.list_trailing_accessibility_action(id, index)
+        {
+            return response;
+        }
+        let Some(node) = self.scope().find_active(id) else {
+            return ContentResponse::default();
+        };
         let parts = node.component.semantic_parts();
         let selected_part = part.and_then(|i| parts.iter().find(|p| p.index == i));
         let auxiliary_tab_action = tab_list
@@ -938,10 +950,11 @@ impl ContentHost {
                 AccessibilityAction::Focus | AccessibilityAction::SetSelection(_)
             ) || (part.is_none()
                 && matches!(action, AccessibilityAction::Press)
-                && self
-                    .scope()
-                    .find_active(id)
-                    .is_some_and(|n| n.component.focusable() && !n.preserve_activation_focus)))
+                && self.scope().find_active(id).is_some_and(|n| {
+                    n.component.focusable()
+                        && !n.preserve_activation_focus
+                        && !n.component.preserves_activation_focus()
+                })))
         {
             return ContentResponse::default();
         }
@@ -955,10 +968,9 @@ impl ContentHost {
             )
             && (matches!(action, AccessibilityAction::Focus)
                 || (!self.root.inside_non_focus_stealing_surface(id)
-                    && self
-                        .scope()
-                        .find_active(id)
-                        .is_some_and(|n| !n.preserve_activation_focus)))
+                    && self.scope().find_active(id).is_some_and(|n| {
+                        !n.preserve_activation_focus && !n.component.preserves_activation_focus()
+                    })))
             && self
                 .scope()
                 .find_active(id)
@@ -1300,6 +1312,7 @@ impl ContentHost {
         self.reveal_clock.pending = true;
         self.dirty = true;
         self.bump_tree_generation();
+        self.prune_stale_command_responders();
         Ok(child)
     }
     /// Validate the whole order before moving any child; keys retain owned state.
@@ -1410,12 +1423,14 @@ impl ContentHost {
             }
         }
         collect_split_hidden(&self.root, false, &mut split_hidden);
+        let context_menu_owners = self.context_menu_owners_in_scope(&by_id);
         SemanticScope {
             host: self,
             scope,
             by_id,
             split_hidden,
             live_owners: std::cell::OnceCell::new(),
+            context_menu_owners,
             parts_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
         }
     }
@@ -1439,6 +1454,7 @@ pub struct SemanticScope<'a> {
     by_id: std::collections::HashMap<ComponentId, &'a Content>,
     split_hidden: std::collections::HashSet<ComponentId>,
     live_owners: std::cell::OnceCell<std::collections::HashSet<ComponentId>>,
+    context_menu_owners: std::collections::HashSet<ComponentId>,
     parts_cache: std::cell::RefCell<std::collections::HashMap<ComponentId, CachedSemanticParts>>,
 }
 impl<'a> SemanticScope<'a> {
@@ -1622,7 +1638,7 @@ impl<'a> SemanticScope<'a> {
         self.by_id.get(&id)?.component.semantic_part_parent(part)
     }
     pub fn can_show_context_menu(&self, id: ComponentId) -> bool {
-        self.host.can_show_context_menu(id)
+        self.context_menu_owners.contains(&id)
     }
     pub fn semantic_preserves_activation_focus(
         &self,

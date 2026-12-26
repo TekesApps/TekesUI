@@ -681,54 +681,58 @@ fn icon_natural_sizes_are_token_owned_and_explicit_frames_remain_supported() {
         ) {
         }
     }
-    // The approved unified Button rule replaces standalone compact/default
-    // presets. Both natural size and artwork follow the same body typography.
+    // TekesUI#567 unified inline control tier: regular Button measures size-button-sm (28pt),
+    // compact Button measures size-action-button (24pt), both scaling with ui-body typography.
     for scale in [1., 1.5] {
-        let mut text = Typography(scale);
-        let mut model = Button::new(tekes_ui_scene::ImageId(1)).with_accessible_name("Create item");
-        let natural = model.measure(&mut text, Size::new(f32::MAX, f32::MAX)).size;
-        let side = proposal::metric("size", "size-icon-standard").unwrap() * scale;
-        let inset = proposal::metric("spacing", "space-relaxed").unwrap() * scale;
-        let minimum = proposal::metric("size", "size-action-button").unwrap() * scale;
-        assert_eq!(natural, Size::new(side + 2. * inset, minimum));
-        for frame in [
-            Rect::new(4., 6., natural.width, natural.height),
-            Rect::new(12., 12., 56. * scale, 48. * scale),
-        ] {
-            model.arrange(&mut text, frame, frame);
-            let mut scene = Scene::new();
-            model.paint(
-                &mut scene,
-                &mut text,
-                frame,
-                frame,
-                Palette::from(Theme::LIGHT).into(),
-            );
-            assert_eq!(model.model().layout().unwrap().frame, frame);
-            let icon = scene
-                .primitives()
-                .iter()
-                .find_map(|p| match p {
-                    tekes_ui_scene::Primitive::Image(image)
-                        if image.image == tekes_ui_scene::ImageId(1) =>
-                    {
-                        Some(image.rect)
-                    }
-                    _ => None,
-                })
-                .expect("real unified Image Button must emit artwork");
-            assert_eq!(icon.size, Size::new(side, side));
-            assert_eq!(icon.center(), frame.center());
-            assert!(
-                model
-                    .event(&ContentEvent::PointerDown(frame.center()))
-                    .consumed
-            );
-            assert!(
-                model
-                    .event(&ContentEvent::PointerUp(frame.center()))
-                    .activated
-            );
+        for (compact, height_token) in [(false, "size-button-sm"), (true, "size-action-button")] {
+            let mut text = Typography(scale);
+            let mut model = Button::new(tekes_ui_scene::ImageId(1))
+                .with_accessible_name("Create item")
+                .with_compact(compact);
+            let natural = model.measure(&mut text, Size::new(f32::MAX, f32::MAX)).size;
+            let side = proposal::metric("size", "size-icon-standard").unwrap() * scale;
+            let inset = proposal::metric("spacing", "space-relaxed").unwrap() * scale;
+            let minimum = proposal::metric("size", height_token).unwrap() * scale;
+            assert_eq!(natural, Size::new(side + 2. * inset, minimum));
+            for frame in [
+                Rect::new(4., 6., natural.width, natural.height),
+                Rect::new(12., 12., 56. * scale, 48. * scale),
+            ] {
+                model.arrange(&mut text, frame, frame);
+                let mut scene = Scene::new();
+                model.paint(
+                    &mut scene,
+                    &mut text,
+                    frame,
+                    frame,
+                    Palette::from(Theme::LIGHT).into(),
+                );
+                assert_eq!(model.model().layout().unwrap().frame, frame);
+                let icon = scene
+                    .primitives()
+                    .iter()
+                    .find_map(|p| match p {
+                        tekes_ui_scene::Primitive::Image(image)
+                            if image.image == tekes_ui_scene::ImageId(1) =>
+                        {
+                            Some(image.rect)
+                        }
+                        _ => None,
+                    })
+                    .expect("real unified Image Button must emit artwork");
+                assert_eq!(icon.size, Size::new(side, side));
+                assert_eq!(icon.center(), frame.center());
+                assert!(
+                    model
+                        .event(&ContentEvent::PointerDown(frame.center()))
+                        .consumed
+                );
+                assert!(
+                    model
+                        .event(&ContentEvent::PointerUp(frame.center()))
+                        .activated
+                );
+            }
         }
     }
 }

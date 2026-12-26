@@ -4,7 +4,8 @@ use tekes_ui_tokens::proposal;
 include!(concat!(env!("OUT_DIR"), "/scroll_tokens.rs"));
 pub(crate) mod reveal;
 pub use reveal::{
-    ScrollRevealError, ScrollRevealOptions, ScrollRevealPlacement, ScrollRevealResult,
+    ReadingPageMotion, ScrollRevealError, ScrollRevealOptions, ScrollRevealPlacement,
+    ScrollRevealResult,
 };
 #[derive(Clone, Debug)]
 struct Rebound {
@@ -183,6 +184,7 @@ pub struct ScrollView {
     last_velocity: Point,
     rebound: Option<Rebound>,
     reveal_animation: Option<reveal::RevealTransition>,
+    page_animation: Option<reveal::RevealTransition>,
     reveal_generation: u64,
     snap_x: ScrollSnapAxis,
     snap_y: ScrollSnapAxis,
@@ -405,13 +407,27 @@ impl ScrollView {
         self.reduced_motion = reduced;
         if reduced {
             let reveal_changed = self.finish_reveal();
+            let page_changed = if self
+                .page_animation
+                .as_ref()
+                .is_some_and(|anim| !anim.allow_when_reduced())
+            {
+                let anim = self.page_animation.take().unwrap();
+                let target = anim.target();
+                self.scroll_by(0.0, target.y - self.offset.y)
+            } else {
+                false
+            };
             let snap_changed = if let Some(snap) = self.snap_animation.take() {
                 let target = snap.target();
                 self.scroll_by(target.x - self.offset.x, target.y - self.offset.y)
             } else {
                 false
             };
-            let dirty = self.overscroll != Point::default() || reveal_changed || snap_changed;
+            let dirty = self.overscroll != Point::default()
+                || reveal_changed
+                || page_changed
+                || snap_changed;
             self.overscroll = Point::default();
             self.rebound = None;
             dirty
@@ -524,6 +540,7 @@ impl ScrollView {
         }
         if !momentum && (begin || x != 0.0 || y != 0.0) {
             self.reveal_animation = None;
+            self.page_animation = None;
             self.ignore_momentum = false;
         }
         if x != 0.0 || y != 0.0 || (!momentum && begin) {
@@ -668,6 +685,7 @@ impl ScrollView {
     }
     pub fn needs_animation(&self) -> bool {
         self.reveal_animation.is_some()
+            || self.page_animation.is_some()
             || self.snap_animation.is_some()
             || self.rebound.is_some()
             || ((self.gesture || self.momentum)
@@ -684,6 +702,13 @@ impl ScrollView {
                 self.reveal_animation = None;
             }
             return self.scroll_by(target.x - self.offset.x, target.y - self.offset.y);
+        }
+        if let Some(animation) = &mut self.page_animation {
+            let (target, finished) = animation.sample(dt);
+            if finished {
+                self.page_animation = None;
+            }
+            return self.scroll_by(0.0, target.y - self.offset.y);
         }
         if let Some(animation) = &mut self.snap_animation {
             let (target, finished) = animation.sample(dt);
@@ -731,6 +756,7 @@ impl ScrollView {
     }
     pub fn cancel(&mut self) {
         self.reveal_animation = None;
+        self.page_animation = None;
         self.snap_animation = None;
         self.gesture = false;
         self.momentum = false;
@@ -743,6 +769,7 @@ impl ScrollView {
     }
     pub fn reveal(&mut self, rect: Rect) -> bool {
         self.reveal_animation = None;
+        self.page_animation = None;
         let dx = if rect.min_x() < self.offset.x {
             rect.min_x() - self.offset.x
         } else {

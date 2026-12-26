@@ -207,10 +207,11 @@ fn input_states_preserve_draft_selection_geometry_and_editability() {
                                         && q.rect == frame.inset(-halo_w)
                             )
                         });
-                        let expect_halo = editing_focus && !is_increased && !surface.error();
+                        let expect_halo =
+                            editing_focus && !is_increased && !surface.error() && halo_w > 0.0;
                         assert_eq!(
                             has_outer_halo, expect_halo,
-                            "F1 Field editing focus emits soft cushion halo only in non-error normal themes"
+                            "F1 Field editing focus emits soft cushion halo only when c-focus-halo-width > 0 in non-error normal themes"
                         );
                         assert_eq!(surface.text(), draft);
                         assert_eq!(surface.input().selection(), selection);

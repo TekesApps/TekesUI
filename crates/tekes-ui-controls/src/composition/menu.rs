@@ -167,6 +167,7 @@ pub(crate) struct MenuContentState {
     selection_event: Option<MenuSelection>,
     entries: Option<Vec<MenuEntry>>,
     shortcuts: std::collections::BTreeMap<Vec<String>, String>,
+    icons: std::collections::BTreeMap<Vec<String>, String>,
     panels: Vec<MenuPanel>,
     retiring: Vec<MenuPanel>,
     root_parts: Vec<usize>,
@@ -190,6 +191,7 @@ impl MenuContentState {
             selection_event: None,
             entries: None,
             shortcuts: std::collections::BTreeMap::new(),
+            icons: std::collections::BTreeMap::new(),
             panels: Vec::new(),
             retiring: Vec::new(),
             root_parts: Vec::new(),
@@ -212,6 +214,7 @@ impl MenuContentState {
         }
         let content = std::mem::take(&mut self.trigger_content);
         let shortcuts = std::mem::take(&mut self.shortcuts);
+        let icons = std::mem::take(&mut self.icons);
         let measured = self.trigger_measured;
         let popup_viewport = self.popup_viewport;
         let compact = self.compact;
@@ -219,12 +222,18 @@ impl MenuContentState {
         self.popup_viewport = popup_viewport;
         self.compact = compact;
         self.shortcuts = shortcuts;
+        self.icons = icons;
         self.context = context;
         self.trigger_content = content;
         self.trigger_measured = measured;
     }
-    fn panel_shortcuts(&self, path: &[usize], labels: &[String]) -> Vec<Option<String>> {
-        if self.shortcuts.is_empty() {
+    fn panel_metadata(
+        &self,
+        map: &std::collections::BTreeMap<Vec<String>, String>,
+        path: &[usize],
+        labels: &[String],
+    ) -> Vec<Option<String>> {
+        if map.is_empty() {
             return Vec::new();
         }
         if let Some(entries) = self.entries_at(path) {
@@ -251,9 +260,8 @@ impl MenuContentState {
                     let value = entry.value()?;
                     let mut full = prefix.clone();
                     full.push(value.to_owned());
-                    self.shortcuts
-                        .get(&full)
-                        .or_else(|| self.shortcuts.get(&[value.to_owned()][..]))
+                    map.get(&full)
+                        .or_else(|| map.get(&[value.to_owned()][..]))
                         .cloned()
                 })
                 .collect();
@@ -266,11 +274,17 @@ impl MenuContentState {
                 self.values
                     .as_ref()
                     .and_then(|values| values.get(index))
-                    .and_then(|value| self.shortcuts.get(&[value.clone()][..]))
-                    .or_else(|| self.shortcuts.get(&[labels[index].clone()][..]))
+                    .and_then(|value| map.get(&[value.clone()][..]))
+                    .or_else(|| map.get(&[labels[index].clone()][..]))
                     .cloned()
             })
             .collect()
+    }
+    fn panel_shortcuts(&self, path: &[usize], labels: &[String]) -> Vec<Option<String>> {
+        self.panel_metadata(&self.shortcuts, path, labels)
+    }
+    fn panel_icons(&self, path: &[usize], labels: &[String]) -> Vec<Option<String>> {
+        self.panel_metadata(&self.icons, path, labels)
     }
     fn entries_at(&self, path: &[usize]) -> Option<&[MenuEntry]> {
         let mut entries = self.entries.as_deref()?;
@@ -383,6 +397,7 @@ impl MenuContent {
         self
     }
     pub fn set_compact(&mut self, compact: bool) {
+        self.trigger.set_compact(compact);
         if let Some(state) = &mut self.menu.content_state {
             state.compact = compact;
         }
@@ -442,6 +457,62 @@ impl MenuContent {
             }
         }
     }
+    /// Attach a leading SVG icon glyph name (e.g. `"tekes-pin"`) to the menu item
+    /// identified by `value` (or by label for legacy flat menus).
+    /// Checked items (`checked == Some(true)`) continue to render their checkmark.
+    pub fn with_icon(mut self, value: impl Into<String>, icon: impl Into<String>) -> Self {
+        self.set_icon(value, Some(icon.into()));
+        self
+    }
+    pub fn set_icon(&mut self, value: impl Into<String>, icon: Option<String>) {
+        self.set_icon_path([value.into()], icon);
+    }
+    pub fn with_icons<I, K, V>(mut self, icons: I) -> Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<String>,
+        V: Into<String>,
+    {
+        for (value, icon) in icons {
+            self.set_icon(value, Some(icon.into()));
+        }
+        self
+    }
+    pub fn clear_icons(&mut self) {
+        self.reconcile_model();
+        if let Some(state) = &mut self.menu.content_state {
+            state.icons.clear();
+        }
+    }
+    pub fn with_icon_path<I, S>(mut self, path: I, icon: impl Into<String>) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.set_icon_path(path, Some(icon.into()));
+        self
+    }
+    pub fn set_icon_path<I, S>(&mut self, path: I, icon: Option<String>)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.reconcile_model();
+        let path = path.into_iter().map(Into::into).collect::<Vec<_>>();
+        let state = self
+            .menu
+            .content_state
+            .as_mut()
+            .expect("reconciled declaration");
+        match icon.filter(|s| !s.trim().is_empty()) {
+            Some(s) => {
+                state.icons.insert(path, s);
+            }
+            None => {
+                state.icons.remove(&path);
+            }
+        }
+    }
     pub fn set_trigger_label(&mut self, label: impl Into<String>) {
         self.trigger.set_label(label);
     }
@@ -458,6 +529,9 @@ impl MenuContent {
     pub fn set_trigger_toolbar_icon_slot(&mut self, icon_slot: bool) {
         self.trigger.set_toolbar_icon_slot(icon_slot);
     }
+    pub fn set_trigger_navigation_trailing_slot(&mut self, height: Option<f32>) {
+        self.trigger.set_navigation_trailing_slot(height);
+    }
     pub fn set_trigger_accessible_name(&mut self, name: Option<String>) {
         self.trigger.set_accessible_name(name);
     }
@@ -466,6 +540,10 @@ impl MenuContent {
     }
     pub fn set_trigger_selected(&mut self, selected: bool) {
         self.trigger.set_selected(selected);
+    }
+    /// Reserve a trailing disclosure glyph independently of the trigger's leading icon.
+    pub fn set_trigger_dropdown_indicator(&mut self, show: bool) {
+        self.trigger.set_disclosure(show);
     }
     pub fn set_trigger_image_position(&mut self, position: ButtonImagePosition) {
         self.trigger.set_image_position(position);
@@ -1471,6 +1549,7 @@ impl MenuContent {
                 .map(|entry| entry.label().to_owned())
                 .collect::<Vec<_>>();
             let shortcuts = state.panel_shortcuts(&panel.path, &labels);
+            let icons = state.panel_icons(&panel.path, &labels);
             let anchor = panel
                 .layout
                 .as_ref()
@@ -1480,6 +1559,7 @@ impl MenuContent {
                 &mut state.retiring[index],
                 &labels,
                 &shortcuts,
+                &icons,
                 anchor,
                 scene,
                 text,
@@ -1523,10 +1603,12 @@ impl MenuContent {
                 .map(|entry| entry.label().to_owned())
                 .collect::<Vec<_>>();
             let shortcuts = state.panel_shortcuts(&state.panels[level].path, &labels);
+            let icons = state.panel_icons(&state.panels[level].path, &labels);
             render_menu_panel(
                 &mut state.panels[level],
                 &labels,
                 &shortcuts,
+                &icons,
                 anchor,
                 scene,
                 text,
@@ -1642,6 +1724,7 @@ fn render_menu_panel(
     panel: &mut MenuPanel,
     labels: &[String],
     shortcuts: &[Option<String>],
+    icons: &[Option<String>],
     anchor: Rect,
     scene: &mut Scene,
     text: &mut dyn ButtonTextRenderer,
@@ -1654,11 +1737,13 @@ fn render_menu_panel(
     }
     let labels = labels.iter().map(String::as_str).collect::<Vec<_>>();
     let shortcut_refs = shortcuts.iter().map(|s| s.as_deref()).collect::<Vec<_>>();
-    let layout = panel.view.render_with_shortcuts(
+    let icon_refs = icons.iter().map(|s| s.as_deref()).collect::<Vec<_>>();
+    let layout = panel.view.render_with_shortcuts_and_icons(
         scene,
         &mut TextAdapter(text),
         &labels,
         &shortcut_refs,
+        &icon_refs,
         anchor,
         clip,
         Some(clip),
@@ -1894,7 +1979,9 @@ impl Component for MenuContent {
             .content_state
             .as_ref()
             .is_some_and(|s| !s.trigger_content.is_empty());
-        if (self.trigger.is_toolbar_icon_slot() || has_trigger_content)
+        if (self.trigger.is_toolbar_icon_slot()
+            || self.trigger.is_navigation_trailing_slot()
+            || has_trigger_content)
             && !self.trigger.label.trim().is_empty()
         {
             Some((self.trigger.label.as_str(), 0))
@@ -2045,7 +2132,9 @@ impl Component for MenuContent {
             && let Some(content) = state.trigger_content.first_mut()
         {
             let layout = resolve_action_slot(&self.trigger, state.trigger_measured, frame, clip, t);
-            let body = if self.trigger.uses_toolbar_icon_slot() {
+            let body = if self.trigger.uses_toolbar_icon_slot()
+                || self.trigger.is_navigation_trailing_slot()
+            {
                 super::button::action_content_frame(&self.trigger, layout, state.trigger_measured)
             } else {
                 layout.content
@@ -2070,6 +2159,13 @@ impl Component for MenuContent {
         if let Some(state) = &self.menu.content_state
             && !state.trigger_content.is_empty()
         {
+            let prev_radii = self.trigger.button.corner_radii;
+            if self.trigger.is_navigation_trailing_slot() {
+                let r = proposal::metric("radius", "radius-row").unwrap_or(6.0);
+                self.trigger
+                    .button
+                    .set_corner_radii(Some(tekes_ui_scene::CornerRadii::uniform(r)));
+            }
             self.trigger.render_toolbar_icon_frame(
                 s,
                 t,
@@ -2079,6 +2175,7 @@ impl Component for MenuContent {
                 theme.palette,
                 self.trigger.variant,
             );
+            self.trigger.button.set_corner_radii(prev_radii);
         } else {
             self.trigger.paint(s, t, f, c, theme);
         }
@@ -2147,11 +2244,19 @@ impl Component for MenuContent {
             .map(|state| state.panel_shortcuts(&[], &self.labels))
             .unwrap_or_default();
         let shortcut_refs = shortcuts.iter().map(|s| s.as_deref()).collect::<Vec<_>>();
-        self.popup = self.menu.render_with_shortcuts(
+        let icons = self
+            .menu
+            .content_state
+            .as_ref()
+            .map(|state| state.panel_icons(&[], &self.labels))
+            .unwrap_or_default();
+        let icon_refs = icons.iter().map(|s| s.as_deref()).collect::<Vec<_>>();
+        self.popup = self.menu.render_with_shortcuts_and_icons(
             s,
             &mut TextAdapter(t),
             &labels,
             &shortcut_refs,
+            &icon_refs,
             f,
             c,
             Some(c),
@@ -2394,6 +2499,45 @@ impl ContentHost {
             && self.context_input_barrier().is_ok()
             && self.context_binding_for(owner).is_some()
     }
+    pub(super) fn context_menu_owners_in_scope(
+        &self,
+        by_id: &std::collections::HashMap<ComponentId, &Content>,
+    ) -> std::collections::HashSet<ComponentId> {
+        let mut owners = std::collections::HashSet::new();
+        if self.last_layout.is_none() || self.context_input_barrier().is_err() {
+            return owners;
+        }
+        for node in by_id.values() {
+            let Some(menu) = node.component::<MenuContent>() else {
+                continue;
+            };
+            let Some(binding) = menu.context().and_then(|context| context.binding) else {
+                continue;
+            };
+            if binding.menu != node.id
+                || node.mount != binding.menu_mount
+                || !menu.trigger.focusable()
+                || menu.labels.is_empty()
+            {
+                continue;
+            }
+            let Some(owner) = by_id.get(&binding.owner) else {
+                continue;
+            };
+            if owner.mount != binding.owner_mount || owner.component.semantics().disabled {
+                continue;
+            }
+            if owner
+                .component
+                .semantic_frame(owner.frame)
+                .intersection(&owner.clip)
+                .is_some_and(|frame| !frame.is_empty())
+            {
+                owners.insert(binding.owner);
+            }
+        }
+        owners
+    }
     fn context_binding_for(&self, owner: ComponentId) -> Option<ContextMenuBinding> {
         self.context_bindings().into_iter().find(|binding| {
             binding.owner == owner
@@ -2502,11 +2646,34 @@ impl ContentHost {
     ) -> Result<ContextMenuRequest, ContextMenuError> {
         self.open_context_menu(binding, source, None)
     }
+    /// Open a bound context menu anchored to an explicit button/trigger rect
+    /// (e.g. a trailing `…` button on a row or header) without mutating selection.
+    pub fn request_context_menu_anchored(
+        &mut self,
+        binding: ContextMenuBinding,
+        anchor: Rect,
+        source: ContentActionSource,
+    ) -> Result<ContextMenuRequest, ContextMenuError> {
+        self.open_context_menu_with_anchor(binding, source, Some(anchor))
+    }
+    /// Return the current `ContextMenuBinding` attached to `owner`, if valid.
+    pub fn context_menu_binding(&self, owner: ComponentId) -> Option<ContextMenuBinding> {
+        self.context_binding_for(owner)
+    }
     fn open_context_menu(
         &mut self,
         binding: ContextMenuBinding,
         source: ContentActionSource,
         pointer: Option<Point>,
+    ) -> Result<ContextMenuRequest, ContextMenuError> {
+        let anchor = pointer.map(|point| Rect::new(point.x, point.y, 0., 0.));
+        self.open_context_menu_with_anchor(binding, source, anchor)
+    }
+    fn open_context_menu_with_anchor(
+        &mut self,
+        binding: ContextMenuBinding,
+        source: ContentActionSource,
+        anchor: Option<Rect>,
     ) -> Result<ContextMenuRequest, ContextMenuError> {
         self.reconcile_context_menus();
         self.context_input_barrier()?;
@@ -2550,12 +2717,109 @@ impl ContentHost {
         let context = popup.context_mut().unwrap();
         context.request = Some(request);
         context.owner_frame = frame;
-        context.anchor = pointer.map_or(frame, |point| Rect::new(point.x, point.y, 0., 0.));
+        context.anchor = anchor.unwrap_or(frame);
         context.viewport = viewport;
         popup.show_menu();
+        self.sync_list_trailing_menu_open();
         self.suppress_help();
         self.dirty = true;
         Ok(request)
+    }
+    fn sync_list_trailing_menu_open(&mut self) {
+        let open_owner = self.context_bindings().into_iter().find_map(|binding| {
+            self.root
+                .find(binding.menu)
+                .and_then(|node| node.component::<MenuContent>())
+                .is_some_and(|menu| menu.menu.is_open())
+                .then_some(binding.owner)
+        });
+        let mut list_ids = Vec::new();
+        self.collect_keyed_list_ids(&mut list_ids);
+        for list_id in list_ids {
+            let matched = open_owner.filter(|owner| {
+                self.root
+                    .find(list_id)
+                    .and_then(|n| n.component::<KeyedSelectableListContent>())
+                    .is_some_and(|list| list.trailing_action_rect_for_row(*owner).is_some())
+            });
+            if let Some(list) = self
+                .root
+                .find_mut(list_id)
+                .and_then(|n| n.component_mut::<KeyedSelectableListContent>())
+            {
+                list.set_active_trailing_row_id(matched);
+            }
+        }
+    }
+    fn collect_keyed_list_ids(&self, out: &mut Vec<ComponentId>) {
+        fn walk(node: &Content, out: &mut Vec<ComponentId>) {
+            if node.component::<KeyedSelectableListContent>().is_some() {
+                out.push(node.id());
+            }
+            for child in node.component.children() {
+                walk(child, out);
+            }
+        }
+        walk(&self.root, out);
+    }
+    pub(super) fn list_trailing_accessibility_action(
+        &mut self,
+        list_id: ComponentId,
+        part: usize,
+    ) -> Option<ContentResponse> {
+        let trailing_target = self
+            .scope()
+            .find_active(list_id)?
+            .component::<KeyedSelectableListContent>()?
+            .trailing_action_target_for_part(part);
+        if let Some((row_id, rect)) = trailing_target {
+            let binding = self.context_binding_for(row_id)?;
+            let changed = self
+                .open_context_menu_with_anchor(
+                    binding,
+                    ContentActionSource::Accessibility,
+                    Some(rect),
+                )
+                .is_ok();
+            return Some(ContentResponse::consumed(changed));
+        }
+        let is_row_aux = self
+            .scope()
+            .find_active(list_id)?
+            .component::<KeyedSelectableListContent>()?
+            .is_row_auxiliary_part(part);
+        if is_row_aux {
+            let owner = self.root.find_mut(list_id)?;
+            let result = owner
+                .component
+                .accessibility_action(Some(part), &AccessibilityAction::Press);
+            owner.record_actions(
+                &result,
+                ContentActionSource::Accessibility,
+                true,
+                &mut self.actions,
+            );
+            return Some(result);
+        }
+        None
+    }
+    fn find_list_trailing_hit(&self, point: Point) -> Option<(ComponentId, Rect)> {
+        let mut list_ids = Vec::new();
+        self.collect_keyed_list_ids(&mut list_ids);
+        for list_id in list_ids {
+            let Some(node) = self.scope().find_active(list_id) else {
+                continue;
+            };
+            if node.visible().is_none_or(|clip| !clip.contains(point)) {
+                continue;
+            }
+            if let Some(list) = node.component::<KeyedSelectableListContent>()
+                && let Some(hit) = list.trailing_action_hit(point)
+            {
+                return Some(hit);
+            }
+        }
+        None
     }
     pub(super) fn reconcile_context_menus(&mut self) {
         let mut ids = Vec::new();
@@ -2583,6 +2847,7 @@ impl ContentHost {
                     .retire_context();
             }
         }
+        self.sync_list_trailing_menu_open();
     }
     pub(super) fn arrange_context_menus(&mut self, viewport: Rect, clip: Rect) {
         self.reconcile_context_menus();
@@ -2613,7 +2878,8 @@ impl ContentHost {
             _ => None,
         };
         if let Some(point) = outside_down {
-            let mut retired = false;
+            let mut retired_owners = Vec::new();
+            let mut inside_open_popup = false;
             for binding in &bindings {
                 let menu = self
                     .root
@@ -2621,16 +2887,56 @@ impl ContentHost {
                     .unwrap()
                     .component_mut::<MenuContent>()
                     .unwrap();
-                if menu.menu.is_open() && !menu.context_contains_popup(point) {
-                    // The host receives window-margin clicks too. MenuRuntime
-                    // ignores points beyond its own visible bounds, so retire
-                    // the original context here before ordinary row routing.
-                    menu.retire_context();
-                    retired = true;
+                if menu.menu.is_open() {
+                    if menu.context_contains_popup(point) {
+                        inside_open_popup = true;
+                    } else {
+                        // The host receives window-margin clicks too. MenuRuntime
+                        // ignores points beyond its own visible bounds, so retire
+                        // the original context here before ordinary row routing.
+                        menu.retire_context();
+                        retired_owners.push(binding.owner);
+                    }
                 }
             }
-            if retired {
+            if !retired_owners.is_empty() {
+                self.sync_list_trailing_menu_open();
+                if self.scope().overlay_id().is_none()
+                    && self.overlay_scope_id().is_none()
+                    && self.modal.is_none()
+                    && let Some((row_id, rect)) = self.find_list_trailing_hit(point)
+                    && !retired_owners.contains(&row_id)
+                    && let Some(binding) = bindings
+                        .iter()
+                        .find(|binding| binding.owner == row_id)
+                        .copied()
+                {
+                    let _ = self.open_context_menu_with_anchor(
+                        binding,
+                        ContentActionSource::Pointer,
+                        Some(rect),
+                    );
+                }
                 return Some(ContentResponse::consumed(true));
+            }
+            if !inside_open_popup
+                && self.scope().overlay_id().is_none()
+                && self.overlay_scope_id().is_none()
+                && self.modal.is_none()
+                && let Some((row_id, rect)) = self.find_list_trailing_hit(point)
+                && let Some(binding) = bindings
+                    .iter()
+                    .find(|binding| binding.owner == row_id)
+                    .copied()
+            {
+                let changed = self
+                    .open_context_menu_with_anchor(
+                        binding,
+                        ContentActionSource::Pointer,
+                        Some(rect),
+                    )
+                    .is_ok();
+                return Some(ContentResponse::consumed(changed));
             }
         }
         if let ContentEvent::Scroll { position, .. } = event {
@@ -2648,10 +2954,11 @@ impl ContentHost {
                 }
             }
             if retired {
+                self.sync_list_trailing_menu_open();
                 return Some(ContentResponse::consumed(true));
             }
         }
-        let (binding, point) = match event {
+        let (binding, anchor) = match event {
             ContentEvent::Pointer(pointer)
                 if pointer.phase == PointerPhase::Down
                     && (pointer.button == Some(PointerButton::Secondary)
@@ -2678,7 +2985,10 @@ impl ContentHost {
                 let binding = path
                     .into_iter()
                     .find_map(|id| bindings.iter().find(|binding| binding.owner == id).copied())?;
-                (binding, Some(pointer.position))
+                (
+                    binding,
+                    Some(Rect::new(pointer.position.x, pointer.position.y, 0., 0.)),
+                )
             }
             ContentEvent::KeyInput(key)
                 if key.down
@@ -2691,19 +3001,35 @@ impl ContentHost {
                             && key.characters_ignoring_modifiers == "\u{f70d}") =>
             {
                 let owner = self.focused?;
-                let binding = bindings
-                    .into_iter()
-                    .find(|binding| binding.owner == owner)?;
-                (binding, None)
+                if let Some(list) = self
+                    .scope()
+                    .find_active(owner)
+                    .and_then(|node| node.component::<KeyedSelectableListContent>())
+                    && let Some(row_id) = list.focused_row_id()
+                    && let Some(binding) = bindings
+                        .iter()
+                        .find(|binding| binding.owner == row_id)
+                        .copied()
+                {
+                    let anchor = list.trailing_action_rect_for_row(row_id);
+                    (binding, anchor)
+                } else {
+                    let binding = bindings
+                        .into_iter()
+                        .find(|binding| binding.owner == owner)?;
+                    (binding, None)
+                }
             }
             _ => return None,
         };
-        let source = if point.is_some() {
+        let source = if matches!(event, ContentEvent::Pointer(_)) {
             ContentActionSource::Pointer
         } else {
             ContentActionSource::Keyboard
         };
-        let changed = self.open_context_menu(binding, source, point).is_ok();
+        let changed = self
+            .open_context_menu_with_anchor(binding, source, anchor)
+            .is_ok();
         // Rejected composing/captured requests never fall through to row selection.
         Some(ContentResponse::consumed(changed))
     }
@@ -2716,5 +3042,125 @@ impl ContentHost {
                 .find_active(request.binding.owner)
                 .is_some_and(|owner| owner.mount == request.binding.owner_mount)
         })
+    }
+}
+
+#[cfg(test)]
+mod scope_context_menu_tests {
+    use super::*;
+    use crate::{ButtonTextAlign, ButtonTextRenderer};
+    use tekes_ui_tokens::Theme;
+
+    struct DummyText;
+    impl ButtonTextRenderer for DummyText {
+        fn measure(&mut self, _: &str, role: tekes_ui_tokens::proposal::TextRole, _: f32) -> Size {
+            Size::new(60., role.style().line_height)
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: tekes_ui_tokens::proposal::TextRole,
+            _: Rect,
+            _: ButtonTextAlign,
+            _: Rgba,
+        ) {
+        }
+    }
+
+    fn build_fixture() -> (
+        ContentHost,
+        ComponentId,
+        ComponentId,
+        ComponentId,
+        ComponentId,
+    ) {
+        let bound = ComponentId(10);
+        let unbound = ComponentId(11);
+        let disabled = ComponentId(12);
+        let menu_bound = ComponentId(20);
+        let menu_disabled = ComponentId(21);
+        let mut disabled_btn = Button::new("Disabled");
+        disabled_btn.set_disabled(true);
+        let root = Content::new(
+            ComponentId(1),
+            ListContent::new(
+                "Root",
+                vec![
+                    Content::new(bound, Button::new("Bound")),
+                    Content::new(unbound, Button::new("Unbound")),
+                    Content::new(disabled, disabled_btn),
+                    Content::new(
+                        menu_bound,
+                        MenuContent::context_menu(
+                            "BoundMenu",
+                            vec![MenuEntry::item("a", "Action")],
+                        )
+                        .unwrap(),
+                    ),
+                    Content::new(
+                        menu_disabled,
+                        MenuContent::context_menu(
+                            "DisabledMenu",
+                            vec![MenuEntry::item("b", "Action")],
+                        )
+                        .unwrap(),
+                    ),
+                ],
+            ),
+        );
+        let mut host = ContentHost::new(root).unwrap();
+        host.bind_context_menu(bound, menu_bound).unwrap();
+        let _ = host.bind_context_menu(disabled, menu_disabled);
+        let frame = Rect::new(0., 0., 400., 300.);
+        host.render(
+            &mut Scene::new(),
+            &mut DummyText,
+            frame,
+            frame,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+        (host, bound, unbound, disabled, menu_bound)
+    }
+
+    #[test]
+    fn semantic_scope_can_show_context_menu_matches_host() {
+        let (mut host, bound, unbound, disabled, menu_bound) = build_fixture();
+        {
+            let scope = host.semantic_scope();
+            for id in [bound, unbound, disabled, menu_bound, ComponentId(999)] {
+                assert_eq!(
+                    scope.can_show_context_menu(id),
+                    host.can_show_context_menu(id)
+                );
+            }
+            assert!(scope.can_show_context_menu(bound));
+            assert!(!scope.can_show_context_menu(unbound));
+            assert!(!scope.can_show_context_menu(disabled));
+        }
+
+        // Open the context menu (overlay barrier active)
+        let binding = host.context_menu_binding(bound).unwrap();
+        let _ = host.request_context_menu(binding, ContentActionSource::Keyboard);
+        {
+            let scope = host.semantic_scope();
+            for id in [bound, unbound, disabled] {
+                assert_eq!(
+                    scope.can_show_context_menu(id),
+                    host.can_show_context_menu(id)
+                );
+            }
+        }
+        host.cancel();
+
+        // Inactive window barrier
+        host.set_window_active(false);
+        let scope = host.semantic_scope();
+        assert!(!scope.can_show_context_menu(bound));
+        assert_eq!(
+            scope.can_show_context_menu(bound),
+            host.can_show_context_menu(bound)
+        );
     }
 }

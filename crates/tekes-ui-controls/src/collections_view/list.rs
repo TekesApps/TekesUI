@@ -36,6 +36,7 @@ impl ListLabels<'_> {
 #[derive(Clone, Debug)]
 struct ListMeasureKey {
     width_bits: u32,
+    trailing_reserve_bits: u32,
     font_size_bits: u32,
     backing_scale_bits: u32,
     compact: bool,
@@ -47,6 +48,7 @@ impl ListMeasureKey {
     fn matches(
         &self,
         width: f32,
+        trailing_reserve: f32,
         font_size: f32,
         backing_scale: f32,
         compact: bool,
@@ -55,6 +57,7 @@ impl ListMeasureKey {
         sizes: &[Option<tekes_ui_scene::Size>],
     ) -> bool {
         self.width_bits == width.to_bits()
+            && self.trailing_reserve_bits == trailing_reserve.to_bits()
             && self.font_size_bits == font_size.to_bits()
             && self.backing_scale_bits == backing_scale.to_bits()
             && self.compact == compact
@@ -71,6 +74,80 @@ struct ListMeasureResult {
     heights: Vec<f32>,
     content_height: f32,
 }
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListTrailingAction {
+    pub icon: String,
+    pub accessible_name: String,
+    /// Optional offset from the row's trailing content edge (points).
+    /// When `> 0.0`, the trailing trigger sits immediately left of a fixed
+    /// status/badge column (e.g. `22.0pt`) and does NOT shrink `content.width`
+    /// so row status icons remain locked to the shared trailing axis.
+    pub right_offset: f32,
+}
+impl Eq for ListTrailingAction {}
+impl ListTrailingAction {
+    pub fn new(icon: impl Into<String>, accessible_name: impl Into<String>) -> Self {
+        Self {
+            icon: icon.into(),
+            accessible_name: accessible_name.into(),
+            right_offset: 0.0,
+        }
+    }
+    pub fn with_right_offset(mut self, offset: f32) -> Self {
+        self.right_offset = if offset.is_finite() {
+            offset.max(0.0)
+        } else {
+            0.0
+        };
+        self
+    }
+    /// Total trailing clearance in points required for full-width row content to
+    /// clear this trailing trigger and its leading gap (`right_offset + size + gap`).
+    /// Does not change `ListView`'s own layout reservation.
+    pub fn content_clearance(&self) -> f32 {
+        self.right_offset + TRAILING_ACTION_SIZE + TRAILING_ACTION_GAP
+    }
+}
+/// Generic per-row direct action button placed immediately left of the row's
+/// primary trailing context-menu action (aligned on the same
+/// `size-icon-button-compact` axis pitch in navigation lists).
+/// Carries no product/business semantics.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListRowAction {
+    pub id: String,
+    pub icon: String,
+    pub accessible_name: String,
+    /// When `true`, remains visible even when the row is not hovered/selected/focused.
+    pub always_visible: bool,
+    /// When `true`, renders muted and ignores pointer/accessibility activation.
+    pub disabled: bool,
+}
+impl ListRowAction {
+    pub fn new(
+        id: impl Into<String>,
+        icon: impl Into<String>,
+        accessible_name: impl Into<String>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            icon: icon.into(),
+            accessible_name: accessible_name.into(),
+            always_visible: false,
+            disabled: false,
+        }
+    }
+    pub fn with_always_visible(mut self, always_visible: bool) -> Self {
+        self.always_visible = always_visible;
+        self
+    }
+    pub fn with_disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+const TRAILING_ACTION_SIZE: f32 = 20.0;
+const TRAILING_ACTION_GAP: f32 = 4.0;
+
 #[derive(Clone, Debug)]
 pub struct ListView {
     pub(super) layout: CollectionLayout,
@@ -80,6 +157,14 @@ pub struct ListView {
     pub(super) navigation_selection_fill_only: bool,
     pub(super) navigation_layout: bool,
     pub(super) activate_on_click: bool,
+    pub(super) trailing_action: Option<ListTrailingAction>,
+    pub(super) hovered_trailing: Option<usize>,
+    pub(super) active_trailing: Option<usize>,
+    retained_trailing_icons: Vec<crate::composition::IconImage>,
+    pub(super) row_auxiliary_actions: Vec<Option<ListRowAction>>,
+    pub(super) hovered_auxiliary: Option<usize>,
+    pub(super) pressed_auxiliary: Option<usize>,
+    retained_auxiliary_icons: Vec<crate::composition::IconImage>,
     pub(super) buttons: Vec<ButtonModel>,
     keyed: Option<ListViewIdentity>,
     pub(super) row_placements: Vec<crate::ButtonLayout>,
@@ -103,6 +188,14 @@ impl Default for ListView {
             navigation_selection_fill_only: false,
             navigation_layout: false,
             activate_on_click: false,
+            trailing_action: None,
+            hovered_trailing: None,
+            active_trailing: None,
+            retained_trailing_icons: Vec::new(),
+            row_auxiliary_actions: Vec::new(),
+            hovered_auxiliary: None,
+            pressed_auxiliary: None,
+            retained_auxiliary_icons: Vec::new(),
             buttons: Vec::new(),
             keyed: None,
             row_placements: Vec::new(),
@@ -134,6 +227,220 @@ impl ListView {
     /// Opt list rows into emitting `CollectionEvent::Activated` on mouse pointer-up.
     pub fn set_activate_on_click(&mut self, activate: bool) {
         self.activate_on_click = activate;
+    }
+    /// Opt list rows into reserving a fixed trailing action slot (e.g. `…` menu trigger).
+    /// Ordinary lists leave this `None` and keep exact existing geometry and chrome.
+    pub fn set_trailing_action(&mut self, action: Option<ListTrailingAction>) {
+        if self.trailing_action != action {
+            self.trailing_action = action;
+            self.hovered_trailing = None;
+            self.active_trailing = None;
+            self.pending_measure = None;
+        }
+    }
+    pub fn trailing_action(&self) -> Option<&ListTrailingAction> {
+        self.trailing_action.as_ref()
+    }
+    pub(crate) fn set_active_trailing_id(&mut self, id: Option<usize>) {
+        self.active_trailing = id;
+    }
+    pub fn set_row_auxiliary_actions(&mut self, actions: Vec<Option<ListRowAction>>) {
+        let had_any = self.has_auxiliary_actions();
+        self.row_auxiliary_actions = actions;
+        let has_any = self.has_auxiliary_actions();
+        if had_any != has_any {
+            self.pending_measure = None;
+        }
+        if let Some(pressed) = self.pressed_auxiliary
+            && self
+                .row_auxiliary_actions
+                .get(pressed)
+                .and_then(Option::as_ref)
+                .is_none_or(|a| a.disabled)
+        {
+            self.pressed_auxiliary = None;
+        }
+        if let Some(hovered) = self.hovered_auxiliary
+            && self
+                .row_auxiliary_actions
+                .get(hovered)
+                .and_then(Option::as_ref)
+                .is_none()
+        {
+            self.hovered_auxiliary = None;
+        }
+    }
+    pub fn row_auxiliary_action(&self, id: usize) -> Option<&ListRowAction> {
+        self.row_auxiliary_actions.get(id).and_then(Option::as_ref)
+    }
+    pub fn has_auxiliary_actions(&self) -> bool {
+        self.row_auxiliary_actions.iter().any(Option::is_some)
+    }
+    pub(crate) fn begin_auxiliary_press(&mut self, id: usize) -> bool {
+        if self.disabled
+            || !self.state.window_active
+            || self
+                .row_auxiliary_action(id)
+                .is_none_or(|action| action.disabled)
+        {
+            return false;
+        }
+        self.pressed_auxiliary = Some(id);
+        true
+    }
+    pub(crate) fn clear_auxiliary_press(&mut self) {
+        self.pressed_auxiliary = None;
+    }
+    pub(crate) fn has_auxiliary_press(&self) -> bool {
+        self.pressed_auxiliary.is_some()
+    }
+    pub(crate) fn finish_auxiliary_press(&mut self, point: Point) -> Option<(usize, String)> {
+        let id = self.pressed_auxiliary.take()?;
+        if self.disabled || !self.state.window_active {
+            return None;
+        }
+        let (hit_id, _) = self.auxiliary_action_hit_id(point)?;
+        if hit_id != id {
+            return None;
+        }
+        let action = self.row_auxiliary_action(id)?;
+        if action.disabled {
+            return None;
+        }
+        Some((id, action.id.clone()))
+    }
+    fn nav_trailing_slot_width() -> f32 {
+        proposal::metric("size", "size-icon-button-compact").unwrap_or(28.0)
+    }
+    fn trailing_reserved_width(&self) -> f32 {
+        if self.navigation_layout {
+            let slot_w = Self::nav_trailing_slot_width();
+            let (_, nav_right) = self.nav_horizontal_insets().unwrap_or((8.0, 6.0));
+            if self.has_auxiliary_actions() {
+                let leftmost_from_max_x = if self.trailing_action.is_some() {
+                    slot_w * 1.5 + TRAILING_ACTION_SIZE * 0.5
+                } else {
+                    slot_w * 0.5 + TRAILING_ACTION_SIZE * 0.5
+                };
+                (leftmost_from_max_x + TRAILING_ACTION_GAP - nav_right).max(0.0)
+            } else if matches!(&self.trailing_action, Some(spec) if spec.right_offset <= 0.0) {
+                (slot_w * 0.5 + TRAILING_ACTION_SIZE * 0.5 + TRAILING_ACTION_GAP - nav_right)
+                    .max(0.0)
+            } else {
+                0.0
+            }
+        } else {
+            let primary = match &self.trailing_action {
+                Some(spec) if spec.right_offset <= 0.0 => {
+                    TRAILING_ACTION_SIZE + TRAILING_ACTION_GAP
+                }
+                _ => 0.0,
+            };
+            let aux = if self.has_auxiliary_actions() {
+                TRAILING_ACTION_SIZE + TRAILING_ACTION_GAP
+            } else {
+                0.0
+            };
+            primary + aux
+        }
+    }
+    pub(crate) fn trailing_action_rect_for_row(&self, row: &CollectionItemLayout) -> Option<Rect> {
+        let spec = self.trailing_action.as_ref()?;
+        let side = TRAILING_ACTION_SIZE.min(row.frame.size.height);
+        let offset = if spec.right_offset.is_finite() {
+            spec.right_offset.max(0.0)
+        } else {
+            0.0
+        };
+        let right_inset = if self.navigation_layout {
+            let slot_w = Self::nav_trailing_slot_width();
+            (slot_w - side) * 0.5
+        } else {
+            8.0
+        };
+        let x = (row.frame.max_x() - right_inset - offset - side).max(row.frame.min_x());
+        let y = row.frame.min_y() + (row.frame.size.height - side) * 0.5;
+        Some(Rect::new(x, y, side, side))
+    }
+    pub(crate) fn auxiliary_action_rect_for_row(&self, row: &CollectionItemLayout) -> Option<Rect> {
+        self.row_auxiliary_action(row.id)?;
+        let side = TRAILING_ACTION_SIZE.min(row.frame.size.height);
+        let x = if self.navigation_layout {
+            let slot_w = Self::nav_trailing_slot_width();
+            let center_x = if self.trailing_action.is_some() {
+                row.frame.max_x() - slot_w * 1.5
+            } else {
+                row.frame.max_x() - slot_w * 0.5
+            };
+            (center_x - side * 0.5).max(row.frame.min_x())
+        } else if let Some(primary) = self.trailing_action_rect_for_row(row) {
+            (primary.min_x() - TRAILING_ACTION_GAP - side).max(row.frame.min_x())
+        } else {
+            (row.frame.max_x() - 8.0 - side).max(row.frame.min_x())
+        };
+        let y = row.frame.min_y() + (row.frame.size.height - side) * 0.5;
+        Some(Rect::new(x, y, side, side))
+    }
+    pub(crate) fn auxiliary_action_rect_for_id(&self, id: usize) -> Option<Rect> {
+        let row = self.layout.items.iter().find(|item| item.id == id)?;
+        let visible_frame = row.visible?;
+        let rect = self.auxiliary_action_rect_for_row(row)?;
+        rect.intersection(&visible_frame)
+            .filter(|clipped| !clipped.is_empty())
+            .map(|_| rect)
+    }
+    pub(crate) fn auxiliary_action_hit_raw(&self, point: Point) -> Option<(usize, Rect, bool)> {
+        if self.disabled || !self.state.window_active {
+            return None;
+        }
+        for row in &self.layout.items {
+            let Some(visible_frame) = row.visible else {
+                continue;
+            };
+            if !visible_frame.contains(point) {
+                continue;
+            }
+            let Some(action) = self.row_auxiliary_action(row.id) else {
+                continue;
+            };
+            if let Some(rect) = self.auxiliary_action_rect_for_row(row)
+                && rect.contains(point)
+            {
+                return Some((row.id, rect, action.disabled));
+            }
+        }
+        None
+    }
+    pub(crate) fn auxiliary_action_hit_id(&self, point: Point) -> Option<(usize, Rect)> {
+        let (id, rect, disabled) = self.auxiliary_action_hit_raw(point)?;
+        (!disabled).then_some((id, rect))
+    }
+    pub(crate) fn trailing_action_rect_for_id(&self, id: usize) -> Option<Rect> {
+        let row = self.layout.items.iter().find(|item| item.id == id)?;
+        let visible_frame = row.visible?;
+        let rect = self.trailing_action_rect_for_row(row)?;
+        rect.intersection(&visible_frame)
+            .filter(|clipped| !clipped.is_empty())
+            .map(|_| rect)
+    }
+    pub(crate) fn trailing_action_hit_id(&self, point: Point) -> Option<(usize, Rect)> {
+        if self.disabled || !self.state.window_active || self.trailing_action.is_none() {
+            return None;
+        }
+        for row in &self.layout.items {
+            let Some(visible_frame) = row.visible else {
+                continue;
+            };
+            if !visible_frame.contains(point) {
+                continue;
+            }
+            if let Some(rect) = self.trailing_action_rect_for_row(row)
+                && rect.contains(point)
+            {
+                return Some((row.id, rect));
+            }
+        }
+        None
     }
     /// Use the existing Gallery sidebar row-height and gap tokens explicitly.
     /// Ordinary List metrics remain unchanged until this navigation opt-in.
@@ -173,15 +480,27 @@ impl ListView {
     }
     fn nav_horizontal_insets(&self) -> Option<(f32, f32)> {
         self.navigation_layout.then(|| {
-            let inset = proposal::metric("spacing", "space-nav-row-inset").unwrap_or(8.0);
-            (inset, inset)
+            let leading = proposal::metric("spacing", "space-nav-row-inset").unwrap_or(8.0);
+            let slot_w = proposal::metric("size", "size-icon-button-compact").unwrap_or(28.0);
+            let icon_w = proposal::metric("size", "size-icon-standard").unwrap_or(16.0);
+            // Trailing inset aligns a 16pt trailing icon center to W - 22pt (slot center).
+            let trailing = (slot_w - icon_w) * 0.5;
+            (leading, trailing)
         })
     }
-    fn effective_content_width(&self, text: &mut impl ButtonTextRenderer, width: f32) -> f32 {
-        if let Some((left, right)) = self.nav_horizontal_insets() {
+    fn content_horizontal_insets(&self) -> Option<(f32, f32)> {
+        self.nav_horizontal_insets()
+            .map(|(left, right)| (left, right + self.trailing_reserved_width()))
+    }
+    pub(crate) fn effective_content_width(
+        &self,
+        text: &mut impl ButtonTextRenderer,
+        width: f32,
+    ) -> f32 {
+        if let Some((left, right)) = self.content_horizontal_insets() {
             (width - left - right).max(0.0)
         } else {
-            Self::content_width(text, width)
+            (Self::content_width(text, width) - self.trailing_reserved_width()).max(0.0)
         }
     }
     fn measure_row_height(
@@ -434,6 +753,7 @@ impl ListView {
         self.pending_measure = Some(ListMeasureResult {
             key: ListMeasureKey {
                 width_bits: width.to_bits(),
+                trailing_reserve_bits: self.trailing_reserved_width().to_bits(),
                 font_size_bits: text
                     .resolved_font_size(proposal::TextRole::UiBody)
                     .to_bits(),
@@ -478,6 +798,7 @@ impl ListView {
             && (scale - 1.0).abs() <= f32::EPSILON
             && cache.key.matches(
                 frame_width,
+                self.trailing_reserved_width(),
                 text.resolved_font_size(proposal::TextRole::UiBody),
                 text.backing_scale(),
                 self.compact,
@@ -531,6 +852,8 @@ impl ListView {
         self.buttons.truncate(ids.len());
         let mut y = frame.min_y();
         let nav_insets = self.nav_horizontal_insets();
+        let content_insets = self.content_horizontal_insets();
+        let trailing_reserve = self.trailing_reserved_width();
         for (ordinal, &id) in ids.iter().enumerate() {
             let custom = sizes.get(id).copied().flatten();
             let extent = extents[ordinal];
@@ -544,8 +867,11 @@ impl ListView {
                 proposal::TextRole::UiBody,
                 ButtonTextAlign::Leading,
                 crate::ButtonFramePolicy::Minimum,
-                nav_insets,
+                content_insets.or(nav_insets),
             );
+            if content_insets.is_none() && trailing_reserve > 0.0 {
+                layout.content.size.width = (layout.content.size.width - trailing_reserve).max(0.0);
+            }
             // None is absence of viewport authority, not an unbounded clip.
             layout.visible = visible(layout.frame, self.layout.visible);
             self.layout.items.push(CollectionItemLayout {
@@ -583,6 +909,8 @@ impl ListView {
             proposal::metric("radius", "radius-row").expect("List row radius token"),
         );
         let nav_insets = self.nav_horizontal_insets();
+        self.retained_trailing_icons.clear();
+        self.retained_auxiliary_icons.clear();
         scene.push_clip(own);
         for (offset, row) in self.layout.items[start..end].iter().enumerate() {
             let ordinal = start + offset;
@@ -617,6 +945,99 @@ impl ListView {
                 // Exit motion may continue for ink, but must not paint old rows.
                 !button.state.selected && !button.state.hovered,
             );
+            let row_revealed = !self.disabled
+                && (button.state.hovered
+                    || button.state.selected
+                    || (button.state.focused && self.state.window_active)
+                    || self.active_trailing == Some(row.id)
+                    || self.hovered_auxiliary == Some(row.id)
+                    || self.pressed_auxiliary == Some(row.id));
+            let row_icon_color = button
+                .surface_colors(palette, ButtonVariant::Quiet, surface.unwrap_or("canvas"))
+                .icon;
+            let paint_action =
+                |scene: &mut Scene,
+                 text: &mut dyn ButtonTextRenderer,
+                 icon_name: &str,
+                 trigger_rect: Rect,
+                 icon_color: tekes_ui_tokens::Rgba,
+                 hovered_trigger: bool,
+                 opacity: f32,
+                 retained: &mut Vec<crate::composition::IconImage>| {
+                    if hovered_trigger
+                        && let Ok(fill) = tekes_ui_tokens::surface_palette::resolve_surface(
+                            palette,
+                            surface.unwrap_or("sidebar"),
+                            "quiet-button",
+                            "hover",
+                        )
+                    {
+                        let radius = proposal::metric("radius", "radius-compact").unwrap_or(5.0);
+                        scene.push_quad(
+                            tekes_ui_scene::Quad::new(trigger_rect, fill.background)
+                                .with_corner_radius(radius),
+                        );
+                    }
+                    let icon_side = proposal::metric("size", "size-icon-small")
+                        .unwrap_or(14.0)
+                        .min(trigger_rect.size.width)
+                        .min(trigger_rect.size.height);
+                    let backing = text.backing_scale();
+                    if let Some(service) = text.icon_renderer()
+                        && let Ok(image) =
+                            service.prepare_icon(icon_name, icon_side, backing, icon_color)
+                    {
+                        let icon_rect = Rect::new(
+                            trigger_rect.min_x() + (trigger_rect.size.width - icon_side) * 0.5,
+                            trigger_rect.min_y() + (trigger_rect.size.height - icon_side) * 0.5,
+                            icon_side,
+                            icon_side,
+                        );
+                        scene.push_image(tekes_ui_scene::ImageQuad {
+                            rect: icon_rect,
+                            image: image.id(),
+                            opacity,
+                        });
+                        retained.push(image);
+                    }
+                };
+            if let Some(aux) = self.row_auxiliary_action(row.id).cloned()
+                && !self.disabled
+                && (aux.always_visible || row_revealed)
+                && let Some(aux_rect) = self.auxiliary_action_rect_for_row(row)
+            {
+                let hovered_aux = !aux.disabled
+                    && (self.hovered_auxiliary == Some(row.id)
+                        || self.pressed_auxiliary == Some(row.id));
+                let opacity = if aux.disabled { 0.4 } else { 1.0 };
+                paint_action(
+                    scene,
+                    text,
+                    &aux.icon,
+                    aux_rect,
+                    row_icon_color,
+                    hovered_aux,
+                    opacity,
+                    &mut self.retained_auxiliary_icons,
+                );
+            }
+            if row_revealed
+                && let Some(trailing) = &self.trailing_action
+                && let Some(trigger_rect) = self.trailing_action_rect_for_row(row)
+            {
+                let hovered_trigger =
+                    self.hovered_trailing == Some(row.id) || self.active_trailing == Some(row.id);
+                paint_action(
+                    scene,
+                    text,
+                    &trailing.icon,
+                    trigger_rect,
+                    row_icon_color,
+                    hovered_trigger,
+                    1.0,
+                    &mut self.retained_trailing_icons,
+                );
+            }
         }
         scene.pop_clip();
         if !self.disabled
@@ -716,7 +1137,9 @@ impl ListView {
     }
     fn pointer_move_impl(&mut self, point: Point) -> bool {
         if self.disabled || !self.state.window_active {
-            let changed = self.state.hovered.take().is_some();
+            let changed = self.state.hovered.take().is_some()
+                | self.hovered_trailing.take().is_some()
+                | self.hovered_auxiliary.take().is_some();
             return changed;
         }
         let next = self
@@ -725,8 +1148,14 @@ impl ListView {
             .iter()
             .find(|i| i.visible.is_some_and(|r| r.contains(point)))
             .map(|i| i.id);
-        let changed = self.state.hovered != next;
+        let next_trailing = self.trailing_action_hit_id(point).map(|(id, _)| id);
+        let next_auxiliary = self.auxiliary_action_hit_id(point).map(|(id, _)| id);
+        let changed = self.state.hovered != next
+            || self.hovered_trailing != next_trailing
+            || self.hovered_auxiliary != next_auxiliary;
         self.state.hovered = next;
+        self.hovered_trailing = next_trailing;
+        self.hovered_auxiliary = next_auxiliary;
         changed
     }
     pub fn pointer_down(&mut self, point: Point, model: &mut List) -> CollectionEvent {
@@ -909,8 +1338,24 @@ impl ListView {
             CollectionEvent::Handled
         }
     }
+    pub(crate) fn hovered_content_row_id(&self) -> Option<usize> {
+        if self.disabled || !self.state.window_active {
+            return None;
+        }
+        let id = self.state.hovered?;
+        if self.hovered_trailing == Some(id)
+            || self.hovered_auxiliary == Some(id)
+            || self.active_trailing == Some(id)
+        {
+            return None;
+        }
+        Some(id)
+    }
     pub fn cancel(&mut self) {
         self.state.cancel_capture();
+        self.hovered_trailing = None;
+        self.hovered_auxiliary = None;
+        self.pressed_auxiliary = None;
     }
     fn list_current(&self, model: &crate::extended::KeyedList) -> bool {
         self.keyed.as_ref().is_some_and(|k| {
@@ -968,6 +1413,10 @@ impl ListView {
         }
         self.state.captured = None;
         self.state.hovered = None;
+        self.hovered_trailing = None;
+        self.active_trailing = None;
+        self.hovered_auxiliary = None;
+        self.pressed_auxiliary = None;
         self.layout = CollectionLayout::default();
         self.row_placements.clear();
         self.pending_measure = None;

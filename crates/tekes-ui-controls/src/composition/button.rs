@@ -98,6 +98,7 @@ pub struct Button {
     accessible_name: Option<String>,
     image: Option<ImageId>,
     icon: Option<IconContent>,
+    disclosure: Option<Box<IconContent>>,
     content: Vec<Content>,
     custom: bool,
     measured: Size,
@@ -105,8 +106,12 @@ pub struct Button {
     help_revision: u64,
     toolbar_presentation: bool,
     transparent_chrome: bool,
+    compact: bool,
     fill_width: bool,
     toolbar_icon_slot: bool,
+    navigation_row: bool,
+    navigation_min_height: Option<f32>,
+    navigation_trailing_slot: Option<f32>,
     circular: bool,
     capsule_segment: Option<CapsuleSegmentSpec>,
 }
@@ -124,6 +129,7 @@ impl Button {
             accessible_name: None,
             image: None,
             icon: None,
+            disclosure: None,
             content: Vec::new(),
             custom: false,
             measured: Size::default(),
@@ -131,8 +137,12 @@ impl Button {
             help_revision: 0,
             toolbar_presentation: false,
             transparent_chrome: false,
+            compact: false,
             fill_width: false,
             toolbar_icon_slot: false,
+            navigation_row: false,
+            navigation_min_height: None,
+            navigation_trailing_slot: None,
             circular: false,
             capsule_segment: None,
         };
@@ -152,6 +162,60 @@ impl Button {
     }
     pub(crate) fn set_toolbar_presentation(&mut self, toolbar: bool) {
         self.toolbar_presentation = toolbar;
+    }
+    pub fn with_compact(mut self, compact: bool) -> Self {
+        self.set_compact(compact);
+        self
+    }
+    pub fn set_compact(&mut self, compact: bool) {
+        self.compact = compact;
+    }
+    pub fn compact(&self) -> bool {
+        self.compact
+    }
+    pub(super) fn control_size(&self) -> ButtonSize {
+        ButtonSize::inline_control(self.compact)
+    }
+    fn resolved_horizontal_insets(&self, text: &mut dyn ButtonTextRenderer) -> (f32, f32) {
+        self.effective_horizontal_insets(text).unwrap_or_else(|| {
+            let inset = ButtonSize::Body.scaled_horizontal_inset(text, proposal::TextRole::UiBody);
+            (inset, inset)
+        })
+    }
+    fn resolved_vertical_metrics(
+        &self,
+        text: &mut dyn ButtonTextRenderer,
+        content_height: f32,
+    ) -> (Option<f32>, Option<f32>) {
+        if self.navigation_row {
+            let m = NavigationMetrics::current();
+            let min_h = self.navigation_min_height.unwrap_or(m.row_height);
+            let v_inset = tekes_ui_tokens::Spacing::Tight.value();
+            return (Some(v_inset), Some(min_h));
+        }
+        if (self.icon.is_some() || self.image.is_some())
+            && self.content.is_empty()
+            && !matches!(
+                self.image_position,
+                ButtonImagePosition::Above | ButtonImagePosition::Below
+            )
+            && !self.toolbar_icon_slot
+            && self.navigation_trailing_slot.is_none()
+            && self.button.frame_policy != crate::ButtonFramePolicy::Exact
+        {
+            let scale = Self::scale(text);
+            let icon_side = Self::icon_side(text);
+            if content_height <= icon_side + 0.01 {
+                let size = self.control_size();
+                let min_h = size.minimum_height() * scale;
+                let std_v = size.vertical_inset(proposal::TextRole::UiBody) * scale;
+                let v_inset = ((min_h - icon_side) * 0.5)
+                    .max(tekes_ui_tokens::Spacing::Tight.value() * scale)
+                    .min(std_v);
+                return (Some(v_inset), None);
+            }
+        }
+        (None, None)
     }
     pub(super) fn set_capsule_segment(&mut self, spec: Option<CapsuleSegmentSpec>) {
         if self.capsule_segment == spec {
@@ -223,6 +287,13 @@ impl Button {
         }
     }
     fn effective_horizontal_insets(&self, text: &mut dyn ButtonTextRenderer) -> Option<(f32, f32)> {
+        if self.navigation_row {
+            let inset = NavigationMetrics::current().row_inset;
+            return Some((inset, inset));
+        }
+        if self.navigation_trailing_slot.is_some() {
+            return Some((0.0, 0.0));
+        }
         if let Some(inset) = self.leading_content_inset {
             let trailing = self.button.horizontal_inset_override.map_or_else(
                 || ButtonSize::Body.scaled_horizontal_inset(text, proposal::TextRole::UiBody),
@@ -384,6 +455,62 @@ impl Button {
     pub(super) fn uses_toolbar_icon_slot(&self) -> bool {
         self.toolbar_icon_slot
     }
+    /// Opt-in navigation row button: `8pt` horizontal inset (`L1 = 16`, `L2 = 40`),
+    /// `8pt` icon-text gap, `28pt` minimum height, full width, leading alignment,
+    /// `radius-row` corners, default quiet chrome (no resting background or border),
+    /// and visible F1 keyboard focus ring. Callers may override via `set_variant`.
+    pub fn with_navigation_row(mut self) -> Self {
+        self.set_navigation_row(true);
+        self
+    }
+    pub fn set_navigation_row(&mut self, enabled: bool) {
+        self.navigation_row = enabled;
+        if enabled {
+            self.navigation_trailing_slot = None;
+            self.toolbar_icon_slot = false;
+            self.fill_width = true;
+            self.content_alignment = MainAxisDistribution::Start;
+            self.button.frame_policy = crate::ButtonFramePolicy::Minimum;
+        } else {
+            self.navigation_min_height = None;
+        }
+        self.measured = Size::default();
+    }
+    /// Opt-in primary navigation action row (e.g. `+ New thread`): `32pt` minimum
+    /// height with quiet chrome (no resting background or border), preserving hover,
+    /// press, and F1 keyboard focus ring. Callers may override via `set_variant`.
+    pub fn with_navigation_primary_action(mut self) -> Self {
+        self.set_navigation_row(true);
+        let m = NavigationMetrics::current();
+        self.navigation_min_height = Some(m.primary_action_height);
+        self.measured = Size::default();
+        self
+    }
+    /// Opt-in trailing navigation icon button slot: fixed `28pt` width flush to
+    /// `R0 = W - 8` so a `16pt` icon centers at `W - 22pt`, explicit `height`
+    /// (`28pt` in rows, `24pt` in section headers), visible F1 keyboard focus ring,
+    /// and default tooltip derived from `accessible_name`.
+    pub fn with_navigation_trailing_slot(mut self, height: f32) -> Self {
+        self.set_navigation_trailing_slot(Some(height));
+        self
+    }
+    pub fn set_navigation_trailing_slot(&mut self, height: Option<f32>) {
+        self.navigation_trailing_slot = height.map(|h| h.max(0.0));
+        if self.navigation_trailing_slot.is_some() {
+            self.navigation_row = false;
+            self.navigation_min_height = None;
+            self.toolbar_icon_slot = false;
+            self.fill_width = false;
+            self.content_alignment = MainAxisDistribution::Center;
+            self.button.frame_policy = crate::ButtonFramePolicy::Exact;
+        } else {
+            self.button.frame_policy = crate::ButtonFramePolicy::Minimum;
+        }
+        self.measured = Size::default();
+    }
+    pub(super) fn is_navigation_trailing_slot(&self) -> bool {
+        self.navigation_trailing_slot.is_some()
+    }
     // MenuContent supplies the exact child size published during arrange;
     // unlike Button::paint, that measurement belongs to MenuContent's snapshot.
     #[allow(clippy::too_many_arguments)]
@@ -403,18 +530,22 @@ impl Button {
         if suppress_focus_ink {
             self.button.state.focus_visible = false;
         }
+        let size = self.control_size();
         let layout = if self.transparent_chrome {
-            self.button.render_transparent_content_frame(
-                scene,
-                &mut TextAdapter(text),
-                content_size,
-                frame,
-                clip,
-                palette,
-                variant,
-            )
+            self.button
+                .render_transparent_content_frame_with_size_and_role(
+                    scene,
+                    &mut TextAdapter(text),
+                    content_size,
+                    frame,
+                    clip,
+                    palette,
+                    variant,
+                    size,
+                    proposal::TextRole::UiBody,
+                )
         } else {
-            self.button.render_content_frame(
+            self.button.render_content_frame_with_size_and_role(
                 scene,
                 &mut TextAdapter(text),
                 content_size,
@@ -422,6 +553,8 @@ impl Button {
                 clip,
                 palette,
                 variant,
+                size,
+                proposal::TextRole::UiBody,
             )
         };
         if suppress_focus_ink && self.button.state.focused {
@@ -642,10 +775,50 @@ impl Button {
         proposal::metric("size", "size-icon-standard").expect("regular icon DS token")
             * Self::scale(text)
     }
-    fn gap(text: &mut dyn ButtonTextRenderer) -> f32 {
+    fn gap(&self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        if self.navigation_row {
+            return NavigationMetrics::current().icon_gap;
+        }
         proposal::metric("spacing", "space-tight").expect("button content gap DS token")
             * Self::scale(text)
     }
+    pub(super) fn set_disclosure(&mut self, show: bool) {
+        if self.disclosure.is_some() != show {
+            self.disclosure = show.then(|| {
+                Box::new(IconContent::new("tekes-expand").expect("built-in disclosure glyph"))
+            });
+            self.measured = Size::default();
+        }
+    }
+
+    // Keep the disclosure inside the trigger's content box and out of its hit/AX tree.
+    fn disclosure_slot(
+        &self,
+        text: &mut dyn ButtonTextRenderer,
+        mut body: Rect,
+    ) -> (Rect, Option<Rect>) {
+        if self.disclosure.is_none() {
+            return (body, None);
+        }
+        let side = Self::icon_side(text)
+            .min(body.size.width)
+            .min(body.size.height)
+            .max(0.);
+        let rtl = text.layout_direction().is_rtl();
+        let x = if rtl {
+            body.min_x()
+        } else {
+            body.max_x() - side
+        };
+        let slot = Rect::new(x, body.min_y(), side, body.size.height);
+        let reserve = (side + self.gap(text)).min(body.size.width);
+        body.size.width -= reserve;
+        if rtl {
+            body.origin.x += reserve;
+        }
+        (body, Some(icon_frame(slot, side, text.backing_scale())))
+    }
+
     fn measure_body(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> Size {
         if let Some(content) = self.content.first_mut() {
             return content.measure_intrinsic(text, available).size;
@@ -663,7 +836,7 @@ impl Button {
             0.
         };
         let gap = if has_icon && !self.label.is_empty() {
-            Self::gap(text)
+            self.gap(text)
         } else {
             0.
         };
@@ -698,7 +871,7 @@ impl Button {
     ) -> (Rect, Rect) {
         let has_icon = self.image.is_some() || self.icon.is_some();
         let gap = if has_icon && !self.label.is_empty() {
-            Self::gap(text)
+            self.gap(text)
         } else {
             0.
         };
@@ -808,13 +981,14 @@ impl Button {
         available: Size,
     ) -> MeasuredChild {
         let outer = Rect::from_origin_size(Point::default(), available);
-        let insets = self.effective_horizontal_insets(text);
+        let size_role = self.control_size();
+        let insets = Some(self.resolved_horizontal_insets(text));
         let empty = crate::ButtonLayout::resolve_with_text_and_insets(
             text,
             outer,
             None,
             Size::default(),
-            ButtonSize::Body,
+            size_role,
             proposal::TextRole::UiBody,
             ButtonTextAlign::default(),
             self.button.frame_policy,
@@ -829,9 +1003,43 @@ impl Button {
         // Empty-label layout supplies horizontal chrome, not a zero-height
         // constraint for arbitrary content. The actual receiving height is the
         // proposal; the measured body then determines the final Button slot.
-        self.measured = self.measure_body(text, Size::new(body_max_w, available.height));
+        let disclosure_width = if self.disclosure.is_some() {
+            Self::icon_side(text) + self.gap(text)
+        } else {
+            0.
+        };
+        self.measured = self.measure_body(
+            text,
+            Size::new((body_max_w - disclosure_width).max(0.), available.height),
+        );
+        if let Some(icon) = &mut self.disclosure {
+            let size = icon.measure(text, available).size;
+            self.measured.width += disclosure_width;
+            self.measured.height = self.measured.height.max(size.height);
+        }
         if self.toolbar_icon_slot {
             return MeasuredChild::new(self.toolbar_icon_size(text, self.measured, available));
+        }
+        if let Some(slot_h) = self.navigation_trailing_slot {
+            let m = NavigationMetrics::current();
+            return MeasuredChild::new(Size::new(
+                m.trailing_slot_width.min(available.width),
+                slot_h.max(self.measured.height),
+            ));
+        }
+        if self.navigation_row {
+            let m = NavigationMetrics::current();
+            let min_h = self.navigation_min_height.unwrap_or(m.row_height);
+            let inset_h = m.row_inset * 2.0;
+            let natural_w = self.measured.width + inset_h;
+            let width = if self.fill_width && available.width.is_finite() && available.width > 0.0 {
+                available.width.max(natural_w)
+            } else {
+                natural_w.min(available.width)
+            };
+            let v_pad = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
+            let height = (self.measured.height + v_pad).max(min_h);
+            return MeasuredChild::new(Size::new(width, height));
         }
         if self.button.frame_policy == crate::ButtonFramePolicy::Exact {
             let mut size = if let Some(inset) = self.leading_content_inset {
@@ -847,13 +1055,16 @@ impl Button {
             }
             return MeasuredChild::new(size);
         }
-        let mut size = ButtonModel::measure_content_with_insets(
+        let (v_inset, min_h) = self.resolved_vertical_metrics(text, self.measured.height);
+        let mut size = ButtonModel::measure_content_with_metrics(
             text,
             self.measured,
             available.width,
-            ButtonSize::Body,
+            size_role,
             proposal::TextRole::UiBody,
             insets,
+            v_inset,
+            min_h,
         );
         if self.fill_width && available.width.is_finite() && available.width > 0.0 {
             size.width = available.width.max(size.width);
@@ -966,16 +1177,22 @@ impl Component for Button {
     }
 
     fn requires_icon_services(&self) -> bool {
-        self.icon.is_some()
+        self.icon.is_some() || self.disclosure.is_some()
     }
     fn icon_error(&self) -> Option<IconRenderError> {
-        self.icon.as_ref().and_then(Component::icon_error)
+        self.icon
+            .as_ref()
+            .and_then(Component::icon_error)
+            .or_else(|| self.disclosure.as_deref().and_then(Component::icon_error))
     }
     fn lifecycle(&mut self, event: Lifecycle) {
         if event == Lifecycle::Unmounted {
             self.set_help(None);
         }
         if let Some(icon) = &mut self.icon {
+            icon.lifecycle(event);
+        }
+        if let Some(icon) = &mut self.disclosure {
             icon.lifecycle(event);
         }
     }
@@ -1006,8 +1223,9 @@ impl Component for Button {
         if let Some(help) = self.help.as_deref() {
             return Some((help, self.help_revision));
         }
-        let is_icon_only =
-            self.toolbar_icon_slot || (self.label.trim().is_empty() && !self.content.is_empty());
+        let is_icon_only = self.toolbar_icon_slot
+            || self.navigation_trailing_slot.is_some()
+            || (self.label.trim().is_empty() && !self.content.is_empty());
         if is_icon_only {
             self.accessible_name
                 .as_deref()
@@ -1028,7 +1246,10 @@ impl Component for Button {
         } else {
             self.button.clear_layout();
         }
-        let body = self.body_frame(layout);
+        let (body, disclosure) = self.disclosure_slot(text, self.body_frame(layout));
+        if let (Some(icon), Some(rect)) = (&mut self.disclosure, disclosure) {
+            icon.arrange(text, rect, rect.intersection(&clip).unwrap_or_default());
+        }
         if let Some(content) = self.content.first_mut() {
             content.arrange(text, body, body.intersection(&clip).unwrap_or_default());
         } else if self.icon.is_some() {
@@ -1069,9 +1290,9 @@ impl Component for Button {
         }
         // Plain labels keep their existing production Button rendering and label service.
         let prev_insets = self.button.horizontal_inset_override;
-        let effective_insets = self.effective_horizontal_insets(text);
-        if prev_insets.is_none() && effective_insets.is_some() {
-            self.button.set_horizontal_inset_override(effective_insets);
+        if prev_insets.is_none() && !self.toolbar_icon_slot {
+            self.button
+                .set_horizontal_inset_override(Some(self.resolved_horizontal_insets(text)));
         }
         let prev_transparent_rest = self.button.transparent_rest;
         if (self.fill_width || theme.surface_declared) && variant == ButtonVariant::Quiet {
@@ -1082,9 +1303,14 @@ impl Component for Button {
             let r = frame.size.width.min(frame.size.height) * 0.5;
             self.button
                 .set_corner_radii(Some(tekes_ui_scene::CornerRadii::uniform(r)));
+        } else if self.navigation_row || self.navigation_trailing_slot.is_some() {
+            let r = proposal::metric("radius", "radius-row").unwrap_or(6.0);
+            self.button
+                .set_corner_radii(Some(tekes_ui_scene::CornerRadii::uniform(r)));
         }
         if self.image.is_none()
             && self.icon.is_none()
+            && self.disclosure.is_none()
             && self.content.is_empty()
             && !self.transparent_chrome
             && self.leading_content_inset.is_none()
@@ -1095,6 +1321,11 @@ impl Component for Button {
                 ButtonTextAlign::Center
             };
             if self.content_alignment != MainAxisDistribution::End {
+                let prev_v_inset = self.button.vertical_inset_override;
+                let prev_min_h = self.button.min_height_override;
+                let (v_inset, min_h) = self.resolved_vertical_metrics(text, self.measured.height);
+                self.button.set_vertical_inset_override(v_inset);
+                self.button.set_min_height_override(min_h);
                 let focus_visible = self.button.state.focus_visible;
                 let suppress_focus_ink = (self.toolbar_presentation || self.toolbar_icon_slot)
                     && self.capsule_segment.is_none();
@@ -1109,13 +1340,15 @@ impl Component for Button {
                     Some(clip),
                     theme.palette,
                     variant,
-                    ButtonSize::Body,
+                    self.control_size(),
                     proposal::TextRole::UiBody,
                     align,
                 );
                 if suppress_focus_ink && self.button.state.focused {
                     self.button.state.focus_visible = focus_visible;
                 }
+                self.button.set_vertical_inset_override(prev_v_inset);
+                self.button.set_min_height_override(prev_min_h);
                 self.button.set_corner_radii(prev_radii);
                 self.button.set_transparent_rest(prev_transparent_rest);
                 self.button.set_horizontal_inset_override(prev_insets);
@@ -1123,6 +1356,11 @@ impl Component for Button {
             }
         }
         self.measure_button(text, frame.size);
+        let prev_v_inset = self.button.vertical_inset_override;
+        let prev_min_h = self.button.min_height_override;
+        let (v_inset, min_h) = self.resolved_vertical_metrics(text, self.measured.height);
+        self.button.set_vertical_inset_override(v_inset);
+        self.button.set_min_height_override(min_h);
         let layout = self.render_toolbar_icon_frame(
             scene,
             text,
@@ -1132,6 +1370,8 @@ impl Component for Button {
             theme.palette,
             variant,
         );
+        self.button.set_vertical_inset_override(prev_v_inset);
+        self.button.set_min_height_override(prev_min_h);
         self.button.set_corner_radii(prev_radii);
         self.button.set_transparent_rest(prev_transparent_rest);
         self.button.set_horizontal_inset_override(prev_insets);
@@ -1141,7 +1381,7 @@ impl Component for Button {
         let Some(visible) = layout.visible else {
             return;
         };
-        let body = self.body_frame(layout);
+        let (body, disclosure) = self.disclosure_slot(text, self.body_frame(layout));
         let has_icon = self.image.is_some() || self.icon.is_some();
         let side = if has_icon {
             Self::icon_side(text)
@@ -1164,6 +1404,10 @@ impl Component for Button {
             });
         }
         let child_theme = action_child_theme(self, theme);
+        if let (Some(icon), Some(rect)) = (&mut self.disclosure, disclosure) {
+            icon.set_disabled(self.button.state.disabled);
+            icon.paint(scene, text, rect, visible, child_theme);
+        }
         if self.icon.is_some() {
             let disabled = self.button.state.disabled;
             let rect = icon_frame(icon, side, text.backing_scale());
@@ -1318,17 +1562,20 @@ pub(super) fn resolve_action_slot(
     clip: Rect,
     text: &mut dyn ButtonTextRenderer,
 ) -> crate::ButtonLayout {
-    let insets = action.effective_horizontal_insets(text);
-    crate::ButtonLayout::resolve_with_text_and_insets(
+    let insets = Some(action.resolved_horizontal_insets(text));
+    let (v_inset, min_h) = action.resolved_vertical_metrics(text, measured.height);
+    crate::ButtonLayout::resolve_with_text_and_metrics(
         text,
         frame,
         Some(clip),
         measured,
-        ButtonSize::Body,
+        action.control_size(),
         proposal::TextRole::UiBody,
         ButtonTextAlign::Leading,
         action.button.frame_policy,
         insets,
+        v_inset,
+        min_h,
     )
 }
 pub(super) fn measure_action_slot(
@@ -1342,20 +1589,30 @@ pub(super) fn measure_action_slot(
         *measured = content.measure_intrinsic(text, available).size;
         return MeasuredChild::new(action.toolbar_icon_size(text, *measured, available));
     }
+    if let Some(slot_h) = action.navigation_trailing_slot {
+        let m = NavigationMetrics::current();
+        *measured = content.measure_intrinsic(text, available).size;
+        return MeasuredChild::new(Size::new(
+            m.trailing_slot_width.min(available.width),
+            slot_h.max(measured.height),
+        ));
+    }
     if action.button.frame_policy == crate::ButtonFramePolicy::Exact {
         *measured = content.measure(text, available).size;
         return MeasuredChild::new(*measured);
     }
     let frame = Rect::from_origin_size(Point::default(), available);
-    let empty = crate::ButtonLayout::resolve_with_text(
+    let insets = Some(action.resolved_horizontal_insets(text));
+    let empty = crate::ButtonLayout::resolve_with_text_and_insets(
         text,
         frame,
         None,
         Size::default(),
-        ButtonSize::Body,
+        action.control_size(),
         proposal::TextRole::UiBody,
         ButtonTextAlign::Leading,
         crate::ButtonFramePolicy::Minimum,
+        insets,
     );
     *measured = content
         .measure(text, Size::new(empty.content.size.width, available.height))

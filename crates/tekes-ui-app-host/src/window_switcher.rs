@@ -51,12 +51,10 @@ fn switcher_horizontal_inset() -> f32 {
     tekes_ui_tokens::Spacing::Regular.value()
 }
 fn switcher_tab_padding(text: &mut Text) -> f32 {
-    use tekes_ui_controls::ButtonTextRenderer;
-    let role = tekes_ui_tokens::proposal::TextRole::UiBody;
-    let scale = ButtonTextRenderer::resolved_font_size(text, role) / role.style().size;
-    (tekes_ui_tokens::Spacing::Regular.value() * scale).max(
-        tekes_ui_controls::extended::FocusRingMetrics::new(text.backing_scale()).reserved_band(),
-    )
+    TabStripContent::toolbar_tab_insets(text).0
+}
+fn switcher_tab_leading_padding(text: &mut Text) -> f32 {
+    TabStripContent::toolbar_tab_leading_inset(text)
 }
 fn switcher_icon_slot_width(text: &mut Text) -> f32 {
     let mut button = Button::new("");
@@ -202,7 +200,9 @@ impl Host {
         } else {
             0.
         };
-        let inset_x = 2. * switcher_horizontal_inset();
+        let inset_x = switcher_horizontal_inset()
+            + switcher_tab_leading_padding(&mut self.text)
+            + switcher_tab_padding(&mut self.text);
         (full_tabs_w + create_w + inset_x, selected_tab_w + create_w)
     }
     pub(super) fn presentation_creation_frame(&self) -> Option<Rect> {
@@ -252,7 +252,14 @@ impl Host {
         frame: Rect,
         _whole: Rect,
     ) -> Vec<ToolbarRegion> {
-        vec![ToolbarRegion::new(ComponentId(OWNER), frame)]
+        let inset = switcher_horizontal_inset().min(frame.size.width);
+        let content_frame = Rect::new(
+            frame.min_x(),
+            frame.min_y(),
+            (frame.size.width - inset).max(0.),
+            frame.size.height,
+        );
+        vec![ToolbarRegion::new(ComponentId(OWNER), content_frame)]
     }
     pub(super) fn retire_presentation_creation_grid(&mut self) {
         if let Some(mut grid) = self.layout.presentation_creation_grid.take() {
@@ -281,19 +288,21 @@ impl Host {
         let creation = self.creation_entries();
         let regular = tekes_ui_tokens::Spacing::Regular.value();
         let inset = switcher_horizontal_inset();
+        let leading_pad = switcher_tab_leading_padding(&mut self.text);
+        let trailing_pad = switcher_tab_padding(&mut self.text);
         let selected = visible.iter().position(|item| item.selected).unwrap_or(0);
         let (overflowing, compression_budget) = {
             if visible.is_empty() {
                 (false, None)
             } else {
-                let effective_inset = inset.min(frame.size.width * 0.5);
-                let inner_w = (frame.size.width - effective_inset * 2.).max(0.);
+                let effective_trailing = inset.min(frame.size.width);
+                let inner_w = (frame.size.width - effective_trailing).max(0.);
                 let create_w = if !creation.is_empty() {
                     switcher_icon_slot_width(&mut self.text)
                 } else {
                     0.
                 };
-                let scroll_gutter_x = 2. * switcher_tab_padding(&mut self.text);
+                let scroll_gutter_x = leading_pad + trailing_pad;
                 let available_no_overflow = (inner_w - create_w).max(0.);
                 let budget_no_overflow = (available_no_overflow - scroll_gutter_x).max(0.);
                 let probe_items = visible
@@ -367,7 +376,7 @@ impl Host {
         host.set_focus_wrap(false);
         host.set_regions(OWNER, whole, regions)
             .map_err(|e| anyhow::anyhow!("switcher regions: {e:?}"))?;
-        host.set_region_horizontal_inset(ComponentId(OWNER), Some(inset))
+        host.set_region_horizontal_inset(ComponentId(OWNER), Some(0.))
             .map_err(|e| anyhow::anyhow!("switcher inset: {e:?}"))?;
         if structural {
             let items = visible
@@ -389,7 +398,8 @@ impl Host {
             );
             let selected_rect = strip.selected_rect();
             let mut scroll = ScrollContent::new(ScrollArea::default(), Content::new(STRIP, strip))
-                .horizontal(true);
+                .horizontal(true)
+                .compact_toolbar_tabs_leading(true);
             scroll.reveal_horizontal(selected_rect);
             let mut children = vec![Content::new(SCROLL, scroll)];
             let mut bindings = vec![ToolbarCommandBinding {
@@ -620,9 +630,9 @@ impl Host {
             return;
         }
         let scroll = scroll_content.scroll();
-        let doc_w = scroll.document_size().width;
+        let real_doc_w = scroll.document_size().width;
         let vp_w = scroll.viewport_size().width;
-        if doc_w <= vp_w + 0.5 {
+        if real_doc_w <= vp_w + 0.5 {
             return;
         }
         let ground = palette
@@ -634,7 +644,7 @@ impl Host {
         }
         let offset_x = scroll.visual_offset().x;
         let has_leading_clip = offset_x > 0.5;
-        let has_trailing_clip = offset_x + vp_w < doc_w - 0.5;
+        let has_trailing_clip = offset_x + vp_w < real_doc_w - 0.5;
         if !has_leading_clip && !has_trailing_clip {
             return;
         }
@@ -2712,8 +2722,41 @@ mod tests {
             .unwrap()
             .frame();
         assert!(
-            wide_scroll.min_x() >= wide_switcher.min_x() + switcher_horizontal_inset() - 0.01,
-            "Others tab strip must apply non-zero horizontal inset"
+            wide_scroll.min_x() >= wide_switcher.min_x() - 0.01,
+            "Others scroll viewport must not start before switcher region"
+        );
+        let first_tab = target(&host, "Summary Report").1;
+        let second_tab = target(&host, "Browser Preview").1;
+        let strip_frame = host
+            .layout
+            .presentation_tabs
+            .as_ref()
+            .unwrap()
+            .content_host()
+            .get(STRIP)
+            .unwrap()
+            .frame();
+        let tight = tekes_ui_tokens::proposal::metric("spacing", "space-tight").unwrap();
+        let trailing_pad = switcher_tab_padding(&mut host.text);
+        assert!(
+            (first_tab.min_x() - wide_switcher.min_x() - tight).abs() < 0.05,
+            "first Others tab must be 4pt (space-tight={tight}) from wide_switcher.min_x(), got {}",
+            first_tab.min_x() - wide_switcher.min_x()
+        );
+        assert!(
+            (wide_scroll.max_x() - strip_frame.max_x() - trailing_pad).abs() < 0.05,
+            "trailing scroll padding must remain space-regular ({trailing_pad}), got {}",
+            wide_scroll.max_x() - strip_frame.max_x()
+        );
+        assert!(
+            (second_tab.min_x() - first_tab.max_x() - tight).abs() < 0.05,
+            "adjacent Others tab gap must use space-tight ({tight}), got {}",
+            second_tab.min_x() - first_tab.max_x()
+        );
+        assert!(
+            (first_tab.size.height - 28.0).abs() < 0.05,
+            "toolbar tab height must remain 28pt, got {}",
+            first_tab.size.height
         );
         assert!(
             host.layout
@@ -2756,10 +2799,15 @@ mod tests {
             "narrow width should overflow tab strip"
         );
         assert!(
-            narrow_scroll.min_x() >= narrow_switcher.min_x() + switcher_horizontal_inset() - 0.01,
-            "narrow overflowing strip must keep non-zero horizontal safe inset"
+            narrow_scroll.min_x() >= narrow_switcher.min_x() - 0.01,
+            "narrow overflowing strip must align cleanly with switcher leading edge"
         );
         assert!(narrow_scroll.min_x() > 0.0, "no x = 0 hard clipping");
+        assert!(
+            (target(&host, "Summary Report").1.min_x() - narrow_switcher.min_x() - tight).abs()
+                < 0.05,
+            "narrow un-scrolled first tab must keep 4pt leading inset"
+        );
 
         // Selected tab ("Summary Report") keeps full width while inactive equal-length tab compresses.
         let active_tab_w = target(&host, "Summary Report").1.size.width;
@@ -2884,9 +2932,16 @@ mod tests {
             "overflow dropdown must select clipped offscreen tabs"
         );
 
-        // Also verify expanded Others starting at x = 0 keeps non-zero inset (never hard-clips at x = 0).
+        // Also verify expanded Others starting at x = 0 keeps exact 4pt leading inset on its first visible tab.
         assert!(host.toggle_others_expansion("diagnostics", false).unwrap());
-        let _ = paint_capture(&mut host, 240.);
+        host.layout
+            .presentation
+            .as_mut()
+            .unwrap()
+            .select_tab(OthersTab::Container("focus".into()))
+            .unwrap();
+        let _ = paint_capture(&mut host, 950.);
+        let expanded_switcher = host.presentation_switcher_frame().unwrap();
         let expanded_scroll = host
             .layout
             .presentation_tabs
@@ -2896,10 +2951,188 @@ mod tests {
             .get(SCROLL)
             .unwrap()
             .frame();
+        let expanded_first = target(&host, "Focus").1;
         assert!(
-            expanded_scroll.min_x() >= switcher_horizontal_inset() - 0.01,
-            "expanded Others tab strip must not clip at x = 0 (got {})",
-            expanded_scroll.min_x()
+            expanded_scroll.min_x() >= expanded_switcher.min_x() - 0.01,
+            "expanded Others scroll must not precede expanded switcher (scroll={expanded_scroll:?})"
         );
+        assert!(
+            (expanded_first.min_x() - expanded_switcher.min_x() - tight).abs() < 0.05,
+            "expanded Others first visible tab must keep 4pt leading inset from switcher origin, got {}",
+            expanded_first.min_x() - expanded_switcher.min_x()
+        );
+    }
+
+    #[test]
+    fn issue_529_settled_tab_scroll_has_no_clipped_tail_or_orphan_close_across_locales_and_scales()
+    {
+        let locale_sets = [
+            ("en", ["Summary", "Files", "Browser", "Terminal"]),
+            ("zh", ["摘要", "文件", "浏览器", "终端"]),
+        ];
+        for (locale, names) in locale_sets {
+            for scale in [1.0f32, 2.0f32] {
+                let ids = ["summary", "files", "browser", "terminal"];
+                let mut members: Vec<Container> = vec![
+                    LocalContainer::new(
+                        "focus",
+                        Content::new(ComponentId(1), TextContent::new("Focus")),
+                    )
+                    .unwrap()
+                    .title("Focus")
+                    .into(),
+                ];
+                for (id, title) in ids.iter().zip(names.iter()) {
+                    members.push(
+                        LocalContainer::new(
+                            *id,
+                            Content::new(ComponentId(1), TextContent::new(*title)),
+                        )
+                        .unwrap()
+                        .title(*title)
+                        .switcher_icon("tekes-file-text")
+                        .into(),
+                    );
+                }
+                let others_ids: Vec<String> = ids.iter().map(|id| (*id).into()).collect();
+                let opts = PresentationOptions::new("focus").others(OthersOptions::new(others_ids));
+                let mut host = Host::from_containers(members, false, None, Some(opts));
+                host.text.0.scale = scale;
+                assert!(host.mount_columns());
+
+                let paint_at = |host: &mut Host, win_w: f32, win_h: f32, tab_w: f32| {
+                    let whole = Rect::new(0., 0., win_w, win_h);
+                    let layout = host
+                        .layout
+                        .presentation
+                        .as_ref()
+                        .unwrap()
+                        .layout_with_toolbar(whole, 48.);
+                    let frames = host.apply_presentation_layout(layout).unwrap();
+                    for (panel, frame) in host.panel_mgr.panels.iter_mut().zip(frames) {
+                        panel.bounds = frame;
+                    }
+                    if let Some(frame) = &mut host.layout.presentation_layout.tabs {
+                        frame.size.width = tab_w;
+                    }
+                    let mut scene = Scene::new();
+                    host.paint_presentation(&mut scene, whole, Theme::LIGHT.into())
+                        .unwrap();
+                };
+
+                let assert_no_orphan_close_or_partial_leading = |host: &Host, step: &str| {
+                    use tekes_ui_controls::composition::Component as _;
+                    let tabs = host.layout.presentation_tabs.as_ref().unwrap();
+                    let scroll = tabs.content_host().get(SCROLL).unwrap();
+                    let scroll_frame = scroll.frame();
+                    let strip = tabs
+                        .content_host()
+                        .get(STRIP)
+                        .unwrap()
+                        .component::<TabStripContent>()
+                        .unwrap();
+                    let parts = strip.semantic_parts();
+                    let tab_names: std::collections::HashSet<&str> = parts
+                        .iter()
+                        .filter(|p| {
+                            p.semantics.role == tekes_ui_controls::composition::ContentRole::Tab
+                        })
+                        .map(|p| p.semantics.name.as_str())
+                        .collect();
+                    for p in &parts {
+                        if let Some(closed_name) = p.semantics.name.strip_prefix("Close ") {
+                            assert!(
+                                tab_names.contains(closed_name),
+                                "{locale}@{scale}x [{step}]: orphan close target '{closed_name}' without visible tab! parts={parts:?}"
+                            );
+                        }
+                        if p.semantics.role == tekes_ui_controls::composition::ContentRole::Tab
+                            && !p.semantics.selected
+                        {
+                            assert!(
+                                p.frame.min_x() >= scroll_frame.min_x() - 0.5,
+                                "{locale}@{scale}x [{step}]: non-selected tab '{}' clipped on left ({:?} vs scroll {:?})",
+                                p.semantics.name,
+                                p.frame,
+                                scroll_frame
+                            );
+                        }
+                    }
+                };
+
+                // Reproduce desktop22/en/{files,browser,terminal}.png: 1200x800 narrow Others lane (~260pt).
+                let narrow_tab_w = 260.0;
+                for (id, label) in ids.iter().zip(names.iter()) {
+                    host.layout
+                        .presentation
+                        .as_mut()
+                        .unwrap()
+                        .select_tab(OthersTab::Container((*id).into()))
+                        .unwrap();
+                    paint_at(&mut host, 1200., 800., narrow_tab_w);
+                    assert_no_orphan_close_or_partial_leading(&host, label);
+                }
+
+                // Overflow menu can switch back to offscreen Summary tab cleanly.
+                let (_, overflow_frame) = target(&host, "All tabs");
+                native_pointer(&mut host, overflow_frame.center(), true);
+                paint_at(&mut host, 1200., 800., narrow_tab_w);
+                native_pointer(&mut host, overflow_frame.center(), false);
+                paint_at(&mut host, 1200., 800., narrow_tab_w);
+                let first_point = target(&host, names[0]).1.center();
+                native_pointer(&mut host, first_point, true);
+                native_pointer(&mut host, first_point, false);
+                paint_at(&mut host, 1200., 800., narrow_tab_w);
+                assert_eq!(
+                    host.layout.presentation.as_ref().unwrap().selected_tab(),
+                    Some(&OthersTab::Container("summary".into())),
+                    "{locale}@{scale}x: overflow menu must switch back to first tab"
+                );
+                assert_no_orphan_close_or_partial_leading(&host, "after-menu-back-to-first");
+
+                // Manual scroll mid-way and end snaps cleanly to whole-tab boundary.
+                let scroll_center = host
+                    .layout
+                    .presentation_tabs
+                    .as_ref()
+                    .unwrap()
+                    .content_host()
+                    .get(SCROLL)
+                    .unwrap()
+                    .frame()
+                    .center();
+                assert!(
+                    host.presentation_tab_input(&ContentEvent::Scroll {
+                        position: scroll_center,
+                        delta: Point::new(40., 0.),
+                        precise: true,
+                        begin: true,
+                        end: true,
+                        momentum: false,
+                        time: 1.,
+                    })
+                    .unwrap()
+                );
+                paint_at(&mut host, 1200., 800., narrow_tab_w);
+                assert_no_orphan_close_or_partial_leading(&host, "after-manual-scroll");
+
+                // Resize: wide -> narrow -> extreme narrow -> wide.
+                host.layout
+                    .presentation
+                    .as_mut()
+                    .unwrap()
+                    .select_tab(OthersTab::Container("terminal".into()))
+                    .unwrap();
+                for tab_w in [600.0, 260.0, 110.0, 600.0] {
+                    paint_at(&mut host, 1200., 800., tab_w);
+                    assert_no_orphan_close_or_partial_leading(&host, &format!("resize-{tab_w}"));
+                }
+
+                // Close Terminal and ensure remaining tabs settle cleanly without orphan close.
+                host.close_container("terminal").unwrap();
+                paint_at(&mut host, 1200., 800., narrow_tab_w);
+                assert_no_orphan_close_or_partial_leading(&host, "after-close-terminal");
+            }
+        }
     }
 }

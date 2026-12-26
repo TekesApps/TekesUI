@@ -66,8 +66,24 @@ mod view;
 
 #[cfg(target_os = "macos")]
 pub use app::{App, WindowHandle};
+/// Prepare AppKit's shared `NSApplication` singleton and one-time `Regular`
+/// activation policy on the main thread before entering [`App::run`].
+///
+/// Contract:
+/// - Must be called on the main thread (panics otherwise).
+/// - Idempotent; subsequent calls and [`App::run`] skip duplicate activation setup.
+/// - Does **not** call `finishLaunching()`, create/show windows, or activate early.
 #[cfg(target_os = "macos")]
-pub use shared::{Window, WindowHandler};
+pub fn prepare_application() {
+    app::prepare_application();
+}
+/// Non-macOS no-op stub for [`prepare_application`].
+#[cfg(not(target_os = "macos"))]
+pub fn prepare_application() {}
+#[cfg(target_os = "macos")]
+pub use shared::{
+    AccessibilityPublishTiming, Window, WindowHandler, read_clipboard_text, write_clipboard_text,
+};
 
 #[cfg(target_os = "macos")]
 mod presentation;

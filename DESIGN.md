@@ -1,8 +1,24 @@
 # TekesUI Design System
 
+当前焦点契约覆盖早期 #561 双层方案。普通明暗主题使用 0.5 pt 的中性内描边，外晕宽度为 0，保留色值用于兼容。增强对比度保留 2 pt 实线。聚焦不改变控件布局。组件渲染、设计令牌及 Gold7 检查共同约束这两个状态。
+
 后续设计与实现核对采用 [Gold7 七项体验基准](docs/design/gold7.md)。分别核验设计契约、代码接入和实际体验；已有设计选择不能单独作为偏离目标的理由。
 
 2026-10-16 附件对齐核对与缺失契约见 [对照报告](docs/archive/design-logs/reference-alignment-20261016.md) 和 [机器补充契约](design/behavior/reference-alignment.json)。按语义和计算规律比较颜色；现有明确设计选择保留，业务组合规范补齐不表示运行时已经实现。
+
+## 命令响应链 · [#577](https://github.com/TekesApps/TekesUI/issues/577)
+
+[命令响应链设计与验收](docs/design/command-responder-chain.md)规定焦点、作用域、菜单校验与执行如何共用目标。只有当前层不支持时才向上查找，已禁用或失败的命令在本层停止。
+
+## 导航 List 行层级 · [#569](https://github.com/TekesApps/TekesUI/issues/569)
+
+分区只组织内容。一级行 `ListRowLevel::Root` 使用列表内容起点，与分区文字同列。项目等带前导图标的父行从此处放图标。`ListRowLevel::Child` 的标题和辅助文字对齐父项文字，缩进由 `NavigationMetrics.child_indent` 提供。标准图标父行的偏移为图标宽加间距，文字父行可设为零。切换分区或层级时以实际显示的父项为准。
+
+通过 `NavigationMetrics::list_row` 组合标题、可选标记、尾部附件和辅助文字。子行标记优先使用已有缩进空间，其余标记跟在标题后，出现或消失不移动标题。List 自身负责行背景、选中、命中和操作按钮。普通清单与树沿用各自的布局。可运行示例见 `crates/tekes-ui-controls/tests/navigation_geometry_contract.rs`。
+
+## Switch · [#399](https://github.com/TekesApps/TekesUI/issues/399) · [#567](https://github.com/TekesApps/TekesUI/issues/567)
+
+标准 Switch 的轨道为 36 × 20 pt，圆点直径 16 pt。无标签时在 48 pt 宽的操作区域内居中，带标签时保留整行点击和多行首行对齐。表单保留 32 pt 基准。与按钮并排的 Switch 通过 `with_inline_size` 共用同档按钮的高度与字号缩放，常规 28 pt、紧凑 24 pt。显式 mini 样式仍用原来的胶囊。底层按调用方指定矩形绘制的接口保留原契约。
 
 ## 当前权威与合并规则
 
@@ -75,6 +91,10 @@
 - **焦点契约、控件 Surface 与分段圆角（#391, #392, #393）**：统一 `TextField` 焦点边界（1pt 常规 / 2pt `-ic` + 独立 2pt `border-focused` 聚焦环，#391）跨 `interaction-contracts.json` / `gold7.md` / `text_surface.rs`；将 `DialogView` / `DisclosureView` 迁入 `Surface` 契约并统一 `mix_rgba_linear` 线性 RGB 混色（#392）；`SegmentedControlView` 接入专用 `segmented-*` token 与 `CornerRadius::concentric`（#393）。
 - **动效连续性与 Gold7 治理同步（#394, #395）**：消除 `motion.json` 双时长表（`hover` 120ms / `press` 80ms / `switch_thumb` 180ms）并为复选/单选/分段/标签页接入 `ProgressTransition`；同步 `docs/design/gold7.md`、`gold7-alignment.json`、`gold7.json` 与 `reference-alignment.json` 至当前 `MediaViewer`/macOS AX 基线，保留未启用消费者配方与实机/VoiceOver/IME/120Hz 独立验收边界。
 
+### 工具栏菜单与逻辑分组
+
+带标题的工具栏菜单允许前置语义图标与尾部下拉箭头同时出现。箭头参与测量、布局与收纳，跟随文字方向、字号和前景状态，不新增点击或辅助功能节点。纯图标按钮保留原来的方形槽位，锁定状态可用 `dropdown_indicator(false)` 隐藏箭头。逻辑相关且需要一起收纳的菜单可用 `LocalToolbarGroup::plain()` 保留各自的标准工具栏外观和悬停反馈。默认分组继续使用胶囊样式。
+
 ### 集成胶囊分段工具栏组（`v0.4.8`）
 
 - **控件层集成胶囊组**：`tekes-ui-controls::composition::ToolbarGroup` 新增 `ToolbarGroupChrome::{Plain, Capsule { divided: bool }}`（默认保持 `Plain` 完全兼容）、`.with_capsule(bool)` / `.with_divided(bool)` / `.with_label(...)` / `.with_help(...)`；启用 `Capsule` 后在所有可见分段外围绘制共享 `surface-2`（`"panel"/"surface-frame"/"rest"`）圆角胶囊与 `decorative_border` 外框线，组内零间距紧贴排布并按 `1/backing_scale` 像素网格对齐分段边界以消除亚像素舍入截断；`divided == true` 时在相邻静息分段间绘制 1px 分割线并在相邻段处于悬停/按下/选中/键盘聚焦/菜单打开时隐藏。
@@ -134,6 +154,7 @@ Theme/Palette/Surface 基础 API 已交付；controls 中仍有直接 proposal/P
 
 - [#516](https://github.com/TekesApps/TekesUI/issues/516) 允许焦点容器在原生按钮、工具栏命令和保留命令之外的空白区放置标题和可编辑搜索框。输入、焦点、选区和辅助功能仍归原容器。空白区域可拖动窗口，菜单绘制在页头上方。见[工具栏布局](docs/toolbar-mount.md)。
 - [#517](https://github.com/TekesApps/TekesUI/issues/517) 为紧凑表单提供 36 × 16 点开关，保留至少 32 点高的交互区域。常规开关保留原尺寸。指针、空格键和辅助功能的成功操作都产生一次激活事件。见[开关](docs/components/switch.md)。
+- [#567](https://github.com/TekesApps/TekesUI/issues/567) 统一同档内联控件几何：`Button`、`MenuContent` 触发器、`TabStripContent` / `TabsContent` 标签头与 `SegmentedControlContent` / `SegmentedControlView` 在常规密度下统一使用 `size-button-sm`（`28pt`）、紧凑密度下统一使用 `size-action-button`（`24pt`），随 `ui-body` 字号缩放并保持同一外高、水平中心线与单行图文垂直居中；`SegmentedControl` 的 `space-segmented-inset`（`2pt`）内缩在控件外高之内，工具栏中的标签页与菜单触发器对齐工具栏 `box_size`（仅当焦点预留带宽超出 `inset` 时收缩以防裁切焦点环）。直接调用 `ButtonSize::Body`、`ButtonFramePolicy::Exact`、导航行、`32pt` 表单控件、对话框按钮与集合行保留既有契约。
 
 ### 动态 UI 与 A2UI 1.0 设计与候选实施索引（已授权实施，候选中）
 

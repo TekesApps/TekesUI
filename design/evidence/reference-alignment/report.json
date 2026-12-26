@@ -1,7 +1,7 @@
 {
   "format": "tekesui-reference-alignment-report/1",
   "date": "2026-10-16",
-  "source_commit": "e4e9b0acf27d0218946a5d27bfa15ac29c34eb3a",
+  "source_commit": "42c1c5432d98725911281be791774c210efceeca",
   "source_state": "working-tree; hashes identify audited inputs, not a clean commit",
   "inputs_sha256": {
     "design/behavior/reference-alignment.json": "b1449690ebcd239c3f3e57c0b3d5bedac6e137b7305e6556efb82578a74a315e",
@@ -20,17 +20,17 @@
     "design/brand/warm-stone.json": "39dd02e76b0617babeef0f89081ea94536f1d3b13466370978b5201f8c18df5c",
     "design/brand/warm-taupe.json": "e4ee17d8634f49c2e8f78c33df87d6048a604023e32d1e8eb98dabafb440cd10",
     "design/brand/wheat.json": "a998867d0ea6926465d7f82a3e0e03239ac358b93a76e5edadc51a8ad672b11a",
-    "design/gallery/brands.json": "02f91357a0599f53359c590615c8b98c7034651621f1b363f5a592713e0d4728",
+    "design/gallery/brands.json": "b039032bca156112e6e03ef9b3bfd5da9f9e805f367dab39a6d178a556993932",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-blue.json": "e89eb95c16e4e2c964588b2a7eab7e24364e183b493cf3859f7bc7da7ab230bd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/brand/examples/example-clay.json": "c5a2160d582d90e0488810e66a6b7185c6bb3ff84876eed468c84a1d7e85ca52",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/registry/components.json": "07e807d924ea0109023be25224b48763b59eb81f98ac3552bac9750b0f3059cd",
     "design/imports/v0.3.0-proposal1/upstream/TekesUI-Design-System-v0.3.0-proposal1/design/registry/recipes.json": "7bd98d2b288e4ea41499234231b98ad7200cb1fc13c25b8bb8b84b5fb01a4476",
-    "design/source/base.tokens.json": "dd9dfb510523877f88acf0d52a51695751beea3c8f35518bdc93667fd7fdc880",
+    "design/source/base.tokens.json": "fe72780e7694a4c5c08e04a5690181f812c5829ae41f9a048fac30b0335544f8",
     "design/source/contrast-pairs.json": "bc993aa85becd40078092dd688f1376cd68611009ba4a4d1a14ee86287e6aa44",
-    "design/source/layout.json": "9fb18acbbf001eb2b55f864b1710f619a14c31faaf313c75bd16e10e729f1bb5",
-    "design/source/token-metadata.json": "506c9daadb4a83a2a1f4d11c188a491142c0799f2d7db14c6d0bdd66928ed2e3",
+    "design/source/layout.json": "3296cd54fc3b8ce5217e227ede99d9bed7c01132a60a26df73c92a8feee50ec1",
+    "design/source/token-metadata.json": "92f7a0ff7220568188da4765ee4160e4d81ce333d62eb5e5930730145dd6b9ae",
     "design/source/tokens.schema.json": "629e8e76a0a7c1cfddae735c6af6806e846eb32026009a9c20e902b207346429",
-    "design/tokens.json": "06da00df5eea51d50ead4ff63ff401a8d4cdb84568028a01631348e0928ad4f2",
+    "design/tokens.json": "50d7e26bb8d04efdf86223a092ecf33afd9aee3c9c4f9b3d09e612247a6efe8b",
     "docs/archive/design-logs/reference-alignment-20261016.md": "7d3da18b3656794b1025966ecd1a71dce943eca58aaa26e5bf6e567f14561cb8",
     "scripts/check-reference-alignment.py": "e2c7cab2392143136ec0b3a1df958b6bd09884aa596ce89d956d90a349b6125a",
     "scripts/tekesui_design/__init__.py": "d4f549768dce0cad51bdf939603ebf822990d35846044c6a65eb06fa1d626713",
@@ -2440,7 +2440,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2450,7 +2450,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2480,7 +2480,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2490,7 +2490,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2520,7 +2520,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2530,7 +2530,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2560,7 +2560,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -2570,7 +2570,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -4844,7 +4844,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -4854,7 +4854,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -5316,7 +5316,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -5326,7 +5326,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -5788,7 +5788,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -5798,7 +5798,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -6260,7 +6260,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -6270,7 +6270,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -6732,7 +6732,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -6742,7 +6742,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -7204,7 +7204,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -7214,7 +7214,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -7676,7 +7676,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -7686,7 +7686,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -8148,7 +8148,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -8158,7 +8158,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11060,7 +11060,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11070,7 +11070,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11100,7 +11100,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11110,7 +11110,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11140,7 +11140,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11150,7 +11150,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11180,7 +11180,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11190,7 +11190,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11220,7 +11220,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11230,7 +11230,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11260,7 +11260,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11270,7 +11270,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11420,7 +11420,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -11430,7 +11430,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13260,7 +13260,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13270,7 +13270,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13300,7 +13300,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13310,7 +13310,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13340,7 +13340,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13350,7 +13350,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13380,7 +13380,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -13390,7 +13390,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -15664,7 +15664,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -15674,7 +15674,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -16136,7 +16136,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -16146,7 +16146,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -16608,7 +16608,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -16618,7 +16618,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -17080,7 +17080,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -17090,7 +17090,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -17552,7 +17552,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -17562,7 +17562,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -18024,7 +18024,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -18034,7 +18034,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -18496,7 +18496,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -18506,7 +18506,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -18968,7 +18968,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -18978,7 +18978,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -21880,7 +21880,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -21890,7 +21890,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -21920,7 +21920,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -21930,7 +21930,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -21960,7 +21960,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -21970,7 +21970,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22000,7 +22000,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22010,7 +22010,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22040,7 +22040,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22050,7 +22050,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22080,7 +22080,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22090,7 +22090,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22240,7 +22240,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -22250,7 +22250,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24080,7 +24080,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24090,7 +24090,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24120,7 +24120,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24130,7 +24130,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24160,7 +24160,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24170,7 +24170,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24200,7 +24200,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -24210,7 +24210,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -26484,7 +26484,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -26494,7 +26494,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -26956,7 +26956,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -26966,7 +26966,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -27428,7 +27428,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -27438,7 +27438,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -27900,7 +27900,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -27910,7 +27910,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -28372,7 +28372,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -28382,7 +28382,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -28844,7 +28844,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -28854,7 +28854,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -29316,7 +29316,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -29326,7 +29326,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -29788,7 +29788,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -29798,7 +29798,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32700,7 +32700,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32710,7 +32710,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32740,7 +32740,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32750,7 +32750,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32780,7 +32780,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32790,7 +32790,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32820,7 +32820,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32830,7 +32830,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32860,7 +32860,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32870,7 +32870,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32900,7 +32900,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -32910,7 +32910,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33060,7 +33060,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -33070,7 +33070,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34900,7 +34900,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34910,7 +34910,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34940,7 +34940,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34950,7 +34950,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34980,7 +34980,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -34990,7 +34990,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -35020,7 +35020,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -35030,7 +35030,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -37304,7 +37304,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -37314,7 +37314,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -37776,7 +37776,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -37786,7 +37786,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -38248,7 +38248,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -38258,7 +38258,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -38720,7 +38720,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -38730,7 +38730,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -39192,7 +39192,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -39202,7 +39202,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -39664,7 +39664,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -39674,7 +39674,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -40136,7 +40136,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -40146,7 +40146,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -40608,7 +40608,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -40618,7 +40618,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43520,7 +43520,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43530,7 +43530,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43560,7 +43560,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43570,7 +43570,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43600,7 +43600,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43610,7 +43610,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43640,7 +43640,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43650,7 +43650,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43680,7 +43680,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43690,7 +43690,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43720,7 +43720,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43730,7 +43730,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43880,7 +43880,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -43890,7 +43890,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45720,7 +45720,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45730,7 +45730,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45760,7 +45760,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45770,7 +45770,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45800,7 +45800,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45810,7 +45810,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45840,7 +45840,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -45850,7 +45850,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -48124,7 +48124,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -48134,7 +48134,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -48596,7 +48596,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -48606,7 +48606,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -49068,7 +49068,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -49078,7 +49078,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -49540,7 +49540,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -49550,7 +49550,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -50012,7 +50012,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -50022,7 +50022,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -50484,7 +50484,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -50494,7 +50494,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -50956,7 +50956,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -50966,7 +50966,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -51428,7 +51428,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -51438,7 +51438,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54340,7 +54340,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54350,7 +54350,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54380,7 +54380,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54390,7 +54390,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54420,7 +54420,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54430,7 +54430,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54460,7 +54460,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54470,7 +54470,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54500,7 +54500,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54510,7 +54510,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54540,7 +54540,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54550,7 +54550,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54700,7 +54700,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -54710,7 +54710,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56540,7 +56540,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56550,7 +56550,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56580,7 +56580,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56590,7 +56590,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56620,7 +56620,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56630,7 +56630,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56660,7 +56660,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -56670,7 +56670,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -58944,7 +58944,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -58954,7 +58954,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -59416,7 +59416,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -59426,7 +59426,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -59888,7 +59888,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -59898,7 +59898,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -60360,7 +60360,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -60370,7 +60370,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -60832,7 +60832,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -60842,7 +60842,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -61304,7 +61304,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -61314,7 +61314,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -61776,7 +61776,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -61786,7 +61786,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -62248,7 +62248,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -62258,7 +62258,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65160,7 +65160,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65170,7 +65170,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65200,7 +65200,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65210,7 +65210,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65240,7 +65240,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65250,7 +65250,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65280,7 +65280,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65290,7 +65290,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65320,7 +65320,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65330,7 +65330,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65360,7 +65360,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65370,7 +65370,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65520,7 +65520,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -65530,7 +65530,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67360,7 +67360,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67370,7 +67370,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67400,7 +67400,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67410,7 +67410,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67440,7 +67440,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67450,7 +67450,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67480,7 +67480,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -67490,7 +67490,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -69764,7 +69764,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -69774,7 +69774,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -70236,7 +70236,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -70246,7 +70246,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -70708,7 +70708,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -70718,7 +70718,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -71180,7 +71180,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -71190,7 +71190,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -71652,7 +71652,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -71662,7 +71662,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -72124,7 +72124,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -72134,7 +72134,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -72596,7 +72596,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -72606,7 +72606,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -73068,7 +73068,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -73078,7 +73078,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -75980,7 +75980,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -75990,7 +75990,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76020,7 +76020,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76030,7 +76030,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76060,7 +76060,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76070,7 +76070,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76100,7 +76100,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76110,7 +76110,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76140,7 +76140,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76150,7 +76150,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76180,7 +76180,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76190,7 +76190,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76340,7 +76340,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -76350,7 +76350,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78180,7 +78180,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78190,7 +78190,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78220,7 +78220,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78230,7 +78230,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78260,7 +78260,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78270,7 +78270,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78300,7 +78300,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -78310,7 +78310,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -80584,7 +80584,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -80594,7 +80594,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -81056,7 +81056,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -81066,7 +81066,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -81528,7 +81528,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -81538,7 +81538,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -82000,7 +82000,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -82010,7 +82010,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -82472,7 +82472,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -82482,7 +82482,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -82944,7 +82944,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -82954,7 +82954,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -83416,7 +83416,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -83426,7 +83426,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -83888,7 +83888,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -83898,7 +83898,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86800,7 +86800,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86810,7 +86810,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86840,7 +86840,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86850,7 +86850,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86880,7 +86880,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86890,7 +86890,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86920,7 +86920,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86930,7 +86930,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86960,7 +86960,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -86970,7 +86970,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87000,7 +87000,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87010,7 +87010,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87160,7 +87160,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -87170,7 +87170,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89000,7 +89000,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89010,7 +89010,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89040,7 +89040,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89050,7 +89050,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89080,7 +89080,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89090,7 +89090,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89120,7 +89120,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -89130,7 +89130,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -91404,7 +91404,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -91414,7 +91414,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -91876,7 +91876,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -91886,7 +91886,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -92348,7 +92348,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -92358,7 +92358,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -92820,7 +92820,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -92830,7 +92830,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -93292,7 +93292,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -93302,7 +93302,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -93764,7 +93764,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -93774,7 +93774,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -94236,7 +94236,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -94246,7 +94246,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -94708,7 +94708,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -94718,7 +94718,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97620,7 +97620,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97630,7 +97630,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97660,7 +97660,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97670,7 +97670,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97700,7 +97700,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97710,7 +97710,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97740,7 +97740,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97750,7 +97750,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97780,7 +97780,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97790,7 +97790,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97820,7 +97820,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97830,7 +97830,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97980,7 +97980,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -97990,7 +97990,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99820,7 +99820,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99830,7 +99830,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99860,7 +99860,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99870,7 +99870,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99900,7 +99900,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99910,7 +99910,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99940,7 +99940,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -99950,7 +99950,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -102224,7 +102224,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -102234,7 +102234,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -102696,7 +102696,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -102706,7 +102706,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -103168,7 +103168,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -103178,7 +103178,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -103640,7 +103640,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -103650,7 +103650,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -104112,7 +104112,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -104122,7 +104122,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -104584,7 +104584,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -104594,7 +104594,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -105056,7 +105056,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -105066,7 +105066,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -105528,7 +105528,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -105538,7 +105538,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108440,7 +108440,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108450,7 +108450,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108480,7 +108480,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108490,7 +108490,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108520,7 +108520,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108530,7 +108530,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108560,7 +108560,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108570,7 +108570,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108600,7 +108600,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108610,7 +108610,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108640,7 +108640,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108650,7 +108650,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108800,7 +108800,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -108810,7 +108810,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110640,7 +110640,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110650,7 +110650,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110680,7 +110680,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110690,7 +110690,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110720,7 +110720,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110730,7 +110730,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110760,7 +110760,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -110770,7 +110770,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -113044,7 +113044,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -113054,7 +113054,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -113516,7 +113516,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -113526,7 +113526,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -113988,7 +113988,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -113998,7 +113998,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -114460,7 +114460,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -114470,7 +114470,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -114932,7 +114932,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -114942,7 +114942,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -115404,7 +115404,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -115414,7 +115414,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -115876,7 +115876,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -115886,7 +115886,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -116348,7 +116348,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -116358,7 +116358,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119260,7 +119260,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119270,7 +119270,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119300,7 +119300,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119310,7 +119310,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119340,7 +119340,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119350,7 +119350,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119380,7 +119380,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119390,7 +119390,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119420,7 +119420,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119430,7 +119430,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119460,7 +119460,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119470,7 +119470,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119620,7 +119620,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -119630,7 +119630,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121460,7 +121460,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121470,7 +121470,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121500,7 +121500,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121510,7 +121510,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121540,7 +121540,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121550,7 +121550,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121580,7 +121580,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -121590,7 +121590,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -123864,7 +123864,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -123874,7 +123874,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -124336,7 +124336,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -124346,7 +124346,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -124808,7 +124808,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -124818,7 +124818,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -125280,7 +125280,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -125290,7 +125290,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -125752,7 +125752,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -125762,7 +125762,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -126224,7 +126224,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -126234,7 +126234,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -126696,7 +126696,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -126706,7 +126706,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -127168,7 +127168,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -127178,7 +127178,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130080,7 +130080,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130090,7 +130090,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130120,7 +130120,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130130,7 +130130,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130160,7 +130160,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130170,7 +130170,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130200,7 +130200,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130210,7 +130210,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130240,7 +130240,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130250,7 +130250,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130280,7 +130280,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130290,7 +130290,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130440,7 +130440,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -130450,7 +130450,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132280,7 +132280,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132290,7 +132290,7 @@
       "foreground": "status-failed",
       "background": "document-canvas",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132320,7 +132320,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132330,7 +132330,7 @@
       "foreground": "status-failed",
       "background": "surface-panel",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132360,7 +132360,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.177718891453763,
+      "ratio": 5.956859576967386,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132370,7 +132370,7 @@
       "foreground": "status-failed",
       "background": "button-hover",
       "overlay": null,
-      "ratio": 5.43558713521267,
+      "ratio": 5.64300710571153,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132400,7 +132400,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -132410,7 +132410,7 @@
       "foreground": "status-failed",
       "background": "code-surface",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -134684,7 +134684,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 5.665186016538228,
+      "ratio": 6.5176805240661295,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -134694,7 +134694,7 @@
       "foreground": "status-failed",
       "background": "surface-0",
       "overlay": null,
-      "ratio": 6.475568406249737,
+      "ratio": 6.722673672778615,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -135156,7 +135156,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.633596769423836,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -135166,7 +135166,7 @@
       "foreground": "status-failed",
       "background": "surface-1",
       "overlay": null,
-      "ratio": 6.107912419712264,
+      "ratio": 6.340988071411253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -135628,7 +135628,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 6.022625749757175,
+      "ratio": 6.928907618980146,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -135638,7 +135638,7 @@
       "foreground": "status-failed",
       "background": "surface-2",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -136100,7 +136100,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -136110,7 +136110,7 @@
       "foreground": "status-failed",
       "background": "surface-3",
       "overlay": null,
-      "ratio": 5.228083250852248,
+      "ratio": 5.427584950794168,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -136572,7 +136572,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -136582,7 +136582,7 @@
       "foreground": "status-failed",
       "background": "surface-popover",
       "overlay": null,
-      "ratio": 4.883695539436367,
+      "ratio": 5.070055533217548,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -137044,7 +137044,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.516099724851436,
+      "ratio": 6.3461597978453845,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -137054,7 +137054,7 @@
       "foreground": "status-failed",
       "background": "user-message-surface",
       "overlay": null,
-      "ratio": 5.709973898105333,
+      "ratio": 5.927864364771162,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -137516,7 +137516,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 4.898159728277778,
+      "ratio": 5.635232483375543,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -137526,7 +137526,7 @@
       "foreground": "status-failed",
       "background": "segmented-track",
       "overlay": null,
-      "ratio": 6.417070418424616,
+      "ratio": 6.6619434236343205,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -137988,7 +137988,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -137998,7 +137998,7 @@
       "foreground": "status-failed",
       "background": "segmented-thumb",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 4.789130670796045,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -140900,7 +140900,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -140910,7 +140910,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-ground",
       "overlay": null,
-      "ratio": 5.641815567230704,
+      "ratio": 5.85710513750253,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -140940,7 +140940,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.765940738998974,
+      "ratio": 6.602471487773779,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -140950,7 +140950,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-hover",
       "overlay": null,
-      "ratio": 5.089839808362383,
+      "ratio": 5.781616203453241,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -140980,7 +140980,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 5.3211188916472505,
+      "ratio": 5.855034777470724,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -140990,7 +140990,7 @@
       "foreground": "status-failed",
       "background": "destructive-subtle-pressed",
       "overlay": null,
-      "ratio": 4.613096630107655,
+      "ratio": 5.293891565579356,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -141020,7 +141020,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 5.84176426639134,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -141030,7 +141030,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-ground",
       "overlay": null,
-      "ratio": 5.7547668849583795,
+      "ratio": 5.654914872442068,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -141060,7 +141060,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 7.56072019854738,
+      "ratio": 7.109241084501964,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -141070,7 +141070,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-hover",
       "overlay": null,
-      "ratio": 4.916839593829085,
+      "ratio": 4.726872523729967,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -141100,7 +141100,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 9.0309898224351,
+      "ratio": 8.892547309216885,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -141110,7 +141110,7 @@
       "foreground": "destructive-solid-foreground",
       "background": "destructive-solid-pressed",
       "overlay": null,
-      "ratio": 6.904912525109744,
+      "ratio": 7.4517234596160495,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -141260,7 +141260,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 6.286207300441256,
+      "ratio": 7.232152796522709,
       "minimum": 4.5,
       "status": "pass"
     },
@@ -141270,7 +141270,7 @@
       "foreground": "c-status-badge-foreground",
       "background": "status-failed",
       "overlay": null,
-      "ratio": 7.446778305781134,
+      "ratio": 7.730944578545012,
       "minimum": 4.5,
       "status": "pass"
     },

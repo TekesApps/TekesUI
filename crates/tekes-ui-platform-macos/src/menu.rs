@@ -135,8 +135,8 @@ impl std::error::Error for MenuError {}
 
 const MAX_SUBMENU_DEPTH: usize = 16;
 
-fn collect_menu_commands<'a>(menu: &'a Menu, out: &mut Vec<&'a MenuCommand>) {
-    for item in &menu.items {
+fn collect_item_commands<'a>(items: &'a [MenuItem], out: &mut Vec<&'a MenuCommand>) {
+    for item in items {
         match item {
             MenuItem::Command(command) => out.push(command),
             MenuItem::Separator => {}
@@ -145,18 +145,19 @@ fn collect_menu_commands<'a>(menu: &'a Menu, out: &mut Vec<&'a MenuCommand>) {
     }
 }
 
-fn validate_menu(
-    menu: &Menu,
+fn collect_menu_commands<'a>(menu: &'a Menu, out: &mut Vec<&'a MenuCommand>) {
+    collect_item_commands(&menu.items, out);
+}
+
+fn validate_items(
+    items: &[MenuItem],
     seen: &mut HashSet<CommandId>,
     depth: usize,
 ) -> Result<(), MenuError> {
     if depth > MAX_SUBMENU_DEPTH {
         return Err(MenuError::MaxDepthExceeded);
     }
-    if menu.title.is_empty() {
-        return Err(MenuError::EmptyTitle);
-    }
-    for item in &menu.items {
+    for item in items {
         match item {
             MenuItem::Command(command) => {
                 if command.title.is_empty() {
@@ -173,13 +174,36 @@ fn validate_menu(
     Ok(())
 }
 
+fn validate_menu(
+    menu: &Menu,
+    seen: &mut HashSet<CommandId>,
+    depth: usize,
+) -> Result<(), MenuError> {
+    if depth > MAX_SUBMENU_DEPTH {
+        return Err(MenuError::MaxDepthExceeded);
+    }
+    if menu.title.is_empty() {
+        return Err(MenuError::EmptyTitle);
+    }
+    validate_items(&menu.items, seen, depth)
+}
+
 impl MenuBar {
     /// 依次遍历所有命令项。
     pub fn commands(&self) -> impl Iterator<Item = &MenuCommand> {
+        self.commands_with_file_items(&[])
+    }
+
+    /// 依次遍历引擎菜单及显式标准 File 菜单贡献中的所有命令项。
+    pub fn commands_with_file_items<'a>(
+        &'a self,
+        file_items: &'a [MenuItem],
+    ) -> impl Iterator<Item = &'a MenuCommand> {
         let mut out = Vec::new();
         for menu in &self.menus {
             collect_menu_commands(menu, &mut out);
         }
+        collect_item_commands(file_items, &mut out);
         out.into_iter()
     }
 
@@ -191,10 +215,16 @@ impl MenuBar {
 
     /// 检查描述是否自洽：标题非空、命令编号唯一、嵌套深度不超过上限。
     pub fn validate(&self) -> Result<(), MenuError> {
+        self.validate_with_file_items(&[])
+    }
+
+    /// 同时校验引擎菜单与显式贡献给系统 File 菜单的命令项。
+    pub fn validate_with_file_items(&self, file_items: &[MenuItem]) -> Result<(), MenuError> {
         let mut seen = HashSet::new();
         for menu in &self.menus {
             validate_menu(menu, &mut seen, 0)?;
         }
+        validate_items(file_items, &mut seen, 0)?;
         Ok(())
     }
 }
@@ -260,6 +290,60 @@ mod tests {
         );
         assert_eq!(bar.validate(), Ok(()));
         assert!(bar.menus[1].application_menu);
+        // Public struct-literal compatibility for both Menu and MenuBar.
+        let custom_file = Menu {
+            title: "File".to_owned(),
+            items: vec![MenuItem::Command(MenuCommand::new(
+                "Custom Export",
+                CommandId(20),
+            ))],
+            application_menu: false,
+        };
+        let localized_custom = Menu {
+            title: "文件".to_owned(),
+            items: vec![MenuItem::Command(MenuCommand::new(
+                "自定义导出",
+                CommandId(21),
+            ))],
+            application_menu: false,
+        };
+        let literal_bar = MenuBar {
+            menus: vec![custom_file, localized_custom],
+        };
+        let file_items = vec![MenuItem::Command(
+            MenuCommand::new("保存", CommandId(10)).key(KeyEquivalent::command('s')),
+        )];
+        assert_eq!(literal_bar.validate_with_file_items(&file_items), Ok(()));
+        assert_eq!(literal_bar.menus.len(), 2);
+        let ids: Vec<_> = literal_bar
+            .commands_with_file_items(&file_items)
+            .map(|c| c.command.0)
+            .collect();
+        assert_eq!(ids, [20, 21, 10]);
+        // Duplicate command ID across top-level Menu and explicit file_items is rejected.
+        let dup_file_items = vec![MenuItem::Command(MenuCommand::new("Save", CommandId(20)))];
+        assert_eq!(
+            literal_bar.validate_with_file_items(&dup_file_items),
+            Err(MenuError::DuplicateCommand(CommandId(20)))
+        );
+        // Empty title inside explicit file_items is rejected.
+        let empty_file_items = vec![MenuItem::Command(MenuCommand::new("", CommandId(30)))];
+        assert_eq!(
+            literal_bar.validate_with_file_items(&empty_file_items),
+            Err(MenuError::EmptyTitle)
+        );
+        let mut with_file = sample();
+        assert_eq!(with_file.validate_with_file_items(&file_items), Ok(()));
+        with_file.menus[0]
+            .items
+            .push(MenuItem::Command(MenuCommand::new(
+                "Collide",
+                CommandId(10),
+            )));
+        assert_eq!(
+            with_file.validate_with_file_items(&file_items),
+            Err(MenuError::DuplicateCommand(CommandId(10)))
+        );
         let settings = bar
             .commands()
             .find(|command| command.command == CommandId(4))

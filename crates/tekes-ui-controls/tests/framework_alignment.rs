@@ -297,7 +297,7 @@ fn markdown_editor_delegates_focus_parity_and_sibling_button_avoids_panel_double
     host.render(&mut md_scene, &mut text, frame, frame, palette)
         .expect("md render");
     let md_rings = count_focus_crisp(&md_scene);
-    assert_eq!(md_rings, vec![frame.inset(-1.0)]);
+    assert_eq!(md_rings, vec![frame.inset(-0.5)]);
 
     // 2. Programmatic pointer-modality focus paints the exact same single outer Panel ring (no inner box).
     let _ = host.focus(None, false);
@@ -309,7 +309,7 @@ fn markdown_editor_delegates_focus_parity_and_sibling_button_avoids_panel_double
         .expect("pointer render");
     assert_eq!(
         count_focus_crisp(&pointer_scene),
-        vec![frame.inset(-1.0)],
+        vec![frame.inset(-0.5)],
         "editable delegated MarkdownEditorContent paints identical outer Panel ring on pointer focus"
     );
 
@@ -320,7 +320,7 @@ fn markdown_editor_delegates_focus_parity_and_sibling_button_avoids_panel_double
         .expect("btn render");
     let btn_frame = host.get(ComponentId(4)).unwrap().frame();
     let btn_rings = count_focus_crisp(&btn_scene);
-    assert_eq!(btn_rings, vec![btn_frame.inset(-1.0)]);
+    assert_eq!(btn_rings, vec![btn_frame.inset(-0.5)]);
 }
 
 #[test]

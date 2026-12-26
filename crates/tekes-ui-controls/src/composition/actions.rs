@@ -36,6 +36,7 @@ pub enum ContentActionPayload {
     TreeIntent(TreeIntent),
     TableIntent(TableIntent),
     ListIntent(ListIntent),
+    ListRowAction(ListRowActionIntent),
     Search(SearchAction),
     ComboBoxSelection(ComboBoxSelection),
     CheckboxState(CheckboxIntent),

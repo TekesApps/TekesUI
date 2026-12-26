@@ -18,6 +18,7 @@ pub struct SegmentedLayout {
 pub struct SegmentedControlView {
     buttons: Vec<ButtonModel>,
     layout: SegmentedLayout,
+    hit_items: Vec<Option<Rect>>,
     surface: &'static str,
     focused: Option<usize>,
     focus_visible: bool,
@@ -93,6 +94,14 @@ impl SegmentedControlView {
             disabled: self.disabled,
         }
     }
+    pub(crate) fn hit_rect(&self, index: usize) -> Option<Rect> {
+        self.hit_items.get(index).copied().flatten()
+    }
+    pub(crate) fn hit_index(&self, p: Point) -> Option<usize> {
+        self.hit_items
+            .iter()
+            .position(|rect| rect.is_some_and(|r| r.contains(p)))
+    }
     pub(crate) fn prepare_pointer_down(
         &self,
         p: Point,
@@ -101,7 +110,7 @@ impl SegmentedControlView {
         if !self.window_active || self.disabled {
             return None;
         }
-        let index = self.layout.items.iter().position(|l| l.hit_test(p))?;
+        let index = self.hit_index(p)?;
         let button = self.buttons.get(index)?;
         if button.state.disabled {
             return None;
@@ -227,6 +236,7 @@ impl SegmentedControlView {
         Self {
             buttons,
             layout: SegmentedLayout::default(),
+            hit_items: Vec::new(),
             surface: "canvas",
             focused: None,
             focus_visible: false,
@@ -242,6 +252,17 @@ impl SegmentedControlView {
             motion_now: Duration::default(),
         }
     }
+    fn segment_horizontal_inset(
+        text: &mut impl ButtonTextRenderer,
+        role: proposal::TextRole,
+        compact: bool,
+    ) -> f32 {
+        if compact {
+            ButtonSize::Xs.scaled_horizontal_inset(text, role)
+        } else {
+            ButtonSize::Sm.scaled_horizontal_inset(text, role)
+        }
+    }
     pub(crate) fn measure(
         text: &mut impl ButtonTextRenderer,
         labels: &[&str],
@@ -253,21 +274,26 @@ impl SegmentedControlView {
         if count == 0 {
             return Size::default();
         }
-        let size = if compact {
-            ButtonSize::Sm
-        } else {
-            ButtonSize::Md
-        };
+        let size = ButtonSize::inline_control(compact);
+        let h_inset = Self::segment_horizontal_inset(text, role, compact);
         let inset = proposal::metric("spacing", "space-segmented-inset").unwrap_or(2.0);
         let width = ((available.width - inset * 2.0).max(0.) / count as f32).max(0.);
         let mut result = Size::default();
         for label in labels {
-            let measured = ButtonModel::measure(text, label, width, size, role);
+            let measured = ButtonModel::measure_with_insets(
+                text,
+                label,
+                width,
+                size,
+                role,
+                Some((h_inset, h_inset)),
+            );
             result.width = result.width.max(measured.width);
             result.height = result.height.max(measured.height);
         }
         result.width = result.width * count as f32 + inset * 2.0;
-        result.height += inset * 2.0;
+        // `space-segmented-inset` stays inside the outer control height so peer
+        // inline controls (`Button`, `Menu`, `TabStrip`, `SegmentedControl`) align.
         result
     }
     #[allow(clippy::too_many_arguments)]
@@ -286,6 +312,7 @@ impl SegmentedControlView {
             self.focused = None;
             self.hovered = None;
             self.layout = SegmentedLayout::default();
+            self.hit_items.clear();
             return self.layout.clone();
         }
         let count = model.len().min(labels.len()).min(self.buttons.len());
@@ -304,14 +331,24 @@ impl SegmentedControlView {
         {
             self.focused = (0..count).find(|i| model.is_enabled(*i));
         }
+        let size = ButtonSize::inline_control(compact);
+        let scale = crate::button_typography_scale(text, role);
+        let h_inset = Self::segment_horizontal_inset(text, role, compact);
         let inset = proposal::metric("spacing", "space-segmented-inset").unwrap_or(2.0);
-        let inset_x = inset.min(frame.size.width * 0.5).max(0.0);
-        let inset_y = inset.min(frame.size.height * 0.5).max(0.0);
+        let min_outer_h = size.minimum_height() * scale;
+        let outer_frame = Rect::new(
+            frame.min_x(),
+            frame.min_y(),
+            frame.size.width,
+            frame.size.height.max(min_outer_h),
+        );
+        let inset_x = inset.min(outer_frame.size.width * 0.5).max(0.0);
+        let inset_y = inset.min(outer_frame.size.height * 0.5).max(0.0);
         let inner = Rect::new(
-            frame.min_x() + inset_x,
-            frame.min_y() + inset_y,
-            (frame.size.width - inset_x * 2.0).max(0.0),
-            (frame.size.height - inset_y * 2.0).max(0.0),
+            outer_frame.min_x() + inset_x,
+            outer_frame.min_y() + inset_y,
+            (outer_frame.size.width - inset_x * 2.0).max(0.0),
+            (outer_frame.size.height - inset_y * 2.0).max(0.0),
         );
         let cells = Stack::new(Axis::Horizontal).layout(inner, count);
         let mut items = Vec::with_capacity(count);
@@ -324,12 +361,14 @@ impl SegmentedControlView {
             button.state.focus_visible = button.state.focused && self.focus_visible;
             button.state.hovered = self.window_active && self.hovered == Some(i);
             button.state.pressed = self.window_active && self.pressed == Some(i);
-            let size = if compact {
-                ButtonSize::Sm
+            button.frame_policy = crate::ButtonFramePolicy::Exact;
+            let max_label_w = (cells[i].size.width - h_inset * 2.0).max(0.0);
+            let label_size = if labels[i].is_empty() {
+                Size::default()
             } else {
-                ButtonSize::Md
+                text.measure(labels[i], role, max_label_w)
             };
-            items.push(button.prepare_layout(
+            let mut item = button.prepare_layout(
                 text,
                 labels[i],
                 cells[i],
@@ -337,18 +376,46 @@ impl SegmentedControlView {
                 size,
                 role,
                 ButtonTextAlign::Center,
-                None,
-            ));
+                Some(label_size),
+            );
+            let eff_h_inset = h_inset.min(cells[i].size.width * 0.5).max(0.0);
+            let content_h = label_size.height.min(cells[i].size.height).max(0.0);
+            item.content = Rect::new(
+                cells[i].min_x() + eff_h_inset,
+                cells[i].center().y - content_h * 0.5,
+                (cells[i].size.width - eff_h_inset * 2.0).max(0.0),
+                content_h,
+            );
+            items.push(item);
         }
-        let track_height = items
-            .iter()
-            .map(|item| item.frame.max_y() - frame.min_y() + inset_y)
-            .fold(frame.size.height, f32::max);
-        let track_frame = Rect::new(frame.min_x(), frame.min_y(), frame.size.width, track_height);
+        let track_frame = outer_frame;
+        let hit_items: Vec<Option<Rect>> = (0..count)
+            .map(|i| {
+                let left = if i == 0 {
+                    outer_frame.min_x()
+                } else {
+                    items[i].frame.min_x()
+                };
+                let right = if i + 1 == count {
+                    outer_frame.max_x()
+                } else {
+                    items[i].frame.max_x()
+                };
+                let raw = Rect::new(
+                    left,
+                    outer_frame.min_y(),
+                    (right - left).max(0.0),
+                    outer_frame.size.height,
+                );
+                clip.map_or(Some(raw), |c| raw.intersection(&c))
+                    .filter(|r| has_area(*r))
+            })
+            .collect();
         self.layout = SegmentedLayout {
             frame: track_frame,
             items,
         };
+        self.hit_items = hit_items;
         if !self
             .layout
             .items
@@ -358,6 +425,7 @@ impl SegmentedControlView {
             self.cancel();
             self.focused = None;
             self.hovered = None;
+            self.hit_items.clear();
         }
         self.layout.clone()
     }
@@ -583,14 +651,15 @@ impl SegmentedControlView {
             return changed;
         }
         let before = self.hovered;
-        self.hovered = self.layout.items.iter().position(|l| l.hit_test(p));
+        self.hovered = self.hit_index(p);
         let mut changed = self.hovered != before;
         for (i, b) in self.buttons.iter_mut().enumerate() {
-            changed |= b.pointer_move_changed(p);
+            let inside = self.hovered == Some(i) && !b.state.disabled;
+            changed |= b.state.hovered != inside;
+            b.state.hovered = inside;
             if self.pressed == Some(i) {
-                let next_pressed = self.hovered == Some(i);
-                changed |= b.state.pressed != next_pressed;
-                b.state.pressed = next_pressed;
+                changed |= b.state.pressed != inside;
+                b.state.pressed = inside;
             }
         }
         changed
@@ -607,8 +676,11 @@ impl SegmentedControlView {
     }
     pub fn pointer_up(&mut self, p: Point, model: &mut SegmentedControl) -> Option<usize> {
         let i = self.pressed.take()?;
-        let ok = self.buttons.get_mut(i).is_some_and(|b| b.pointer_up_at(p));
-        if ok && self.window_active && !self.disabled && model.select(i) {
+        let hit_match = self.hit_index(p) == Some(i);
+        let button = self.buttons.get_mut(i)?;
+        let enabled = !button.state.disabled;
+        button.cancel();
+        if hit_match && enabled && self.window_active && !self.disabled && model.select(i) {
             Some(i)
         } else {
             None

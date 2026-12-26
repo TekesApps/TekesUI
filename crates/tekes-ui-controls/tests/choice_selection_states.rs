@@ -295,33 +295,56 @@ fn existing_choice_states_preserve_values_and_use_actual_production_tokens() {
                             proposal::control_boundary("required-input", theme).unwrap()
                         };
                         assert_eq!(base.border_color, palette.color(boundary).unwrap());
+                        let normal_focus_stroke =
+                            proposal::metric("stroke", "c-focus-stroke-width")
+                                .expect("c-focus-stroke-width token must exist");
+                        assert_eq!(
+                            normal_focus_stroke, 0.5,
+                            "normal F1 focus contract requires c-focus-stroke-width == 0.5"
+                        );
+                        let ic_focus_width = proposal::metric("stroke", "c-focus-width")
+                            .expect("c-focus-width token must exist");
                         assert_eq!(
                             base.border_width,
                             if focused {
                                 if is_increased {
-                                    proposal::metric("stroke", "c-focus-width").unwrap()
+                                    ic_focus_width
                                 } else {
-                                    proposal::metric("stroke", "c-focus-stroke-width").unwrap()
+                                    normal_focus_stroke
                                 }
                             } else {
-                                proposal::metric("stroke", "stroke-rule").unwrap()
-                            }
+                                proposal::metric("stroke", "stroke-rule")
+                                    .expect("stroke-rule token must exist")
+                            },
+                            "{component}/{state}/{theme:?}/{brand} border_width"
                         );
-                        let halo_width = proposal::metric("stroke", "c-focus-halo-width").unwrap();
-                        let mut halos = scene.primitives().iter().filter_map(|p| match p {
-                            Primitive::Quad(q) if q.rect == frame.inset(-halo_width) => Some(q),
-                            _ => None,
-                        });
-                        if focused && !is_increased {
-                            let halo = halos.next().expect("focused input needs an outer F1 halo");
-                            assert_eq!(halo.fill.a, 0.);
-                            assert_eq!(halo.border_width, halo_width);
+                        // Negative check: normal F1 focus and IC focus must emit no outer halo quad
+                        // and `c-focus-halo-width` must exist and equal 0.0.
+                        if focused {
+                            let halo_width = proposal::metric("stroke", "c-focus-halo-width")
+                                .expect("c-focus-halo-width token must exist");
                             assert_eq!(
-                                halo.border_color,
-                                proposal::render_color("focus-ring-halo", theme).unwrap()
+                                halo_width, 0.0,
+                                "focus contract requires c-focus-halo-width == 0.0"
+                            );
+                            let halo_quads = scene
+                                .primitives()
+                                .iter()
+                                .filter(|p| {
+                                    matches!(
+                                        p,
+                                        Primitive::Quad(q)
+                                            if q.fill.a == 0.0
+                                                && q.rect.size.width > frame.size.width
+                                                && q.rect.size.height > frame.size.height
+                                    )
+                                })
+                                .count();
+                            assert_eq!(
+                                halo_quads, 0,
+                                "{component}/{state}/{theme:?}/{brand} must not draw an outer focus halo"
                             );
                         }
-                        assert!(halos.next().is_none());
                         if state != "open" {
                             assert!(
                                 !reads.iter().any(|(family, token)| family == "color"

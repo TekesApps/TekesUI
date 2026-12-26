@@ -41,6 +41,8 @@ pub struct ButtonModel {
     pub(crate) corner_radii: Option<CornerRadii>,
     pub(crate) transparent_rest: bool,
     pub(crate) horizontal_inset_override: Option<(f32, f32)>,
+    pub(crate) vertical_inset_override: Option<f32>,
+    pub(crate) min_height_override: Option<f32>,
     pub(crate) tone: crate::paint::ButtonTone,
     pub(crate) defer_focus_ring: bool,
 }
@@ -111,6 +113,12 @@ impl ButtonModel {
     }
     pub(crate) fn set_horizontal_inset_override(&mut self, insets: Option<(f32, f32)>) {
         self.horizontal_inset_override = insets;
+    }
+    pub(crate) fn set_vertical_inset_override(&mut self, inset: Option<f32>) {
+        self.vertical_inset_override = inset;
+    }
+    pub(crate) fn set_min_height_override(&mut self, height: Option<f32>) {
+        self.min_height_override = height;
     }
     pub(crate) fn set_tone(&mut self, tone: crate::paint::ButtonTone) {
         self.tone = tone;
@@ -292,15 +300,39 @@ impl ButtonModel {
         role: proposal::TextRole,
         horizontal_insets: Option<(f32, f32)>,
     ) -> Size {
+        Self::measure_content_with_metrics(
+            text,
+            content,
+            max_width,
+            size,
+            role,
+            horizontal_insets,
+            None,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn measure_content_with_metrics(
+        text: &mut dyn ButtonTextRenderer,
+        content: Size,
+        max_width: f32,
+        size: ButtonSize,
+        role: proposal::TextRole,
+        horizontal_insets: Option<(f32, f32)>,
+        vertical_inset_override: Option<f32>,
+        min_height_override: Option<f32>,
+    ) -> Size {
         let scale = button_typography_scale(text, role);
         let (leading, trailing) = horizontal_insets.unwrap_or_else(|| {
             let inset = size.inset() * scale;
             (inset, inset)
         });
+        let min_h = min_height_override.unwrap_or_else(|| size.minimum_height() * scale);
+        let v_inset = vertical_inset_override.unwrap_or_else(|| size.vertical_inset(role) * scale);
         Size::new(
             (finite_nonnegative(content.width) + leading + trailing).min(max_width),
-            (size.minimum_height() * scale)
-                .max(finite_nonnegative(content.height) + size.vertical_inset(role) * scale * 2.),
+            min_h.max(finite_nonnegative(content.height) + v_inset * 2.),
         )
     }
 
@@ -401,6 +433,32 @@ impl ButtonModel {
         palette: impl Into<Palette>,
         variant: crate::paint::ButtonVariant,
     ) -> ButtonLayout {
+        self.render_transparent_content_frame_with_size_and_role(
+            scene,
+            text,
+            content_size,
+            frame,
+            clip,
+            palette,
+            variant,
+            ButtonSize::Body,
+            proposal::TextRole::UiBody,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render_transparent_content_frame_with_size_and_role(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut impl ButtonTextRenderer,
+        content_size: Size,
+        frame: Rect,
+        clip: Option<Rect>,
+        palette: impl Into<Palette>,
+        variant: crate::paint::ButtonVariant,
+        size: ButtonSize,
+        role: proposal::TextRole,
+    ) -> ButtonLayout {
         let context = text.motion_context();
         self.render_with_motion_context(
             scene,
@@ -410,8 +468,8 @@ impl ButtonModel {
             clip,
             palette,
             variant,
-            ButtonSize::Body,
-            proposal::TextRole::UiBody,
+            size,
+            role,
             ButtonTextAlign::Leading,
             context,
             Some(content_size),
@@ -706,7 +764,7 @@ impl ButtonModel {
                     text.measure(label, role, max_width)
                 }
             });
-            ButtonLayout::resolve_scaled_with_insets(
+            ButtonLayout::resolve_scaled_with_metrics(
                 frame,
                 clip,
                 label_size,
@@ -716,6 +774,8 @@ impl ButtonModel {
                 self.frame_policy,
                 scale,
                 self.horizontal_inset_override,
+                self.vertical_inset_override,
+                self.min_height_override,
             )
         });
         self.placement = Some(layout);

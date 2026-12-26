@@ -24,6 +24,13 @@ mod navigation_window;
 #[cfg(target_os = "macos")]
 mod presentation;
 #[cfg(target_os = "macos")]
+mod responder;
+#[cfg(target_os = "macos")]
+pub use responder::{
+    ApplicationCommandResponder, CLOSE_COMMAND, CommandDispatchOutcome, CommandOwner,
+    CommandResolution, CommandSource, CommandStatus, ExplicitCommandTarget,
+};
+#[cfg(target_os = "macos")]
 mod sidebar_motion;
 #[cfg(target_os = "macos")]
 mod text;
@@ -162,8 +169,16 @@ impl tekes_ui_platform_macos::WindowHandler for HostedWindow {
         self.0.allows_app_quit()
     }
 
+    fn command_enabled(&self, id: tekes_ui_platform_macos::CommandId) -> bool {
+        self.0.command_enabled(id)
+    }
+
     fn close_menu_title(&self) -> Option<&'static str> {
         self.0.close_menu_title()
+    }
+
+    fn close_menu_enabled(&self) -> bool {
+        self.0.close_menu_enabled()
     }
 
     fn handle_close_shortcut(&mut self, window: &mut tekes_ui_platform_macos::Window) -> bool {
@@ -183,6 +198,48 @@ impl tekes_ui_platform_macos::WindowHandler for HostedWindow {
 impl HostedWindow {
     pub fn theme(&self) -> tekes_ui_tokens::Theme {
         self.0.theme
+    }
+
+    pub fn window_id(&self) -> u64 {
+        self.0.window_id()
+    }
+
+    pub fn set_active_document(&mut self, container_id: Option<String>) {
+        self.0.set_active_document(container_id);
+    }
+
+    pub fn resolve_command(
+        &self,
+        command: u64,
+        source: CommandSource,
+        explicit_target: Option<&ExplicitCommandTarget>,
+    ) -> CommandResolution {
+        self.0.resolve_command(command, source, explicit_target)
+    }
+
+    pub fn dispatch_command(
+        &mut self,
+        command: u64,
+        source: CommandSource,
+        explicit_target: Option<&ExplicitCommandTarget>,
+    ) -> anyhow::Result<CommandDispatchOutcome> {
+        self.0.dispatch_command(command, source, explicit_target)
+    }
+
+    pub fn command_enabled(&self, id: tekes_ui_platform_macos::CommandId) -> bool {
+        self.0.command_enabled(id)
+    }
+
+    pub fn file_menu_items(&self) -> Vec<tekes_ui_platform_macos::MenuItem> {
+        self.0.file_menu_items()
+    }
+
+    pub fn close_menu_enabled(&self) -> bool {
+        self.0.close_menu_enabled()
+    }
+
+    pub fn panel_instance(&self, container_id: &str) -> Option<u64> {
+        self.0.panel_instance(container_id)
     }
 
     pub fn palette(&self) -> tekes_ui_tokens::Palette {
@@ -315,6 +372,7 @@ pub struct AppWindow {
     app_name: Option<String>,
     window_title: Option<String>,
     quit_after_last_window_closed: Option<bool>,
+    app_command_responder: Option<ApplicationCommandResponder>,
 }
 #[cfg(target_os = "macos")]
 impl std::fmt::Debug for AppWindow {
@@ -354,6 +412,7 @@ impl AppWindow {
             app_name: None,
             window_title: None,
             quit_after_last_window_closed: None,
+            app_command_responder: None,
         }
     }
     pub fn from_columns(columns: Vec<Column>) -> anyhow::Result<Self> {
@@ -411,6 +470,7 @@ impl AppWindow {
             app_name: None,
             window_title: None,
             quit_after_last_window_closed: None,
+            app_command_responder: None,
         })
     }
     /// Assemble the optional NavBar and focus/others presentation from stable
@@ -475,6 +535,7 @@ impl AppWindow {
             app_name: None,
             window_title: None,
             quit_after_last_window_closed: None,
+            app_command_responder: None,
         })
     }
     /// Register validated host extension glyphs before `.container_factories(...)` or opening.
@@ -512,6 +573,10 @@ impl AppWindow {
         self.extension_icons = merged;
         Ok(self)
     }
+    pub fn on_application_command(mut self, responder: ApplicationCommandResponder) -> Self {
+        self.app_command_responder = Some(responder);
+        self
+    }
     pub(crate) fn into_host(self, acceptance: bool) -> window::Host {
         let theme = self.theme;
         let window_title = self.window_title.or_else(|| self.app_name.clone());
@@ -545,6 +610,7 @@ impl AppWindow {
             .with_window_title(window_title)
             .with_extension_icons(self.extension_icons)
             .with_container_factories(self.container_factories)
+            .with_application_command(self.app_command_responder)
     }
     /// Register finite, consumer-defined creatable types before opening a window.
     /// Process definitions use the executable's existing fixed worker dispatch.
@@ -721,7 +787,7 @@ impl AppWindow {
         host.mount_initial_containers();
         host.configure_settings(settings)?;
         let menus = host.menu_bar();
-        menus.validate()?;
+        menus.validate_with_file_items(&host.file_menu_items())?;
         Ok((menus, HostedWindow(host)))
     }
 }
@@ -1328,7 +1394,7 @@ mod hosted_window_tests {
                     title: "Bad".into(),
                     accessible_name: None,
                     icon: Some("missing-extension".into()),
-                    icon_position: tekes_ui_controls::ButtonImagePosition::Leading,
+                    dropdown_indicator: false,
                     icon_slot: true,
                     tooltip: None,
                     enabled: true,

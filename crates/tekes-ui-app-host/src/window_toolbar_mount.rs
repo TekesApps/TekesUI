@@ -353,6 +353,33 @@ impl Host {
         }
         Ok(())
     }
+    fn dispatch_panel_toolbar_action(
+        &mut self,
+        index: usize,
+        action: crate::LocalToolbarAction,
+    ) -> Result<()> {
+        let mut focus_before = None;
+        if let Some(local) = &mut self.panel_mgr.panels[index].local {
+            local.with_host(&mut |h| focus_before = h.focused());
+        }
+        self.panel_mgr.panels[index].toolbar_action(action)?;
+        let mut focus_after = None;
+        if let Some(local) = &mut self.panel_mgr.panels[index].local {
+            local.with_host(&mut |h| focus_after = h.focused());
+        }
+        if focus_after.is_some() && focus_after != focus_before {
+            self.layout.focused = index;
+            for (other, panel) in self.panel_mgr.panels.iter_mut().enumerate() {
+                if other != index
+                    && let Some(local) = &mut panel.local
+                {
+                    local.cancel();
+                }
+            }
+            self.set_toolbar_focus(None, false);
+        }
+        Ok(())
+    }
     pub(super) fn drain_toolbar_commands(&mut self) -> Result<()> {
         for invocation in self.panel_mgr.panels[self.toolbar_mgr.toolbar_index]
             .mounted_toolbar
@@ -439,15 +466,18 @@ impl Host {
                             self.switch_container_focus(index)
                                 .map(|changed| exchanged = changed)
                         } else {
-                            self.panel_mgr.panels[index].toolbar_action(crate::LocalToolbarAction {
-                                id: invocation.command,
-                                source: invocation.input,
-                                payload: Some(invocation.payload.unwrap_or(
-                                    tekes_ui_controls::composition::ContentActionPayload::ToolbarCommand(
-                                        invocation.command,
-                                    ),
-                                )),
-                            })
+                            self.dispatch_panel_toolbar_action(
+                                index,
+                                crate::LocalToolbarAction {
+                                    id: invocation.command,
+                                    source: invocation.input,
+                                    payload: Some(invocation.payload.unwrap_or(
+                                        tekes_ui_controls::composition::ContentActionPayload::ToolbarCommand(
+                                            invocation.command,
+                                        ),
+                                    )),
+                                },
+                            )
                         }
                     } else {
                         Ok(())
@@ -500,7 +530,8 @@ impl Host {
                                     self.switch_container_focus(index)
                                         .map(|changed| exchanged = changed)
                                 } else {
-                                    self.panel_mgr.panels[index].toolbar_action(
+                                    self.dispatch_panel_toolbar_action(
+                                        index,
                                         crate::LocalToolbarAction {
                                             id,
                                             source: invocation.input,
@@ -514,7 +545,8 @@ impl Host {
                                 && let Ok(id) = raw.parse::<u64>()
                                 && let Some(stripped) = selection.strip_value_prefix(tag)
                             {
-                                self.panel_mgr.panels[index].toolbar_action(
+                                self.dispatch_panel_toolbar_action(
+                                    index,
                                     crate::LocalToolbarAction {
                                         id,
                                         source: invocation.input,
@@ -2337,5 +2369,215 @@ mod integration_tests {
                 .unwrap()
         );
         assert!(window.toolbar_accessibility_nodes(false).is_empty());
+    }
+
+    #[test]
+    fn toolbar_action_focusing_container_text_field_transfers_window_focus_and_text_state() {
+        use tekes_ui_controls::composition::{Content, TextFieldContent};
+
+        let field_id = ComponentId(77);
+        let nav = LocalContainer::new(
+            "nav",
+            Content::new(field_id, TextFieldContent::new("Search", "")),
+        )
+        .unwrap()
+        .toolbar_items(vec![crate::LocalToolbarItem::Button(
+            crate::LocalToolbarButton::new(42, "").tooltip("Open search"),
+        )])
+        .on_toolbar_action(move |host, action| {
+            if action.id == 42 {
+                let _ = host.focus(Some(field_id), true);
+            }
+            Ok(())
+        });
+        let focus = LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(88), TextFieldContent::new("Composer", "")),
+        )
+        .unwrap();
+        let mut window = AppWindow::from_columns(vec![nav.into(), focus.into()])
+            .unwrap()
+            .into_host(false);
+        assert!(window.mount_columns());
+        window.layout.focused = 1;
+        window.panel_mgr.panels[1]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                h.set_window_active(true);
+                let _ = h.focus(Some(ComponentId(88)), true);
+            });
+
+        let viewport = Rect::new(0., 0., 500., 200.);
+        let source = Source::Panel {
+            instance: window.panel_mgr.panels[0].instance,
+            index: 0,
+            module: "nav".into(),
+            pid: None,
+            generation: 0,
+        };
+        let declaration = Declaration {
+            id: ComponentId(100),
+            region: ComponentId(10),
+            placement: ToolbarPlacement::Navigation,
+            order: 0,
+            contents: Contents::Commands(
+                vec![ButtonDecl {
+                    id: 42,
+                    icon: None,
+                    text: "Open search".into(),
+                    hint: Some("Open search".into()),
+                    enabled: true,
+                }],
+                Overflow::Together,
+            ),
+            source,
+            preserves_focus: false,
+        };
+        window.panel_mgr.panels[window.toolbar_mgr.toolbar_index]
+            .mounted_toolbar
+            .sync(
+                viewport,
+                vec![ToolbarRegion::new(
+                    ComponentId(10),
+                    Rect::new(0., 0., 500., 40.),
+                )],
+                vec![declaration],
+            )
+            .unwrap();
+        window.panel_mgr.panels[window.toolbar_mgr.toolbar_index]
+            .mounted_toolbar
+            .host
+            .render(&mut Scene::new(), &mut window.text, Theme::LIGHT.into())
+            .unwrap();
+        window.panel_mgr.panels[0].bounds = Rect::new(0., 40., 240., 160.);
+        window.panel_mgr.panels[0].frame_viewport = window.panel_mgr.panels[0].viewport;
+        window.panel_mgr.panels[0].frame_size = window.panel_mgr.panels[0].content_size();
+        window.panel_mgr.panels[1].bounds = Rect::new(240., 40., 260., 160.);
+        window.panel_mgr.panels[1].frame_viewport = window.panel_mgr.panels[1].viewport;
+        window.panel_mgr.panels[1].frame_size = window.panel_mgr.panels[1].content_size();
+        window.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| h.set_window_active(true));
+
+        let key = window
+            .toolbar_accessibility_nodes(true)
+            .iter()
+            .find(|n| n.label == "Open search")
+            .unwrap()
+            .key;
+        assert!(
+            window
+                .toolbar_accessibility_action(
+                    true,
+                    key,
+                    tekes_ui_platform_macos::AccessibilityAction::Press,
+                )
+                .unwrap()
+        );
+        window.drain_toolbar_commands().unwrap();
+
+        assert_eq!(window.layout.focused, 0);
+        assert!(
+            window.panel_mgr.panels[window.toolbar_mgr.toolbar_index]
+                .mounted_toolbar
+                .host
+                .content_host()
+                .focused()
+                .is_none(),
+            "toolbar button must yield focus when action focuses inner control"
+        );
+        let state = window.local_text_state(true);
+        assert!(
+            state.is_some(),
+            "local_text_state must expose newly focused inner text field"
+        );
+
+        let mut prev_focus_field = None;
+        window.panel_mgr.panels[1]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| prev_focus_field = h.focused());
+        assert!(
+            prev_focus_field.is_none(),
+            "previous focus panel must be canceled on focus handoff"
+        );
+
+        // Verify a subsequent TextCommit reaches the newly focused field in panel 0.
+        struct ActiveTestWindow;
+        impl tekes_ui_module_runtime::ContentClipboard for ActiveTestWindow {
+            fn clipboard_text(&self) -> Option<String> {
+                None
+            }
+            fn set_clipboard_text(&self, _: &str) {}
+        }
+        impl crate::window::HostEventWindow for ActiveTestWindow {
+            fn is_active(&self) -> bool {
+                true
+            }
+            fn is_key_window(&self) -> bool {
+                true
+            }
+            fn request_redraw(&self) {}
+            fn set_text_input_state(&self, _: Option<tekes_ui_platform_macos::TextInputState>) {}
+            fn accessibility_publication(
+                &self,
+            ) -> Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication>
+            {
+                None
+            }
+            fn try_titlebar_double_click(&self) -> bool {
+                false
+            }
+            fn try_begin_titlebar_drag(&self) -> bool {
+                false
+            }
+            fn titlebar_safe_area(&self) -> (f64, f64) {
+                (0., 0.)
+            }
+            fn draw_host(&self, _: &mut crate::window::Host) -> Result<()> {
+                Ok(())
+            }
+            fn open_settings_on_host(&self, _: &mut crate::window::Host) -> Result<()> {
+                Ok(())
+            }
+            fn set_title(&self, _: &str) {}
+            fn open_app_window(
+                &self,
+                _: crate::AppWindow,
+                _: tekes_ui_platform_macos::WindowConfig,
+            ) -> Result<()> {
+                Ok(())
+            }
+        }
+
+        let _ = window
+            .local_content_event(
+                &Event::TextCommit {
+                    text: "hello".into(),
+                    replacement: None,
+                },
+                &ActiveTestWindow,
+            )
+            .unwrap();
+        let mut field_text = String::new();
+        window.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |h| {
+                field_text = h
+                    .get(field_id)
+                    .unwrap()
+                    .component::<TextFieldContent>()
+                    .unwrap()
+                    .text()
+                    .to_owned();
+            });
+        assert_eq!(field_text, "hello");
     }
 }

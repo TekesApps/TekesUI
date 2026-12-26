@@ -368,7 +368,8 @@ fn toolbar_tabs_share_outer_spacing_and_reveal_first_and_last_backgrounds() {
             host.render(&mut Scene::new(), &mut text, Theme::LIGHT.into())
                 .unwrap();
             let focus = tekes_ui_controls::extended::FocusRingMetrics::new(backing).reserved_band();
-            let padding = (tekes_ui_tokens::Spacing::Regular.value() * scale).max(focus);
+            let (h_pad, v_pad) = TabStripContent::toolbar_tab_insets(&mut text);
+            assert!(h_pad >= focus && v_pad >= focus);
             let plus = host.content_host().get(ComponentId(106)).unwrap().frame();
             for selected in [0, 2, 0] {
                 let mut target = Rect::default();
@@ -401,13 +402,16 @@ fn toolbar_tabs_share_outer_spacing_and_reveal_first_and_last_backgrounds() {
                     .unwrap()
                     .frame;
                 let scroll = content.get(ComponentId(104)).unwrap();
-                near(tab.min_y() - region_frame.min_y(), padding);
-                near(region_frame.max_y() - tab.max_y(), padding);
-                near(tab.size.height, row - 2. * padding);
+                near(tab.min_y() - region_frame.min_y(), v_pad);
+                near(region_frame.max_y() - tab.max_y(), v_pad);
+                near(tab.size.height, row - 2. * v_pad);
+                if 7.0 * scale >= focus {
+                    near(tab.size.height, 28.0 * scale);
+                }
                 if selected == 0 {
-                    near(tab.min_x() - region_frame.min_x(), padding);
+                    near(tab.min_x() - region_frame.min_x(), h_pad);
                 } else {
-                    near(scroll.frame().max_x() - tab.max_x(), padding);
+                    near(scroll.frame().max_x() - tab.max_x(), h_pad);
                 }
                 assert_eq!(
                     content.get(ComponentId(106)).unwrap().frame(),
@@ -465,13 +469,15 @@ fn toolbar_tabs_share_outer_spacing_and_reveal_first_and_last_backgrounds() {
                     }
                 }
                 assert!(fill && icon);
-                // Adjacent background distance uses the same outer spacing.
+                // Adjacent tab gap uses shared space-tight (4pt * scale), distinct from outer h_pad.
+                let tight =
+                    tekes_ui_tokens::proposal::metric("spacing", "space-tight").unwrap() * scale;
                 host.update_component::<TabStripContent>(ComponentId(102), ComponentId(105), |s| {
                     s.select(0);
                     let first = s.selected_rect();
                     s.select(1);
                     let next = s.selected_rect();
-                    near(next.min_x() - first.max_x(), padding);
+                    near(next.min_x() - first.max_x(), tight);
                     s.select(selected);
                 })
                 .unwrap();

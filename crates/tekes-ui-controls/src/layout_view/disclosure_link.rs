@@ -240,7 +240,9 @@ pub(crate) enum DisclosureHeaderStyle {
     #[default]
     Default,
     SectionHeader,
+    NavigationSectionHeader,
     GroupRow,
+    NavigationGroupHeader,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -253,6 +255,7 @@ pub(crate) struct DisclosureInsets {
     pub(crate) group_row_height: f32,
     pub(crate) section_row_height: f32,
     pub(crate) section_inset: f32,
+    pub(crate) trailing_slot_width: f32,
 }
 
 /// Geometry for a Disclosure's animated body. `body_rect` is the stable full
@@ -352,7 +355,11 @@ impl DisclosureView {
         surface: &str,
         style: DisclosureHeaderStyle,
     ) -> (tekes_ui_tokens::Rgba, tekes_ui_tokens::Rgba) {
-        if style == DisclosureHeaderStyle::SectionHeader && !self.runtime.button.state.disabled {
+        if matches!(
+            style,
+            DisclosureHeaderStyle::SectionHeader | DisclosureHeaderStyle::NavigationSectionHeader
+        ) && !self.runtime.button.state.disabled
+        {
             let usage = if self.runtime.button.state.hovered {
                 "content"
             } else {
@@ -386,6 +393,8 @@ impl DisclosureView {
             group_row_height: proposal::metric("size", "size-nav-row-height").unwrap_or(28.0),
             section_row_height: proposal::metric("size", "size-nav-section-height").unwrap_or(24.0),
             section_inset: proposal::metric("spacing", "space-nav-row-inset").unwrap_or(8.0),
+            trailing_slot_width: proposal::metric("size", "size-icon-button-compact")
+                .unwrap_or(28.0),
         }
     }
     /// Shared arranged/painted geometry for the original passive title slot.
@@ -397,6 +406,31 @@ impl DisclosureView {
         style: DisclosureHeaderStyle,
     ) -> (Rect, Rect) {
         let m = Self::content_insets(text);
+        if style == DisclosureHeaderStyle::NavigationSectionHeader {
+            let inset = m.section_inset;
+            let trailing = m.trailing_slot_width.min(frame.size.width.max(0.));
+            let title_w = (frame.size.width - inset - trailing).max(0.);
+            let title_x = if rtl {
+                frame.min_x() + trailing
+            } else {
+                frame.min_x() + inset
+            };
+            let side = 12.0_f32.min(frame.size.height.max(0.));
+            let chevron_x = if rtl {
+                frame.min_x() + trailing * 0.5 - side * 0.5
+            } else {
+                frame.max_x() - trailing * 0.5 - side * 0.5
+            };
+            return (
+                Rect::new(
+                    title_x,
+                    frame.center().y - size.height.min(frame.size.height) * 0.5,
+                    title_w,
+                    size.height.min(frame.size.height),
+                ),
+                Rect::new(chevron_x, frame.center().y - side * 0.5, side, side),
+            );
+        }
         let plain_header = style != DisclosureHeaderStyle::Default;
         let inset = if plain_header {
             m.section_inset
@@ -450,7 +484,12 @@ impl DisclosureView {
         let transparent_rest = self.runtime.button.surface().is_some();
         self.runtime.button.set_transparent_rest(transparent_rest);
         let row_radius = proposal::metric("radius", "radius-row").expect("Disclosure radius token");
-        let l = if style == DisclosureHeaderStyle::SectionHeader {
+        let l = if matches!(
+            style,
+            DisclosureHeaderStyle::SectionHeader
+                | DisclosureHeaderStyle::NavigationSectionHeader
+                | DisclosureHeaderStyle::NavigationGroupHeader
+        ) {
             let context = text.motion_context();
             self.runtime.button.render_with_motion_context(
                 scene,
@@ -502,6 +541,7 @@ impl DisclosureView {
         scene: &mut Scene,
         renderer: &mut impl IconRenderer,
         model: &Disclosure,
+        rtl: bool,
         frame: Rect,
         clip: Rect,
         colors: (Palette, tekes_ui_tokens::Rgba),
@@ -511,6 +551,8 @@ impl DisclosureView {
             renderer,
             if model.open {
                 "tekes-expand"
+            } else if rtl {
+                "tekes-back"
             } else {
                 "tekes-forward"
             },

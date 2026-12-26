@@ -464,6 +464,21 @@ impl NumberFieldContent {
             TextSurfacePresentation::Field
         };
     }
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.set_read_only(read_only);
+        self
+    }
+    pub fn set_read_only(&mut self, read_only: bool) {
+        self.editor.surface.input.read_only = read_only;
+        if read_only {
+            self.captured = None;
+            self.editor_captured = false;
+        }
+        self.sync_buttons();
+    }
+    pub fn is_read_only(&self) -> bool {
+        self.editor.surface.input.read_only
+    }
     pub fn set_disabled(&mut self, disabled: bool) {
         self.editor.surface.input.disabled = disabled;
         if disabled {
@@ -652,7 +667,7 @@ impl NumberFieldContent {
         changed
     }
     pub fn can_step(&self, increment: bool) -> bool {
-        if self.composing() || !self.focusable() {
+        if self.composing() || !self.focusable() || self.editor.surface.input.read_only {
             return false;
         }
         let NumberValidation::Valid(value) = self.validation() else {
@@ -1225,5 +1240,25 @@ mod geometry_tests {
                     .all(|part| part.frame.size.width <= narrow / 3. + 0.01)
             );
         }
+    }
+
+    #[test]
+    fn read_only_number_field_disables_steppers_and_rejects_steps() {
+        let mut field =
+            NumberFieldContent::new("Gap", 10., 0., 512., 1., DecimalNumberFormat::default())
+                .unwrap()
+                .with_read_only(true);
+        assert!(field.is_read_only());
+        assert!(!field.can_step(true));
+        assert!(!field.can_step(false));
+        assert!(!field.step(true));
+        assert!(!field.step(false));
+        assert_eq!(field.value(), 10.);
+        assert_eq!(field.edit_state().text, "10");
+        assert!(field.focusable());
+        field.set_read_only(false);
+        assert!(field.can_step(true));
+        assert!(field.step(true));
+        assert_eq!(field.value(), 11.);
     }
 }

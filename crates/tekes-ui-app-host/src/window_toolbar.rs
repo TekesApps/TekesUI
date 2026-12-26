@@ -60,7 +60,7 @@ pub(crate) struct MenuDeclaration {
     pub title: String,
     pub accessible_name: Option<String>,
     pub icon: Option<String>,
-    pub icon_position: ButtonImagePosition,
+    pub dropdown_indicator: bool,
     pub icon_slot: bool,
     pub tooltip: Option<String>,
     pub enabled: bool,
@@ -103,7 +103,7 @@ impl CapsuleGroupMember {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct CapsuleGroupDeclaration {
-    pub divided: bool,
+    pub chrome: ToolbarGroupChrome,
     pub label: Option<String>,
     pub tooltip: Option<String>,
     pub members: Vec<CapsuleGroupMember>,
@@ -228,7 +228,7 @@ pub(crate) fn apply_menu_declaration(
     menu.set_trigger_variant(tekes_ui_controls::ButtonVariant::Toolbar);
     menu.set_trigger_selection_fill_only(true);
     menu.set_trigger_toolbar_icon_slot(decl.icon_slot);
-    menu.set_trigger_image_position(decl.icon_position);
+    menu.set_trigger_dropdown_indicator(decl.dropdown_indicator);
     if let Some(icon) = &decl.icon {
         menu.set_trigger_icon_label_with_extensions(icon, decl.title.clone(), extensions)
             .expect("menu icon validated before sync");
@@ -276,10 +276,7 @@ pub(crate) fn build_capsule_group_content(
             ),
         })
         .collect();
-    let mut group =
-        ToolbarGroup::new(placement, children).with_chrome(ToolbarGroupChrome::Capsule {
-            divided: decl.divided,
-        });
+    let mut group = ToolbarGroup::new(placement, children).with_chrome(decl.chrome);
     group.set_label(decl.label.clone());
     group.set_help(decl.tooltip.clone());
     group
@@ -519,6 +516,10 @@ impl MountedToolbar {
                                                 control.set_action_icon(b.id, b.icon);
                                                 control.set_action_help(b.id, b.hint.clone());
                                             }
+                                            let overflow_name =
+                                                matches!(d.source, Source::WorkspaceSwitch { .. })
+                                                    .then(|| "Workspace actions".to_owned());
+                                            control.set_overflow_accessible_name(overflow_name);
                                             let extensions = self.icons.extensions();
                                             for (id, name) in d.contents.templates() {
                                                 control
@@ -549,15 +550,13 @@ impl MountedToolbar {
                                     .map_err(|e| anyhow::anyhow!("toolbar values: {e:?}"))?;
                             }
                             (Contents::CapsuleGroup(old_g), Contents::CapsuleGroup(new_g)) => {
-                                if old_g.divided != new_g.divided
+                                if old_g.chrome != new_g.chrome
                                     || old_g.label != new_g.label
                                     || old_g.tooltip != new_g.tooltip
                                 {
                                     self.host
                                         .update_component::<ToolbarGroup>(d.id, d.id, |group| {
-                                            group.set_chrome(ToolbarGroupChrome::Capsule {
-                                                divided: new_g.divided,
-                                            });
+                                            group.set_chrome(new_g.chrome);
                                             group.set_label(new_g.label.clone());
                                             group.set_help(new_g.tooltip.clone());
                                         })
@@ -748,6 +747,9 @@ impl MountedToolbar {
                         if let Contents::SelectedTemplateCommands { selected, .. } = &d.contents {
                             control.set_selected_ids(selected);
                         }
+                        let overflow_name = matches!(d.source, Source::WorkspaceSwitch { .. })
+                            .then(|| "Workspace actions".to_owned());
+                        control.set_overflow_accessible_name(overflow_name);
                         for (id, name) in d.contents.templates() {
                             control
                                 .set_action_template_icon_with_extensions(
@@ -1128,7 +1130,7 @@ mod tests {
             title: title.into(),
             accessible_name: None,
             icon: None,
-            icon_position: ButtonImagePosition::Leading,
+            dropdown_indicator: false,
             icon_slot: false,
             tooltip: Some(tooltip.into()),
             enabled,
@@ -1594,7 +1596,7 @@ mod tests {
             placement: ToolbarPlacement::Navigation,
             order: 0,
             contents: Contents::CapsuleGroup(CapsuleGroupDeclaration {
-                divided: false,
+                chrome: ToolbarGroupChrome::Capsule { divided: false },
                 label: Some("History".into()),
                 tooltip: None,
                 members: vec![
@@ -1643,7 +1645,7 @@ mod tests {
             placement: ToolbarPlacement::PrimaryAction,
             order: 1,
             contents: Contents::CapsuleGroup(CapsuleGroupDeclaration {
-                divided: true,
+                chrome: ToolbarGroupChrome::Capsule { divided: true },
                 label: Some("Session".into()),
                 tooltip: None,
                 members,
@@ -1664,7 +1666,7 @@ mod tests {
                 title: String::new(),
                 accessible_name: Some("Access".into()),
                 icon: Some("tekes-folder-edit".into()),
-                icon_position: ButtonImagePosition::Leading,
+                dropdown_indicator: false,
                 icon_slot: true,
                 tooltip: Some("Access".into()),
                 enabled: true,
@@ -1685,7 +1687,7 @@ mod tests {
                 title: title.into(),
                 accessible_name: None,
                 icon: None,
-                icon_position: ButtonImagePosition::Leading,
+                dropdown_indicator: false,
                 icon_slot: false,
                 tooltip: Some("Model".into()),
                 enabled: true,

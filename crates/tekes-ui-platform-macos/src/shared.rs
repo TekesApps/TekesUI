@@ -56,6 +56,28 @@ fn resize_review(message: std::fmt::Arguments<'_>) {
     let _ = message;
 }
 
+pub(crate) fn draw_diagnostic_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var_os("TEKESUI_APPHOST_DRAW_DIAGNOSTIC").as_deref() == Some("1".as_ref())
+    })
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AccessibilityPublishTiming {
+    pub validate_ns: u64,
+    pub copy_ns: u64,
+    pub view_diff_ns: u64,
+    pub notify_ns: u64,
+    pub node_count: usize,
+    pub layout_count: usize,
+    pub elements_count: usize,
+    pub structural: bool,
+    pub focus_changed: bool,
+    pub value_changed_count: usize,
+    pub selection_changed_count: usize,
+}
+
 /// 引擎实现的处理器。平台层在主线程上同步调用，一次只有一个调用在运行。
 pub trait WindowHandler: 'static {
     fn allows_app_quit(&self) -> bool {
@@ -71,6 +93,11 @@ pub trait WindowHandler: 'static {
     /// targeted (e.g. `"Close Tab"`). `None` uses `"Close Window"`.
     fn close_menu_title(&self) -> Option<&'static str> {
         None
+    }
+    /// Pure query controlling whether the standard `File -> Close` menu item and
+    /// `⌘W` shortcut are currently enabled (e.g. false during IME preedit or modal).
+    fn close_menu_enabled(&self) -> bool {
+        true
     }
     /// Handle the `⌘W` menu shortcut before falling back to `performClose:`
     /// (`Event::CloseRequested`). Return `true` if consumed (e.g. closed an
@@ -179,6 +206,7 @@ pub(crate) struct Shared {
     pub metal_reentrant_queued: Cell<u64>,
     /// 其中作为 `AnimationFrame` 投递给引擎的次数。
     pub animation_frames: Cell<u64>,
+    pub(crate) ax_publish_timing: Cell<AccessibilityPublishTiming>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -247,6 +275,7 @@ impl Shared {
             link_callbacks: Cell::new(0),
             metal_reentrant_queued: Cell::new(0),
             animation_frames: Cell::new(0),
+            ax_publish_timing: Cell::new(AccessibilityPublishTiming::default()),
         })
     }
 
@@ -271,6 +300,12 @@ impl Shared {
             return title;
         }
         self.cached_close_menu_title.get()
+    }
+
+    pub(crate) fn close_menu_enabled(&self) -> bool {
+        self.handler
+            .try_borrow()
+            .is_ok_and(|slot| slot.as_ref().is_some_and(|h| h.close_menu_enabled()))
     }
 
     pub(crate) fn can_dispatch_synchronously(&self) -> bool {
@@ -908,7 +943,17 @@ impl Window {
         &self,
         bar: &crate::menu::MenuBar,
     ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
-        bar.validate()?;
+        self.set_menu_bar_with_file_items(bar, &[])
+    }
+
+    /// Install this window's engine menus and explicit standard File menu
+    /// contributions only while it is still the key window.
+    pub fn set_menu_bar_with_file_items(
+        &self,
+        bar: &crate::menu::MenuBar,
+        file_items: &[crate::menu::MenuItem],
+    ) -> Result<bool, Box<dyn std::error::Error + Send + Sync>> {
+        bar.validate_with_file_items(file_items)?;
         let app = objc2_app_kit::NSApplication::sharedApplication(self.shared.mtm);
         let app_delegate = app.delegate();
         let window_delegate = self.window.delegate();
@@ -920,10 +965,10 @@ impl Window {
         }
         if let Some(delegate) = app_delegate.as_ref() {
             let target: &AnyObject = delegate.as_ref();
-            crate::menu_build::replace_engine_menus(self.shared.mtm, bar, target)?;
+            crate::menu_build::replace_engine_menus(self.shared.mtm, bar, file_items, target)?;
         } else if let Some(delegate) = window_delegate.as_ref() {
             let target: &AnyObject = delegate.as_ref();
-            crate::menu_build::replace_engine_menus(self.shared.mtm, bar, target)?;
+            crate::menu_build::replace_engine_menus(self.shared.mtm, bar, file_items, target)?;
         }
         crate::app::sync_close_menu_item(self.shared.mtm);
         Ok(true)
@@ -1063,12 +1108,22 @@ impl Window {
             context.invalidateCharacterCoordinates();
         }
     }
+    pub fn last_accessibility_publish_timing(&self) -> AccessibilityPublishTiming {
+        self.shared.ax_publish_timing.get()
+    }
     /// Commit one accessibility geometry lease, or clear and revoke any previous publication.
     /// No borrowed store survives notification or host/native callbacks.
     pub fn set_accessibility_geometry_lease(
         &self,
         lease: Option<Rc<dyn crate::accessibility::AccessibilityGeometryLease>>,
     ) -> bool {
+        let diag = draw_diagnostic_enabled();
+        let t0 = diag.then(std::time::Instant::now);
+        if diag {
+            self.shared
+                .ax_publish_timing
+                .set(AccessibilityPublishTiming::default());
+        }
         if lease.is_none() && !self.shared.is_inactive_surface() {
             if let Some(old) = self.shared.content_geometry.borrow_mut().take() {
                 old.revoke();
@@ -1089,6 +1144,7 @@ impl Window {
         let accepted = lease
             .as_ref()
             .is_some_and(|l| l.is_current() && l.is_valid());
+        let t_validate = diag.then(std::time::Instant::now);
         let stored: Rc<dyn crate::accessibility::AccessibilityGeometryLease> = if accepted {
             lease.unwrap()
         } else {
@@ -1101,6 +1157,17 @@ impl Window {
             stored.nodes().to_vec(),
             stored.text_layouts().cloned().unwrap_or_default(),
         );
+        let t_copy = diag.then(std::time::Instant::now);
+        if diag {
+            let mut timing = self.shared.ax_publish_timing.get();
+            timing.node_count = nodes.len();
+            timing.layout_count = layouts.len();
+            if let (Some(a), Some(b), Some(c)) = (t0, t_validate, t_copy) {
+                timing.validate_ns = b.duration_since(a).as_nanos() as u64;
+                timing.copy_ns = c.duration_since(b).as_nanos() as u64;
+            }
+            self.shared.ax_publish_timing.set(timing);
+        }
         *self.shared.content_geometry.borrow_mut() = Some(stored);
         let previous = self.shared.accessibility_nodes.replace(nodes);
         self.shared.accessibility_text_layouts.replace(layouts);
@@ -1174,16 +1241,10 @@ impl Window {
     }
 
     pub fn clipboard_text(&self) -> Option<String> {
-        use objc2_app_kit::NSPasteboardTypeString;
-        text_pasteboard()
-            .stringForType(unsafe { NSPasteboardTypeString })
-            .map(|s| s.to_string())
+        read_clipboard_text()
     }
     pub fn set_clipboard_text(&self, text: &str) {
-        use objc2_app_kit::NSPasteboardTypeString;
-        let pasteboard = text_pasteboard();
-        pasteboard.clearContents();
-        pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+        let _ = write_clipboard_text(text);
     }
 
     fn new(shared: Rc<Shared>) -> Window {
@@ -1502,7 +1563,15 @@ impl Window {
     }
 
     pub fn update_menu_titles(&self, bar: &crate::menu::MenuBar) {
-        crate::menu_build::update_titles(self.shared.mtm, bar);
+        self.update_menu_titles_with_file_items(bar, &[]);
+    }
+
+    pub fn update_menu_titles_with_file_items(
+        &self,
+        bar: &crate::menu::MenuBar,
+        file_items: &[crate::menu::MenuItem],
+    ) {
+        crate::menu_build::update_titles(self.shared.mtm, bar, file_items);
     }
 
     /// 修改菜单项的勾选状态。命令不存在时返回 false。
@@ -1720,6 +1789,27 @@ impl crate::accessibility::AccessibilityGeometryLease for RevokedAccessibilityLe
     }
     fn authorizes_target(&self, _target: crate::accessibility::AccessibilityKey) -> bool {
         false
+    }
+}
+
+/// Read UTF-8 text from the active clipboard (isolated selftest board under `TEKES_SELFTEST=text`).
+pub fn read_clipboard_text() -> Option<String> {
+    use objc2_app_kit::NSPasteboardTypeString;
+    text_pasteboard()
+        .stringForType(unsafe { NSPasteboardTypeString })
+        .map(|s| s.to_string())
+}
+
+/// Write UTF-8 text to the active clipboard (isolated selftest board under `TEKES_SELFTEST=text`).
+/// Returns `Err` if AppKit rejects the write so callers can surface error feedback.
+pub fn write_clipboard_text(text: &str) -> Result<(), String> {
+    use objc2_app_kit::NSPasteboardTypeString;
+    let pasteboard = text_pasteboard();
+    pasteboard.clearContents();
+    if pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString }) {
+        Ok(())
+    } else {
+        Err("Failed to write text to clipboard".to_owned())
     }
 }
 

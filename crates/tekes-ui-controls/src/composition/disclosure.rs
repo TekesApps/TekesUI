@@ -45,6 +45,7 @@ struct Trigger {
     window_active: bool,
     input_arranged: bool,
     trigger_focusable: bool,
+    preserve_activation_focus: bool,
     header_style: DisclosureHeaderStyle,
 }
 impl Trigger {
@@ -76,24 +77,40 @@ impl Trigger {
     }
     fn title_measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> Size {
         let m = DisclosureView::content_insets(&mut TextAdapter(text));
-        let plain_header = self.header_style != DisclosureHeaderStyle::Default;
-        let width = if plain_header {
-            (available.width - m.section_inset * 2.).max(0.)
-        } else {
-            (available.width - m.inset * 2. - m.icon_side - m.icon_gap).max(0.)
+        let width = match self.header_style {
+            DisclosureHeaderStyle::NavigationSectionHeader => {
+                (available.width - m.section_inset - m.trailing_slot_width).max(0.)
+            }
+            DisclosureHeaderStyle::SectionHeader
+            | DisclosureHeaderStyle::GroupRow
+            | DisclosureHeaderStyle::NavigationGroupHeader => {
+                (available.width - m.section_inset * 2.).max(0.)
+            }
+            DisclosureHeaderStyle::Default => {
+                (available.width - m.inset * 2. - m.icon_side - m.icon_gap).max(0.)
+            }
         };
         self.size = self.title[0]
             .measure_intrinsic(text, Size::new(width, available.height))
             .size;
         let min_h = match self.header_style {
-            DisclosureHeaderStyle::GroupRow => m.group_row_height,
-            DisclosureHeaderStyle::SectionHeader => m.section_row_height,
+            DisclosureHeaderStyle::GroupRow | DisclosureHeaderStyle::NavigationGroupHeader => {
+                m.group_row_height
+            }
+            DisclosureHeaderStyle::SectionHeader
+            | DisclosureHeaderStyle::NavigationSectionHeader => m.section_row_height,
             DisclosureHeaderStyle::Default => m.row_height,
         };
-        let v_pad = if self.header_style == DisclosureHeaderStyle::Default {
-            m.icon_gap * 2.
-        } else {
-            tekes_ui_tokens::Spacing::Tight.value() * 2.
+        let v_pad = match self.header_style {
+            DisclosureHeaderStyle::Default => m.icon_gap * 2.,
+            DisclosureHeaderStyle::GroupRow | DisclosureHeaderStyle::NavigationGroupHeader => {
+                tekes_ui_tokens::Spacing::Tight.value() * 2.
+            }
+            // Keep SectionHeader at exact 24pt even at 110% text scale (17.6 + 4 = 21.6 <= 24).
+            DisclosureHeaderStyle::SectionHeader
+            | DisclosureHeaderStyle::NavigationSectionHeader => {
+                tekes_ui_tokens::Spacing::Micro.value() * 2.
+            }
         };
         Size::new(available.width, min_h.max(self.size.height + v_pad))
     }
@@ -124,7 +141,10 @@ impl Component for Trigger {
         true
     }
     fn requires_icon_services(&self) -> bool {
-        self.header_style == DisclosureHeaderStyle::Default
+        matches!(
+            self.header_style,
+            DisclosureHeaderStyle::Default | DisclosureHeaderStyle::NavigationSectionHeader
+        )
     }
     fn icon_error(&self) -> Option<IconRenderError> {
         self.icon_error
@@ -188,8 +208,66 @@ impl Component for Trigger {
                 ..theme
             },
         );
-        if self.header_style == DisclosureHeaderStyle::GroupRow {
+        if matches!(
+            self.header_style,
+            DisclosureHeaderStyle::GroupRow | DisclosureHeaderStyle::NavigationGroupHeader
+        ) {
             self.image = None;
+            return;
+        }
+        if self.header_style == DisclosureHeaderStyle::NavigationSectionHeader {
+            let backing = text.backing_scale();
+            if let Some(service) = text.icon_renderer()
+                && let Some(visible) = layout.visible
+            {
+                let chevron_rect = self.view.icon_frame();
+                let chevron_ink = if self.view.is_hovered() {
+                    icon_ink
+                } else {
+                    theme.palette.color("tertiary-text").unwrap_or(icon_ink)
+                };
+                struct TrailingChevron<'a> {
+                    service: &'a mut dyn crate::layout_view::IconRenderer,
+                    image: &'a mut Option<IconImage>,
+                    backing: f32,
+                }
+                impl crate::layout_view::IconRenderer for TrailingChevron<'_> {
+                    fn draw_icon(
+                        &mut self,
+                        scene: &mut Scene,
+                        name: &str,
+                        frame: Rect,
+                        tint: Rgba,
+                    ) {
+                        if let Ok(image) =
+                            self.service
+                                .prepare_icon(name, frame.size.width, self.backing, tint)
+                        {
+                            scene.push_image(ImageQuad {
+                                rect: frame,
+                                image: image.id(),
+                                opacity: 1.,
+                            });
+                            *self.image = Some(image);
+                        }
+                    }
+                }
+                self.view.render_inline_indicator(
+                    scene,
+                    &mut TrailingChevron {
+                        service,
+                        image: &mut self.image,
+                        backing,
+                    },
+                    &self.model,
+                    self.rtl,
+                    chevron_rect,
+                    visible,
+                    (theme.palette, chevron_ink),
+                );
+            } else {
+                self.image = None;
+            }
             return;
         }
         if self.header_style == DisclosureHeaderStyle::SectionHeader {
@@ -246,6 +324,7 @@ impl Component for Trigger {
                         backing,
                     },
                     &self.model,
+                    self.rtl,
                     chevron_rect,
                     visible,
                     (theme.palette, icon_ink),
@@ -317,7 +396,7 @@ impl Component for Trigger {
         self.trigger_focusable && !self.model.disabled && self.window_active
     }
     fn preserves_activation_focus(&self) -> bool {
-        !self.trigger_focusable
+        self.preserve_activation_focus || !self.trigger_focusable
     }
     fn set_focus(&mut self, focused: bool, visible: bool) {
         if focused {
@@ -477,6 +556,7 @@ impl DisclosureContent {
                         window_active: true,
                         input_arranged: false,
                         trigger_focusable: true,
+                        preserve_activation_focus: false,
                         header_style: DisclosureHeaderStyle::Default,
                     },
                 ),
@@ -501,6 +581,12 @@ impl DisclosureContent {
         self.trigger_mut().trigger_focusable = focusable;
         self
     }
+    /// Keep the trigger keyboard/AX-focusable while preserving the current text
+    /// input focus on pointer clicks and AX Press activations.
+    pub fn with_preserve_activation_focus(mut self, preserve: bool) -> Self {
+        self.trigger_mut().preserve_activation_focus = preserve;
+        self
+    }
     /// Use a plain section heading: transparent at rest with no hover fill slab,
     /// `space-relaxed` (12pt) horizontal insets matching list items, secondary→primary
     /// hover ink, and an optional trailing chevron on hover or when collapsed.
@@ -508,12 +594,28 @@ impl DisclosureContent {
         self.trigger_mut().header_style = DisclosureHeaderStyle::SectionHeader;
         self
     }
-    /// Use a collapsible group row: 32pt height matching navigation list rows,
-    /// `space-relaxed` (12pt) horizontal insets, transparent rest with `radius-row`
+
+    /// Opt-in navigation section header: `24pt` transparent row with an
+    /// always-visible `12pt` trailing chevron locked to `R_center = W - 22pt`
+    /// and a reserved `28pt` trailing slot. Requires icon services.
+    pub fn with_navigation_section_header_layout(mut self) -> Self {
+        self.trigger_mut().header_style = DisclosureHeaderStyle::NavigationSectionHeader;
+        self
+    }
+    /// Use a collapsible group row: 28pt height matching navigation list rows,
+    /// `space-nav-row-inset` (8pt) horizontal insets, transparent rest with `radius-row`
     /// hover wash, and no automatic disclosure chevron (so the title slot can own
     /// an open/closed folder icon).
     pub fn with_group_row_layout(mut self) -> Self {
         self.trigger_mut().header_style = DisclosureHeaderStyle::GroupRow;
+        self
+    }
+    /// Navigation group/project header row: `28pt` height matching navigation list
+    /// rows, `space-nav-row-inset` (8pt) horizontal insets, no automatic disclosure
+    /// chevron, and strictly transparent at both rest and hover (no hover fill slab).
+    /// Trailing action buttons retain their own independent hover feedback.
+    pub fn with_navigation_group_header_layout(mut self) -> Self {
+        self.trigger_mut().header_style = DisclosureHeaderStyle::NavigationGroupHeader;
         self
     }
     fn trigger(&self) -> &Trigger {
@@ -988,5 +1090,108 @@ mod header_style_tests {
                 .any(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_))),
             "group row must paint hover fill wash"
         );
+
+        // NavigationGroupHeader: exact nav row height & inset, zero quads at rest AND hover.
+        let nav_grp = DisclosureContent::new(
+            ComponentId(22),
+            Content::new(ComponentId(23), TextContent::new("Tekes")),
+            Content::new(ComponentId(24), StackContent::vertical(0., Vec::new())),
+            true,
+        )
+        .with_navigation_group_header_layout()
+        .with_trigger_focusable(false);
+        let mut ngh = ContentHost::new(
+            Content::new(ComponentId(21), nav_grp)
+                .with_surface("sidebar")
+                .unwrap(),
+        )
+        .unwrap();
+        let mut ng_rest = Scene::new();
+        ngh.render(
+            &mut ng_rest,
+            &mut TestText,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert_eq!(
+            ng_rest
+                .primitives()
+                .iter()
+                .filter(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_)))
+                .count(),
+            0,
+            "navigation group header must stay transparent at rest"
+        );
+        assert!((ngh.get(ComponentId(22)).unwrap().frame().size.height - row_h).abs() < 0.01);
+        assert!((ngh.get(ComponentId(23)).unwrap().frame().min_x() - nav_inset).abs() < 0.01);
+        let _ = ngh.event(&ContentEvent::PointerMove(Point::new(40., 14.)));
+        let mut ng_hov = Scene::new();
+        ngh.render(
+            &mut ng_hov,
+            &mut TestText,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert_eq!(
+            ng_hov
+                .primitives()
+                .iter()
+                .filter(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_)))
+                .count(),
+            0,
+            "navigation group header must not paint a hover fill slab"
+        );
+    }
+
+    #[test]
+    fn preserve_activation_focus_keeps_keyboard_ax_focus_and_protects_editor_on_click() {
+        let editor_id = ComponentId(50);
+        let disc_id = ComponentId(51);
+        let trig_id = ComponentId(52);
+        let root = Content::new(
+            ComponentId(49),
+            StackContent::vertical(
+                4.,
+                vec![
+                    Content::new(editor_id, Button::new("Editor")),
+                    Content::new(
+                        disc_id,
+                        DisclosureContent::new(
+                            trig_id,
+                            Content::new(ComponentId(53), TextContent::new("Group")),
+                            Content::new(ComponentId(54), TextContent::new("Body")),
+                            true,
+                        )
+                        .with_group_row_layout()
+                        .with_preserve_activation_focus(true),
+                    ),
+                ],
+            ),
+        );
+        let mut host = ContentHost::with_actions(root).unwrap();
+        let bounds = Rect::new(0., 0., 240., 200.);
+        host.render(
+            &mut Scene::new(),
+            &mut TestText,
+            bounds,
+            bounds,
+            tekes_ui_tokens::Theme::LIGHT.into(),
+        )
+        .unwrap();
+        assert!(host.get(trig_id).unwrap().component.focusable());
+        assert!(host.focus(Some(editor_id), true));
+        let trig_center = host.get(trig_id).unwrap().frame().center();
+        let _ = host.event(&ContentEvent::PointerDown(trig_center));
+        let _ = host.event(&ContentEvent::PointerUp(trig_center));
+        assert_eq!(host.focused(), Some(editor_id));
+        let _ = host.drain_action_records();
+        let _ = host.accessibility_action(trig_id, None, AccessibilityAction::Press);
+        assert_eq!(host.focused(), Some(editor_id));
+        let _ = host.accessibility_action(trig_id, None, AccessibilityAction::Focus);
+        assert_eq!(host.focused(), Some(trig_id));
     }
 }

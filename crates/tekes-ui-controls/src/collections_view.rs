@@ -270,7 +270,7 @@ pub use chart_and_docs::{
     PassiveCollectionView,
 };
 pub use chart_owner::{ChartOwnerCapacity, ChartOwnerFocusSpace, ChartOwnerMeasurement};
-pub use list::ListView;
+pub use list::{ListRowAction, ListTrailingAction, ListView};
 pub use table::{DataTableLayout, DataTableView};
 pub(crate) use table::{TableContentMetrics, TableInput};
 pub use tree::TreeView;

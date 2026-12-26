@@ -10,9 +10,8 @@ use crate::{
 };
 use std::collections::BTreeMap;
 use tekes_ui_controls::composition::{
-    ButtonImagePosition, Component, ContentActionPayload, MenuEntry, TextContent,
-    ToolbarButtonDeclaration, ToolbarGroupOverflow, ToolbarPlacement, ToolbarRegion,
-    ToolbarWindowEdge,
+    Component, ContentActionPayload, MenuEntry, TextContent, ToolbarButtonDeclaration,
+    ToolbarGroupOverflow, ToolbarPlacement, ToolbarRegion, ToolbarWindowEdge,
 };
 use tekes_ui_platform_macos::{CommandId, Menu, MenuCommand, MenuItem};
 pub(super) const COMMAND_BASE: u32 = 0x4300_0000;
@@ -161,6 +160,16 @@ fn toolbar_spacing(text: &mut Text, token: &str) -> f32 {
     };
     proposal::metric("spacing", token).unwrap_or(tekes_ui_tokens::Spacing::Regular.value()) * scale
 }
+/// Trailing window-edge inset balancing the rightmost toolbar icon's visible
+/// outer margin against native traffic lights, scaled by the toolbar text ratio.
+/// Returns `0.` when native window controls are absent (e.g. fullscreen/hidden).
+fn window_trailing_chrome_inset(text: &mut Text, band: &window_toolbar_mount::ToolbarBand) -> f32 {
+    if band.native_leading > 0. {
+        toolbar_spacing(text, "space-tight")
+    } else {
+        0.
+    }
+}
 fn non_empty_menu_label(label: &str, fallback: &str) -> String {
     if label.trim().is_empty() {
         fallback.to_owned()
@@ -174,50 +183,20 @@ fn local_menu_declaration(
     include_icons: bool,
 ) -> MenuDeclaration {
     let fallback = menu.tooltip.as_deref().unwrap_or("Menu");
-    let (title, accessible_name, icon, icon_position, icon_slot) = if include_icons {
-        if let Some(icon) = &menu.icon {
-            let icon_slot = menu.title.trim().is_empty();
-            let accessible_name =
-                icon_slot.then(|| menu.tooltip.clone().unwrap_or_else(|| "Menu".to_owned()));
-            (
-                menu.title.clone(),
-                accessible_name,
-                Some(icon.clone()),
-                ButtonImagePosition::Leading,
-                icon_slot,
-            )
-        } else if menu.dropdown_indicator {
-            (
-                non_empty_menu_label(&menu.title, fallback),
-                None,
-                Some("tekes-expand".to_owned()),
-                ButtonImagePosition::Trailing,
-                false,
-            )
-        } else {
-            (
-                non_empty_menu_label(&menu.title, fallback),
-                None,
-                None,
-                ButtonImagePosition::Leading,
-                false,
-            )
-        }
+    let icon = menu.icon.clone().filter(|_| include_icons);
+    let icon_slot = icon.is_some() && menu.title.trim().is_empty();
+    let title = if icon_slot {
+        menu.title.clone()
     } else {
-        (
-            non_empty_menu_label(&menu.title, fallback),
-            None,
-            None,
-            ButtonImagePosition::Leading,
-            false,
-        )
+        non_empty_menu_label(&menu.title, fallback)
     };
+    let accessible_name = icon_slot.then(|| fallback.to_owned());
     MenuDeclaration {
         id: menu.id,
         title,
         accessible_name,
         icon,
-        icon_position,
+        dropdown_indicator: include_icons && !icon_slot && menu.dropdown_indicator,
         icon_slot,
         tooltip: menu.tooltip.clone(),
         enabled,
@@ -270,12 +249,14 @@ fn overflow_leaf_entry(item: &crate::LocalToolbarItem, enabled: bool, title: &st
             checked: button.selected.then_some(true),
             disabled: !enabled,
         },
-        crate::LocalToolbarItem::Menu(menu) if menu.entries.is_empty() => MenuEntry::Item {
-            value: format!("noop:{}", menu.id),
-            label: non_empty_menu_label(&menu.title, menu.tooltip.as_deref().unwrap_or("Menu")),
-            checked: menu.selected.then_some(true),
-            disabled: true,
-        },
+        crate::LocalToolbarItem::Menu(menu) if !enabled || menu.entries.is_empty() => {
+            MenuEntry::Item {
+                value: format!("noop:{}", menu.id),
+                label: non_empty_menu_label(&menu.title, menu.tooltip.as_deref().unwrap_or("Menu")),
+                checked: menu.selected.then_some(true),
+                disabled: true,
+            }
+        }
         crate::LocalToolbarItem::Menu(menu) => MenuEntry::Submenu {
             value: format!("menu:{}", menu.id),
             label: non_empty_menu_label(&menu.title, menu.tooltip.as_deref().unwrap_or("Menu")),
@@ -289,6 +270,7 @@ fn overflow_menu_declaration(
     id: u64,
     items: &[LocalOverflowEntry],
     include_icons: bool,
+    panel_title: Option<&str>,
 ) -> MenuDeclaration {
     let mut entries: Vec<MenuEntry> = Vec::new();
     for entry in items {
@@ -337,6 +319,13 @@ fn overflow_menu_declaration(
     if matches!(entries.last(), Some(MenuEntry::Separator)) {
         entries.pop();
     }
+    let overflow_label = panel_title
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map_or_else(
+            || "More panel actions".to_owned(),
+            |title| format!("More {title} actions"),
+        );
     MenuDeclaration {
         id,
         title: if include_icons {
@@ -344,11 +333,11 @@ fn overflow_menu_declaration(
         } else {
             "More".to_owned()
         },
-        accessible_name: Some("More actions".to_owned()),
+        accessible_name: Some(overflow_label.clone()),
         icon: include_icons.then(|| "tekes-more".to_owned()),
-        icon_position: ButtonImagePosition::Leading,
+        dropdown_indicator: false,
         icon_slot: include_icons,
-        tooltip: Some("More actions".to_owned()),
+        tooltip: Some(overflow_label),
         enabled: true,
         selected: false,
         tone: tekes_ui_controls::composition::ButtonTone::Default,
@@ -489,8 +478,13 @@ fn measure_menu_width(
 ) -> f32 {
     let key = toolbar_width_cache_key(1, text, extensions, decl);
     cached_toolbar_width(key, || {
-        let mut menu = build_menu_content(decl, Rect::default(), extensions);
-        Component::measure(&mut menu, text, tekes_ui_scene::Size::new(100_000., 64.))
+        let mut content = tekes_ui_controls::composition::Content::new(
+            ComponentId(1),
+            build_menu_content(decl, Rect::default(), extensions),
+        );
+        content.prepare_toolbar_presentation();
+        content
+            .measure(text, tekes_ui_scene::Size::new(100_000., 64.))
             .size
             .width
     })
@@ -504,13 +498,18 @@ fn measure_contents_width(
     cached_toolbar_width(key, || match contents {
         Contents::Menu(decl) => measure_menu_width(text, decl, extensions),
         Contents::CapsuleGroup(decl) => {
-            let mut group = build_capsule_group_content(
-                ToolbarPlacement::PrimaryAction,
-                decl,
-                Rect::default(),
-                extensions,
+            let mut content = tekes_ui_controls::composition::Content::new(
+                ComponentId(1),
+                build_capsule_group_content(
+                    ToolbarPlacement::PrimaryAction,
+                    decl,
+                    Rect::default(),
+                    extensions,
+                ),
             );
-            Component::measure(&mut group, text, tekes_ui_scene::Size::new(100_000., 64.))
+            content.prepare_toolbar_presentation();
+            content
+                .measure(text, tekes_ui_scene::Size::new(100_000., 64.))
                 .size
                 .width
         }
@@ -542,6 +541,7 @@ fn measure_contents_width(
                     control.set_selected_ids(selected);
                 }
             }
+            content.prepare_toolbar_presentation();
             content
                 .measure(text, tekes_ui_scene::Size::new(100_000., 64.))
                 .size
@@ -599,20 +599,47 @@ fn occupied_region_width(
     };
     2. * gap + w0 + w1 + w2 + inter_sections + existing_intra
 }
-fn fitting_prefix_count(item_widths: &[f32], overflow_width: f32, budget: f32, gap: f32) -> usize {
+fn select_fitting_indices(
+    item_widths: &[f32],
+    priorities: &[i32],
+    overflow_width: f32,
+    budget: f32,
+    gap: f32,
+) -> Vec<usize> {
     let count = item_widths.len();
+    if count == 0 {
+        return Vec::new();
+    }
     let total: f32 = item_widths.iter().sum::<f32>() + gap * count.saturating_sub(1) as f32;
     if total <= budget {
-        return count;
+        return (0..count).collect();
     }
-    for k in (0..count).rev() {
-        let prefix: f32 =
-            item_widths[..k].iter().sum::<f32>() + if k > 0 { gap * k as f32 } else { 0. };
-        if prefix + overflow_width <= budget {
-            return k;
+    let all_equal = priorities
+        .first()
+        .is_none_or(|first| priorities.iter().all(|p| p == first));
+    if all_equal {
+        for k in (0..count).rev() {
+            let prefix: f32 =
+                item_widths[..k].iter().sum::<f32>() + if k > 0 { gap * k as f32 } else { 0. };
+            if prefix + overflow_width <= budget {
+                return (0..k).collect();
+            }
+        }
+        return Vec::new();
+    }
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by_key(|&i| (std::cmp::Reverse(priorities[i]), i));
+    let mut kept = Vec::new();
+    let mut used_w = 0.0f32;
+    for i in order {
+        let next_w = used_w + item_widths[i] + gap * (kept.len() + 1) as f32 + overflow_width;
+        if next_w <= budget {
+            kept.push(i);
+            used_w += item_widths[i];
         }
     }
-    0
+    kept.sort_unstable();
+    kept
 }
 fn horizontal_region_budgets(regions: &[Vec<ToolbarRegion>]) -> BTreeMap<ComponentId, f32> {
     let mut budgets = BTreeMap::new();
@@ -841,7 +868,7 @@ impl LocalBucketEntry {
             }
             crate::LocalToolbarItem::Group(group) => {
                 Contents::CapsuleGroup(CapsuleGroupDeclaration {
-                    divided: group.divided,
+                    chrome: group.chrome(),
                     label: group.label.clone(),
                     tooltip: group.tooltip.clone(),
                     members: build_capsule_members(panel, base, &self.sub_entries, include_icons),
@@ -945,6 +972,7 @@ fn emit_local_bucket_declarations(
         .iter()
         .map(|entry| entry.to_overflow_entry())
         .collect();
+    let panel_title = panel.options.title.as_deref();
     if secondary {
         out.push(Declaration {
             id: ComponentId(base + overflow_role * 10 + 8_000_000),
@@ -955,6 +983,7 @@ fn emit_local_bucket_declarations(
                 0,
                 &overflow_entries,
                 include_icons,
+                panel_title,
             )),
             source: Source::PanelOverflow {
                 instance: panel.instance,
@@ -971,7 +1000,7 @@ fn emit_local_bucket_declarations(
         .iter()
         .map(|entry| entry.to_single_contents(panel, base, include_icons))
         .collect();
-    let (k, split_capsule) = if let Some((text, available)) = budget {
+    let (kept_indices, split_capsule) = if let Some((text, available)) = budget {
         let gap = toolbar_spacing(
             text,
             if matches!(primary_placement, ToolbarPlacement::Navigation) {
@@ -984,68 +1013,85 @@ fn emit_local_bucket_declarations(
             .iter()
             .map(|contents| measure_contents_width(text, contents, extensions))
             .collect();
-        let overflow_decl = overflow_menu_declaration(0, &overflow_entries, include_icons);
+        let priorities: Vec<_> = visible_entries
+            .iter()
+            .map(|entry| entry.item.overflow_priority())
+            .collect();
+        let overflow_decl =
+            overflow_menu_declaration(0, &overflow_entries, include_icons, panel_title);
         let overflow_width = measure_menu_width(text, &overflow_decl, extensions);
-        let k = fitting_prefix_count(&item_widths, overflow_width, available, gap);
+        let kept_indices =
+            select_fitting_indices(&item_widths, &priorities, overflow_width, available, gap);
+        let is_contiguous_prefix = kept_indices.len() < visible_entries.len()
+            && kept_indices.iter().enumerate().all(|(i, &idx)| i == idx);
         let mut split_choice: Option<(Contents, LocalOverflowEntry)> = None;
-        if let Some(boundary) = visible_entries.get(k)
-            && let crate::LocalToolbarItem::Group(group) = &boundary.item
-            && group.overflow == crate::LocalToolbarGroupOverflow::Split
-            && boundary.sub_entries.len() > 1
-        {
-            let prefix_used: f32 =
-                item_widths[..k].iter().sum::<f32>() + if k > 0 { gap * k as f32 } else { 0. };
-            for keep in (1..boundary.sub_entries.len()).rev() {
-                let prefix_contents = Contents::CapsuleGroup(CapsuleGroupDeclaration {
-                    divided: group.divided,
-                    label: group.label.clone(),
-                    tooltip: group.tooltip.clone(),
-                    members: build_capsule_members(
-                        panel,
-                        base,
-                        &boundary.sub_entries[..keep],
-                        include_icons,
-                    ),
-                });
-                let prefix_w = measure_contents_width(text, &prefix_contents, extensions);
-                let tail_subs = boundary.sub_entries[keep..].to_vec();
-                let tail_entry = LocalOverflowEntry {
-                    item: crate::LocalToolbarItem::Group(crate::LocalToolbarGroup {
-                        id: group.id,
-                        items: tail_subs.iter().map(|s| s.item.clone()).collect(),
-                        divided: group.divided,
+        if is_contiguous_prefix {
+            let k = kept_indices.len();
+            if let Some(boundary) = visible_entries.get(k)
+                && let crate::LocalToolbarItem::Group(group) = &boundary.item
+                && group.overflow == crate::LocalToolbarGroupOverflow::Split
+                && boundary.sub_entries.len() > 1
+            {
+                let prefix_used: f32 =
+                    item_widths[..k].iter().sum::<f32>() + if k > 0 { gap * k as f32 } else { 0. };
+                for keep in (1..boundary.sub_entries.len()).rev() {
+                    if !group.allows_split_at(keep) {
+                        continue;
+                    }
+                    let prefix_contents = Contents::CapsuleGroup(CapsuleGroupDeclaration {
+                        chrome: group.chrome(),
                         label: group.label.clone(),
                         tooltip: group.tooltip.clone(),
-                        overflow: group.overflow,
-                    }),
-                    enabled: tail_subs.iter().any(|s| s.enabled),
-                    title: boundary.title.clone(),
-                    sub_entries: tail_subs,
-                };
-                let mut split_overflow = vec![tail_entry.clone()];
-                split_overflow.extend(
-                    visible_entries[k + 1..]
-                        .iter()
-                        .map(|entry| entry.to_overflow_entry()),
-                );
-                let split_decl = overflow_menu_declaration(0, &split_overflow, include_icons);
-                let split_overflow_w = measure_menu_width(text, &split_decl, extensions);
-                if prefix_used + prefix_w + gap + split_overflow_w <= available {
-                    split_choice = Some((prefix_contents, tail_entry));
-                    break;
+                        members: build_capsule_members(
+                            panel,
+                            base,
+                            &boundary.sub_entries[..keep],
+                            include_icons,
+                        ),
+                    });
+                    let prefix_w = measure_contents_width(text, &prefix_contents, extensions);
+                    let tail_subs = boundary.sub_entries[keep..].to_vec();
+                    let tail_entry = LocalOverflowEntry {
+                        item: crate::LocalToolbarItem::Group(crate::LocalToolbarGroup {
+                            id: group.id,
+                            items: tail_subs.iter().map(|s| s.item.clone()).collect(),
+                            divided: group.divided,
+                            plain: group.plain,
+                            label: group.label.clone(),
+                            tooltip: group.tooltip.clone(),
+                            overflow: group.overflow,
+                            overflow_priority: group.overflow_priority,
+                            overflow_clusters: group.overflow_clusters.clone(),
+                        }),
+                        enabled: tail_subs.iter().any(|s| s.enabled),
+                        title: boundary.title.clone(),
+                        sub_entries: tail_subs,
+                    };
+                    let mut split_overflow = vec![tail_entry.clone()];
+                    split_overflow.extend(
+                        visible_entries[k + 1..]
+                            .iter()
+                            .map(|entry| entry.to_overflow_entry()),
+                    );
+                    let split_decl =
+                        overflow_menu_declaration(0, &split_overflow, include_icons, panel_title);
+                    let split_overflow_w = measure_menu_width(text, &split_decl, extensions);
+                    if prefix_used + prefix_w + gap + split_overflow_w <= available {
+                        split_choice = Some((prefix_contents, tail_entry));
+                        break;
+                    }
                 }
             }
         }
-        (k, split_choice)
+        (kept_indices, split_choice)
     } else {
-        (item_contents.len(), None)
+        ((0..item_contents.len()).collect(), None)
     };
-    for (idx, (entry, contents)) in visible_entries
-        .iter()
-        .zip(item_contents)
-        .take(k)
-        .enumerate()
-    {
+    let mut is_kept = vec![false; visible_entries.len()];
+    for &idx in &kept_indices {
+        is_kept[idx] = true;
+        let entry = visible_entries[idx];
+        let contents = item_contents[idx].clone();
         let slot_idx = panel
             .slot_for_local_item(entry.item.id())
             .unwrap_or(idx as u64);
@@ -1063,7 +1109,8 @@ fn emit_local_bucket_declarations(
             preserves_focus,
         });
     }
-    let tail_start = if let Some((prefix_contents, _)) = &split_capsule {
+    let split_index = if let Some((prefix_contents, _)) = &split_capsule {
+        let k = kept_indices.len();
         let entry = visible_entries[k];
         let slot_idx = panel
             .slot_for_local_item(entry.item.id())
@@ -1077,19 +1124,30 @@ fn emit_local_bucket_declarations(
             source: source_panel(),
             preserves_focus: false,
         });
-        k + 1
+        Some(k)
     } else {
-        k
+        None
     };
     if let Some((_, tail_group)) = split_capsule {
+        let k = split_index.unwrap();
         let mut combined = vec![tail_group];
-        combined.extend(overflow_entries.into_iter().skip(tail_start));
+        combined.extend(
+            overflow_entries
+                .into_iter()
+                .enumerate()
+                .filter_map(|(idx, entry)| (idx > k && !is_kept[idx]).then_some(entry)),
+        );
         out.push(Declaration {
             id: ComponentId(base + overflow_role * 10),
             region,
             placement: primary_placement,
             order: -10_000 + (index as i32) * 256 + 250,
-            contents: Contents::Menu(overflow_menu_declaration(0, &combined, include_icons)),
+            contents: Contents::Menu(overflow_menu_declaration(
+                0,
+                &combined,
+                include_icons,
+                panel_title,
+            )),
             source: Source::PanelOverflow {
                 instance: panel.instance,
                 index,
@@ -1099,7 +1157,12 @@ fn emit_local_bucket_declarations(
             },
             preserves_focus: false,
         });
-    } else if k < visible_entries.len() {
+    } else if kept_indices.len() < visible_entries.len() {
+        let dropped: Vec<_> = overflow_entries
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, entry)| (!is_kept[idx]).then_some(entry))
+            .collect();
         out.push(Declaration {
             id: ComponentId(base + overflow_role * 10),
             region,
@@ -1107,8 +1170,9 @@ fn emit_local_bucket_declarations(
             order: -10_000 + (index as i32) * 256 + 250,
             contents: Contents::Menu(overflow_menu_declaration(
                 0,
-                &overflow_entries[k..],
+                &dropped,
                 include_icons,
+                panel_title,
             )),
             source: Source::PanelOverflow {
                 instance: panel.instance,
@@ -2642,6 +2706,7 @@ impl Host {
                     0,
                     &overflow_entries,
                     include_icons,
+                    panel.options.title.as_deref(),
                 )));
             } else {
                 let base = 100_000_000u64 + (panel.instance & 0xFFFF_FFFF) * 1_000_000;
@@ -2942,7 +3007,7 @@ impl Host {
             + tight * c0.saturating_sub(1) as f32
             + gap * c2.saturating_sub(1) as f32
             + if c0 > 0 && c2 > 0 { gap } else { 0. };
-        let empty_overflow = overflow_menu_declaration(0, &[], include_icons);
+        let empty_overflow = overflow_menu_declaration(0, &[], include_icons, None);
         let overflow_trigger_w =
             measure_menu_width(&mut self.text, &empty_overflow, &self.extension_icons);
         let min_business_w = (2. * gap + overflow_trigger_w).min(business_w);
@@ -2960,13 +3025,14 @@ impl Host {
     }
     #[cfg(test)]
     fn container_toolbar_regions(
-        &self,
+        &mut self,
         index: usize,
         focus: usize,
         whole: Rect,
         band: &window_toolbar_mount::ToolbarBand,
     ) -> Vec<ToolbarRegion> {
-        self.container_toolbar_regions_with_reserve(index, focus, whole, band, 0.)
+        let trailing_inset = window_trailing_chrome_inset(&mut self.text, band);
+        self.container_toolbar_regions_with_reserve(index, focus, whole, band, 0., trailing_inset)
     }
     fn container_toolbar_regions_with_reserve(
         &self,
@@ -2975,6 +3041,7 @@ impl Host {
         whole: Rect,
         band: &window_toolbar_mount::ToolbarBand,
         others_tabs_reserve: f32,
+        trailing_inset: f32,
     ) -> Vec<ToolbarRegion> {
         let panel = &self.panel_mgr.panels[index];
         let mut regions = Vec::new();
@@ -3022,6 +3089,13 @@ impl Host {
                 let mut region = ToolbarRegion::window(id, frame, edge);
                 region.native_safe_area.left =
                     (band.native_leading - frame.min_x()).clamp(0., frame.size.width);
+                if edge == ToolbarWindowEdge::Trailing
+                    && trailing_inset > 0.
+                    && (frame.max_x() - whole.max_x()).abs() <= 0.5
+                {
+                    let max_right = (frame.size.width - region.native_safe_area.left).max(0.);
+                    region.native_safe_area.right = trailing_inset.min(max_right);
+                }
                 regions.push(region);
             }
         }
@@ -3785,6 +3859,7 @@ impl Host {
                 panel.module_id == self.layout.presentation.as_ref().unwrap().focus_id()
             })
             .unwrap();
+        let trailing_inset = window_trailing_chrome_inset(&mut self.text, &band);
         let others_tabs_reserve =
             self.compute_others_tabs_reserve(focus, whole, &band, include_icons);
         let regions: Vec<_> = (0..self.panel_mgr.panels.len())
@@ -3795,6 +3870,7 @@ impl Host {
                     whole,
                     &band,
                     others_tabs_reserve,
+                    trailing_inset,
                 )
             })
             .collect();
@@ -3861,6 +3937,7 @@ impl Host {
                         whole,
                         &band,
                         others_tabs_reserve,
+                        trailing_inset,
                     )
                 })
                 .collect();
@@ -4246,6 +4323,226 @@ mod tests {
             right, before,
             "same layout does not accumulate insets or move a held target"
         );
+    }
+
+    fn p16_toolbar_host(others_visible: bool) -> (Host, Rc<Cell<u32>>) {
+        let calls = Rc::new(Cell::new(0));
+        let members = ["nav", "focus", "others"]
+            .into_iter()
+            .map(|id| local(id, 1, calls.clone()).into())
+            .collect();
+        let mut host = Host::from_containers(
+            members,
+            false,
+            None,
+            Some(
+                PresentationOptions::new("focus")
+                    .nav_bar("nav")
+                    .others(OthersOptions::new(vec!["others".into()])),
+            ),
+        );
+        assert!(host.mount_columns());
+        host.panel_mgr.panels[1].local_toolbar =
+            vec![crate::LocalToolbarItem::button(0x7101, "Run")];
+        host.layout.views_menu = Some(
+            crate::LocalToolbarMenu::new(
+                0x5605,
+                "",
+                vec![tekes_ui_controls::composition::MenuEntry::Item {
+                    value: "1".into(),
+                    label: "Files".into(),
+                    checked: Some(true),
+                    disabled: false,
+                }],
+            )
+            .icon("tekes-quick-panel")
+            .tooltip("Views"),
+        );
+        let state = host.layout.presentation.as_mut().unwrap();
+        if !state.nav_bar_visible() {
+            state.toggle_nav_bar().unwrap();
+        }
+        if state.others_visible() != others_visible {
+            state.toggle_others().unwrap();
+        }
+        (host, calls)
+    }
+
+    #[test]
+    fn p16_trailing_chrome_inset_balances_window_edge_without_shrinking_hits_or_double_insetting() {
+        for width in [920.0f32, 1120.0f32] {
+            for others_visible in [false, true] {
+                let whole = Rect::new(0., 0., width, 720.);
+                let band_with_lights = window_toolbar_mount::ToolbarBand {
+                    y: 0.,
+                    height: 48.,
+                    native_leading: 79.,
+                };
+                let band_no_lights = window_toolbar_mount::ToolbarBand {
+                    y: 0.,
+                    height: 48.,
+                    native_leading: 0.,
+                };
+
+                let (mut host_no_lights, _) = p16_toolbar_host(others_visible);
+                host_no_lights
+                    .presentation_frames_with_safe_area(whole, 48., band_no_lights, 48., 0.)
+                    .unwrap();
+                host_no_lights
+                    .sync_container_toolbars_inner(true, whole, band_no_lights, 48., true, None)
+                    .unwrap();
+                let no_lights_regions =
+                    host_no_lights.container_toolbar_regions(1, 1, whole, &band_no_lights);
+                let trailing_region_off = no_lights_regions
+                    .iter()
+                    .find(|r| r.id == WINDOW_TRAILING)
+                    .unwrap();
+                assert_eq!(trailing_region_off.native_safe_area.right, 0.);
+                let edge_off = host_no_lights.layout.presentation_chrome_edges[1];
+                assert!(
+                    (edge_off.max_x() - whole.max_x()).abs() <= 0.01,
+                    "without native traffic lights edge must touch right boundary: {edge_off:?}"
+                );
+                let rightmost_btn_off = host_no_lights.panel_mgr.panels[1]
+                    .mounted_toolbar
+                    .host
+                    .content_host()
+                    .get(ComponentId(92050))
+                    .unwrap()
+                    .frame();
+
+                let (mut host, _) = p16_toolbar_host(others_visible);
+                host.presentation_frames_with_safe_area(whole, 48., band_with_lights, 48., 79.)
+                    .unwrap();
+                host.sync_container_toolbars_inner(true, whole, band_with_lights, 48., true, None)
+                    .unwrap();
+                let expected_inset = toolbar_spacing(&mut host.text, "space-tight");
+                assert!((expected_inset - 4.0).abs() <= 0.01);
+                let regions = host.container_toolbar_regions(1, 1, whole, &band_with_lights);
+                let trailing_region = regions.iter().find(|r| r.id == WINDOW_TRAILING).unwrap();
+                assert!(
+                    (trailing_region.native_safe_area.right - expected_inset).abs() <= 0.01,
+                    "WINDOW_TRAILING must reserve space-tight (4pt): {trailing_region:?}"
+                );
+                // Non-right-edge regions must NOT receive WINDOW_TRAILING's safe-area directly.
+                let leading_region = regions.iter().find(|r| r.id == WINDOW_LEADING).unwrap();
+                assert_eq!(leading_region.native_safe_area.right, 0.);
+                let nav_region = regions
+                    .iter()
+                    .find(|r| r.id == WINDOW_NAV_BUSINESS)
+                    .unwrap();
+                assert_eq!(nav_region.native_safe_area.right, 0.);
+
+                let edge_on = host.layout.presentation_chrome_edges[1];
+                assert!(
+                    (edge_on.max_x() - (whole.max_x() - expected_inset)).abs() <= 0.01,
+                    "width={width} others={others_visible}: trailing chrome must shift inward by {expected_inset}pt: {edge_on:?}"
+                );
+                let rightmost_btn_on = host.panel_mgr.panels[1]
+                    .mounted_toolbar
+                    .host
+                    .content_host()
+                    .get(ComponentId(92050))
+                    .unwrap()
+                    .frame();
+                assert!(
+                    (rightmost_btn_on.size.width - rightmost_btn_off.size.width).abs() <= 0.01,
+                    "hit-target width must stay identical: on={rightmost_btn_on:?} off={rightmost_btn_off:?}"
+                );
+                assert!(
+                    ((rightmost_btn_off.max_x() - rightmost_btn_on.max_x()) - expected_inset).abs()
+                        <= 0.01,
+                    "rightmost button must shift inward by exact {expected_inset}pt: on={rightmost_btn_on:?} off={rightmost_btn_off:?}"
+                );
+
+                // Sibling business/switcher regions reserve the shifted edge once (no double inset).
+                let others_region = regions
+                    .iter()
+                    .find(|r| r.id == WINDOW_OTHERS_BUSINESS)
+                    .unwrap();
+                if others_region.available.size.width > 0. {
+                    assert!(
+                        (others_region.available.max_x() - others_region.native_safe_area.right)
+                            <= edge_on.min_x() + 0.01,
+                        "others business must stay clear of shifted trailing chrome: {others_region:?} vs {edge_on:?}"
+                    );
+                    assert!(
+                        (others_region.available.max_x() - others_region.native_safe_area.right)
+                            >= edge_on.min_x() - 0.01,
+                        "others business must not double-inset past trailing chrome: {others_region:?} vs {edge_on:?}"
+                    );
+                }
+                if let Some(switcher) = host.presentation_switcher_frame() {
+                    assert!(switcher.max_x() <= edge_on.min_x() + 0.01);
+                }
+
+                // Repeated sync must be idempotent (no accumulating inset).
+                host.sync_container_toolbars_inner(true, whole, band_with_lights, 48., true, None)
+                    .unwrap();
+                assert_eq!(host.layout.presentation_chrome_edges[1], edge_on);
+
+                // Hit-test routing: shifted center hits Views menu; outer 4pt margin misses.
+                let toolbar_host = &mut host.panel_mgr.panels[1].mounted_toolbar.host;
+                let center = rightmost_btn_on.center();
+                let outer_margin = Point::new(whole.max_x() - expected_inset * 0.5, center.y);
+                let _ = toolbar_host.event(&ContentEvent::PointerDown(outer_margin));
+                assert!(
+                    toolbar_host.content_host().pointer_capture().is_none(),
+                    "outer 4pt margin must not trigger trailing button"
+                );
+                let _ = toolbar_host.event(&ContentEvent::PointerUp(outer_margin));
+                let _ = toolbar_host.event(&ContentEvent::PointerDown(center));
+                let captured = toolbar_host.content_host().pointer_capture();
+                let _ = toolbar_host.event(&ContentEvent::PointerUp(center));
+                assert!(
+                    captured.is_some(),
+                    "shifted button center ({center:?}) must remain hittable"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn p16_trailing_chrome_inset_clamps_narrow_and_scales_with_typography() {
+        let (mut host, _) = p16_toolbar_host(false);
+        // Scaled typography (1.5x): space-tight scales proportionally to 6.0pt.
+        host.set_type_scale(1.5);
+        let scaled_band = window_toolbar_mount::ToolbarBand {
+            y: 0.,
+            height: 48.,
+            native_leading: 79.,
+        };
+        let expected_scaled = toolbar_spacing(&mut host.text, "space-tight");
+        assert!(
+            (expected_scaled - 6.0).abs() <= 0.05,
+            "expected ~6pt at 1.5x scale, got {expected_scaled}"
+        );
+        let wide = Rect::new(0., 0., 920., 720.);
+        host.presentation_frames_with_safe_area(wide, 48., scaled_band, 48., 79.)
+            .unwrap();
+        let wide_regions = host.container_toolbar_regions(1, 1, wide, &scaled_band);
+        let wide_trailing = wide_regions
+            .iter()
+            .find(|r| r.id == WINDOW_TRAILING)
+            .unwrap();
+        assert!((wide_trailing.native_safe_area.right - expected_scaled).abs() <= 0.01);
+
+        // Very narrow window (< native_leading + trailing_inset): clamp safely without overflow/error.
+        let narrow = Rect::new(0., 0., 60., 400.);
+        host.presentation_frames_with_safe_area(narrow, 48., scaled_band, 48., 79.)
+            .unwrap();
+        let narrow_regions = host.container_toolbar_regions(1, 1, narrow, &scaled_band);
+        let narrow_trailing = narrow_regions
+            .iter()
+            .find(|r| r.id == WINDOW_TRAILING)
+            .unwrap();
+        assert!(narrow_trailing.native_safe_area.right >= 0.);
+        assert!(
+            narrow_trailing.native_safe_area.left + narrow_trailing.native_safe_area.right
+                <= narrow_trailing.available.size.width + 0.01
+        );
+        host.sync_container_toolbars_inner(true, narrow, scaled_band, 48., false, None)
+            .unwrap();
     }
     #[test]
     fn switcher_close_uses_original_container_key_and_keeps_its_host_for_reopen() {
@@ -5855,7 +6152,8 @@ mod input_regressions {
         // Real production declaration projection with icon capability; use
         // existing prepared-image services, no GPU renderer or alternate widget.
         let mut declarations = host.presentation_toolbar_declarations_with_icons(true);
-        let regions: Vec<_> = (0..host.panel_mgr.panels.len())
+        let count = host.panel_mgr.panels.len();
+        let regions: Vec<_> = (0..count)
             .map(|index| host.container_toolbar_regions(index, 1, whole, &test_band()))
             .collect();
         for (index, panel) in host.panel_mgr.panels.iter_mut().enumerate() {
@@ -8747,7 +9045,51 @@ mod input_regressions {
         }
 
         #[test]
+        fn labeled_menu_reserves_disclosure_with_or_without_a_leading_icon() {
+            let mut host = Host::from_containers(
+                vec![
+                    LocalContainer::new(
+                        "focus",
+                        Content::new(ComponentId(1), TextContent::new("Body")),
+                    )
+                    .unwrap()
+                    .into(),
+                ],
+                false,
+                None,
+                Some(PresentationOptions::new("focus")),
+            );
+            let mut menu = LocalToolbarMenu::new(1, "Workspace", vec![]);
+            let mut width = |menu: &LocalToolbarMenu, show| {
+                let decl =
+                    local_menu_declaration(&menu.clone().dropdown_indicator(show), true, true);
+                assert_eq!(decl.icon, menu.icon);
+                assert_eq!(decl.dropdown_indicator, show);
+                measure_menu_width(&mut host.text, &decl, &[])
+            };
+            let text_delta = width(&menu, true) - width(&menu, false);
+            assert!(text_delta > 0.);
+            menu = menu.icon("tekes-folder-edit");
+            let both_delta = width(&menu, true) - width(&menu, false);
+            assert!((text_delta - both_delta).abs() < 0.01);
+            let fallback = local_menu_declaration(&menu, true, false);
+            assert!(!fallback.dropdown_indicator && fallback.icon.is_none());
+            menu.title.clear();
+            let compact = local_menu_declaration(&menu, true, true);
+            assert!(compact.icon_slot && !compact.dropdown_indicator);
+        }
+
+        #[test]
         fn capsule_group_narrow_others_overflow_together_and_split() {
+            check_group_overflow(false);
+        }
+
+        #[test]
+        fn plain_group_narrow_others_overflow_together_and_split() {
+            check_group_overflow(true);
+        }
+
+        fn check_group_overflow(plain: bool) {
             use crate::{LocalToolbarGroup, LocalToolbarGroupOverflow, LocalToolbarTone};
             use tekes_ui_controls::composition::ToolbarGroup;
 
@@ -8757,56 +9099,59 @@ mod input_regressions {
             let actions_cb = actions.clone();
 
             let build_other_items = move || {
-                vec![LocalToolbarItem::Group(
-                    LocalToolbarGroup::new(
-                        500,
-                        vec![
-                            LocalToolbarItem::Menu(
-                                LocalToolbarMenu::new(
-                                    501,
-                                    "",
-                                    vec![MenuEntry::Item {
-                                        value: "ws".into(),
-                                        label: "Workspace".into(),
+                let group = LocalToolbarGroup::new(
+                    500,
+                    vec![
+                        LocalToolbarItem::Menu(
+                            LocalToolbarMenu::new(
+                                501,
+                                "",
+                                vec![MenuEntry::Item {
+                                    value: "ws".into(),
+                                    label: "Workspace".into(),
+                                    checked: Some(true),
+                                    disabled: false,
+                                }],
+                            )
+                            .icon("tekes-folder-edit")
+                            .tooltip("Access")
+                            .dropdown_indicator(false),
+                        ),
+                        LocalToolbarItem::Menu(
+                            LocalToolbarMenu::new(
+                                502,
+                                "claude-sonnet-4",
+                                vec![
+                                    MenuEntry::Item {
+                                        value: "claude-sonnet-4".into(),
+                                        label: "claude-sonnet-4".into(),
                                         checked: Some(true),
                                         disabled: false,
-                                    }],
-                                )
-                                .icon("tekes-folder-edit")
-                                .tooltip("Access")
-                                .dropdown_indicator(false),
-                            ),
-                            LocalToolbarItem::Menu(
-                                LocalToolbarMenu::new(
-                                    502,
-                                    "claude-sonnet-4",
-                                    vec![
-                                        MenuEntry::Item {
-                                            value: "claude-sonnet-4".into(),
-                                            label: "claude-sonnet-4".into(),
-                                            checked: Some(true),
-                                            disabled: false,
-                                        },
-                                        MenuEntry::Item {
-                                            value: "claude-opus-4".into(),
-                                            label: "claude-opus-4".into(),
-                                            checked: Some(false),
-                                            disabled: false,
-                                        },
-                                    ],
-                                )
-                                .tooltip("Model")
-                                .dropdown_indicator(false)
-                                .tone(LocalToolbarTone::Secondary),
-                            ),
-                            LocalToolbarItem::Button(
-                                LocalToolbarButton::new(503, "High").tooltip("Reasoning effort"),
-                            ),
-                        ],
-                    )
-                    .label("Model controls")
-                    .overflow(mode_read.get()),
-                )]
+                                    },
+                                    MenuEntry::Item {
+                                        value: "claude-opus-4".into(),
+                                        label: "claude-opus-4".into(),
+                                        checked: Some(false),
+                                        disabled: false,
+                                    },
+                                ],
+                            )
+                            .tooltip("Model")
+                            .dropdown_indicator(false)
+                            .tone(LocalToolbarTone::Secondary),
+                        ),
+                        LocalToolbarItem::Button(
+                            LocalToolbarButton::new(503, "High").tooltip("Reasoning effort"),
+                        ),
+                    ],
+                )
+                .label("Model controls")
+                .overflow(mode_read.get());
+                vec![LocalToolbarItem::Group(if plain {
+                    group.plain()
+                } else {
+                    group
+                })]
             };
 
             let members: Vec<Container> = vec![
@@ -9168,5 +9513,637 @@ mod input_regressions {
                 }
             }
         }
+
+        #[test]
+        fn narrow_sidebar_keeps_sort_and_search_visible_and_honors_overflow_priority() {
+            // Helper to build a NavBar + Focus host matching Tekes 720x650 minimum window.
+            let build_host = |nav_items: Vec<LocalToolbarItem>| {
+                let members: Vec<Container> = vec![
+                    LocalContainer::new(
+                        "nav",
+                        Content::new(ComponentId(1), TextContent::new("Nav")),
+                    )
+                    .unwrap()
+                    .toolbar_items(nav_items)
+                    .into(),
+                    LocalContainer::new(
+                        "focus",
+                        Content::new(ComponentId(1), TextContent::new("Focus")),
+                    )
+                    .unwrap()
+                    .title("Tekes")
+                    .into(),
+                ];
+                let mut options = PresentationOptions::new("focus").nav_bar("nav");
+                options.nav_width = 224.0;
+                let mut host = Host::from_containers(members, false, None, Some(options));
+                assert!(host.mount_columns());
+                host
+            };
+
+            let sort_entries = vec![MenuEntry::Item {
+                value: "recent".into(),
+                label: "Recent".into(),
+                checked: Some(true),
+                disabled: false,
+            }];
+
+            // 1. Exact minimum.png geometry: 720x650, nav_width=224, macOS traffic lights native_leading=79.
+            for scale in [1.0f32, 1.1f32] {
+                let items = vec![
+                    LocalToolbarItem::Button(
+                        LocalToolbarButton::new(10, "Search threads")
+                            .icon("tekes-search")
+                            .tooltip("Search threads")
+                            .overflow_priority(10),
+                    ),
+                    LocalToolbarItem::Menu(
+                        LocalToolbarMenu::new(11, "", sort_entries.clone())
+                            .icon("tekes-sort")
+                            .tooltip("Group and sort threads")
+                            .dropdown_indicator(false)
+                            .overflow_priority(20),
+                    ),
+                ];
+                let mut host = build_host(items);
+                if scale > 1.0 {
+                    host.set_type_scale(scale);
+                }
+                let whole = Rect::new(0., 0., 720., 650.);
+                let band = window_toolbar_mount::ToolbarBand {
+                    y: 0.,
+                    height: 44.,
+                    native_leading: 79.,
+                };
+                let layout = host
+                    .layout
+                    .presentation
+                    .as_ref()
+                    .unwrap()
+                    .layout_with_toolbar(whole, band.height);
+                let frames = host.apply_presentation_layout(layout).unwrap();
+                for (panel, frame) in host.panel_mgr.panels.iter_mut().zip(frames) {
+                    panel.bounds = frame;
+                }
+                host.sync_container_toolbars_with_icons(true, whole, band, 44., true)
+                    .unwrap();
+                let focus = focus_index(&host);
+                let nav_names: Vec<String> = host
+                    .toolbar_accessibility_nodes(true)
+                    .into_iter()
+                    .map(|n| n.label)
+                    .collect();
+                assert!(
+                    nav_names.iter().any(|n| n == "Hide NavBar"),
+                    "scale={scale}: Hide NavBar toggle must remain visible: {nav_names:?}"
+                );
+                assert!(
+                    nav_names.iter().any(|n| n == "Group and sort threads"),
+                    "scale={scale}: Sort must stay visible in 720x650 narrow sidebar: {nav_names:?}"
+                );
+                assert!(
+                    nav_names.iter().any(|n| n == "Search threads"),
+                    "scale={scale}: Search must fit directly once embedded measurement is fixed: {nav_names:?}"
+                );
+                assert!(
+                    !host.panel_mgr.panels[focus].mounted_toolbar.sources().any(
+                        |s| matches!(s, Source::PanelOverflow { module, .. } if module == "nav")
+                    ),
+                    "scale={scale}: no spurious overflow menu when both icons fit!"
+                );
+            }
+
+            // 2. Tight priority test: when an extra wide lower-priority item forces overflow,
+            // Sort (priority 20) MUST remain visible directly while lower-priority items fold into More.
+            let items = vec![
+                LocalToolbarItem::Button(
+                    LocalToolbarButton::new(10, "Search threads")
+                        .tooltip("Search threads")
+                        .overflow_priority(10),
+                ),
+                LocalToolbarItem::Menu(
+                    LocalToolbarMenu::new(11, "", sort_entries)
+                        .icon("tekes-sort")
+                        .tooltip("Group and sort threads")
+                        .dropdown_indicator(false)
+                        .overflow_priority(20),
+                ),
+            ];
+            let mut host = build_host(items);
+            let whole = Rect::new(0., 0., 720., 650.);
+            let band = window_toolbar_mount::ToolbarBand {
+                y: 0.,
+                height: 44.,
+                native_leading: 79.,
+            };
+            let layout = host
+                .layout
+                .presentation
+                .as_ref()
+                .unwrap()
+                .layout_with_toolbar(whole, band.height);
+            let frames = host.apply_presentation_layout(layout).unwrap();
+            for (panel, frame) in host.panel_mgr.panels.iter_mut().zip(frames) {
+                panel.bounds = frame;
+            }
+            host.sync_container_toolbars_with_icons(true, whole, band, 44., true)
+                .unwrap();
+            let focus = focus_index(&host);
+            let nav_names: Vec<String> = host
+                .toolbar_accessibility_nodes(true)
+                .into_iter()
+                .map(|n| n.label)
+                .collect();
+            assert!(
+                nav_names.iter().any(|n| n == "Hide NavBar"),
+                "Hide NavBar toggle must always be preserved: {nav_names:?}"
+            );
+            assert!(
+                nav_names.iter().any(|n| n == "Group and sort threads"),
+                "High-priority Sort must stay visible even when wide low-priority Search overflows: {nav_names:?}"
+            );
+            assert!(
+                host.panel_mgr.panels[focus]
+                    .mounted_toolbar
+                    .sources()
+                    .any(|s| matches!(s, Source::PanelOverflow { module, .. } if module == "nav")),
+                "Overflowed lower-priority Search must move into nav overflow menu"
+            );
+
+            // 3. Direct unit check of select_fitting_indices for equal-priority backward compatibility.
+            assert_eq!(
+                select_fitting_indices(&[30., 30., 30.], &[0, 0, 0], 28., 68., 4.),
+                vec![0]
+            );
+            assert_eq!(
+                select_fitting_indices(&[30., 30., 30.], &[1, 5, 10], 28., 68., 4.),
+                vec![2]
+            );
+            assert_eq!(
+                select_fitting_indices(&[30., 30., 30.], &[1, 10, 20], 28., 100., 4.),
+                vec![0, 1, 2]
+            );
+        }
+
+        #[test]
+        fn plain_five_item_group_uses_space_tight_splits_progressively_keeps_cluster_and_blocks_locked_items()
+         {
+            use crate::{LocalToolbarGroup, LocalToolbarGroupOverflow, LocalToolbarTone};
+            use tekes_ui_controls::ControlKey;
+            use tekes_ui_controls::composition::{
+                ContentKeyEvent, ToolbarGroup, ToolbarGroupChrome,
+            };
+            use tekes_ui_scene::Primitive;
+
+            let actions: Rc<RefCell<Vec<LocalToolbarAction>>> = Rc::new(RefCell::new(Vec::new()));
+            let actions_cb = actions.clone();
+            let harness_locked = Rc::new(Cell::new(true));
+            let running_locked = Rc::new(Cell::new(false));
+            let mode_locked = Rc::new(Cell::new(false));
+            let (h_flag, r_flag, m_flag) = (
+                harness_locked.clone(),
+                running_locked.clone(),
+                mode_locked.clone(),
+            );
+
+            let build_items = move || {
+                let item = |id, title: &str, locked: bool, opts: &[(&str, &str)]| {
+                    let entries = if locked {
+                        Vec::new()
+                    } else {
+                        opts.iter()
+                            .enumerate()
+                            .map(|(i, (val, lbl))| MenuEntry::Item {
+                                value: (*val).into(),
+                                label: (*lbl).into(),
+                                checked: Some(i == 0),
+                                disabled: false,
+                            })
+                            .collect()
+                    };
+                    LocalToolbarItem::Menu(
+                        LocalToolbarMenu::new(id, title, entries)
+                            .tooltip(format!("{title} tooltip"))
+                            .enabled(!locked)
+                            .dropdown_indicator(false)
+                            .tone(LocalToolbarTone::Secondary),
+                    )
+                };
+                vec![LocalToolbarItem::Group(
+                    LocalToolbarGroup::new(
+                        9100,
+                        vec![
+                            item(
+                                9101,
+                                "Tekes",
+                                h_flag.get(),
+                                &[("Tekes", "Tekes"), ("Pi", "Pi")],
+                            ),
+                            item(
+                                9102,
+                                "Workspace Write",
+                                r_flag.get(),
+                                &[
+                                    ("workspace-write", "Workspace Write"),
+                                    ("read-only", "Read Only"),
+                                ],
+                            ),
+                            item(
+                                9103,
+                                "gpt-5",
+                                r_flag.get(),
+                                &[("gpt-5", "gpt-5"), ("gpt-5-mini", "gpt-5-mini")],
+                            ),
+                            item(
+                                9104,
+                                "Medium",
+                                r_flag.get(),
+                                &[("Medium", "Medium"), ("High", "High")],
+                            ),
+                            item(
+                                9105,
+                                "Auto",
+                                m_flag.get(),
+                                &[("preset:auto", "Auto"), ("preset:id:review", "Reviewer")],
+                            ),
+                        ],
+                    )
+                    .plain()
+                    .overflow(LocalToolbarGroupOverflow::Split)
+                    .overflow_cluster([9103, 9104]),
+                )]
+            };
+
+            let members: Vec<Container> = vec![
+                LocalContainer::new(
+                    "focus",
+                    Content::new(ComponentId(1), TextContent::new("Focus")),
+                )
+                .unwrap()
+                .dynamic_toolbar(move |_| build_items())
+                .on_toolbar_action(move |_, act| {
+                    actions_cb.borrow_mut().push(act.clone());
+                    Ok(())
+                })
+                .into(),
+                LocalContainer::new(
+                    "other",
+                    Content::new(ComponentId(1), TextContent::new("Other")),
+                )
+                .unwrap()
+                .title("Inspector")
+                .into(),
+            ];
+            let options = PresentationOptions::new("focus")
+                .workspace_switch(true)
+                .others(OthersOptions::new(vec!["other".into()]));
+            let mut host = Host::from_containers(members, false, None, Some(options));
+            assert!(host.mount_columns());
+
+            let key_ev = |key: ControlKey| ContentKeyEvent {
+                key: Some(key),
+                down: true,
+                repeat: false,
+                modifiers: Default::default(),
+                native_code: 0,
+                characters: String::new(),
+                characters_ignoring_modifiers: String::new(),
+            };
+
+            // 1. Wide layout: single Plain 5-item group, space-tight inside, space-regular to WorkspaceSwitch,
+            //    28pt height, text-only (no icon/disclosure), and no resting borders.
+            render_presentation_cycle(&mut host, Rect::new(0., 0., 1280., 760.), Theme::LIGHT);
+            let focus = focus_index(&host);
+            let mut wide_scene = Scene::new();
+            render_test_tabs(
+                &mut host.panel_mgr.panels[focus].mounted_toolbar.host,
+                &mut wide_scene,
+                &mut host.text,
+                Theme::LIGHT.into(),
+            )
+            .unwrap();
+            let child_frames: Vec<Rect> = {
+                let ch = host.panel_mgr.panels[focus]
+                    .mounted_toolbar
+                    .host
+                    .content_host();
+                let group = ch
+                    .semantics()
+                    .into_iter()
+                    .find_map(|n| ch.get(n.id)?.component::<ToolbarGroup>())
+                    .expect("plain 5-item group");
+                assert_eq!(group.chrome(), ToolbarGroupChrome::Plain);
+                assert_eq!(group.children.len(), 5);
+                for child in &group.children {
+                    assert!((child.frame().size.height - 28.0).abs() < 0.01);
+                    let menu = child.component::<MenuContent>().unwrap();
+                    assert!(menu.trigger().icon().is_none());
+                    assert!(!menu.trigger().requires_icon_services());
+                }
+                group.children.iter().map(|c| c.frame()).collect()
+            };
+            let tight = tekes_ui_tokens::proposal::metric("spacing", "space-tight").unwrap();
+            let regular = tekes_ui_tokens::proposal::metric("spacing", "space-regular").unwrap();
+            for pair in child_frames.windows(2) {
+                assert!((pair[1].min_x() - pair[0].max_x() - tight).abs() < 0.05);
+            }
+            let (_, ws_ax) =
+                find_ax_part(&mut host, "Workspace actions").expect("WorkspaceSwitch visible");
+            assert!(
+                ((ws_ax.frame.origin.x as f32) - child_frames.last().unwrap().max_x() - regular)
+                    .abs()
+                    < 0.5
+            );
+            assert!(!wide_scene.primitives().iter().any(|p| matches!(
+                p,
+                Primitive::Quad(q) if q.border_width > 0. && child_frames.iter().any(|f| q.rect.intersection(f).is_some())
+            )));
+
+            // 2. Locked items block pointer, AX, and keyboard bypasses.
+            let locked_pt = child_frames[0].center();
+            let target = host.toolbar_target_at(locked_pt).unwrap();
+            host.dispatch_toolbar(target, &ContentEvent::PointerDown(locked_pt))
+                .unwrap();
+            host.dispatch_toolbar(target, &ContentEvent::PointerUp(locked_pt))
+                .unwrap();
+            assert!(!host.panel_mgr.panels[focus].mounted_toolbar.modal());
+
+            let (harness_key, harness_ax) = find_ax_part(&mut host, "Tekes").unwrap();
+            assert!(!harness_ax.enabled);
+            assert!(
+                !host
+                    .toolbar_accessibility_action(true, harness_key, AccessibilityAction::Press)
+                    .unwrap()
+            );
+            assert!(
+                !host
+                    .toolbar_accessibility_action(
+                        true,
+                        harness_key,
+                        AccessibilityAction::SetExpanded(true)
+                    )
+                    .unwrap()
+            );
+            assert!(!host.panel_mgr.panels[focus].mounted_toolbar.modal());
+
+            assert!(
+                host.toolbar_key_input(key_ev(ControlKey::Tab { reverse: false }))
+                    .unwrap()
+            );
+            let focused_label = |h: &mut Host| {
+                h.toolbar_accessibility_nodes(true)
+                    .into_iter()
+                    .find(|n| n.focused)
+                    .map(|n| n.label)
+            };
+            assert_eq!(focused_label(&mut host).as_deref(), Some("Workspace Write"));
+            let _ = host.toolbar_key_input(key_ev(ControlKey::Left));
+            assert_ne!(focused_label(&mut host).as_deref(), Some("Tekes"));
+
+            // Targeting the locked group directly or via Tab cannot focus any of the 5 locked items.
+            running_locked.set(true);
+            mode_locked.set(true);
+            render_presentation_cycle(&mut host, Rect::new(0., 0., 1280., 760.), Theme::LIGHT);
+            for use_target in [false, true] {
+                host.set_toolbar_focus(use_target.then_some(target), use_target);
+                for _ in 0..5 {
+                    if let Some(lbl) = focused_label(&mut host) {
+                        assert!(
+                            !["Tekes", "Workspace Write", "gpt-5", "Medium", "Auto"]
+                                .contains(&lbl.as_str()),
+                            "locked setup item received keyboard focus: {lbl}"
+                        );
+                    }
+                    let _ = host.toolbar_key_input(key_ev(ControlKey::Tab { reverse: false }));
+                }
+            }
+
+            // 3. Progressive narrow-width sweep: keeps Model + Effort together (never 3 visible)
+            //    and never swallows neighboring WorkspaceSwitch.
+            running_locked.set(false);
+            mode_locked.set(false);
+            let (mut saw_4, mut saw_2, mut saw_1) = (false, false, false);
+            let mut more_probe_w: Option<f32> = None;
+            let mut all_overflow_w: Option<f32> = None;
+            for width in (360..=1060).step_by(20) {
+                render_presentation_cycle(
+                    &mut host,
+                    Rect::new(0., 0., width as f32, 760.),
+                    Theme::LIGHT,
+                );
+                assert!(
+                    find_ax_part(&mut host, "Workspace actions").is_some(),
+                    "WorkspaceSwitch swallowed at width {width}"
+                );
+                let ch = host.panel_mgr.panels[focus]
+                    .mounted_toolbar
+                    .host
+                    .content_host();
+                let visible_count = ch
+                    .semantics()
+                    .into_iter()
+                    .find_map(|n| ch.get(n.id)?.component::<ToolbarGroup>())
+                    .map_or(0, |group| {
+                        let titles: Vec<String> = group
+                            .children
+                            .iter()
+                            .filter_map(|c| {
+                                Some(c.component::<MenuContent>()?.trigger().label().to_owned())
+                            })
+                            .collect();
+                        assert_ne!(
+                            titles.len(),
+                            3,
+                            "Model + Effort split at width {width}: {titles:?}"
+                        );
+                        titles.len()
+                    });
+                match visible_count {
+                    4 => saw_4 = true,
+                    2 => {
+                        saw_2 = true;
+                        more_probe_w.get_or_insert(width as f32);
+                    }
+                    1 => {
+                        saw_1 = true;
+                        more_probe_w.get_or_insert(width as f32);
+                    }
+                    0 => {
+                        all_overflow_w.get_or_insert(width as f32);
+                    }
+                    _ => {}
+                }
+            }
+            assert!(
+                saw_4 && saw_2 && saw_1,
+                "missing overflow stages: 4={saw_4} 2={saw_2} 1={saw_1}"
+            );
+
+            // 4. Narrow "More" blocks locked items and still routes unlocked submenus cleanly.
+            let sync_popup = |h: &mut Host| {
+                render_test_tabs(
+                    &mut h.panel_mgr.panels[focus].mounted_toolbar.host,
+                    &mut Scene::new(),
+                    &mut h.text,
+                    Theme::LIGHT.into(),
+                )
+                .unwrap();
+            };
+            let overflow_w =
+                all_overflow_w.unwrap_or_else(|| more_probe_w.expect("overflow probe width"));
+            running_locked.set(true);
+            mode_locked.set(true);
+            render_presentation_cycle(&mut host, Rect::new(0., 0., overflow_w, 760.), Theme::LIGHT);
+            assert!(find_ax_part(&mut host, "gpt-5").is_none());
+            assert!(find_ax_part(&mut host, "Auto").is_none());
+            let check_tekes_in_more = all_overflow_w.is_some();
+            if check_tekes_in_more {
+                assert!(find_ax_part(&mut host, "Tekes").is_none());
+            }
+            let (more_key, _) =
+                find_ax_part(&mut host, "More").expect("More trigger at narrow width");
+            assert!(
+                host.toolbar_accessibility_action(true, more_key, AccessibilityAction::Press)
+                    .unwrap()
+            );
+            sync_popup(&mut host);
+            let mut locked_in_more = vec!["gpt-5", "Medium", "Auto"];
+            if check_tekes_in_more {
+                locked_in_more.push("Tekes");
+            }
+            for locked_name in locked_in_more {
+                let (k, n) = find_ax_part(&mut host, locked_name).expect("locked item in More");
+                assert!(!n.enabled, "expected {locked_name} disabled in More");
+                assert!(
+                    !host
+                        .toolbar_accessibility_action(true, k, AccessibilityAction::Press)
+                        .unwrap()
+                );
+            }
+
+            running_locked.set(false);
+            mode_locked.set(false);
+            render_presentation_cycle(&mut host, Rect::new(0., 0., overflow_w, 760.), Theme::LIGHT);
+            let (more_key, _) = find_ax_part(&mut host, "More").unwrap();
+            assert!(
+                host.toolbar_accessibility_action(true, more_key, AccessibilityAction::Press)
+                    .unwrap()
+            );
+            sync_popup(&mut host);
+            let (model_key, model_ax) = find_ax_part(&mut host, "gpt-5").unwrap();
+            assert!(model_ax.enabled);
+            assert!(
+                host.toolbar_accessibility_action(true, model_key, AccessibilityAction::Press)
+                    .unwrap()
+            );
+            sync_popup(&mut host);
+            let (mini_key, _) = find_ax_part(&mut host, "gpt-5-mini").unwrap();
+            assert!(
+                host.toolbar_accessibility_action(true, mini_key, AccessibilityAction::Press)
+                    .unwrap()
+            );
+            assert_eq!(actions.borrow().last().unwrap().id, 9103);
+            assert_eq!(
+                actions.borrow().last().unwrap().menu_value(),
+                Some("gpt-5-mini")
+            );
+        }
+    }
+
+    #[test]
+    fn narrow_focus_overflow_and_workspace_switch_have_distinct_names() {
+        let make_menu = |id: u64, title: &str| {
+            crate::LocalToolbarItem::Menu(crate::LocalToolbarMenu {
+                id,
+                title: title.into(),
+                icon: None,
+                tooltip: None,
+                dropdown_indicator: true,
+                enabled: true,
+                selected: false,
+                tone: crate::LocalToolbarTone::Default,
+                entries: vec![tekes_ui_controls::composition::MenuEntry::Item {
+                    value: format!("v{id}"),
+                    label: title.into(),
+                    checked: None,
+                    disabled: false,
+                }],
+                overflow_priority: 0,
+            })
+        };
+        let focus = LocalContainer::new(
+            "focus",
+            Content::new(ComponentId(1), TextContent::new("Focus")),
+        )
+        .unwrap()
+        .title("Tekes")
+        .toolbar_host(crate::ContainerToolbarHost::Window)
+        .toolbar_items(vec![
+            make_menu(1, "Workspace Write"),
+            make_menu(2, "Model Selector Long Title"),
+            make_menu(3, "Reasoning Effort"),
+            make_menu(4, "Session Preset"),
+        ]);
+        let other = LocalContainer::new(
+            "other",
+            Content::new(ComponentId(1), TextContent::new("Other")),
+        )
+        .unwrap()
+        .title("Terminal");
+        let mut host = Host::from_containers(
+            vec![focus.into(), other.into()],
+            false,
+            None,
+            Some(
+                PresentationOptions::new("focus")
+                    .workspace_switch(true)
+                    .others(OthersOptions::new(vec!["other".into()])),
+            ),
+        );
+        assert!(host.mount_columns());
+        let whole = Rect::new(0., 0., 520., 650.);
+        let band = window_toolbar_mount::ToolbarBand {
+            y: 0.,
+            height: 48.,
+            native_leading: 0.,
+        };
+        let layout = host
+            .layout
+            .presentation
+            .as_ref()
+            .unwrap()
+            .layout_with_toolbar(whole, band.height);
+        let frames = host.apply_presentation_layout(layout).unwrap();
+        for (panel, frame) in host.panel_mgr.panels.iter_mut().zip(frames) {
+            panel.bounds = frame;
+        }
+        host.sync_container_toolbars_with_icons(true, whole, band, 44., true)
+            .unwrap();
+        for panel in &mut host.panel_mgr.panels {
+            render_test_tabs(
+                &mut panel.mounted_toolbar.host,
+                &mut Scene::new(),
+                &mut host.text,
+                Theme::LIGHT.into(),
+            )
+            .unwrap();
+        }
+        let labels: Vec<String> = host
+            .toolbar_accessibility_nodes(true)
+            .into_iter()
+            .map(|n| n.label)
+            .collect();
+        assert!(
+            labels.iter().any(|l| l == "More Tekes actions"),
+            "Focus PanelOverflow must use contextual accessible name: {labels:?}"
+        );
+        assert!(
+            labels.iter().any(|l| l == "Workspace actions"),
+            "WorkspaceSwitch overflow must use distinct accessible name: {labels:?}"
+        );
+        assert!(
+            !labels.iter().any(|l| l == "More actions"),
+            "Neither coexisting trigger should share generic 'More actions': {labels:?}"
+        );
     }
 }

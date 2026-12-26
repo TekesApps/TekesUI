@@ -207,21 +207,18 @@ fn command_results_use_the_production_query_and_menu_without_button_selected_pai
                             proposal::metric("stroke", "c-focus-stroke-width").unwrap()
                         }
                     );
-                    let halo_width = proposal::metric("stroke", "c-focus-halo-width").unwrap();
-                    let mut halos = scene.primitives().iter().filter_map(|p| match p {
-                        Primitive::Quad(q) if q.rect == input.inset(-halo_width) => Some(q),
-                        _ => None,
-                    });
-                    if !is_increased {
-                        let halo = halos.next().expect("focused input needs an outer F1 halo");
-                        assert_eq!(halo.fill.a, 0.);
-                        assert_eq!(halo.border_width, halo_width);
-                        assert_eq!(
-                            halo.border_color,
-                            proposal::render_color("focus-ring-halo", theme).unwrap()
-                        );
-                    }
-                    assert!(halos.next().is_none());
+                    assert_eq!(
+                        proposal::metric("stroke", "c-focus-halo-width").unwrap(),
+                        0.0
+                    );
+                    assert!(
+                        !scene.primitives().iter().any(|p| matches!(
+                            p, Primitive::Quad(q) if q.fill.a == 0.0 && q.border_width > 0.0
+                                && q.rect.min_x() < input.min_x() && q.rect.max_x() > input.max_x()
+                                && q.rect.min_y() < input.min_y() && q.rect.max_y() > input.max_y()
+                        )),
+                        "the input must not draw a second outer focus border"
+                    );
                 }
                 cases.push(serde_json::json!({"component":"tui.command-palette","choice_state":state,"state_asserted":true,"theme":format!("{theme:?}"),"brand":brand,"lookups":reads}));
             }

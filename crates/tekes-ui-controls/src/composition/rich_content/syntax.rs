@@ -9,15 +9,34 @@ pub(in crate::composition) struct CodeSpan {
 }
 
 #[cfg(feature = "syntax-highlighting")]
+static SYNTAXES: std::sync::OnceLock<syntect::parsing::SyntaxSet> = std::sync::OnceLock::new();
+
+/// Optionally pre-load the default syntax definitions on a background thread so
+/// the first synchronous code-block parse does not pay cold deserialization on
+/// the UI thread. Safe to call repeatedly; no-op without `syntax-highlighting`.
+pub fn warm_syntax_highlighting() {
+    #[cfg(feature = "syntax-highlighting")]
+    {
+        static WARM: std::sync::Once = std::sync::Once::new();
+        WARM.call_once(|| {
+            let _ = std::thread::Builder::new()
+                .name("tekes-syntax-warm".into())
+                .spawn(|| {
+                    let _ =
+                        SYNTAXES.get_or_init(syntect::parsing::SyntaxSet::load_defaults_newlines);
+                });
+        });
+    }
+}
+
+#[cfg(feature = "syntax-highlighting")]
 pub(in crate::composition) fn parse_code_slice(
     language: &str,
     text: &str,
     display_start: usize,
 ) -> Result<Vec<CodeSpan>, String> {
-    use std::sync::OnceLock;
     use syntect::parsing::{ParseState, ScopeStack, SyntaxSet};
 
-    static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
     if language.is_empty() {
         return Ok(Vec::new());
     }
@@ -60,7 +79,7 @@ pub(super) fn parse(document: &RichDocument) -> Result<Vec<CodeSpan>, String> {
     use super::RichBlockKind;
 
     let mut spans = Vec::new();
-    let units: Vec<_> = document.text().encode_utf16().collect();
+    let mut units: Option<Vec<u16>> = None;
     for block in document
         .blocks()
         .iter()
@@ -69,6 +88,7 @@ pub(super) fn parse(document: &RichDocument) -> Result<Vec<CodeSpan>, String> {
         let Some(language) = block.language().filter(|language| !language.is_empty()) else {
             continue;
         };
+        let units = units.get_or_insert_with(|| document.text().encode_utf16().collect());
         let text = String::from_utf16(&units[block.display()]).expect("validated block boundaries");
         spans.extend(parse_code_slice(language, &text, block.display().start)?);
     }
@@ -79,6 +99,46 @@ pub(super) fn parse(document: &RichDocument) -> Result<Vec<CodeSpan>, String> {
 pub(super) fn parse(document: &RichDocument) -> Result<Vec<CodeSpan>, String> {
     let _ = document;
     Ok(Vec::new())
+}
+
+#[cfg(feature = "syntax-highlighting")]
+struct TokenScopes {
+    json_constant: syntect::parsing::Scope,
+    json_key: syntect::parsing::Scope,
+    json: syntect::parsing::Scope,
+    comment: syntect::parsing::Scope,
+    string: syntect::parsing::Scope,
+    number: syntect::parsing::Scope,
+    functions: [syntect::parsing::Scope; 2],
+    types: [syntect::parsing::Scope; 7],
+    keywords: [syntect::parsing::Scope; 3],
+}
+
+#[cfg(feature = "syntax-highlighting")]
+fn token_scopes() -> &'static TokenScopes {
+    static SCOPES: std::sync::OnceLock<TokenScopes> = std::sync::OnceLock::new();
+    SCOPES.get_or_init(|| {
+        let s = |name| syntect::parsing::Scope::new(name).expect("valid static scope");
+        TokenScopes {
+            json: s("source.json"),
+            json_key: s("meta.structure.dictionary.key.json"),
+            json_constant: s("constant.language.json"),
+            comment: s("comment"),
+            string: s("string"),
+            number: s("constant.numeric"),
+            functions: [s("entity.name.function"), s("support.function")],
+            types: [
+                s("entity.name.type"),
+                s("entity.name.struct"),
+                s("entity.name.enum"),
+                s("entity.name.trait"),
+                s("entity.name.class"),
+                s("support.type"),
+                s("support.class"),
+            ],
+            keywords: [s("keyword"), s("storage.type"), s("storage.modifier")],
+        }
+    })
 }
 
 #[cfg(feature = "syntax-highlighting")]
@@ -94,38 +154,25 @@ fn append(
         return;
     }
     // Outer comments/strings own embedded punctuation and escape sequences.
-    let scopes: Vec<_> = stack
-        .scopes
-        .iter()
-        .map(|scope| scope.build_string())
-        .collect();
-    let has = |prefix: &str| {
-        scopes
-            .iter()
-            .any(|scope| scope == prefix || scope.starts_with(&format!("{prefix}.")))
+    let ts = token_scopes();
+    let has = |prefix: syntect::parsing::Scope| {
+        stack.scopes.iter().any(|&scope| prefix.is_prefix_of(scope))
     };
-    let json = scopes.first().is_some_and(|scope| scope == "source.json");
-    let token = if has("comment") {
+    let json = stack.scopes.first() == Some(&ts.json);
+    let token = if has(ts.comment) {
         "c-code-comment"
-    } else if json && has("meta.structure.dictionary.key.json") {
+    } else if json && has(ts.json_key) {
         // Syntect also assigns string.quoted.double.json to the entire key.
         "c-code-keyword"
-    } else if has("string") {
+    } else if has(ts.string) {
         "c-code-string"
-    } else if has("constant.numeric") || (json && has("constant.language.json")) {
+    } else if has(ts.number) || (json && has(ts.json_constant)) {
         "c-code-number"
-    } else if has("entity.name.function") || has("support.function") {
+    } else if ts.functions.iter().copied().any(has) {
         "c-code-function"
-    } else if has("entity.name.type")
-        || has("entity.name.struct")
-        || has("entity.name.enum")
-        || has("entity.name.trait")
-        || has("entity.name.class")
-        || has("support.type")
-        || has("support.class")
-    {
+    } else if ts.types.iter().copied().any(has) {
         "c-code-type"
-    } else if has("keyword") || has("storage.type") || has("storage.modifier") {
+    } else if ts.keywords.iter().copied().any(has) {
         "c-code-keyword"
     } else {
         return;
@@ -228,6 +275,28 @@ mod tests {
                 .iter()
                 .any(|span| span.token == "c-code-number" && second.contains(&span.display.start))
         );
+    }
+
+    #[cfg(feature = "syntax-highlighting")]
+    #[test]
+    fn warm_syntax_highlighting_is_idempotent_and_preserves_classification() {
+        warm_syntax_highlighting();
+        warm_syntax_highlighting();
+        let src = "// note\nlet s = \"abc\"; let n = 42; struct Foo; fn bar() {}\n";
+        let spans = parse_code_slice("rust", src, 0).unwrap();
+        let tokens: std::collections::HashSet<&str> = spans.iter().map(|s| s.token).collect();
+        for expected in [
+            "c-code-comment",
+            "c-code-string",
+            "c-code-number",
+            "c-code-function",
+            "c-code-type",
+            "c-code-keyword",
+        ] {
+            assert!(tokens.contains(expected), "missing token {expected}");
+        }
+        let plain = RichDocument::from_markdown("普通段落没有任何代码块🦀\n\n- 列表");
+        assert!(parse(&plain).unwrap().is_empty());
     }
 
     #[cfg(not(feature = "syntax-highlighting"))]

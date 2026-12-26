@@ -117,6 +117,8 @@ struct ScrollState {
     reveal: u64,
     version: Option<ReadingDocumentVersion>,
     item_mounts: Option<std::collections::BTreeMap<ComponentId, u64>>,
+    navigation_top_extra: f32,
+    navigation_min_y: f32,
 }
 #[derive(Clone, Debug, PartialEq)]
 struct NodeState {
@@ -134,7 +136,16 @@ struct NodeState {
 }
 impl NodeState {
     fn read(node: &Content, child: Option<ComponentId>) -> Result<Self, HostRevealError> {
-        let child_clip = node.component.host_reveal_local_clip();
+        // For navigation-gutter ScrollContent, `projected()` models the exact
+        // offset-dependent top focus-halo bleed directly from `ScrollState`.
+        let child_clip = if node
+            .component::<ScrollContent>()
+            .is_some_and(|s| s.navigation_gutter.is_some())
+        {
+            None
+        } else {
+            node.component.host_reveal_local_clip()
+        };
         let child_vertical_clip =
             child.and_then(|id| node.component.host_reveal_child_vertical_clip(id));
         if child_vertical_clip
@@ -169,16 +180,22 @@ impl NodeState {
             curve_requirement: node.component.requires_focus_reveal(),
             reveal_geometry: node.component.host_reveal_geometry_constraint(),
             fixed_ancestor_curves: Vec::new(),
-            scroll: node.component::<ScrollContent>().map(|s| ScrollState {
-                viewport: s.viewport,
-                viewport_size: s.scroll.viewport_size(),
-                document: s.scroll.document_size(),
-                offset: s.scroll.offset,
-                visual: s.scroll.visual_offset(),
-                limit: s.scroll.limit(),
-                reveal: s.scroll.reveal_identity(),
-                version: s.reading_document_version().cloned(),
-                item_mounts: s.reading.as_ref().map(|r| r.item_mounts.clone()),
+            scroll: node.component::<ScrollContent>().map(|s| {
+                let (navigation_top_extra, navigation_min_y) =
+                    s.navigation_top_bleed_bounds().unwrap_or((0.0, 0.0));
+                ScrollState {
+                    viewport: s.viewport,
+                    viewport_size: s.scroll.viewport_size(),
+                    document: s.scroll.document_size(),
+                    offset: s.scroll.offset,
+                    visual: s.scroll.visual_offset(),
+                    limit: s.scroll.limit(),
+                    reveal: s.scroll.reveal_identity(),
+                    version: s.reading_document_version().cloned(),
+                    item_mounts: s.reading.as_ref().map(|r| r.item_mounts.clone()),
+                    navigation_top_extra,
+                    navigation_min_y,
+                }
             }),
         })
     }
@@ -513,7 +530,17 @@ fn projected(nodes: &[NodeState], targets: &[Point]) -> (Vec<Rect>, Vec<Rect>, V
         if let Some(s) = &n.scroll {
             let viewport = s.viewport.offset(delta.x, delta.y);
             viewports.push(viewport);
-            clip = intersection(clip, viewport);
+            let mut child_viewport = viewport;
+            if s.navigation_top_extra > 0.0 && targets[i].y <= 0.01 {
+                let min_allowed = (s.navigation_min_y + delta.y).max(clip.min_y());
+                let new_top = (child_viewport.origin.y - s.navigation_top_extra)
+                    .max(min_allowed)
+                    .min(child_viewport.origin.y);
+                let shift = child_viewport.origin.y - new_top;
+                child_viewport.origin.y = new_top;
+                child_viewport.size.height += shift;
+            }
+            clip = intersection(clip, child_viewport);
             delta.x += s.visual.x - targets[i].x;
             delta.y += s.visual.y - targets[i].y;
         } else {
@@ -1731,6 +1758,8 @@ mod tests {
             reveal: 0,
             version: None,
             item_mounts: None,
+            navigation_top_extra: 0.0,
+            navigation_min_y: 0.0,
         });
         let mut owner = NodeState::read(
             &Content::new(ComponentId(2), TextContent::new("owner")),
@@ -2294,5 +2323,170 @@ mod evidence_tests {
         );
         assert!(!focused.get());
         assert_eq!(host.focused(), None);
+    }
+
+    #[test]
+    fn tree_inside_navigation_gutter_scroll_accepts_pointer_down_and_up() {
+        use crate::ScrollArea;
+        use crate::composition::{
+            ContentEvent, NavigationMetrics, ScrollContent, StackContent, TreeContent,
+            TreeContentNode, TreeDisplayUpdate,
+        };
+        use crate::extended::{KeyedTreeNode, TreeDatasetKey, TreeNodeKey};
+        use crate::layout::Insets;
+
+        struct ScaledText(f32);
+        impl ButtonTextRenderer for ScaledText {
+            fn backing_scale(&self) -> f32 {
+                self.0
+            }
+            fn measure(&mut self, s: &str, _: proposal::TextRole, w: f32) -> Size {
+                Size::new((s.len() as f32 * 7.0).min(w), 17.5)
+            }
+            fn draw(
+                &mut self,
+                _: &mut Scene,
+                _: &str,
+                _: proposal::TextRole,
+                _: Rect,
+                _: crate::ButtonTextAlign,
+                _: Rgba,
+            ) {
+            }
+        }
+
+        for scale in [1.0_f32, 2.0_f32] {
+            for (label, row_count, view_h, origin, header_h) in [
+                (
+                    "fit_5_rows",
+                    5usize,
+                    600.0_f32,
+                    Point::new(0.0, 0.0),
+                    17.5_f32,
+                ),
+                (
+                    "fit_5_rows_offset_frac",
+                    5usize,
+                    850.0_f32,
+                    Point::new(1000.0, 58.0),
+                    17.3_f32,
+                ),
+                (
+                    "fit_5_rows_offset_134_6",
+                    5usize,
+                    850.0_f32,
+                    Point::new(1000.0, 58.0),
+                    64.6_f32,
+                ),
+                (
+                    "overflow_30_rows",
+                    30usize,
+                    300.0_f32,
+                    Point::new(0.0, 0.0),
+                    17.5_f32,
+                ),
+            ] {
+                let m = NavigationMetrics::current();
+                let nodes: Vec<TreeContentNode> = (1..=row_count as u64)
+                    .map(|k| TreeContentNode {
+                        row_id: ComponentId(100 + k),
+                        node: KeyedTreeNode {
+                            key: TreeNodeKey(k),
+                            parent: None,
+                            label: if k == 3 {
+                                "nested".to_owned()
+                            } else {
+                                format!("item-{k}")
+                            },
+                            disabled: false,
+                            initially_expanded: true,
+                        },
+                        display: TreeDisplayUpdate::Keep,
+                    })
+                    .collect();
+                let mut tree =
+                    TreeContent::new("Workspace tree", TreeDatasetKey(1), nodes).unwrap();
+                tree.set_activate_on_click(true);
+                tree.set_navigation_layout(true);
+                tree.set_navigation_selection_fill_only(true);
+                let scroll =
+                    ScrollContent::new(ScrollArea::default(), Content::new(ComponentId(3), tree))
+                        .scrollbar(true)
+                        .navigation_gutter(m.pane_inset);
+                let header = StackContent::vertical(
+                    0.0,
+                    vec![Content::new(ComponentId(10), TextContent::label("Header"))],
+                )
+                .into_content_with_padding(ComponentId(11), Insets::new(header_h, 8.0, 4.0, 8.0));
+                let body = Content::new(
+                    ComponentId(4),
+                    StackContent::vertical(0.0, vec![Content::new(ComponentId(2), scroll)])
+                        .with_flexible_child(ComponentId(2)),
+                );
+                let root = StackContent::vertical(0.0, vec![header, body])
+                    .with_flexible_child(ComponentId(4))
+                    .into_content_with_padding(ComponentId(1), Insets::ZERO);
+                let mut host = ContentHost::with_actions(root).unwrap();
+                host.set_window_active(true);
+                let bounds = Rect::new(origin.x, origin.y, 320.0, view_h);
+                host.render(
+                    &mut Scene::new(),
+                    &mut ScaledText(scale),
+                    bounds,
+                    bounds,
+                    tekes_ui_tokens::Theme::LIGHT.into(),
+                )
+                .unwrap();
+
+                let plan_res = host.plan_focus_reveal(ComponentId(3));
+                let row_frame = host.get(ComponentId(103)).unwrap().frame();
+                let tree_node = host.get(ComponentId(3)).unwrap();
+                let scroll_node = host.get(ComponentId(2)).unwrap();
+                let scroll_vp = scroll_node.component::<ScrollContent>().unwrap().viewport;
+                assert!(
+                    plan_res.is_ok(),
+                    "case={label} scale={scale}: err={plan_res:?} tree_frame={:?} tree_clip={:?} scroll_vp={scroll_vp:?}",
+                    tree_node.frame(),
+                    tree_node.clip,
+                );
+                let pt = row_frame.center();
+                let down = host.event(&ContentEvent::PointerDown(pt));
+                let up = host.event(&ContentEvent::PointerUp(pt));
+                let records = host.drain_action_records();
+                assert!(
+                    down.consumed && up.activated && !records.is_empty(),
+                    "case={label} scale={scale}: down={down:?} up={up:?} records={records:?}"
+                );
+
+                if label == "overflow_30_rows" {
+                    host.get_mut(ComponentId(2))
+                        .unwrap()
+                        .component_mut::<ScrollContent>()
+                        .unwrap()
+                        .scroll_by(0.0, 240.0);
+                    host.render(
+                        &mut Scene::new(),
+                        &mut ScaledText(scale),
+                        bounds,
+                        bounds,
+                        tekes_ui_tokens::Theme::LIGHT.into(),
+                    )
+                    .unwrap();
+                    let scrolled_plan = host.plan_focus_reveal(ComponentId(3));
+                    assert!(
+                        scrolled_plan.is_ok(),
+                        "case=overflow_30_rows_scrolled scale={scale}: err={scrolled_plan:?}"
+                    );
+                    let row15 = host.get(ComponentId(115)).unwrap().frame();
+                    let d2 = host.event(&ContentEvent::PointerDown(row15.center()));
+                    let u2 = host.event(&ContentEvent::PointerUp(row15.center()));
+                    let r2 = host.drain_action_records();
+                    assert!(
+                        d2.consumed && u2.activated && !r2.is_empty(),
+                        "case=overflow_30_rows_scrolled scale={scale}: down={d2:?} up={u2:?} records={r2:?}"
+                    );
+                }
+            }
+        }
     }
 }

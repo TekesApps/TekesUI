@@ -465,8 +465,12 @@ pub struct TextSurface {
     pub(crate) reflow_anchor: Option<ReflowAnchor>,
     pub(crate) outer: Rect,
     pub(crate) inner: Rect,
+    /// Space owned by an internal leading icon/action; chrome keeps the full frame.
+    pub(crate) leading_action_width: f32,
     /// Space owned by an internal trailing action; chrome keeps the full frame.
     pub(crate) trailing_action_width: f32,
+    /// Optional minimum outer height override (e.g., navigation search field = 28pt).
+    pub(crate) min_height_override: Option<f32>,
     pub(crate) role: proposal::TextRole,
     shaped_role: Option<proposal::TextRole>,
     measured: RefCell<Option<MeasuredParagraph>>,
@@ -542,7 +546,9 @@ impl TextSurface {
             reflow_anchor: None,
             outer: Rect::default(),
             inner: Rect::default(),
+            leading_action_width: 0.,
             trailing_action_width: 0.,
+            min_height_override: None,
             role: if multiline {
                 proposal::TextRole::MultilineBody
             } else {
@@ -786,10 +792,20 @@ impl TextSurface {
             let x = proposal::SCROLL_CONTENT_PADDING;
             let y = if self.input.multiline {
                 x
+            } else if self.min_height_override.is_some() {
+                tekes_ui_tokens::Spacing::Tight.value()
             } else {
                 proposal::SCROLL_SINGLE_LINE_PADDING_Y
             };
-            Insets::new(y, x + self.trailing_action_width, y, x)
+            let left = if self.leading_action_width > 0.0 {
+                // Navigation search keeps its leading icon at `L1` (`row_inset` inside the field)
+                // and text/placeholder locked to `L2` (`row_inset + icon_size + icon_gap = 32pt`).
+                crate::composition::NavigationMetrics::current().row_inset
+                    + self.leading_action_width
+            } else {
+                x
+            };
+            Insets::new(y, x + self.trailing_action_width, y, left)
         }
     }
 
@@ -1527,7 +1543,10 @@ impl TextSurface {
         if self.presentation == TextSurfacePresentation::Content {
             height
         } else {
-            height.max(proposal::metric("size", "size-button-md").expect("JSON metric"))
+            let min_h = self.min_height_override.unwrap_or_else(|| {
+                proposal::metric("size", "size-button-md").expect("JSON metric")
+            });
+            height.max(min_h)
         }
     }
 
@@ -2470,11 +2489,14 @@ mod tests {
                             let editing_focus = focused && !disabled;
                             let is_increased =
                                 theme.contrast == tekes_ui_tokens::Contrast::Increased;
-                            let expect_halo = editing_focus && !is_increased && !error;
+                            let expect_halo = editing_focus
+                                && !is_increased
+                                && !error
+                                && crate::paint::focus_halo_width() > 0.0;
                             assert_eq!(
                                 quads.len(),
                                 if expect_halo { 2 } else { 1 },
-                                "normal focused non-error fields emit an outer halo quad plus the field quad"
+                                "normal focused non-error fields emit an outer halo quad only when c-focus-halo-width > 0"
                             );
                             if expect_halo {
                                 let halo = quads[0];

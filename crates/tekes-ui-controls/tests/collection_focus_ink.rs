@@ -121,8 +121,9 @@ fn focus(scene: &Scene, frame: Rect) -> (Option<Rect>, bool) {
     let palette = tekes_ui_tokens::Palette::from(Theme::LIGHT);
     let stroke_w = proposal::metric("stroke", "c-focus-stroke-width").unwrap();
     let halo_w = proposal::metric("stroke", "c-focus-halo-width").unwrap();
-    let expected_ring = frame.inset(-1.0);
-    let expected_halo = frame.inset(-(1.0 + halo_w));
+    let outset = 0.5_f32;
+    let expected_ring = frame.inset(-outset);
+    let expected_halo = frame.inset(-(outset + halo_w));
     let accent = palette.color("border-focused").unwrap();
     let halo_ink = palette.color("focus-ring-halo").unwrap();
     let mut clips = vec![None];
@@ -142,7 +143,8 @@ fn focus(scene: &Scene, frame: Rect) -> (Option<Rect>, bool) {
             }
             Primitive::Quad(q) => {
                 last_quad = Some(i);
-                if q.rect == expected_halo
+                if halo_w > 0.0
+                    && q.rect == expected_halo
                     && q.fill.a == 0.0
                     && q.border_width == halo_w
                     && q.border_color == halo_ink
@@ -168,10 +170,17 @@ fn focus(scene: &Scene, frame: Rect) -> (Option<Rect>, bool) {
             _ => {}
         }
     }
-    let (halo_index, halo_clip) = found_halo.expect("canonical F1 focus halo quad");
     let (index, clip) = found_ring.expect("canonical F1 focus ring quad");
-    assert_eq!(halo_clip, clip, "halo and ring must share ancestor clip");
-    assert!(halo_index < index, "halo must paint behind crisp ring");
+    if halo_w > 0.0 {
+        let (halo_index, halo_clip) = found_halo.expect("canonical F1 focus halo quad");
+        assert_eq!(halo_clip, clip, "halo and ring must share ancestor clip");
+        assert!(halo_index < index, "halo must paint behind crisp ring");
+    } else {
+        assert!(
+            found_halo.is_none(),
+            "no halo quad when c-focus-halo-width == 0"
+        );
+    }
     (clip, last_quad == Some(index))
 }
 #[test]

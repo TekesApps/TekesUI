@@ -1065,7 +1065,9 @@ mod frozen_generation_tests {
                 .layout()
                 .frame();
             let center = toggle.center();
-            let corner = Point::new(toggle.min_x() + 0.5, toggle.min_y() + 0.5);
+            // The slimmer track begins closer to the panel arc. Sample just inside
+            // its rectangular bounds while still outside the curved panel.
+            let corner = Point::new(toggle.min_x() + 0.125, toggle.min_y() + 0.125);
             let shape = host
                 .get(ComponentId(9930))
                 .unwrap()

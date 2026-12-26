@@ -133,9 +133,68 @@ pub(super) struct Anchor {
 #[derive(Clone, Debug)]
 struct SavedDocument {
     revision: u64,
-    following: bool,
+    pub(super) following: bool,
     anchor: Option<Anchor>,
     offset: Point,
+}
+
+/// Read-only viewport and document geometry snapshot for opt-in reading controllers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReadingViewportMetrics {
+    pub scroll_y: f32,
+    pub viewport_top: f32,
+    pub viewport_height: f32,
+    pub top_inset: f32,
+    pub bottom_inset: f32,
+    pub content_height: f32,
+    pub base_document_height: f32,
+    pub trailing_slack: f32,
+    pub limit_y: f32,
+    pub following: bool,
+    pub page_origin: Option<f32>,
+}
+
+impl ReadingViewportMetrics {
+    /// Tolerance separating real unrevealed content below the readable bottom
+    /// edge from fractional-scroll / sub-pixel rounding noise.
+    pub const TAIL_EPSILON: f32 = 1.0;
+
+    /// Remaining logical-point height of real laid-out content hidden below
+    /// the readable bottom edge (after accounting for floating
+    /// `bottom_occlusion`), ignoring `bottom_inset`, `trailing_slack`, and
+    /// sub-pixel rounding `<= TAIL_EPSILON`.
+    pub fn unrevealed_content_tail(&self, bottom_occlusion: f32) -> f32 {
+        if !self.viewport_height.is_finite()
+            || self.viewport_height <= 0.0
+            || !self.content_height.is_finite()
+            || !self.scroll_y.is_finite()
+        {
+            return 0.0;
+        }
+        let occlusion = if bottom_occlusion.is_finite() {
+            bottom_occlusion.clamp(0.0, self.viewport_height)
+        } else {
+            0.0
+        };
+        let real_limit_y = (self.base_document_height - self.viewport_height).max(0.0);
+        let remaining_scroll = (real_limit_y - self.scroll_y).max(0.0);
+        if remaining_scroll <= Self::TAIL_EPSILON {
+            return 0.0;
+        }
+        let readable_bottom_doc_y = self.scroll_y + (self.viewport_height - occlusion).max(0.0);
+        let hidden_tail = (self.content_height - readable_bottom_doc_y).max(0.0);
+        if hidden_tail <= Self::TAIL_EPSILON {
+            0.0
+        } else {
+            hidden_tail
+        }
+    }
+
+    /// Whether real laid-out content extends below the readable bottom edge
+    /// (independent of `self.following`).
+    pub fn has_unrevealed_tail(&self, bottom_occlusion: f32) -> bool {
+        self.unrevealed_content_tail(bottom_occlusion) > 0.0
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -144,7 +203,8 @@ pub(super) struct ContentReadingState {
     intent: Rc<()>,
     pub(super) items: Vec<ComponentId>,
     pub(super) item_mounts: BTreeMap<ComponentId, u64>,
-    following: bool,
+    pub(super) following: bool,
+    pub(super) page_origin: Option<f32>,
     pub(super) explicit_reveal: Option<u64>,
     memories: BTreeMap<String, SavedDocument>,
     frames: Vec<CollectedFrame>,
@@ -432,11 +492,13 @@ impl ContentReadingState {
     pub(super) fn observe_manual_history(&mut self) -> bool {
         self.intent = Rc::new(());
         let changed = self.following
+            || self.page_origin.is_some()
             || !self.user_input
             || self.pending.is_some()
             || self.retained_text_anchor.is_some()
             || self.restore_offset.is_some();
         self.following = false;
+        self.page_origin = None;
         self.user_input = true;
         self.pending = None;
         self.retained_text_anchor = None;
@@ -582,10 +644,18 @@ impl ContentReadingState {
     }
     pub(super) fn prepare(&mut self, scroll: &mut ScrollArea) {
         if let Some(offset) = self.restore_offset.take() {
+            scroll.cancel_page_animation();
             scroll.scroll_by(offset.x - scroll.offset.x, offset.y - scroll.offset.y);
         }
         if self.following {
-            scroll.scroll_by(0.0, scroll.limit().y - scroll.offset.y);
+            if let Some(origin) = self.page_origin {
+                let target_y = origin.clamp(0.0, scroll.limit().y);
+                if !scroll.is_page_animating_to_y(target_y) {
+                    scroll.scroll_by(0.0, target_y - scroll.offset.y);
+                }
+            } else {
+                scroll.scroll_by(0.0, scroll.limit().y - scroll.offset.y);
+            }
         }
     }
     #[cfg_attr(not(test), allow(dead_code))]
@@ -640,10 +710,16 @@ impl ContentReadingState {
                 }),
             )
         } else if self.following {
-            (
-                scroll.limit().y,
-                ContentReadingAnchorUpdate::FollowingLatest,
-            )
+            let target_y = match self.page_origin {
+                Some(origin)
+                    if scroll.is_page_animating_to_y(origin.clamp(0.0, scroll.limit().y)) =>
+                {
+                    scroll.offset.y
+                }
+                Some(origin) => origin,
+                None => scroll.limit().y,
+            };
+            (target_y, ContentReadingAnchorUpdate::FollowingLatest)
         } else if let Some(anchor) = anchor {
             let original = items.iter().find(|entry| {
                 #[cfg(test)]
@@ -806,6 +882,7 @@ impl ContentReadingState {
             // fresh input owns the position, including downward input.
             if delta.y < 0.0 || (self.frames.is_empty() && self.result.is_none()) {
                 self.following = false;
+                self.page_origin = None;
             }
             self.user_input = true;
             // A document switch's saved position must not override new input.
@@ -925,6 +1002,9 @@ impl ScrollContent {
         let restore_offset = Some(saved.map_or(Point::default(), |m| m.offset));
         // Switching documents ends the old document's input ownership, not the
         // sibling composer's focus, selection, text or IME transaction.
+        self.trailing_slack = 0.0;
+        self.last_real_content_height = 0.0;
+        self.last_base_document_height = 0.0;
         self.scroll.cancel();
         self.scroll
             .scroll_by(-self.scroll.offset.x, -self.scroll.offset.y);
@@ -934,6 +1014,7 @@ impl ScrollContent {
             items,
             item_mounts: BTreeMap::new(),
             following,
+            page_origin: None,
             explicit_reveal: None,
             memories,
             frames: Vec::new(),
@@ -986,9 +1067,11 @@ impl ScrollContent {
         self.reading.as_ref().is_some_and(|s| s.following)
     }
     pub fn stop_following(&mut self) {
+        self.scroll.cancel_page_animation();
         if let Some(state) = &mut self.reading {
             state.intent = Rc::new(());
             state.following = false;
+            state.page_origin = None;
             state.pending = None;
             state.retained_text_anchor = None;
             state.restore_offset = None;
@@ -997,12 +1080,14 @@ impl ScrollContent {
     /// Explicit user action only. Arrivals and layout never opt into following.
     /// Returns false on an ordinary, non-reading viewport.
     pub fn follow_latest(&mut self) -> bool {
+        self.scroll.cancel_page_animation();
         let Some(state) = &mut self.reading else {
             return false;
         };
         state.intent = Rc::new(());
         let changed = !state.following;
         state.following = true;
+        state.page_origin = None;
         state.explicit_reveal = None;
         state.momentum_fenced = true;
         state.pending = None;
@@ -2667,5 +2752,738 @@ mod prepared_reading_advance_tests {
             ContentReadingAnchorUpdate::Preserved(top_box_id)
         );
         assert_eq!(sc.offset().y, 40.0);
+    }
+
+    #[test]
+    fn p13_paged_output_primitives_hold_origin_slack_align_line_and_yield_to_manual_scroll() {
+        let area = Rect::new(0.0, 0.0, 420.0, 300.0);
+        let palette = tekes_ui_tokens::Palette::from(tekes_ui_tokens::Theme::LIGHT);
+        let rich_id = ComponentId(301);
+        let body = (0..40)
+            .map(|i| format!("Line {i} content"))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let doc = RichDocument::from_markdown(&body);
+        let rich = RichContent::new("paged-doc", 1, doc).unwrap();
+        let mut host = ContentHost::new(Content::new(
+            ComponentId(300),
+            ScrollContent::new(ScrollArea::default(), Content::new(rich_id, rich))
+                .content_insets(crate::layout::Insets::new(12.0, 12.0, 40.0, 12.0)),
+        ))
+        .unwrap();
+        let _ = host
+            .set_scroll_reading_document(ComponentId(300), "paged-1", 1, vec![rich_id], |_| {})
+            .unwrap();
+        let mut text = WrapHost;
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+
+        let scroll = host
+            .get_mut(ComponentId(300))
+            .unwrap()
+            .component_mut::<ScrollContent>()
+            .unwrap();
+        assert!(scroll.follow_latest());
+        assert!(scroll.set_dynamic_bottom_inset(116.0));
+        assert!(scroll.set_trailing_slack(200.0));
+        assert!((scroll.trailing_slack() - 200.0).abs() < 0.01);
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+
+        let m = host
+            .get(ComponentId(300))
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        assert!((m.top_inset - 12.0).abs() < 0.01);
+        assert!((m.bottom_inset - 116.0).abs() < 0.01);
+        assert!((m.trailing_slack - 200.0).abs() < 0.01);
+        assert!(m.following);
+
+        let pinned = (m.limit_y - 120.0).max(0.0);
+        assert!(
+            host.get_mut(ComponentId(300))
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap()
+                .set_reading_page_origin(Some(pinned))
+        );
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let m2 = host
+            .get(ComponentId(300))
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        assert!(
+            (m2.scroll_y - pinned).abs() < 0.5,
+            "scroll_y {} must hold pinned {pinned}",
+            m2.scroll_y
+        );
+
+        let aligned = host
+            .get(ComponentId(300))
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .aligned_line_top_for_doc_y(107.0, 20.0);
+        assert!(
+            aligned.is_some(),
+            "expected line-aligned top for doc y 107.0"
+        );
+
+        let _ = host.event(&ContentEvent::Scroll {
+            position: Point::new(100.0, 100.0),
+            delta: Point::new(0.0, -30.0),
+            precise: true,
+            begin: true,
+            end: true,
+            momentum: false,
+            time: 2.0,
+        });
+        let scroll = host
+            .get(ComponentId(300))
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap();
+        assert!(!scroll.is_following_latest());
+        assert_eq!(scroll.reading_page_origin(), None);
+        assert_eq!(scroll.trailing_slack(), 0.0);
+
+        let scroll_mut = host
+            .get_mut(ComponentId(300))
+            .unwrap()
+            .component_mut::<ScrollContent>()
+            .unwrap();
+        let _ = scroll_mut.scroll_to(0.0, m.limit_y);
+        assert!(!scroll_mut.set_trailing_slack(0.0));
+        let m3 = scroll_mut.reading_viewport_metrics().unwrap();
+        assert_eq!(m3.trailing_slack, 0.0);
+        assert!(m3.scroll_y <= (m3.base_document_height - m3.viewport_height).max(0.0) + 0.5);
+    }
+
+    #[test]
+    fn paged_origin_holds_steady_when_dynamic_bottom_inset_changes() {
+        // Reproduces P15 queued-message strip appear/disappear (+/-36pt bottom_inset)
+        // while `following == true` and `page_origin` is pinned with trailing slack.
+        // Painted child frame Y and `scroll_y` must not bounce by 36pt even for a single render.
+        let area = Rect::new(0.0, 0.0, 320.0, 300.0);
+        let palette = tekes_ui_tokens::Palette::from(tekes_ui_tokens::Theme::LIGHT);
+        let text_id = ComponentId(401);
+        let scroll_id = ComponentId(400);
+        let body = (1..=40)
+            .map(|i| format!("Line {i} verifying stable paged origin across bottom inset change."))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let doc = RichDocument::from_markdown(&body);
+        let rich = RichContent::new("paged-inset-doc", 1, doc).unwrap();
+        let mut host = ContentHost::new(Content::new(
+            scroll_id,
+            ScrollContent::new(ScrollArea::default(), Content::new(text_id, rich))
+                .content_insets(crate::layout::Insets::new(12.0, 16.0, 92.0, 16.0)),
+        ))
+        .unwrap();
+        let _ = host
+            .set_scroll_reading_document(scroll_id, "paged-inset", 1, vec![text_id], |_| {})
+            .unwrap();
+        let mut text = WrapHost;
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+
+        let m0 = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        let pinned = m0.limit_y + 180.0;
+        let initial_slack = pinned + m0.viewport_height - m0.base_document_height + 0.01;
+        {
+            let scroll = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(scroll.follow_latest());
+            assert!(scroll.set_trailing_slack(initial_slack));
+            assert!(scroll.set_reading_page_origin(Some(pinned)));
+        }
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let y_base = host.get(text_id).unwrap().frame().min_y();
+        let m_base = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        assert!((m_base.scroll_y - pinned).abs() < 0.05);
+
+        // 1. Queued-message strip appears: bottom_inset +36pt (92 -> 128).
+        {
+            let scroll = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(scroll.set_dynamic_bottom_inset(128.0));
+        }
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let y_with_queue = host.get(text_id).unwrap().frame().min_y();
+        let m_with_queue = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        assert!(
+            (m_with_queue.scroll_y - pinned).abs() < 0.05,
+            "appear changed scroll_y: {} vs {pinned}",
+            m_with_queue.scroll_y
+        );
+        assert!(
+            (y_with_queue - y_base).abs() < 0.05,
+            "appear shifted painted child y: {y_with_queue} vs {y_base}"
+        );
+        assert!(
+            (m_with_queue.trailing_slack - (initial_slack - 36.0)).abs() < 0.05,
+            "appear slack did not adjust -36pt: {} vs {}",
+            m_with_queue.trailing_slack,
+            initial_slack - 36.0
+        );
+
+        // 2. Queued-message strip disappears: bottom_inset -36pt (128 -> 92).
+        // Previously, `arrange()` clamped `scroll_y` down by 36pt using stale slack,
+        // shifting the painted frame down by +36pt for ~0.32s until the next pass.
+        {
+            let scroll = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(scroll.set_dynamic_bottom_inset(92.0));
+        }
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let y_after_queue = host.get(text_id).unwrap().frame().min_y();
+        let m_after_queue = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        assert!(
+            (m_after_queue.scroll_y - pinned).abs() < 0.05,
+            "disappear clamped scroll_y: {} vs {pinned} (limit={})",
+            m_after_queue.scroll_y,
+            m_after_queue.limit_y
+        );
+        assert!(
+            (y_after_queue - y_base).abs() < 0.05,
+            "disappear shifted painted child y: {y_after_queue} vs {y_base}"
+        );
+        assert!(
+            (m_after_queue.trailing_slack - initial_slack).abs() < 0.05,
+            "disappear slack did not restore: {} vs {initial_slack}",
+            m_after_queue.trailing_slack
+        );
+
+        // 3. Non-paged mode (page_origin cleared) must NOT synthesize trailing slack.
+        {
+            let scroll = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(scroll.set_reading_page_origin(None));
+            assert!(scroll.set_trailing_slack(0.0));
+            assert!(scroll.set_dynamic_bottom_inset(128.0));
+        }
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let m_non_paged = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        assert_eq!(m_non_paged.trailing_slack, 0.0);
+        assert!(
+            (m_non_paged.scroll_y
+                - (m_non_paged.base_document_height - m_non_paged.viewport_height).max(0.0))
+            .abs()
+                < 0.5
+        );
+    }
+
+    #[test]
+    fn p17_animated_page_origin_drives_smooth_ease_out_and_respects_all_invariants() {
+        struct MotionHost {
+            inner: WrapHost,
+            now: std::time::Duration,
+            reduced_motion: bool,
+            requested_frames: usize,
+        }
+        impl ButtonTextRenderer for MotionHost {
+            fn text_surface_host(&mut self) -> Option<&mut dyn crate::TextSurfaceHost> {
+                Some(&mut self.inner)
+            }
+            fn measure(&mut self, text: &str, role: proposal::TextRole, max_width: f32) -> Size {
+                self.inner.measure(text, role, max_width)
+            }
+            fn draw(
+                &mut self,
+                scene: &mut Scene,
+                text: &str,
+                role: proposal::TextRole,
+                bounds: Rect,
+                align: ButtonTextAlign,
+                color: tekes_ui_tokens::Rgba,
+            ) {
+                self.inner.draw(scene, text, role, bounds, align, color);
+            }
+            fn motion_context(&self) -> Option<crate::ControlMotionContext> {
+                Some(crate::ControlMotionContext {
+                    now: self.now,
+                    reduced_motion: self.reduced_motion,
+                })
+            }
+            fn request_animation_frame(&mut self) {
+                self.requested_frames += 1;
+            }
+        }
+
+        let area = Rect::new(0.0, 0.0, 320.0, 300.0);
+        let palette = tekes_ui_tokens::Palette::from(tekes_ui_tokens::Theme::LIGHT);
+        let scroll_id = ComponentId(500);
+        let text_id = ComponentId(501);
+        let body = (1..=60)
+            .map(|i| format!("Line {i} testing P17 smooth ease-out paged scrolling."))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let doc = RichDocument::from_markdown(&body);
+        let rich = RichContent::new("p17-doc", 1, doc).unwrap();
+        let mut host = ContentHost::new(Content::new(
+            scroll_id,
+            ScrollContent::new(ScrollArea::default(), Content::new(text_id, rich))
+                .content_insets(crate::layout::Insets::new(12.0, 16.0, 92.0, 16.0)),
+        ))
+        .unwrap();
+        let _ = host
+            .set_scroll_reading_document(scroll_id, "p17-1", 1, vec![text_id], |_| {})
+            .unwrap();
+
+        let mut text = MotionHost {
+            inner: WrapHost,
+            now: std::time::Duration::from_secs(0),
+            reduced_motion: false,
+            requested_frames: 0,
+        };
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+
+        {
+            let scroll = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(scroll.follow_latest());
+        }
+        // Simulate a 10s idle pause at the bottom before sending a follow-up that pushes 583pt.
+        text.now = std::time::Duration::from_secs(10);
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+
+        let m0 = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        let start_y = m0.scroll_y;
+        let target_y = m0.limit_y + 583.0;
+        let slack = target_y + m0.viewport_height - m0.base_document_height + 0.01;
+        {
+            let scroll = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(scroll.set_trailing_slack(slack));
+            assert!(
+                scroll.set_reading_page_origin_animated(Some(target_y)),
+                "must start ease-out page animation"
+            );
+            assert!(scroll.is_page_animating());
+            // Same-target call must NOT restart animation.
+            assert!(!scroll.set_reading_page_origin_animated(Some(target_y)));
+        }
+
+        // Advance with a large initial gap (20s idle) — first tick caps dt so it never snaps.
+        text.now = std::time::Duration::from_secs(20);
+        text.requested_frames = 0;
+        let mut samples = Vec::new();
+        for step_ms in [0u64, 33, 66, 100, 150, 220, 300, 360] {
+            text.now =
+                std::time::Duration::from_secs(20) + std::time::Duration::from_millis(step_ms);
+            host.render(&mut Scene::new(), &mut text, area, area, palette)
+                .unwrap();
+            let s = host
+                .get(scroll_id)
+                .unwrap()
+                .component::<ScrollContent>()
+                .unwrap();
+            let y = s.reading_viewport_metrics().unwrap().scroll_y;
+            samples.push((step_ms, y, s.is_page_animating()));
+            // Re-issuing same target + streaming trailing slack update mid-flight must not restart/kill.
+            if step_ms == 66 {
+                let s_mut = host
+                    .get_mut(scroll_id)
+                    .unwrap()
+                    .component_mut::<ScrollContent>()
+                    .unwrap();
+                assert!(!s_mut.set_reading_page_origin_animated(Some(target_y)));
+                let _ = s_mut.set_dynamic_bottom_inset(128.0);
+                assert!(s_mut.is_page_animating());
+            }
+        }
+        // Clear intermediate frames, strictly monotonic, zero overshoot, converged cleanly.
+        assert!(
+            samples[0].1 > start_y && samples[0].1 < target_y - 100.0,
+            "first tick must move smoothly without snapping after idle gap: {samples:?}"
+        );
+        assert!(
+            samples[1].1 > samples[0].1 && samples[1].1 < target_y,
+            "intermediate frames must advance smoothly: {samples:?}"
+        );
+        for pair in samples.windows(2) {
+            assert!(
+                pair[1].1 >= pair[0].1 - 0.01 && pair[1].1 <= target_y + 0.05,
+                "animation must be monotonic with zero overshoot: {samples:?}"
+            );
+        }
+        assert!(
+            (samples.last().unwrap().1 - target_y).abs() < 0.5,
+            "animation must converge cleanly to {target_y}: {samples:?}"
+        );
+        assert!(
+            !samples.last().unwrap().2,
+            "animation must finish and clear"
+        );
+        assert!(
+            text.requested_frames > 0,
+            "must drive frames via request_animation_frame"
+        );
+
+        // Zero / tiny displacement does not start an animation.
+        {
+            let s_mut = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(!s_mut.set_reading_page_origin_animated(Some(target_y + 0.2)));
+            assert!(!s_mut.is_page_animating());
+        }
+
+        // Manual wheel mid-flight immediately cancels animation & clears page origin/slack.
+        let target_2 = target_y + 400.0;
+        let slack_2 = target_2 + m0.viewport_height - m0.base_document_height + 0.01;
+        {
+            let s_mut = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(s_mut.set_trailing_slack(slack_2));
+            assert!(s_mut.set_reading_page_origin_animated(Some(target_2)));
+            assert!(s_mut.is_page_animating());
+        }
+        text.now += std::time::Duration::from_millis(33);
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let _ = host.event(&ContentEvent::Scroll {
+            position: Point::new(100.0, 100.0),
+            delta: Point::new(0.0, -24.0),
+            precise: true,
+            begin: true,
+            end: true,
+            momentum: false,
+            time: 21.0,
+        });
+        let after_manual = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap();
+        assert!(!after_manual.is_page_animating());
+        assert!(!after_manual.is_following_latest());
+        assert_eq!(after_manual.reading_page_origin(), None);
+        assert_eq!(after_manual.trailing_slack(), 0.0);
+        let manual_y = after_manual.reading_viewport_metrics().unwrap().scroll_y;
+        text.now += std::time::Duration::from_millis(200);
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let after_manual_later = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap()
+            .scroll_y;
+        assert!(
+            (after_manual_later - manual_y).abs() < 0.5,
+            "manual scroll must never be pulled back: {manual_y} -> {after_manual_later}"
+        );
+
+        // Reduced motion with default Standard policy jumps immediately (does NOT
+        // globally ignore system Reduce Motion).
+        text.reduced_motion = true;
+        text.now += std::time::Duration::from_millis(16);
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let target_rm = target_y + 200.0;
+        let slack_rm = target_rm + m0.viewport_height - m0.base_document_height + 0.01;
+        {
+            let s_mut = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(s_mut.follow_latest());
+            assert!(s_mut.set_trailing_slack(slack_rm));
+            assert!(!s_mut.set_reading_page_origin_animated(Some(target_rm)));
+            assert!(!s_mut.is_page_animating());
+            assert!((s_mut.reading_viewport_metrics().unwrap().scroll_y - target_rm).abs() < 0.5);
+        }
+
+        // Reduced motion with explicit SimplifiedWhenReduced policy still uses a
+        // short (~180ms) ease-out transition, survives per-frame set_reduced_motion(true),
+        // converges cleanly without overshoot, and yields immediately to manual scroll.
+        let target_rm_anim = target_rm + 420.0;
+        let slack_rm_anim = target_rm_anim + m0.viewport_height - m0.base_document_height + 0.01;
+        {
+            let s_mut = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(s_mut.set_trailing_slack(slack_rm_anim));
+            assert!(s_mut.set_reading_page_origin_with_motion(
+                Some(target_rm_anim),
+                crate::scroll_view::ReadingPageMotion::SimplifiedWhenReduced,
+            ));
+            assert!(s_mut.is_page_animating());
+        }
+        text.requested_frames = 0;
+        let mut rm_samples = Vec::new();
+        let rm_base = text.now;
+        for step_ms in [16u64, 50, 90, 140, 210] {
+            text.now = rm_base + std::time::Duration::from_millis(step_ms);
+            host.render(&mut Scene::new(), &mut text, area, area, palette)
+                .unwrap();
+            let s = host
+                .get(scroll_id)
+                .unwrap()
+                .component::<ScrollContent>()
+                .unwrap();
+            rm_samples.push((
+                step_ms,
+                s.reading_viewport_metrics().unwrap().scroll_y,
+                s.is_page_animating(),
+            ));
+        }
+        assert!(
+            rm_samples[0].1 > target_rm && rm_samples[0].1 < target_rm_anim - 40.0,
+            "reduced simplified transition must show intermediate frame: {rm_samples:?}"
+        );
+        for pair in rm_samples.windows(2) {
+            assert!(
+                pair[1].1 >= pair[0].1 - 0.01 && pair[1].1 <= target_rm_anim + 0.05,
+                "reduced simplified transition must be monotonic with zero overshoot: {rm_samples:?}"
+            );
+        }
+        assert!(
+            (rm_samples.last().unwrap().1 - target_rm_anim).abs() < 0.5,
+            "reduced simplified transition must converge to {target_rm_anim}: {rm_samples:?}"
+        );
+        assert!(
+            !rm_samples.last().unwrap().2,
+            "reduced simplified transition must finish within ~180ms: {rm_samples:?}"
+        );
+        assert!(text.requested_frames > 0);
+
+        // Manual scroll cancels SimplifiedWhenReduced mid-flight too.
+        let target_rm_cancel = target_rm_anim + 300.0;
+        let slack_rm_cancel =
+            target_rm_cancel + m0.viewport_height - m0.base_document_height + 0.01;
+        {
+            let s_mut = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(s_mut.set_trailing_slack(slack_rm_cancel));
+            assert!(s_mut.set_reading_page_origin_with_motion(
+                Some(target_rm_cancel),
+                crate::scroll_view::ReadingPageMotion::SimplifiedWhenReduced,
+            ));
+            assert!(s_mut.is_page_animating());
+        }
+        text.now += std::time::Duration::from_millis(33);
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let _ = host.event(&ContentEvent::Scroll {
+            position: Point::new(100.0, 100.0),
+            delta: Point::new(0.0, -20.0),
+            precise: true,
+            begin: true,
+            end: true,
+            momentum: false,
+            time: 22.0,
+        });
+        let rm_after_manual = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap();
+        assert!(!rm_after_manual.is_page_animating());
+        assert!(!rm_after_manual.is_following_latest());
+        assert_eq!(rm_after_manual.reading_page_origin(), None);
+        assert_eq!(rm_after_manual.trailing_slack(), 0.0);
+
+        // Clearing / completion / document switch leave no stale animation.
+        text.reduced_motion = false;
+        text.now += std::time::Duration::from_millis(16);
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        {
+            let s_mut = host
+                .get_mut(scroll_id)
+                .unwrap()
+                .component_mut::<ScrollContent>()
+                .unwrap();
+            assert!(s_mut.follow_latest());
+            assert!(s_mut.set_trailing_slack(slack_2));
+            assert!(s_mut.set_reading_page_origin_animated(Some(target_2)));
+            assert!(s_mut.is_page_animating());
+            assert!(!s_mut.set_reading_page_origin_animated(None));
+            assert!(!s_mut.is_page_animating());
+        }
+    }
+
+    #[test]
+    fn p18_reading_viewport_metrics_unrevealed_tail_excludes_inset_slack_and_subpixel_noise() {
+        let base = ReadingViewportMetrics {
+            scroll_y: 500.0,
+            viewport_top: 0.0,
+            viewport_height: 500.0,
+            top_inset: 12.0,
+            bottom_inset: 92.0, // 76pt composer + 16pt clearance
+            content_height: 908.0,
+            base_document_height: 1000.0, // real_limit_y = 500.0
+            trailing_slack: 0.0,
+            limit_y: 500.0,
+            following: false,
+            page_origin: None,
+        };
+        // 0, 8, 16pt above real bottom: action bar remains fully visible above composer.
+        for from_bottom in [0.0_f32, 8.0, 16.0] {
+            let mut m = base;
+            m.scroll_y = 500.0 - from_bottom;
+            assert_eq!(m.unrevealed_content_tail(76.0), 0.0, "offset={from_bottom}");
+            assert!(!m.has_unrevealed_tail(76.0), "offset={from_bottom}");
+        }
+        // 32pt & 64pt above real bottom: entering fade zone / behind composer.
+        let mut m32 = base;
+        m32.scroll_y = 500.0 - 32.0;
+        assert!((m32.unrevealed_content_tail(76.0) - 16.0).abs() < 0.01);
+        assert!(m32.has_unrevealed_tail(76.0));
+        let mut m64 = base;
+        m64.scroll_y = 500.0 - 64.0;
+        assert!((m64.unrevealed_content_tail(76.0) - 48.0).abs() < 0.01);
+        assert!(m64.has_unrevealed_tail(76.0));
+
+        // Sub-pixel rounding (<= 1.0pt) and trailing_slack never count as unrevealed content.
+        let mut m_subpx = base;
+        m_subpx.scroll_y = 499.3;
+        assert_eq!(m_subpx.unrevealed_content_tail(76.0), 0.0);
+        let mut m_slack = base;
+        m_slack.trailing_slack = 450.0;
+        m_slack.limit_y = 950.0;
+        assert_eq!(m_slack.unrevealed_content_tail(76.0), 0.0);
+
+        // Short non-overflowing document.
+        let short = ReadingViewportMetrics {
+            scroll_y: 0.0,
+            viewport_top: 0.0,
+            viewport_height: 500.0,
+            top_inset: 12.0,
+            bottom_inset: 92.0,
+            content_height: 180.0,
+            base_document_height: 272.0,
+            trailing_slack: 0.0,
+            limit_y: 0.0,
+            following: false,
+            page_origin: None,
+        };
+        assert_eq!(short.unrevealed_content_tail(76.0), 0.0);
+        assert!(!short.has_unrevealed_tail(76.0));
+
+        // Switching reading document clears stale measured heights before the next arrange().
+        let item_a = ComponentId(901);
+        let item_b = ComponentId(902);
+        let scroll_id = ComponentId(900);
+        let body = (1..=60)
+            .map(|i| format!("Line {i} testing P18 document switch height reset."))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let rich = RichContent::new("p18-doc", 1, RichDocument::from_markdown(&body)).unwrap();
+        let scroll = Content::new(
+            scroll_id,
+            ScrollContent::new(ScrollArea::default(), Content::new(item_a, rich))
+                .content_insets(crate::layout::Insets::new(12.0, 16.0, 92.0, 16.0)),
+        );
+        let mut host = ContentHost::new(scroll).unwrap();
+        let mut text = WrapHost;
+        let area = Rect::new(0.0, 0.0, 400.0, 300.0);
+        let palette = tekes_ui_tokens::Palette::from(tekes_ui_tokens::Theme::LIGHT);
+        host.set_scroll_reading_document(scroll_id, "doc-a", 1, vec![item_a], |_| {})
+            .unwrap();
+        host.render(&mut Scene::new(), &mut text, area, area, palette)
+            .unwrap();
+        let m_a = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        assert!(m_a.content_height > 500.0);
+        host.set_scroll_reading_document(scroll_id, "doc-b", 1, vec![item_b], |_| {})
+            .unwrap();
+        let m_b = host
+            .get(scroll_id)
+            .unwrap()
+            .component::<ScrollContent>()
+            .unwrap()
+            .reading_viewport_metrics()
+            .unwrap();
+        assert_eq!(m_b.content_height, 0.0);
+        assert_eq!(m_b.base_document_height, 0.0);
+        assert_eq!(m_b.unrevealed_content_tail(0.0), 0.0);
     }
 }

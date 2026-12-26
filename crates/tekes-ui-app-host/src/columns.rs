@@ -38,6 +38,18 @@ impl std::fmt::Debug for ContainerRenderContext<'_> {
 /// can expose its own host without cloning controls or leaking RefCell guards.
 pub trait ContainerContent {
     fn with_host(&mut self, visit: &mut dyn FnMut(&mut ContentHost));
+    /// Read-only access to the current original host for pure queries (e.g. menu validation).
+    fn with_host_ref(&self, _visit: &mut dyn FnMut(&ContentHost)) {}
+    /// Pure three-state query for whether this container owns `command`.
+    /// Default `Unsupported` allows enclosing scopes to answer.
+    fn query_command(&self, _command: u64) -> crate::CommandStatus {
+        crate::CommandStatus::Unsupported
+    }
+    /// Execute a declared command once after re-validation. Return `Ok(false)`
+    /// if not handled/enabled; propagate real handler errors directly.
+    fn execute_command(&mut self, _command: u64) -> Result<bool> {
+        Ok(false)
+    }
     /// Publish consumer-owned derived content immediately before normal layout.
     /// Input and native/AX queries do not call this hook. Do not render or advance
     /// another host here; the following render owns layout and painting.
@@ -102,8 +114,12 @@ impl ContainerContent for ContentHost {
     fn with_host(&mut self, visit: &mut dyn FnMut(&mut ContentHost)) {
         visit(self);
     }
+    fn with_host_ref(&self, visit: &mut dyn FnMut(&ContentHost)) {
+        visit(self);
+    }
 }
 type CommandHandler = Box<dyn FnMut(&mut ContentHost, u64) -> Result<()>>;
+type CommandQueryHandler = Box<dyn Fn(&ContentHost, u64) -> crate::CommandStatus>;
 type ToolbarActionHandler =
     Box<dyn FnMut(&mut ContentHost, crate::LocalToolbarAction) -> Result<()>>;
 type ToolbarProvider = Box<dyn FnMut(&mut ContentHost) -> Vec<crate::LocalToolbarItem>>;
@@ -121,6 +137,9 @@ pub struct LocalContainer {
     external: Option<ExternalTarget>,
     drop_target: Option<ComponentId>,
     command: Option<CommandHandler>,
+    command_query: Option<CommandQueryHandler>,
+    command_exec: Option<CommandHandler>,
+    pub(crate) document_commands: Vec<u64>,
     toolbar_action: Option<ToolbarActionHandler>,
     toolbar_provider: Option<ToolbarProvider>,
     pub(crate) toolbar: Vec<tekes_ui_app_protocol::ToolbarItem>,
@@ -131,7 +150,7 @@ pub struct LocalContainer {
     pub(crate) header_regions: Vec<Rect>,
     pub(crate) header_frames: Option<[Rect; 2]>,
     pub(crate) inherited_surface: Option<&'static str>,
-    pub(crate) options: ContainerOptions,
+    pub(crate) options: Box<ContainerOptions>,
 }
 impl std::fmt::Debug for LocalContainer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -161,6 +180,9 @@ impl LocalContainer {
             external: None,
             drop_target: None,
             command: None,
+            command_query: None,
+            command_exec: None,
+            document_commands: Vec::new(),
             toolbar_action: None,
             toolbar_provider: None,
             toolbar: vec![],
@@ -171,11 +193,11 @@ impl LocalContainer {
             header_regions: Vec::new(),
             header_frames: None,
             inherited_surface: None,
-            options: ContainerOptions::default(),
+            options: Box::default(),
         }
     }
     pub fn options(mut self, options: ContainerOptions) -> Self {
-        self.options = options;
+        *self.options = options;
         self
     }
     pub(crate) fn set_inherited_surface(&mut self, surface: &'static str) {
@@ -358,6 +380,65 @@ impl LocalContainer {
     ) -> Self {
         self.command = Some(Box::new(handler));
         self
+    }
+    /// Explicitly register a pure three-state command responder for this container.
+    /// Legacy `on_command` handlers are never inferred as capable for `Save` or `Close`.
+    pub fn command_responder(
+        mut self,
+        query: impl Fn(&ContentHost, u64) -> crate::CommandStatus + 'static,
+        execute: impl FnMut(&mut ContentHost, u64) -> Result<()> + 'static,
+    ) -> Self {
+        self.command_query = Some(Box::new(query));
+        self.command_exec = Some(Box::new(execute));
+        self
+    }
+    /// Explicitly opt this container into window-level active-document delegation
+    /// for the listed commands (e.g. `SAVE_DOCUMENT_COMMAND`), regardless of container ID.
+    pub fn document_commands(mut self, commands: impl IntoIterator<Item = u64>) -> Self {
+        self.document_commands = commands.into_iter().collect();
+        self
+    }
+    pub fn with_host_ref(&self, visit: &mut dyn FnMut(&ContentHost)) {
+        self.source.with_host_ref(visit);
+    }
+    pub(crate) fn query_command(&self, command: u64) -> crate::CommandStatus {
+        if let Some(query) = self.command_query.as_ref() {
+            let mut status = crate::CommandStatus::Unsupported;
+            let mut visited = false;
+            self.source.with_host_ref(&mut |host| {
+                visited = true;
+                status = query(host, command);
+            });
+            if visited && !status.is_unsupported() {
+                return status;
+            }
+        }
+        self.source.query_command(command)
+    }
+    pub(crate) fn execute_declared_command(&mut self, command: u64) -> Result<bool> {
+        if let Some(query) = self.command_query.as_ref() {
+            let mut status = crate::CommandStatus::Unsupported;
+            let mut visited = false;
+            self.source.with_host_ref(&mut |host| {
+                visited = true;
+                status = query(host, command);
+            });
+            if visited && !status.is_unsupported() {
+                if !status.is_enabled() {
+                    return Ok(false);
+                }
+                let Some(exec) = self.command_exec.as_mut() else {
+                    return Ok(false);
+                };
+                let mut result = Ok(());
+                self.source.with_host(&mut |host| {
+                    host.set_window_active(self.active);
+                    result = exec(host, command);
+                });
+                return result.map(|()| true);
+            }
+        }
+        self.source.execute_command(command)
     }
     /// Handle activated buttons and menu selections delivered from this container's toolbar.
     pub fn on_toolbar_action(
@@ -925,6 +1006,10 @@ impl Drop for V2ProcessContainerContent {
 impl ContainerContent for V2ProcessContainerContent {
     fn with_host(&mut self, visit: &mut dyn FnMut(&mut ContentHost)) {
         visit(&mut self.host);
+    }
+
+    fn with_host_ref(&self, visit: &mut dyn FnMut(&ContentHost)) {
+        visit(&self.host);
     }
 
     fn prepare_for_render(&mut self) {

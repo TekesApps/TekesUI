@@ -484,18 +484,38 @@ impl Host {
         self.layout.focused = index;
         Ok(true)
     }
-    /// Prepare all original Hosts in actual paint order; toolbar is composited last.
     pub(super) fn content_accessibility_publication(
         &mut self,
         active: bool,
     ) -> Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication> {
+        self.content_accessibility_publication_timed(active, false)
+            .0
+    }
+
+    /// Prepare all original Hosts in actual paint order; toolbar is composited last.
+    pub(super) fn content_accessibility_publication_timed(
+        &mut self,
+        active: bool,
+        measure: bool,
+    ) -> (
+        Option<tekes_ui_macos_bridge::content_accessibility::WindowAccessibilityPublication>,
+        super::AccessibilityBuildTiming,
+    ) {
         use tekes_ui_macos_bridge::content_accessibility::{
             ContentAccessibilityOwner, ContentAccessibilitySnapshot, WindowAccessibilityPublication,
         };
+        let mut timing = super::AccessibilityBuildTiming::default();
         if !active {
-            return WindowAccessibilityPublication::prepare(Vec::new());
+            let t0 = measure.then(std::time::Instant::now);
+            let pub_val = WindowAccessibilityPublication::prepare(Vec::new());
+            if let Some(t0) = t0 {
+                timing.prepare_ns = t0.elapsed().as_nanos() as u64;
+            }
+            return (pub_val, timing);
         }
+        let t_map0 = measure.then(std::time::Instant::now);
         self.toolbar_accessibility_nodes(active); // refresh original stamped target map
+        let t_map1 = measure.then(std::time::Instant::now);
         let local_overlay = if !self.settings_mgr.is_settings_window
             && self.open_toolbar().is_none()
             && !self.switcher_overlay_active()
@@ -521,12 +541,28 @@ impl Host {
                     continue;
                 }
                 if let Some(local) = &mut panel.local {
+                    let cached = &mut panel.cached_ax_snapshot;
                     let mut snapshot = None;
-                    local.with_host(&mut |h| snapshot = ContentAccessibilitySnapshot::from_host(h));
-                    fragments.push((ContentAccessibilityOwner(i as u64 + 1), snapshot?));
+                    local.with_host(&mut |h| {
+                        let stamp = h.ax_publication_stamp();
+                        if let Some((cached_stamp, snap)) = cached.as_ref()
+                            && *cached_stamp == stamp
+                            && snap.is_current()
+                        {
+                            snapshot = Some(snap.clone());
+                            return;
+                        }
+                        snapshot = ContentAccessibilitySnapshot::from_host(h);
+                        *cached = snapshot.as_ref().map(|snap| (stamp, snap.clone()));
+                    });
+                    let Some(snapshot) = snapshot else {
+                        return (None, timing);
+                    };
+                    fragments.push((ContentAccessibilityOwner(i as u64 + 1), snapshot));
                 }
             }
         }
+        let t_panels1 = measure.then(std::time::Instant::now);
         let modal = self
             .panel_mgr
             .panels
@@ -552,20 +588,25 @@ impl Host {
                         .iter()
                         .find(|(_, i, t)| *i == index && *t == target)
                     {
-                        keys.insert(
-                            tekes_ui_macos_bridge::content_accessibility::content_key(
-                                panel.mounted_toolbar.host.content_host(),
-                                node.node.id,
-                                part,
-                            )?,
-                            *key,
-                        );
+                        let Some(ckey) = tekes_ui_macos_bridge::content_accessibility::content_key(
+                            panel.mounted_toolbar.host.content_host(),
+                            node.node.id,
+                            part,
+                        ) else {
+                            return (None, timing);
+                        };
+                        keys.insert(ckey, *key);
                     }
                 }
             }
-            let toolbar =
-                ContentAccessibilitySnapshot::from_host(panel.mounted_toolbar.host.content_host())?
-                    .with_native_keys(&keys)?;
+            let Some(raw_toolbar) =
+                ContentAccessibilitySnapshot::from_host(panel.mounted_toolbar.host.content_host())
+            else {
+                return (None, timing);
+            };
+            let Some(toolbar) = raw_toolbar.with_native_keys(&keys) else {
+                return (None, timing);
+            };
             fragments.push((
                 ContentAccessibilityOwner(Self::toolbar_accessibility_owner(index)),
                 toolbar,
@@ -589,7 +630,22 @@ impl Host {
         {
             fragments.push(recovery);
         }
-        WindowAccessibilityPublication::prepare(fragments)
+        let t_chrome1 = measure.then(std::time::Instant::now);
+        let pub_val = WindowAccessibilityPublication::prepare(fragments);
+        let t_prep1 = measure.then(std::time::Instant::now);
+        if let (Some(a), Some(b), Some(c), Some(d), Some(e)) =
+            (t_map0, t_map1, t_panels1, t_chrome1, t_prep1)
+        {
+            timing.toolbar_map_ns = b.duration_since(a).as_nanos() as u64;
+            timing.panels_ns = c.duration_since(b).as_nanos() as u64;
+            timing.chrome_ns = d.duration_since(c).as_nanos() as u64;
+            timing.prepare_ns = e.duration_since(d).as_nanos() as u64;
+            if let Some(p) = &pub_val {
+                timing.total_nodes = p.nodes().len();
+                timing.total_layouts = p.text_layouts().map_or(0, |m| m.len());
+            }
+        }
+        (pub_val, timing)
     }
     pub(super) fn local_text_state(
         &mut self,
@@ -5159,5 +5215,162 @@ mod audit_apphost_regression_tests {
             .unwrap();
         assert!(measures.get() > m_after_first);
         assert!(arranges.get() > a_after_first);
+    }
+
+    #[test]
+    fn panel_cached_ax_snapshot_reuses_and_invalidates_on_mutations() {
+        use crate::{AppWindow, LocalContainer, OthersOptions, PresentationOptions};
+        use tekes_ui_controls::composition::{
+            ComponentId, Content, DialogContent, StackContent, TextContent, TextFieldContent,
+        };
+        use tekes_ui_macos_bridge::content_accessibility::ContentAccessibilitySnapshot;
+
+        const TEXT_ID: ComponentId = ComponentId(101);
+        const BTN_ID: ComponentId = ComponentId(102);
+        const MODAL_ID: ComponentId = ComponentId(104);
+        const MODAL_HDR: ComponentId = ComponentId(105);
+        const MODAL_BODY: ComponentId = ComponentId(106);
+        const MODAL_FTR: ComponentId = ComponentId(107);
+
+        let root = Content::new(
+            ComponentId(100),
+            StackContent::vertical(
+                4.,
+                vec![
+                    Content::new(TEXT_ID, TextContent::new("Initial")),
+                    Content::new(BTN_ID, TextFieldContent::new("Action", "")),
+                    Content::new(
+                        MODAL_ID,
+                        DialogContent::new(
+                            "Confirm",
+                            Content::new(MODAL_HDR, TextContent::new("Header")),
+                            Content::new(MODAL_BODY, TextContent::new("Dialog Body")),
+                            Content::new(MODAL_FTR, TextContent::new("OK")),
+                        ),
+                    ),
+                ],
+            ),
+        );
+        let panel = LocalContainer::new("main", root).unwrap();
+        let pres = PresentationOptions::new("main").others(OthersOptions::new(Vec::new()));
+        let mut h = AppWindow::from_containers(vec![panel.into()], pres)
+            .unwrap()
+            .into_host(false);
+        h.mount_initial_containers();
+
+        let mock = MockEventWindow::new(Rect::new(0., 0., 640., 400.));
+        mock.draw_host(&mut h).unwrap();
+
+        let capture_snap = |host: &mut Host| -> ContentAccessibilitySnapshot {
+            let _ = host.content_accessibility_publication(true).unwrap();
+            host.panel_mgr.panels[0]
+                .cached_ax_snapshot
+                .as_ref()
+                .expect("panel cached_ax_snapshot populated")
+                .1
+                .clone()
+        };
+
+        // 1. Repeated unchanged query reuses the exact same live Arc snapshot.
+        let s0 = capture_snap(&mut h);
+        assert!(s0.nodes().iter().any(|n| n.label == "Initial"));
+        let s1 = capture_snap(&mut h);
+        assert!(
+            std::ptr::eq(s1.nodes().as_ptr(), s0.nodes().as_ptr()),
+            "unchanged AX query must reuse cached snapshot"
+        );
+
+        // 2. Content edit invalidates cache and publishes updated text semantics.
+        h.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |ch| {
+                ch.get_mut(TEXT_ID)
+                    .unwrap()
+                    .component_mut::<TextContent>()
+                    .unwrap()
+                    .set_text("Updated");
+            });
+        mock.draw_host(&mut h).unwrap();
+        let s2 = capture_snap(&mut h);
+        assert!(!std::ptr::eq(s2.nodes().as_ptr(), s0.nodes().as_ptr()));
+        assert!(s2.nodes().iter().any(|n| n.label == "Updated"));
+        assert!(!s2.nodes().iter().any(|n| n.label == "Initial"));
+
+        // 3. Viewport resize invalidates cache and updates published node geometry.
+        let width_before = s2
+            .nodes()
+            .iter()
+            .find(|n| n.label == "Action")
+            .unwrap()
+            .frame
+            .size
+            .width;
+        let resized = MockEventWindow::new(Rect::new(0., 0., 800., 500.));
+        resized.draw_host(&mut h).unwrap();
+        let s3 = capture_snap(&mut h);
+        assert!(!std::ptr::eq(s3.nodes().as_ptr(), s2.nodes().as_ptr()));
+        let width_after = s3
+            .nodes()
+            .iter()
+            .find(|n| n.label == "Action")
+            .unwrap()
+            .frame
+            .size
+            .width;
+        assert!(
+            width_after > width_before,
+            "resize must update published geometry ({width_before} -> {width_after})"
+        );
+
+        // 4. Focus change genuinely flips focus and updates published `focused` state.
+        let was_focused = s3
+            .nodes()
+            .iter()
+            .find(|n| n.label == "Action")
+            .unwrap()
+            .focused;
+        assert!(!was_focused, "Action field must start unfocused");
+        h.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |ch| {
+                assert!(ch.focused() != Some(BTN_ID));
+                assert!(
+                    ch.focus(Some(BTN_ID), true),
+                    "focusable field must accept focus"
+                );
+                assert_eq!(ch.focused(), Some(BTN_ID));
+            });
+        resized.draw_host(&mut h).unwrap();
+        let s4 = capture_snap(&mut h);
+        assert!(!std::ptr::eq(s4.nodes().as_ptr(), s3.nodes().as_ptr()));
+        assert!(
+            s4.nodes()
+                .iter()
+                .find(|n| n.label == "Action")
+                .unwrap()
+                .focused,
+            "focus change must publish focused=true on Action field"
+        );
+
+        // 5. Modal/overlay toggle invalidates cache and isolates modal semantics.
+        h.panel_mgr.panels[0]
+            .local
+            .as_mut()
+            .unwrap()
+            .with_host(&mut |ch| {
+                ch.show_dialog(MODAL_ID).unwrap();
+            });
+        resized.draw_host(&mut h).unwrap();
+        let s5 = capture_snap(&mut h);
+        assert!(!std::ptr::eq(s5.nodes().as_ptr(), s4.nodes().as_ptr()));
+        assert!(s5.nodes().iter().any(|n| n.label == "Dialog Body"));
+        assert!(!s5.nodes().iter().any(|n| n.label == "Updated"));
+
+        // Keep all snapshots alive through the end so pointer inequality never relies on freed memory.
+        drop((s0, s1, s2, s3, s4, s5));
     }
 }

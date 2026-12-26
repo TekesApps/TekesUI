@@ -492,7 +492,7 @@ mod tests {
             .unwrap()
             .layout_with_toolbar(whole, 48.);
         host.apply_presentation_layout(layout).unwrap();
-        host.sync_container_toolbars(
+        host.sync_container_toolbars_with_icons(
             true,
             whole,
             super::super::window_toolbar_mount::ToolbarBand {
@@ -501,6 +501,7 @@ mod tests {
                 native_leading: 0.,
             },
             40.,
+            true,
         )
         .unwrap();
         for panel in &mut host.panel_mgr.panels {

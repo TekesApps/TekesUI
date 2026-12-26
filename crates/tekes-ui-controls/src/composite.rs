@@ -78,22 +78,12 @@ pub(super) fn set_button_state(
 }
 
 pub(super) fn size_role(compact: bool) -> ButtonSize {
-    let _ = compact;
-    // Compact density changes the outer row metric. Body is retained so
-    // typography and horizontal inset stay equal to existing Gallery actions.
-    ButtonSize::Body
+    ButtonSize::inline_control(compact)
 }
 
-pub(super) fn row_height(compact: bool) -> f32 {
-    proposal::metric(
-        "size",
-        if compact {
-            "size-button-sm"
-        } else {
-            "size-row-height"
-        },
-    )
-    .expect("tab row height")
+pub(super) fn row_height(text: &mut dyn ButtonTextRenderer, compact: bool) -> f32 {
+    let role = proposal::TextRole::UiBody;
+    size_role(compact).minimum_height() * crate::button_typography_scale(text, role)
 }
 
 pub(super) fn menu_size_role(compact: bool) -> ButtonSize {

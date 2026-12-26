@@ -940,6 +940,20 @@ impl TextFieldContent {
         }
     }
 
+    pub(super) fn clear_for_dismiss(&mut self) -> bool {
+        if self.text().is_empty() {
+            return false;
+        }
+        let len = self.input().len();
+        let changed = self.surface.input.insert("", Some(0..len));
+        self.ghost_text = None;
+        self.ghost_text_cache = None;
+        self.surface.clauses.clear();
+        self.surface.reveal();
+        self.sync_clear();
+        changed
+    }
+
     fn finish_editor(&mut self, mut response: ContentResponse) -> ContentResponse {
         if response.activated {
             let accepted = self.accept_activation(FieldActivationKind::Submit);

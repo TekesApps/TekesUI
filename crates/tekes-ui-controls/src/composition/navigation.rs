@@ -6,6 +6,199 @@ use crate::layout_view::TabsView;
 pub use breadcrumb::BreadcrumbContent;
 pub use command::CommandPaletteContent;
 
+/// Shared navigation layout geometry contract (`8pt` main / `4pt` half-step / `2pt` micro-step).
+///
+/// Consumed by opt-in navigation panes (session sidebar, workspace file tree, settings sidebar)
+/// so fixed headers, scrolling lists/trees, and footers lock to the same five vertical axes:
+/// - `L0 = pane_inset` (`8pt`) — outer chrome edge (pills, fields, cards, dividers)
+/// - `L1 = pane_inset + row_inset` (`16pt`) — section headers, root titles & primary icons
+/// - `L2 = L1 + icon_size + icon_gap` (`40pt`) — icon labels & child titles
+/// - `R_center = W - pane_inset - trailing_slot_width * 0.5` (`W - 22pt`) — trailing icon axis
+/// - `R0 = W - pane_inset` (`W - 8pt`) — outer trailing chrome edge
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NavigationMetrics {
+    pub pane_inset: f32,
+    pub row_inset: f32,
+    pub list_trailing_inset: f32,
+    pub icon_size: f32,
+    pub prefix_icon_size: f32,
+    pub icon_gap: f32,
+    pub child_indent: f32,
+    pub tree_indent_step: f32,
+    pub zone_gap: f32,
+    pub group_gap: f32,
+    pub action_gap: f32,
+    pub row_gap: f32,
+    pub primary_action_height: f32,
+    pub row_height: f32,
+    pub section_header_height: f32,
+    pub search_height: f32,
+    pub trailing_slot_width: f32,
+    pub section_trailing_slot_height: f32,
+    pub scroll_top_bleed: f32,
+    pub scroll_bottom_bleed: f32,
+}
+
+/// A section by itself does not create a parent item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ListRowLevel {
+    #[default]
+    Root,
+    Child,
+}
+
+/// Passive display content for a navigation list. The list owns selection and actions.
+#[derive(Debug)]
+pub struct NavigationListRow {
+    pub level: ListRowLevel,
+    pub title: Content,
+    /// An optional standard-size icon. It never reserves an empty column at the root.
+    pub marker: Option<Content>,
+    pub accessories: Vec<Content>,
+    pub details: Vec<Content>,
+}
+
+impl NavigationMetrics {
+    /// Resolve current token-backed navigation geometry defaults.
+    pub fn current() -> Self {
+        let pane_inset = proposal::metric("spacing", "space-nav-container-inset").unwrap_or(8.0);
+        let row_inset = proposal::metric("spacing", "space-nav-row-inset").unwrap_or(8.0);
+        let icon_size = proposal::metric("size", "size-icon-standard").unwrap_or(16.0);
+        let icon_gap = tekes_ui_tokens::Spacing::Regular.value();
+        let row_gap = proposal::metric("spacing", "space-nav-row-gap").unwrap_or(2.0);
+        let group_gap = tekes_ui_tokens::Spacing::Regular.value();
+        let row_height = proposal::metric("size", "size-nav-row-height").unwrap_or(28.0);
+        let section_header_height =
+            proposal::metric("size", "size-nav-section-height").unwrap_or(24.0);
+        let trailing_slot_width =
+            proposal::metric("size", "size-icon-button-compact").unwrap_or(28.0);
+        Self {
+            pane_inset,
+            row_inset,
+            list_trailing_inset: (trailing_slot_width - icon_size) * 0.5,
+            icon_size,
+            prefix_icon_size: 14.0,
+            icon_gap,
+            child_indent: icon_size + icon_gap,
+            tree_indent_step: proposal::metric("spacing", "space-nav-indent-step").unwrap_or(16.0),
+            zone_gap: tekes_ui_tokens::Spacing::Regular.value(),
+            group_gap,
+            action_gap: tekes_ui_tokens::Spacing::Tight.value(),
+            row_gap,
+            primary_action_height: proposal::metric("size", "size-button-md").unwrap_or(32.0),
+            row_height,
+            section_header_height,
+            search_height: row_height,
+            trailing_slot_width,
+            section_trailing_slot_height: section_header_height,
+            scroll_top_bleed: row_gap,
+            scroll_bottom_bleed: tekes_ui_tokens::Spacing::Tight.value(),
+        }
+    }
+
+    /// Leading content axis (`L1 = 16pt`).
+    pub fn leading_axis(self) -> f32 {
+        self.pane_inset + self.row_inset
+    }
+
+    /// Label / child title axis (`L2 = 40pt`).
+    pub fn text_axis(self) -> f32 {
+        self.leading_axis() + self.icon_size + self.icon_gap
+    }
+
+    /// Width of the shared leading icon slot inside a navigation list row
+    /// (`text_axis() - leading_axis() = icon_size + icon_gap = 24pt`).
+    pub fn leading_icon_slot_width(self) -> f32 {
+        self.icon_size + self.icon_gap
+    }
+
+    /// Leading inset and icon-to-title gap for a single-icon navigation row so
+    /// the icon sits centered in the leading gutter (`leading_axis + inset + icon_size/2`)
+    /// while the title stays locked to `text_axis()` (`inset + icon_size + gap == leading_icon_slot_width()`).
+    pub fn leading_icon_slot_insets(self) -> (f32, f32) {
+        let half = self.icon_gap * 0.5;
+        (half, self.icon_gap - half)
+    }
+
+    /// Keep the parent icon and child marker on the same grid when typography scales.
+    pub fn leading_icon(self, mut content: Content) -> Content {
+        if let Some(icon) = content.component_mut::<IconContent>() {
+            icon.slot_side = Some(self.icon_size);
+        }
+        content
+    }
+
+    /// Build a list display inside the existing row insets. Set `child_indent` to the
+    /// parent label's offset from the content edge (zero for a text-only parent).
+    pub fn list_row(
+        self,
+        row_id: ComponentId,
+        line_id: ComponentId,
+        details_id: ComponentId,
+        row: NavigationListRow,
+    ) -> Content {
+        use crate::layout::Insets;
+        let indent = match row.level {
+            ListRowLevel::Root => 0.0,
+            ListRowLevel::Child => self.child_indent,
+        };
+        let title_id = row.title.id();
+        let mut parts = vec![row.title];
+        let mut left = indent;
+        let mut gap = tekes_ui_tokens::Spacing::Tight.value();
+        if let Some(marker) = row.marker {
+            if indent >= self.icon_size {
+                // Center the marker in the existing gutter, without adding another inset.
+                left = (indent - self.icon_size) * 0.5;
+                gap = indent - self.icon_size - left;
+                parts.insert(0, self.leading_icon(marker));
+            } else {
+                parts.push(marker);
+            }
+        }
+        parts.extend(row.accessories);
+        let line = StackContent::horizontal(gap, parts)
+            .with_flexible_child(title_id)
+            .into_content_with_distribution(line_id, proposal::layout::MainAxisDistribution::Start);
+        let spacing = tekes_ui_tokens::Spacing::Micro.value();
+        let mut lines = vec![line];
+        if !row.details.is_empty() {
+            lines.push(
+                StackContent::vertical(spacing, row.details).into_content_with_padding(
+                    details_id,
+                    Insets::new(0.0, 0.0, 0.0, indent - left),
+                ),
+            );
+        }
+        StackContent::vertical(spacing, lines)
+            .into_content_with_padding(row_id, Insets::new(0.0, 0.0, 0.0, left))
+    }
+
+    /// Trailing icon optical centerline for a pane of width `pane_width` (`W - 22pt`).
+    pub fn trailing_center(self, pane_width: f32) -> f32 {
+        pane_width - self.pane_inset - self.trailing_slot_width * 0.5
+    }
+
+    /// ScrollContent insets matching the navigation gutter (`top=2, bottom=4, h=8`).
+    /// Keeps header-to-first-row center distance at exact `28pt`; at scroll top
+    /// (`offset.y == 0`), `ScrollContent::content_clip` grants upward focus-halo room
+    /// into the section header's empty bottom margin so first-row `+` never clips.
+    pub fn scroll_insets(self) -> crate::layout::Insets {
+        crate::layout::Insets::new(
+            self.scroll_top_bleed,
+            self.pane_inset,
+            self.scroll_bottom_bleed,
+            self.pane_inset,
+        )
+    }
+}
+
+impl Default for NavigationMetrics {
+    fn default() -> Self {
+        Self::current()
+    }
+}
+
 pub(super) fn validate_display_slot(content: &Content) -> Result<(), CompositionError> {
     if let Some(child) = content.interactive_id() {
         return Err(CompositionError::NestedInteractive {
@@ -848,5 +1041,18 @@ mod tab_layout_tests {
                 <= 0.01,
             "panel_frame={panel_frame:?}, header_h={header_h}"
         );
+    }
+
+    #[test]
+    fn navigation_leading_icon_slot_locks_title_to_text_axis() {
+        let m = NavigationMetrics::current();
+        assert_eq!(
+            m.leading_axis() + m.leading_icon_slot_width(),
+            m.text_axis()
+        );
+        let (inset, gap) = m.leading_icon_slot_insets();
+        assert_eq!(m.leading_axis() + inset + m.icon_size + gap, m.text_axis());
+        assert!((m.text_axis() - 40.0).abs() < 0.01);
+        assert!((m.leading_axis() + inset + m.icon_size * 0.5 - 28.0).abs() < 0.01);
     }
 }

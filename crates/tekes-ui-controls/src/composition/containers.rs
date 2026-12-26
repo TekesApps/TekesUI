@@ -539,6 +539,7 @@ impl Component for GridContent {
 #[derive(Debug)]
 pub struct ScrollContent {
     pub(super) toolbar_tabs: bool,
+    pub(super) compact_toolbar_tabs_leading: bool,
     pub(super) horizontal: bool,
     pub(super) reveal_horizontal: Option<Rect>,
     pub(crate) scroll: ScrollArea,
@@ -551,7 +552,9 @@ pub struct ScrollContent {
     pub(super) scrollbar_pointer: Option<bool>,
     pub(super) pointer_hovered: bool,
     pub(super) content_insets: crate::layout::Insets,
+    pub(super) navigation_gutter: Option<crate::layout::Insets>,
     pub(super) last_frame: Option<std::time::Duration>,
+    has_motion_context: bool,
     pub(super) reading: Option<content_reading::ContentReadingState>,
     pub(super) reading_mounted: bool,
     scroll_gesture_owned: bool,
@@ -559,6 +562,11 @@ pub struct ScrollContent {
     last_vertical_overflow: bool,
     last_overflow_height: f32,
     last_viewport_size: Size,
+    pub(super) trailing_slack: f32,
+    last_top_inset: f32,
+    last_bottom_inset: f32,
+    pub(super) last_real_content_height: f32,
+    pub(super) last_base_document_height: f32,
 }
 impl ScrollContent {
     pub(super) fn scroll_effects_work(&self, n: usize) -> Result<usize, PreparedEffectsError> {
@@ -604,6 +612,7 @@ impl ScrollContent {
             scroll,
             horizontal: false,
             toolbar_tabs: false,
+            compact_toolbar_tabs_leading: false,
             reveal_horizontal: None,
             viewport_height: None,
             backing_scale: 1.,
@@ -614,7 +623,9 @@ impl ScrollContent {
             scrollbar_pointer: None,
             pointer_hovered: false,
             content_insets: crate::layout::Insets::ZERO,
+            navigation_gutter: None,
             last_frame: None,
+            has_motion_context: false,
             reading: None,
             reading_mounted: false,
             scroll_gesture_owned: false,
@@ -622,6 +633,11 @@ impl ScrollContent {
             last_vertical_overflow: false,
             last_overflow_height: 0.,
             last_viewport_size: Size::default(),
+            trailing_slack: 0.0,
+            last_top_inset: 0.0,
+            last_bottom_inset: 0.0,
+            last_real_content_height: 0.0,
+            last_base_document_height: 0.0,
         }
     }
     /// Standard scrollable single-line strip (finite intrinsic cross-axis height
@@ -694,6 +710,7 @@ impl ScrollContent {
         if !x.is_finite() || !y.is_finite() {
             return false;
         }
+        self.scroll.cancel_page_animation();
         let before = self.scroll.offset;
         let l = self.scroll.limit();
         self.scroll.offset.x = x.clamp(0., l.x);
@@ -746,6 +763,197 @@ impl ScrollContent {
     pub fn cancel_scroll(&mut self) {
         self.scroll.cancel();
     }
+    /// Dynamically adjust bottom document inset (for example when a floating
+    /// overlay height changes). Returns `true` when the value changed.
+    pub fn set_dynamic_bottom_inset(&mut self, bottom: f32) -> bool {
+        let next = finite(bottom).max(0.0);
+        if (self.content_insets.bottom - next).abs() <= 0.01 {
+            return false;
+        }
+        self.content_insets.bottom = next;
+        true
+    }
+    /// Temporary trailing scroll slack added to the document scrollable limit
+    /// without altering real content height. Setting `0.0` immediately clamps
+    /// any stale overscroll back within the base document height.
+    pub fn set_trailing_slack(&mut self, slack: f32) -> bool {
+        let next = finite(slack).max(0.0);
+        let changed = (self.trailing_slack - next).abs() > 0.01;
+        let needs_clamp = next == 0.0
+            && self.scroll.offset.y
+                > (self.last_base_document_height - self.viewport.size.height).max(0.0) + 0.01
+            && self.last_base_document_height > 0.0;
+        if !changed && !needs_clamp {
+            return false;
+        }
+        self.trailing_slack = next;
+        if self.last_base_document_height > 0.0 && self.viewport.size.height > 0.0 {
+            let doc = Size::new(
+                self.scroll.document_size().width,
+                self.last_base_document_height + self.trailing_slack,
+            );
+            self.scroll.layout(self.viewport.size, doc);
+        }
+        true
+    }
+    pub fn trailing_slack(&self) -> f32 {
+        self.trailing_slack
+    }
+    /// Hold a specific vertical scroll origin while `following == true`.
+    /// Any manual upward scroll or `stop_following()` automatically clears it.
+    pub fn set_reading_page_origin(&mut self, origin: Option<f32>) -> bool {
+        let Some(state) = &mut self.reading else {
+            return false;
+        };
+        let next = origin.filter(|y| y.is_finite()).map(|y| y.max(0.0));
+        let changed = match (state.page_origin, next) {
+            (Some(a), Some(b)) => (a - b).abs() > 0.01,
+            (None, None) => false,
+            _ => true,
+        };
+        state.page_origin = next;
+        self.scroll.cancel_page_animation();
+        if state.following
+            && let Some(target) = next
+        {
+            let clamped = target.clamp(0.0, self.scroll.limit().y);
+            if (clamped - self.scroll.offset.y).abs() > 0.01 {
+                self.scroll.scroll_by(0.0, clamped - self.scroll.offset.y);
+            }
+        }
+        changed
+    }
+    /// Smoothly transition to `origin` using the existing Design System ease-out
+    /// scroll animation (`listExpansion` / `disclosure_reveal`). Default
+    /// `ReadingPageMotion::Standard` settles immediately when Reduce Motion is
+    /// enabled; use `set_reading_page_origin_with_motion` to opt into a
+    /// simplified reduced-motion transition.
+    pub fn set_reading_page_origin_animated(&mut self, origin: Option<f32>) -> bool {
+        self.set_reading_page_origin_with_motion(
+            origin,
+            crate::scroll_view::ReadingPageMotion::Standard,
+        )
+    }
+    /// Smoothly transition to `origin` under an explicit `ReadingPageMotion`
+    /// policy. Same-target calls never restart an in-flight transition; zero
+    /// displacement and `None` settle immediately without residual animation.
+    /// Hosts without a motion clock or animation frame permission settle
+    /// immediately. Returns `true` when a new in-flight animation was started.
+    pub fn set_reading_page_origin_with_motion(
+        &mut self,
+        origin: Option<f32>,
+        motion: crate::scroll_view::ReadingPageMotion,
+    ) -> bool {
+        let Some(state) = &mut self.reading else {
+            return false;
+        };
+        let next = origin.filter(|y| y.is_finite()).map(|y| y.max(0.0));
+        state.page_origin = next;
+        match next {
+            Some(target) if state.following => {
+                let clamped = target.clamp(0.0, self.scroll.limit().y);
+                if self.has_motion_context {
+                    self.scroll.animate_page_y(clamped, motion)
+                } else {
+                    self.scroll.cancel_page_animation();
+                    if (clamped - self.scroll.offset.y).abs() > 0.01 {
+                        self.scroll.scroll_by(0.0, clamped - self.scroll.offset.y);
+                    }
+                    false
+                }
+            }
+            _ => {
+                self.scroll.cancel_page_animation();
+                false
+            }
+        }
+    }
+    pub fn is_page_animating(&self) -> bool {
+        self.scroll.is_page_animating()
+    }
+    pub fn is_page_animating_to(&self, origin: f32) -> bool {
+        origin.is_finite()
+            && self
+                .scroll
+                .is_page_animating_to_y(origin.max(0.0).clamp(0.0, self.scroll.limit().y))
+    }
+    pub fn reading_page_origin(&self) -> Option<f32> {
+        self.reading.as_ref().and_then(|s| s.page_origin)
+    }
+    /// Snapshot current viewport, insets, real content bottom, and trailing slack.
+    pub fn reading_viewport_metrics(&self) -> Option<content_reading::ReadingViewportMetrics> {
+        let state = self.reading.as_ref()?;
+        if self.viewport.size.height <= 0.0 {
+            return None;
+        }
+        Some(content_reading::ReadingViewportMetrics {
+            scroll_y: self.scroll.offset.y,
+            viewport_top: self.viewport.min_y(),
+            viewport_height: self.viewport.size.height,
+            top_inset: self.last_top_inset,
+            bottom_inset: self.last_bottom_inset,
+            content_height: self.last_real_content_height,
+            base_document_height: self.last_base_document_height,
+            trailing_slack: self.trailing_slack,
+            limit_y: self.scroll.limit().y,
+            following: state.following,
+            page_origin: state.page_origin,
+        })
+    }
+    /// Find a text line top (in document Y coordinates) that spans `target_doc_y`
+    /// and lies strictly after `min_doc_y`, to avoid slicing a line on page advance.
+    pub fn aligned_line_top_for_doc_y(&self, target_doc_y: f32, min_doc_y: f32) -> Option<f32> {
+        if !target_doc_y.is_finite() || !min_doc_y.is_finite() || self.viewport.size.height <= 0.0 {
+            return None;
+        }
+        fn walk(
+            node: &Content,
+            viewport_top: f32,
+            scroll_y: f32,
+            target_doc_y: f32,
+            min_doc_y: f32,
+            best: &mut Option<f32>,
+        ) {
+            if !node.active() {
+                return;
+            }
+            if let Some(surface) = node.component.text_surface()
+                && let Some(paragraph) = surface.paragraph.as_ref()
+            {
+                let base_doc_y =
+                    surface.inner.min_y() - surface.scroll.visual_offset().y - viewport_top
+                        + scroll_y;
+                for line in &paragraph.lines {
+                    let top = base_doc_y + line.top as f32;
+                    let bottom = top + line.height as f32;
+                    if top <= target_doc_y + 0.5
+                        && bottom > target_doc_y - 0.5
+                        && top > min_doc_y + 1.0
+                    {
+                        *best = Some(match *best {
+                            Some(prev) => prev.min(top),
+                            None => top,
+                        });
+                    }
+                }
+            }
+            for child in node.component.children() {
+                walk(child, viewport_top, scroll_y, target_doc_y, min_doc_y, best);
+            }
+        }
+        let mut best = None;
+        for child in &self.children {
+            walk(
+                child,
+                self.viewport.min_y(),
+                self.scroll.offset.y,
+                target_doc_y,
+                min_doc_y,
+                &mut best,
+            );
+        }
+        best
+    }
     /// Asymmetric four-edge document insets; the original focus bleed remains a minimum.
     pub fn content_insets(mut self, insets: crate::layout::Insets) -> Self {
         self.content_insets = crate::layout::Insets::new(
@@ -756,26 +964,76 @@ impl ScrollContent {
         );
         self
     }
+    /// Opt in to `space-tight` leading padding (with focus outset protection)
+    /// when this scroll container hosts horizontal `toolbar_tabs`.
+    pub fn compact_toolbar_tabs_leading(mut self, enabled: bool) -> Self {
+        self.compact_toolbar_tabs_leading = enabled;
+        self
+    }
+    /// Opt-in navigation pane gutter: absorbs horizontal focus bleed (`>= bleed`)
+    /// inside `horizontal_inset` (`8pt` default) so fixed headers and scrolling rows
+    /// share exact `L0 = 8 / R0 = W - 8` edges with `0.0pt` overflow drift, while
+    /// preserving tight `top` (`2pt`) and `bottom` (`4pt`) vertical spacing.
+    pub fn navigation_gutter(self, horizontal_inset: f32) -> Self {
+        let m = NavigationMetrics::current();
+        let h = finite(horizontal_inset).max(0.0);
+        self.navigation_gutter_insets(crate::layout::Insets::new(
+            m.scroll_top_bleed,
+            h,
+            m.scroll_bottom_bleed,
+            h,
+        ))
+    }
+    /// Opt-in navigation pane gutter with explicit four-edge insets.
+    pub fn navigation_gutter_insets(mut self, insets: crate::layout::Insets) -> Self {
+        self.navigation_gutter = Some(crate::layout::Insets::new(
+            finite(insets.top).max(0.0),
+            finite(insets.right).max(0.0),
+            finite(insets.bottom).max(0.0),
+            finite(insets.left).max(0.0),
+        ));
+        self
+    }
     fn document_gutter(&self, text: &mut dyn ButtonTextRenderer) -> (f32, crate::layout::Insets) {
         let focus = crate::extended::ControlFrame::new(Rect::default(), None)
             .focus_bounds(text.backing_scale());
         let bleed = (-focus.min_x()).max(0.);
-        let floor = if self.toolbar_tabs {
-            bleed.max(crate::toolbar::tab_geometry(text).0)
+        if let Some(nav) = self.navigation_gutter {
+            return (
+                bleed,
+                crate::layout::Insets::new(
+                    nav.top,
+                    nav.right.max(bleed),
+                    nav.bottom,
+                    nav.left.max(bleed),
+                ),
+            );
+        }
+        let (h_floor, v_floor) = if self.toolbar_tabs {
+            let (h_pad, v_pad, _) = crate::toolbar::tab_geometry(text);
+            (bleed.max(h_pad), bleed.max(v_pad))
         } else {
-            bleed
+            (bleed, bleed)
+        };
+        let left_floor = if self.toolbar_tabs && self.compact_toolbar_tabs_leading {
+            crate::toolbar::tab_leading_inset(text)
+        } else {
+            h_floor
         };
         (
             bleed,
             crate::layout::Insets::new(
-                floor.max(self.content_insets.top),
-                floor.max(self.content_insets.right),
-                floor.max(self.content_insets.bottom),
-                floor.max(self.content_insets.left),
+                v_floor.max(self.content_insets.top),
+                h_floor.max(self.content_insets.right),
+                v_floor.max(self.content_insets.bottom),
+                left_floor.max(self.content_insets.left),
             ),
         )
     }
     fn overflow_gutter(&self, bleed: f32, right_gutter: f32) -> f32 {
+        if self.navigation_gutter.is_some() {
+            return 0.0;
+        }
         if self.scroll.scrollbar_requested(true)
             && self.scroll.scroll_policy().1 != crate::ScrollPolicy::Disabled
         {
@@ -892,11 +1150,22 @@ impl ScrollContent {
         })
     }
     fn apply_scroll_pointer(&mut self, decision: PreparedScrollContentPointer) {
+        self.scroll.cancel_page_animation();
         self.scroll.apply_pointer_down(decision.scroll);
         self.scrollbar_pointer = Some(decision.vertical);
         if let Some(reading) = &mut self.reading {
             reading.observe_manual_history();
         }
+        if self.trailing_slack > 0.0 {
+            self.set_trailing_slack(0.0);
+        }
+    }
+    pub(super) fn navigation_top_bleed_bounds(&self) -> Option<(f32, f32)> {
+        let nav = self.navigation_gutter?;
+        let focus_band = crate::extended::FocusRingMetrics::new(self.backing_scale).reserved_band();
+        let top_extra = (focus_band - nav.top).max(0.0);
+        let min_allowed = self.overlay_bounds.map_or(0.0, |b| b.min_y());
+        Some((top_extra, min_allowed))
     }
     fn content_clip(&self, frame: Rect, clip: Rect) -> Rect {
         let mut child_clip = self
@@ -904,7 +1173,21 @@ impl ScrollContent {
             .geometry(frame, Some(clip))
             .visible_viewport_rect()
             .unwrap_or_default();
-        if self.scroll.scrollbar_visible(true) {
+        if let Some((top_extra, min_allowed)) = self.navigation_top_bleed_bounds() {
+            // At scroll top (no rows scrolled under the fixed header), allow the first
+            // row's focus halo (normal 3.5pt / IC 4.0pt + AA guard) to breathe into the
+            // header's empty bottom margin without widening header-to-first-row spacing
+            // or escaping an outer ancestor clip.
+            if self.scroll.offset.y <= 0.01 && top_extra > 0.0 {
+                let floor = min_allowed.max(clip.min_y());
+                let new_top = (child_clip.origin.y - top_extra)
+                    .max(floor)
+                    .min(child_clip.origin.y);
+                let delta = child_clip.origin.y - new_top;
+                child_clip.origin.y = new_top;
+                child_clip.size.height += delta;
+            }
+        } else if self.scroll.scrollbar_visible(true) {
             let edge = self
                 .scrollbar_track(true)
                 .inset(-tekes_ui_tokens::Spacing::Micro.value())
@@ -1033,6 +1316,8 @@ impl Component for ScrollContent {
             self.pointer_hovered = false;
         }
         self.backing_scale = text.backing_scale();
+        self.has_motion_context =
+            text.motion_context().is_some() && text.animation_frames_allowed();
         if let Some(m) = text.motion_context() {
             self.scroll.set_reduced_motion(m.reduced_motion);
             if let Some(previous) = self.last_frame {
@@ -1135,13 +1420,35 @@ impl Component for ScrollContent {
             }
         }
         self.last_viewport_size = frame.size;
+        self.last_top_inset = insets.top;
+        self.last_bottom_inset = insets.bottom;
+        self.last_real_content_height = (height - insets.bottom).max(insets.top);
+        self.last_base_document_height = height;
+        // Keep temporary paged-output trailing slack atomically consistent with the
+        // freshly measured base document height before `scroll.layout()` clamps
+        // `offset.y`. Otherwise a transient `bottom_inset` shrink (e.g. a 36pt
+        // queued-message strip disappearing) or echo-turn reflow clamps `scroll_y`
+        // and shifts the painted frame down until the next post-layout pass.
+        if let Some(origin) = self
+            .reading
+            .as_ref()
+            .filter(|r| r.following)
+            .and_then(|r| r.page_origin)
+        {
+            let raw = origin + frame.size.height - height;
+            self.trailing_slack = if origin > 0.5 && raw > 0.0 {
+                raw + 0.01
+            } else {
+                0.0
+            };
+        }
         let document = Size::new(
             if self.horizontal {
                 width + insets.left + insets.right
             } else {
                 frame.size.width
             },
-            height,
+            height + self.trailing_slack,
         );
         if document != self.scroll.document_size() {
             self.scrollbar_pointer = None;
@@ -1270,6 +1577,10 @@ impl Component for ScrollContent {
                 let changed = self
                     .scroll
                     .wheel_at(delta, *precise, *begin, *end, *momentum, *time);
+                if self.trailing_slack > 0.0 && self.reading.as_ref().is_some_and(|r| !r.following)
+                {
+                    self.set_trailing_slack(0.0);
+                }
                 if *begin && !*momentum {
                     self.scroll_gesture_owned = changed
                         || (axis_eligible
