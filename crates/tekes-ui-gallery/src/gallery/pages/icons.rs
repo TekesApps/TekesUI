@@ -1062,7 +1062,7 @@ mod catalogue_review {
         let bounds = layout::PAGE_CONTENT;
         for theme in Theme::ALL {
             for scale in [1.0, 2.0] {
-                // Traverse every row: all 133 SVGs must actually produce raster handles.
+                // Traverse every row: all 136 SVGs must actually produce raster handles.
                 for row in 0..186_usize.div_ceil(2) {
                     let content = bounds.offset(0.0, -(row as f32 * ROW_STEP));
                     let visible = visible_legacy(&catalog, "", content, bounds);

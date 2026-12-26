@@ -1,6 +1,6 @@
 {
   "format": "tekesui-icons/1",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "license": "MIT",
   "viewBox": [
     0,
@@ -106,6 +106,20 @@
       "origin": "promoted-catalog",
       "sourceSha256": "12b1341f7d0fd7a939127d975a205b12658fee0dcf82cb0d64202a6d63532230",
       "designRevision": "window-toolbar-optical-20261021"
+    },
+    {
+      "name": "tekes-bell",
+      "file": "assets/tekes-bell.svg",
+      "sha256": "af13b6266e244c9f81541464f8269599e13fd0a8c1a6bbceddefd1857d214d5d",
+      "origin": "tekes-ui",
+      "sourceSha256": "af13b6266e244c9f81541464f8269599e13fd0a8c1a6bbceddefd1857d214d5d"
+    },
+    {
+      "name": "tekes-brain",
+      "file": "assets/tekes-brain.svg",
+      "sha256": "4e21e19e2b631a35c707cee404ff55b6f3f663d720a6fd29cd7849311b65d3a1",
+      "origin": "tekes-ui",
+      "sourceSha256": "4e21e19e2b631a35c707cee404ff55b6f3f663d720a6fd29cd7849311b65d3a1"
     },
     {
       "name": "tekes-branch",
@@ -445,6 +459,13 @@
       "sourceSha256": "c0d2317032b7f62f3ead436a8a34b2b65db2a74fe9543c5f43a250efd10cf84d"
     },
     {
+      "name": "tekes-mail",
+      "file": "assets/tekes-mail.svg",
+      "sha256": "b75edaa9319624445ba24230046e60259c4c050dcf508b3d17a7974350f69273",
+      "origin": "tekes-ui",
+      "sourceSha256": "b75edaa9319624445ba24230046e60259c4c050dcf508b3d17a7974350f69273"
+    },
+    {
       "name": "tekes-memory",
       "file": "assets/tekes-memory.svg",
       "sha256": "c7b11840b05ca93fac6a608e29d0cbef6dfec6f96fbaa4d106c76b7ca26fb13e",
@@ -692,7 +713,7 @@
     {
       "name": "tekes-search",
       "file": "assets/tekes-search.svg",
-      "sha256": "0c0a0070d6a8f1055a0a2595a2cf47b8afc728f1ed35a4eff1e54b701046ff75",
+      "sha256": "001536d0ff94dc0754706c2f267c3895350b9b6d782456529790923a80d2559c",
       "origin": "promoted-catalog",
       "sourceSha256": "160853250253f5b3509f8e3330c61d68cdeb3be092ea35e3c536f71dc79eb6dc"
     },

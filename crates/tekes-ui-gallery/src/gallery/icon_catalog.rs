@@ -491,7 +491,7 @@ mod tests {
     fn canonical_catalog_uses_every_published_svg_byte_without_a_source_directory() {
         let catalog = IconCatalog::canonical();
         assert_eq!(catalog.entries.len(), tekes_ui_icons::Glyph::ALL.len());
-        assert_eq!(catalog.entries.len(), 133);
+        assert_eq!(catalog.entries.len(), 136);
         assert!(catalog.notices.is_empty());
         for (entry, glyph) in catalog.entries.iter().zip(tekes_ui_icons::Glyph::ALL) {
             assert_eq!(entry.name, glyph.name);
@@ -571,7 +571,7 @@ mod tests {
                 .svg
                 .contains("stroke-width=\"1.5\"")
         );
-        assert_eq!(catalog.entries.len(), 133);
+        assert_eq!(catalog.entries.len(), 136);
     }
 
     #[test]
@@ -629,8 +629,8 @@ mod tests {
         let report = canonical.catalog_report("canonical");
         assert_eq!(report["schema"], "tekesui-icon-catalog/1");
         assert_eq!(report["mode"], "canonical");
-        assert_eq!(report["count"], 133);
-        assert_eq!(report["entries"].as_array().unwrap().len(), 133);
+        assert_eq!(report["count"], 136);
+        assert_eq!(report["entries"].as_array().unwrap().len(), 136);
         for (entry, glyph) in report["entries"]
             .as_array()
             .unwrap()

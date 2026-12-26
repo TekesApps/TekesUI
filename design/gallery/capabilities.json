@@ -3983,7 +3983,7 @@
                 "expected": "9dd10566a81e65244b55ac210fa88bc8e1e100662c4b165387a928e1505aa403"
               },
               "crates/tekes-ui-gallery/src/gallery/pages/icons.rs": {
-                "actual": "98dfef984fa28f2d64c35ec36d44ef32e3c921df7ea786b6eac30396d3dda2fc",
+                "actual": "febdc46224f5e95845ba9c973c3d1cf1bae94711070c09bd175d5d041e499760",
                 "expected": "67a1afc5c6d2638642251de82cc2a3ffc37add1058e09d771d7c3e7a2d8af385"
               },
               "crates/tekes-ui-gallery/src/gallery/workbench.rs": {
@@ -11284,7 +11284,7 @@
                 "expected": "9dd10566a81e65244b55ac210fa88bc8e1e100662c4b165387a928e1505aa403"
               },
               "crates/tekes-ui-gallery/src/gallery/pages/icons.rs": {
-                "actual": "98dfef984fa28f2d64c35ec36d44ef32e3c921df7ea786b6eac30396d3dda2fc",
+                "actual": "febdc46224f5e95845ba9c973c3d1cf1bae94711070c09bd175d5d041e499760",
                 "expected": "67a1afc5c6d2638642251de82cc2a3ffc37add1058e09d771d7c3e7a2d8af385"
               },
               "examples/composition-consumer/tests/icon_theme.rs": {
@@ -95010,13 +95010,13 @@
     "crates/tekes-ui-gallery/src/gallery/brands.rs": "32c7bfe73d132f497fe193d63114501de6a5eae65c6f6a0c835f5f687acc154d",
     "crates/tekes-ui-gallery/src/gallery/catalog.rs": "a092bab9bc4ee821175f5763aef51abb8af8b2d2fe9a45ebe5fc68270f69692c",
     "crates/tekes-ui-gallery/src/gallery/containers.rs": "3ce19d80214342c8f4057fa3f3ea40eb586b9400aecd338347d0fc51bbb745fe",
-    "crates/tekes-ui-gallery/src/gallery/icon_catalog.rs": "3f9fc105c4cece9580d8d797658109670f927612447413361d8da2b723f93475",
+    "crates/tekes-ui-gallery/src/gallery/icon_catalog.rs": "01dedc2277ffa379d7924da59a4e69ac511b7dc3437c65aaca57bae571426110",
     "crates/tekes-ui-gallery/src/gallery/layout.rs": "ed545e76456207de828df376791219bf20586a5ce222b1a6699e61beaf07296e",
     "crates/tekes-ui-gallery/src/gallery/locale.rs": "ed21f4a43b2fe00a48b3250ed1a0a019ee006034ee245e1540c01c6104c99d06",
     "crates/tekes-ui-gallery/src/gallery/mod.rs": "eb0c324ed8604cae733bcfd450792872d124ef6535a699f6e614f550604ed6fc",
     "crates/tekes-ui-gallery/src/gallery/motion_preview.rs": "7a384d48f2a8f68be389c1120aa574862cf4ab2097ad2e81a56629b28920404b",
     "crates/tekes-ui-gallery/src/gallery/navigation.rs": "000fa6870322b3f31e4abe691cf15bd84719245c176273365d3cac367bb60796",
-    "crates/tekes-ui-gallery/src/gallery/pages/icons.rs": "98dfef984fa28f2d64c35ec36d44ef32e3c921df7ea786b6eac30396d3dda2fc",
+    "crates/tekes-ui-gallery/src/gallery/pages/icons.rs": "febdc46224f5e95845ba9c973c3d1cf1bae94711070c09bd175d5d041e499760",
     "crates/tekes-ui-gallery/src/gallery/pages/mod.rs": "90c0c9ffb5cb138b4f14318722e9d1a083125af2c8de5fc461397292ea067860",
     "crates/tekes-ui-gallery/src/gallery/pages/motion.rs": "b1a0e2d127fd6b4db1968d6aa61331c734b05e3aa4abb212d0f87f8f8d44fda8",
     "crates/tekes-ui-gallery/src/gallery/pages/primitives.rs": "ba8b52bf9737da0657b90948934cce4b81e7800fe5502ffc9e33799a526cf42e",
