@@ -94771,7 +94771,7 @@
     "crates/tekes-ui-controls/src/composite.rs": "8e50e5c9f253aac6a717ebeef1f8b7706c11aa16e1899238af35866cdb020138",
     "crates/tekes-ui-controls/src/composite/dialog.rs": "deba5548f25b833979d16dfa8982f0fe9a6c25686fe36734919c65d05723bddc",
     "crates/tekes-ui-controls/src/composite/menu.rs": "01d5e85ba66617e246f8d1bbabee68cc6a7feb308c780dca77881656f8613c34",
-    "crates/tekes-ui-controls/src/composite/menu_runtime.rs": "73f2464693571b8a99321fcf0c63b7dc8db3eb801882047712d579fe0aaa8c2b",
+    "crates/tekes-ui-controls/src/composite/menu_runtime.rs": "37ae7746813fea7e6bbb995d39734e875afb88ba66b70f5f253f41c44bc3dbef",
     "crates/tekes-ui-controls/src/composite/tabs.rs": "db336f70e002195d90da55812d2aadd0a11a7d51264f61d30b845ae3cb57ddd2",
     "crates/tekes-ui-controls/src/composite/tests_1.rs": "5e55e65cf0cd374d2a3cf89e2fe9de3b03a09133e0eb5ca3f1a2d01a91e98369",
     "crates/tekes-ui-controls/src/composite/tests_2.rs": "fe327149aad842305f266edbcbd8f00e27637b856917fb283d837f44ae9e30fd",
