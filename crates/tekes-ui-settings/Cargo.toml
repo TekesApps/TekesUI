@@ -34,6 +34,10 @@ required-features = ["ui"]
 name = "model_store"
 required-features = ["fs-store"]
 
+[[test]]
+name = "declarative_settings_581"
+required-features = ["ui"]
+
 [[example]]
 name = "declarative_settings_consumer"
 required-features = ["ui"]
