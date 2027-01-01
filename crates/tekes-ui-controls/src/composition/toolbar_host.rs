@@ -626,11 +626,17 @@ impl<B: Clone + Debug> ToolbarHost<B> {
         {
             return Err(CompositionError::MissingId(target));
         }
-        // Retire stale hits if this value changes width; unrelated original
-        // editors retain focus and native text sessions during button refreshes.
-        self.host.cancel_pointer_capture();
+        // Retire stale hits only inside the updated subtree; unrelated pressed
+        // controls keep capture across sibling refreshes (release hit-tests the
+        // updated frame), and unrelated editors keep focus/IME sessions.
         if target != group {
             self.host.cancel_subtree(target);
+        } else if self.host.captured.is_some_and(|id| {
+            self.host
+                .get(group)
+                .is_some_and(|node| node.find(id).is_some())
+        }) {
+            self.host.cancel_pointer_capture();
         }
         update(
             self.host
@@ -1614,5 +1620,242 @@ mod inset_tests {
                 .unwrap()
                 .is_open()
         );
+    }
+
+    #[test]
+    fn pressed_menu_survives_unrelated_refresh_and_cancels_on_disable_remove_or_reflow() {
+        let viewport = Rect::new(0., 0., 600., 340.);
+        let region = ToolbarRegion::new(ComponentId(27201), Rect::new(0., 0., 600., 44.));
+        let group = ComponentId(27202);
+        let control = ComponentId(27203);
+        let ring = ComponentId(27204);
+        let sibling_btn = ComponentId(27205);
+        let other_group = ComponentId(27210);
+        let other_btn = ComponentId(27211);
+
+        let make_menu = || {
+            let mut m = MenuContent::new("Models", Vec::new());
+            m.set_entries(vec![MenuEntry::Submenu {
+                value: "more".into(),
+                label: "Custom".into(),
+                disabled: false,
+                entries: vec![MenuEntry::Item {
+                    value: "local".into(),
+                    label: "Local Runner".into(),
+                    checked: None,
+                    disabled: false,
+                }],
+            }])
+            .unwrap();
+            m.set_trigger_variant(crate::paint::ButtonVariant::Toolbar);
+            m
+        };
+        let make_btn =
+            |label: &str| Button::new(label).with_variant(crate::paint::ButtonVariant::Toolbar);
+
+        let mut host: ToolbarHost<&str> =
+            ToolbarHost::new(ComponentId(27200), 272, viewport).unwrap();
+        host.set_regions(272, viewport, vec![region.clone()])
+            .unwrap();
+        host.register(ToolbarRegistration {
+            region: region.id,
+            order: 0,
+            group: Content::new(
+                other_group,
+                ToolbarGroup::new(
+                    ToolbarPlacement::Navigation,
+                    vec![Content::new(other_btn, make_btn("Back"))],
+                ),
+            ),
+            bindings: vec![ToolbarCommandBinding {
+                target: other_btn,
+                action: None,
+                command: 1,
+                source: "Nav",
+            }],
+        })
+        .unwrap();
+        host.register(ToolbarRegistration {
+            region: region.id,
+            order: 1,
+            group: Content::new(
+                group,
+                ToolbarGroup::new(
+                    ToolbarPlacement::SecondaryAction,
+                    vec![
+                        Content::new(control, make_menu()),
+                        Content::new(ring, ProgressRingContent::new(0.25, "Usage")),
+                        Content::new(sibling_btn, make_btn("S")),
+                    ],
+                )
+                .with_chrome(ToolbarGroupChrome::Capsule { divided: true }),
+            ),
+            bindings: vec![
+                ToolbarCommandBinding {
+                    target: control,
+                    action: None,
+                    command: 2,
+                    source: "Focus",
+                },
+                ToolbarCommandBinding {
+                    target: sibling_btn,
+                    action: None,
+                    command: 3,
+                    source: "Focus",
+                },
+            ],
+        })
+        .unwrap();
+
+        let mut text = Text;
+        let paint = |h: &mut ToolbarHost<&str>, t: &mut Text| {
+            h.render_layers(
+                &mut Scene::new(),
+                &mut Scene::new(),
+                t,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+        };
+        let is_open = |h: &ToolbarHost<&str>| {
+            h.content_host()
+                .get(control)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        };
+        let part_target = |h: &ToolbarHost<&str>, label: &str| {
+            h.semantics()
+                .into_iter()
+                .find(|n| n.node.id == control)
+                .and_then(|n| n.parts.into_iter().find(|(_, p)| p.semantics.name == label))
+                .expect(label)
+                .0
+        };
+        paint(&mut host, &mut text);
+
+        // 1. Sibling ProgressRing refresh (25% -> 26%) + unrelated group refresh +
+        //    unrelated group-level update (target == other_group) preserve press & open menu.
+        let pos = host.content_host().get(control).unwrap().frame().center();
+        assert!(host.event(&ContentEvent::PointerDown(pos)).consumed);
+        host.update_component::<ProgressRingContent>(group, ring, |r| {
+            assert!(r.set_fraction(0.26));
+        })
+        .unwrap();
+        host.update_component::<Button>(other_group, other_btn, |b| {
+            b.set_label("Back now");
+        })
+        .unwrap();
+        host.update_component::<ToolbarGroup>(other_group, other_group, |g| {
+            g.set_help(Some("Navigation".into()));
+        })
+        .unwrap();
+        paint(&mut host, &mut text);
+        assert_eq!(
+            host.content_host().get(control).unwrap().frame().center(),
+            pos
+        );
+        assert!(host.event(&ContentEvent::PointerUp(pos)).consumed);
+        paint(&mut host, &mut text);
+        assert!(
+            is_open(&host),
+            "pressed MenuContent must open after unrelated sibling/group refreshes"
+        );
+
+        // Verify submenu path selection delivers the expected MenuSelection payload.
+        let sub_target = part_target(&host, "Custom");
+        assert!(
+            host.accessibility_action(sub_target, AccessibilityAction::Press)
+                .consumed
+        );
+        paint(&mut host, &mut text);
+        let leaf_target = part_target(&host, "Local Runner");
+        assert!(
+            host.accessibility_action(leaf_target, AccessibilityAction::Press)
+                .consumed
+        );
+        paint(&mut host, &mut text);
+        assert!(!is_open(&host));
+        let cmds = host.drain_commands();
+        assert_eq!(cmds.len(), 1);
+        assert_eq!(cmds[0].command, 2);
+        match cmds[0].payload.as_ref() {
+            Some(ContentActionPayload::MenuSelection(selection)) => {
+                assert_eq!(
+                    selection.value_path(),
+                    Some(["more".into(), "local".into()].as_slice())
+                );
+            }
+            other => panic!("expected MenuSelection payload, got {other:?}"),
+        }
+
+        // 2. Sibling reflow moving pressed MenuContent out from under release point cancels safely.
+        let before_reflow = host.content_host().get(control).unwrap().frame().center();
+        assert!(
+            host.event(&ContentEvent::PointerDown(before_reflow))
+                .consumed
+        );
+        host.update_component::<Button>(group, sibling_btn, |b| {
+            b.set_label("Much wider sibling label");
+        })
+        .unwrap();
+        paint(&mut host, &mut text);
+        let after_reflow = host.content_host().get(control).unwrap().frame();
+        assert!(
+            !after_reflow.contains(before_reflow),
+            "widening trailing sibling must shift control away from old pointer position"
+        );
+        host.event(&ContentEvent::PointerUp(before_reflow));
+        paint(&mut host, &mut text);
+        assert!(
+            !is_open(&host),
+            "release outside reflowed MenuContent frame must not open"
+        );
+
+        // 3. Updating/disabling the pressed MenuContent itself cancels capture safely.
+        let p_disable = host.content_host().get(control).unwrap().frame().center();
+        assert!(host.event(&ContentEvent::PointerDown(p_disable)).consumed);
+        host.update_component::<MenuContent>(group, control, |m| m.set_disabled(true))
+            .unwrap();
+        paint(&mut host, &mut text);
+        host.event(&ContentEvent::PointerUp(p_disable));
+        paint(&mut host, &mut text);
+        assert!(!is_open(&host));
+        host.update_component::<MenuContent>(group, control, |m| m.set_disabled(false))
+            .unwrap();
+        paint(&mut host, &mut text);
+
+        // 4. Updating target == owning group cancels capture inside that group.
+        let p_group = host.content_host().get(control).unwrap().frame().center();
+        assert!(host.event(&ContentEvent::PointerDown(p_group)).consumed);
+        host.update_component::<ToolbarGroup>(group, group, |g| {
+            g.set_help(Some("Session".into()));
+        })
+        .unwrap();
+        paint(&mut host, &mut text);
+        host.event(&ContentEvent::PointerUp(p_group));
+        paint(&mut host, &mut text);
+        assert!(!is_open(&host));
+
+        // 5. Removing the pressed MenuContent via update_group_children cancels cleanly.
+        let p_remove = host.content_host().get(control).unwrap().frame().center();
+        assert!(host.event(&ContentEvent::PointerDown(p_remove)).consumed);
+        host.update_group_children(
+            group,
+            vec![],
+            vec![ring, sibling_btn],
+            vec![ToolbarCommandBinding {
+                target: sibling_btn,
+                action: None,
+                command: 3,
+                source: "Focus",
+            }],
+        )
+        .unwrap();
+        paint(&mut host, &mut text);
+        assert!(host.content_host().get(control).is_none());
+        host.event(&ContentEvent::PointerUp(p_remove));
+        assert!(host.drain_commands().is_empty());
     }
 }

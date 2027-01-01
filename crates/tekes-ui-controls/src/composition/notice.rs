@@ -1257,6 +1257,599 @@ pub(super) fn hide_subtree(node: &mut Content) {
     });
 }
 
+/// Single-surface notice banner with paragraph rhythm (`title` -> 4pt ->
+/// `message` -> 8pt -> `detail` -> 12pt -> wrapping `actions`) and optional
+/// dismiss button. Uses the shared panel notice background and tone dot.
+#[derive(Debug)]
+pub struct ActionBannerContent {
+    name: String,
+    tone: NoticeTone,
+    title: Option<String>,
+    message: String,
+    detail: Option<String>,
+    visible: bool,
+    dismiss_id: Option<ComponentId>,
+    children: Vec<Content>,
+    prepared: Option<ActionBannerPrepared>,
+    arranged_mounts: Option<Vec<(ComponentId, u64)>>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ActionBannerPrepared {
+    frame: Rect,
+    clip: Rect,
+    marker: Rect,
+    title_rect: Rect,
+    message_rect: Rect,
+    detail_rect: Rect,
+}
+
+impl ActionBannerContent {
+    pub fn new(
+        name: impl Into<String>,
+        tone: NoticeTone,
+        message: impl Into<String>,
+        actions: Vec<Content>,
+    ) -> Result<Self, CompositionError> {
+        let name = name.into();
+        if name.trim().is_empty() {
+            return Err(CompositionError::EmptyAccessibleName);
+        }
+        Ok(Self {
+            name,
+            tone,
+            title: None,
+            message: message.into(),
+            detail: None,
+            visible: true,
+            dismiss_id: None,
+            children: actions,
+            prepared: None,
+            arranged_mounts: None,
+        })
+    }
+
+    pub fn with_title(mut self, title: Option<String>) -> Self {
+        self.title = title.filter(|s| !s.trim().is_empty());
+        self
+    }
+
+    pub fn set_title(&mut self, title: Option<String>) {
+        self.title = title.filter(|s| !s.trim().is_empty());
+    }
+
+    pub fn title(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    pub fn with_detail(mut self, detail: Option<String>) -> Self {
+        self.detail = detail.filter(|s| !s.trim().is_empty());
+        self
+    }
+
+    pub fn set_detail(&mut self, detail: Option<String>) {
+        self.detail = detail.filter(|s| !s.trim().is_empty());
+    }
+
+    pub fn detail(&self) -> Option<&str> {
+        self.detail.as_deref()
+    }
+
+    /// Add an optional trailing dismiss button whose activation emits on `dismiss_id`.
+    pub fn with_dismiss(mut self, dismiss_id: ComponentId, label: impl Into<String>) -> Self {
+        if let Some(prev) = self.dismiss_id {
+            self.children.retain(|c| c.id() != prev);
+        }
+        self.dismiss_id = Some(dismiss_id);
+        let dismiss = Button::new(label.into()).with_variant(ButtonVariant::Quiet);
+        self.children.push(Content::new(dismiss_id, dismiss));
+        self
+    }
+
+    pub fn dismiss_id(&self) -> Option<ComponentId> {
+        self.dismiss_id
+    }
+
+    pub fn with_visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
+    pub fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
+    }
+
+    pub fn visible(&self) -> bool {
+        self.visible
+    }
+
+    pub fn set_tone(&mut self, tone: NoticeTone) {
+        self.tone = tone;
+    }
+
+    pub fn tone(&self) -> NoticeTone {
+        self.tone
+    }
+
+    pub fn set_message(&mut self, message: impl Into<String>) {
+        self.message = message.into();
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    fn action_slice_indices(&self) -> (usize, Option<usize>) {
+        if let Some(id) = self.dismiss_id
+            && let Some(pos) = self.children.iter().position(|c| c.id() == id)
+        {
+            (pos, Some(pos))
+        } else {
+            (self.children.len(), None)
+        }
+    }
+
+    fn measure_layout(
+        &mut self,
+        text: &mut dyn ButtonTextRenderer,
+        available: Size,
+    ) -> (ActionBannerPrepared, Size, Option<Size>, Size, usize) {
+        let pad = tekes_ui_tokens::Spacing::Relaxed.value();
+        let dot_gap = tekes_ui_tokens::Spacing::Regular.value();
+        let title_gap = tekes_ui_tokens::Spacing::Tight.value();
+        let detail_gap = tekes_ui_tokens::Spacing::Regular.value();
+        let action_gap = tekes_ui_tokens::Spacing::Relaxed.value();
+        let flow_gap = tekes_ui_tokens::Spacing::Regular.value();
+        let dot_d = crate::feedback_view::notices::notice_marker_diameter();
+        let width = available.width.max(0.0);
+        let inner_w = (width - pad * 2.0).max(0.0);
+        let (action_count, dismiss_pos) = self.action_slice_indices();
+
+        let dismiss_size = if let Some(idx) = dismiss_pos {
+            let s = self.children[idx]
+                .measure_intrinsic(text, Size::new(inner_w, available.height))
+                .size;
+            Some(Size::new(s.width.min(inner_w), s.height.max(0.0)))
+        } else {
+            None
+        };
+        let dismiss_reserve = dismiss_size
+            .filter(|_| width >= 280.0)
+            .map_or(0.0, |s| s.width + flow_gap);
+        let leading_inset = dot_d + dot_gap;
+        let text_w = (inner_w - leading_inset - dismiss_reserve).max(0.0);
+
+        let mut y = pad;
+        let title_rect = if let Some(title) = self.title.as_deref() {
+            let h = text
+                .measure(title, proposal::TextRole::UiHeading, text_w)
+                .height
+                .max(proposal::TextRole::UiHeading.style().line_height);
+            let r = Rect::new(pad + leading_inset, y, text_w, h);
+            y += h;
+            r
+        } else {
+            Rect::default()
+        };
+
+        let message_rect = if !self.message.trim().is_empty() {
+            if !title_rect.is_empty() {
+                y += title_gap;
+            }
+            let h = text
+                .measure(&self.message, proposal::TextRole::UiBody, text_w)
+                .height
+                .max(proposal::TextRole::UiBody.style().line_height);
+            let r = Rect::new(pad + leading_inset, y, text_w, h);
+            y += h;
+            r
+        } else {
+            Rect::default()
+        };
+
+        let detail_rect = if let Some(detail) = self.detail.as_deref() {
+            if !title_rect.is_empty() || !message_rect.is_empty() {
+                y += detail_gap;
+            }
+            let h = text
+                .measure(detail, proposal::TextRole::UiCaption, text_w)
+                .height
+                .max(proposal::TextRole::UiCaption.style().line_height);
+            let r = Rect::new(pad + leading_inset, y, text_w, h);
+            y += h;
+            r
+        } else {
+            Rect::default()
+        };
+
+        let marker = if let Some(title) = self.title.as_deref() {
+            crate::feedback_view::notice_marker_frame(
+                text,
+                title,
+                proposal::TextRole::UiHeading,
+                title_rect,
+                pad,
+                dot_d,
+            )
+        } else {
+            let anchor = if !message_rect.is_empty() {
+                message_rect
+            } else {
+                detail_rect
+            };
+            let text_ref = if !self.message.trim().is_empty() {
+                self.message.as_str()
+            } else {
+                self.detail.as_deref().unwrap_or("")
+            };
+            let role = if !self.message.trim().is_empty() {
+                proposal::TextRole::UiBody
+            } else {
+                proposal::TextRole::UiCaption
+            };
+            if anchor.is_empty() {
+                Rect::new(pad, pad, dot_d, dot_d)
+            } else {
+                crate::feedback_view::notice_marker_frame(text, text_ref, role, anchor, pad, dot_d)
+            }
+        };
+
+        let mut text_bottom = y;
+        if let Some(ds) = dismiss_size
+            && width >= 280.0
+        {
+            text_bottom = text_bottom.max(pad + ds.height);
+        }
+
+        let actions_size = if action_count > 0 {
+            let (_, sz) = FlowRowContent::pack(
+                &mut self.children[..action_count],
+                text,
+                inner_w,
+                available.height,
+                flow_gap,
+                flow_gap,
+            );
+            sz
+        } else {
+            Size::default()
+        };
+
+        let mut total_h = text_bottom;
+        if actions_size.height > 0.0 {
+            if total_h > pad {
+                total_h += action_gap;
+            }
+            total_h += actions_size.height;
+        }
+        if let Some(ds) = dismiss_size
+            && width < 280.0
+            && ds.height > 0.0
+        {
+            if total_h > pad {
+                total_h += flow_gap;
+            }
+            total_h += ds.height;
+        }
+        total_h += pad;
+
+        let prepared = ActionBannerPrepared {
+            frame: Rect::new(0.0, 0.0, width, total_h),
+            clip: Rect::new(0.0, 0.0, width, total_h),
+            marker,
+            title_rect,
+            message_rect,
+            detail_rect,
+        };
+        (
+            prepared,
+            Size::new(width, total_h),
+            dismiss_size,
+            actions_size,
+            action_count,
+        )
+    }
+}
+
+impl Component for ActionBannerContent {
+    fn has_stable_hooks(&self) -> bool {
+        true
+    }
+
+    fn supports_prepared_lifecycle(&self) -> bool {
+        true
+    }
+
+    fn curve_subtree_capability(&self) -> CurveSubtreeCapability {
+        CurveSubtreeCapability::Recursive
+    }
+
+    fn ignores_pointer_actions(&self) -> bool {
+        true
+    }
+
+    fn default_surface(&self) -> Option<&'static str> {
+        Some("panel")
+    }
+
+    fn active(&self) -> bool {
+        self.visible
+    }
+
+    fn validate(&self) -> Result<(), CompositionError> {
+        if self.name.trim().is_empty() {
+            return Err(CompositionError::EmptyAccessibleName);
+        }
+        Ok(())
+    }
+
+    fn lifecycle(&mut self, _: Lifecycle) {
+        self.arranged_mounts = None;
+    }
+
+    fn host_reveal_passthrough(&self) -> bool {
+        self.visible
+            && self.arranged_mounts.as_ref().is_some_and(|mounts| {
+                mounts.len() == self.children.len()
+                    && self
+                        .children
+                        .iter()
+                        .zip(mounts)
+                        .all(|(child, &(id, mount))| {
+                            child.id() == id && child.mount_identity() == mount
+                        })
+            })
+    }
+
+    fn children(&self) -> &[Content] {
+        &self.children
+    }
+
+    fn children_mut(&mut self) -> Option<&mut Vec<Content>> {
+        Some(&mut self.children)
+    }
+
+    fn semantics(&self) -> ContentSemantics {
+        let mut s = ContentSemantics::new(ContentRole::Group, &self.name);
+        s.description = Some(self.message.clone());
+        s
+    }
+
+    fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
+        self.arranged_mounts = None;
+        if !self.visible {
+            self.prepared = None;
+            return MeasuredChild::new(Size::default());
+        }
+        let (_, size, _, _, _) = self.measure_layout(text, available);
+        MeasuredChild::new(size)
+    }
+
+    fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
+        self.arranged_mounts = None;
+        if !self.visible {
+            self.prepared = None;
+            for child in &mut self.children {
+                child.arrange(text, Rect::default(), Rect::default());
+            }
+            return;
+        }
+        let pad = tekes_ui_tokens::Spacing::Relaxed.value();
+        let action_gap = tekes_ui_tokens::Spacing::Relaxed.value();
+        let flow_gap = tekes_ui_tokens::Spacing::Regular.value();
+        let direction = text.layout_direction();
+        let (mut local, _, dismiss_size, actions_size, action_count) =
+            self.measure_layout(text, frame.size);
+        let dx = frame.min_x();
+        let dy = frame.min_y();
+        let shift = |r: Rect| {
+            if r.is_empty() {
+                r
+            } else if direction.is_rtl() {
+                direction.mirror_rect(
+                    frame,
+                    Rect::new(dx + r.min_x(), dy + r.min_y(), r.size.width, r.size.height),
+                )
+            } else {
+                Rect::new(dx + r.min_x(), dy + r.min_y(), r.size.width, r.size.height)
+            }
+        };
+        local.frame = frame;
+        local.clip = clip;
+        local.marker = shift(local.marker);
+        local.title_rect = shift(local.title_rect);
+        local.message_rect = shift(local.message_rect);
+        local.detail_rect = shift(local.detail_rect);
+        self.prepared = Some(local);
+
+        let text_bottom = [local.title_rect, local.message_rect, local.detail_rect]
+            .iter()
+            .filter(|r| !r.is_empty())
+            .map(Rect::max_y)
+            .fold(frame.min_y() + pad, f32::max);
+        let mut cursor_y = text_bottom;
+        let inner_w = (frame.size.width - pad * 2.0).max(0.0);
+
+        let stacked_dismiss = frame.size.width < 280.0;
+        let dismiss_pos = self.action_slice_indices().1;
+        if let (Some(idx), Some(ds)) = (dismiss_pos, dismiss_size)
+            && !stacked_dismiss
+        {
+            let dismiss_x = if direction.is_rtl() {
+                frame.min_x() + pad
+            } else {
+                (frame.max_x() - pad - ds.width).max(frame.min_x() + pad)
+            };
+            self.children[idx].arrange(
+                text,
+                Rect::new(dismiss_x, frame.min_y() + pad, ds.width, ds.height),
+                clip,
+            );
+            cursor_y = cursor_y.max(frame.min_y() + pad + ds.height);
+        }
+
+        if action_count > 0 && actions_size.height > 0.0 {
+            if cursor_y > frame.min_y() + pad {
+                cursor_y += action_gap;
+            }
+            let (lines, _) = FlowRowContent::pack(
+                &mut self.children[..action_count],
+                text,
+                inner_w,
+                (frame.max_y() - cursor_y).max(0.0),
+                flow_gap,
+                flow_gap,
+            );
+            FlowRowContent::arrange_lines(
+                &mut self.children[..action_count],
+                &lines,
+                text,
+                Rect::new(frame.min_x() + pad, cursor_y, inner_w, actions_size.height),
+                clip,
+                flow_gap,
+                flow_gap,
+                FlowRowAlignment::Leading,
+                direction,
+            );
+            cursor_y += actions_size.height;
+        }
+
+        if let (Some(idx), Some(ds)) = (dismiss_pos, dismiss_size)
+            && stacked_dismiss
+        {
+            if cursor_y > frame.min_y() + pad {
+                cursor_y += flow_gap;
+            }
+            let dismiss_x = frame.min_x() + pad + (inner_w - ds.width).max(0.0) * 0.5;
+            self.children[idx].arrange(
+                text,
+                Rect::new(dismiss_x, cursor_y, ds.width, ds.height),
+                clip,
+            );
+        }
+
+        self.arranged_mounts = Some(
+            self.children
+                .iter()
+                .map(|c| (c.id(), c.mount_identity()))
+                .collect(),
+        );
+    }
+
+    fn paint(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut dyn ButtonTextRenderer,
+        frame: Rect,
+        clip: Rect,
+        theme: ContentTheme,
+    ) {
+        if !self.visible {
+            return;
+        }
+        let Some(mut p) = self.prepared else {
+            return;
+        };
+        let dx = frame.min_x() - p.frame.min_x();
+        let dy = frame.min_y() - p.frame.min_y();
+        if dx != 0.0 || dy != 0.0 {
+            let shift = |r: Rect| {
+                if r.is_empty() {
+                    r
+                } else {
+                    Rect::new(r.min_x() + dx, r.min_y() + dy, r.size.width, r.size.height)
+                }
+            };
+            p.frame = frame;
+            p.marker = shift(p.marker);
+            p.title_rect = shift(p.title_rect);
+            p.message_rect = shift(p.message_rect);
+            p.detail_rect = shift(p.detail_rect);
+        }
+        p.clip = clip;
+        let Some(visible) = p.frame.intersection(&clip) else {
+            return;
+        };
+        let surface = theme.surface();
+        let usage = crate::feedback_view::notices::notice_usage(self.tone, false);
+        let marker = tekes_ui_tokens::surface_palette::resolve_surface(
+            theme.palette,
+            surface,
+            usage,
+            "rest",
+        )
+        .expect("validated notice marker packet");
+        let body = tekes_ui_tokens::surface_palette::resolve_surface(
+            theme.palette,
+            surface,
+            "content",
+            "rest",
+        )
+        .expect("validated notice content packet");
+        let frame_colors = tekes_ui_tokens::surface_palette::resolve_surface(
+            theme.palette,
+            surface,
+            "surface-frame",
+            "rest",
+        )
+        .expect("validated notice frame packet");
+        let secondary_ink = body.helper.unwrap_or(body.text);
+        crate::feedback_view::paint_notice_background(
+            scene,
+            p.frame,
+            Some(p.clip),
+            Some(visible),
+            theme.palette,
+            crate::paint::SurfaceKind::Panel,
+            text.backing_scale(),
+            frame_colors,
+        );
+        scene.push_clip(visible);
+        crate::feedback_view::notices::paint_notice_marker(
+            scene,
+            p.marker,
+            self.tone,
+            marker.marker.expect("notice marker"),
+            frame_colors.background,
+        );
+        if let Some(title) = self.title.as_deref()
+            && !p.title_rect.is_empty()
+        {
+            text.draw(
+                scene,
+                title,
+                proposal::TextRole::UiHeading,
+                p.title_rect,
+                crate::ButtonTextAlign::Leading,
+                body.text,
+            );
+        }
+        if !self.message.trim().is_empty() && !p.message_rect.is_empty() {
+            text.draw(
+                scene,
+                &self.message,
+                proposal::TextRole::UiBody,
+                p.message_rect,
+                crate::ButtonTextAlign::Leading,
+                body.text,
+            );
+        }
+        if let Some(detail) = self.detail.as_deref()
+            && !p.detail_rect.is_empty()
+        {
+            text.draw(
+                scene,
+                detail,
+                proposal::TextRole::UiCaption,
+                p.detail_rect,
+                crate::ButtonTextAlign::Leading,
+                secondary_ink,
+            );
+        }
+        scene.pop_clip();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

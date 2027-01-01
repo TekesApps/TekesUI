@@ -339,7 +339,10 @@ fn measure_plain_toolbar_child(
     box_size: f32,
 ) -> MeasuredChild {
     let mut measured = child.measure(text, available);
-    if child.component::<Button>().is_some() || child.component::<MenuContent>().is_some() {
+    if child.component::<Button>().is_some()
+        || child.component::<MenuContent>().is_some()
+        || child.component::<ProgressRingContent>().is_some()
+    {
         match axis {
             Axis::Horizontal => {
                 measured.size.height = measured.size.height.max(box_size).min(available.height);
@@ -350,6 +353,18 @@ fn measure_plain_toolbar_child(
         }
     }
     measured
+}
+
+fn apply_toolbar_button_presentation(children: &mut [Content]) {
+    for child in children {
+        if let Some(button) = child.component_mut::<Button>() {
+            button.set_toolbar_presentation(true);
+        } else if let Some(menu) = child.component_mut::<MenuContent>() {
+            menu.trigger.set_toolbar_presentation(true);
+        } else if let Some(group) = child.component_mut::<ToolbarGroup>() {
+            apply_toolbar_button_presentation(&mut group.children);
+        }
+    }
 }
 
 impl Component for ToolbarGroup {
@@ -407,6 +422,7 @@ impl Component for ToolbarGroup {
         }
     }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
+        apply_toolbar_button_presentation(&mut self.children);
         if !self.is_capsule() {
             Self::clear_segment_specs(&mut self.children);
             self.capsule_frame = None;
@@ -465,6 +481,7 @@ impl Component for ToolbarGroup {
         MeasuredChild::new(size)
     }
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
+        apply_toolbar_button_presentation(&mut self.children);
         if !self.is_capsule() {
             Self::clear_segment_specs(&mut self.children);
             self.capsule_frame = None;
@@ -2160,5 +2177,476 @@ mod capsule_group_tests {
         let arranged_btn = toolbar.children[0].component.children()[0].frame();
         assert_eq!(arranged_btn.min_x(), metrics.inset);
         assert_eq!(arranged_btn.size.height, metrics.box_size);
+    }
+}
+
+#[cfg(test)]
+mod plain_toolbar_inset_tests {
+    use super::super::toolbar_host::{
+        ToolbarCommandBinding, ToolbarHost, ToolbarRegion, ToolbarRegistration,
+    };
+    use super::*;
+    use crate::paint::ButtonVariant;
+    use crate::{ToolbarAction, ToolbarControl};
+    use tekes_ui_scene::ImageId;
+
+    struct StubIcon;
+    impl crate::layout_view::IconRenderer for StubIcon {
+        fn prepare_icon(
+            &mut self,
+            _: &str,
+            _: f32,
+            _: f32,
+            _: Rgba,
+        ) -> Result<IconImage, IconRenderError> {
+            Ok(IconImage::new(ImageId(11), std::rc::Rc::new(())))
+        }
+        fn draw_icon(&mut self, _: &mut Scene, _: &str, _: Rect, _: Rgba) {}
+    }
+
+    struct ScaledRecordingText {
+        scale: f32,
+        draws: Vec<(String, Rect)>,
+        icons: StubIcon,
+    }
+    impl ScaledRecordingText {
+        fn new(scale: f32) -> Self {
+            Self {
+                scale,
+                draws: Vec::new(),
+                icons: StubIcon,
+            }
+        }
+        fn clear_draws(&mut self) {
+            self.draws.clear();
+        }
+        fn draw_rect(&self, label: &str) -> Rect {
+            self.draws
+                .iter()
+                .find(|(text, _)| text == label)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("missing drawn rect for {label:?}: {:?}", self.draws))
+        }
+    }
+    impl ButtonTextRenderer for ScaledRecordingText {
+        fn icon_renderer(&mut self) -> Option<&mut dyn crate::layout_view::IconRenderer> {
+            Some(&mut self.icons)
+        }
+        fn resolved_font_size(&mut self, role: proposal::TextRole) -> f32 {
+            role.style().size * self.scale
+        }
+        fn measure(&mut self, value: &str, role: proposal::TextRole, width: f32) -> Size {
+            Size::new(
+                (value.chars().count() as f32 * 8. * self.scale).min(width),
+                role.style().line_height * self.scale,
+            )
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            value: &str,
+            _: proposal::TextRole,
+            rect: Rect,
+            _: crate::ButtonTextAlign,
+            _: Rgba,
+        ) {
+            self.draws.push((value.to_owned(), rect));
+        }
+    }
+
+    fn approx_eq(actual: f32, expected: f32, label: &str) {
+        assert!(
+            (actual - expected).abs() <= 0.01,
+            "{label}: expected {expected}, got {actual}"
+        );
+    }
+
+    fn build_plain_group_1() -> ToolbarGroup {
+        let edit_menu = MenuContent::new("Model", vec!["gpt-5".into(), "gpt-5-mini".into()]);
+        let mut ro_menu =
+            MenuContent::new("Harness", vec!["Tekes".into(), "Pi".into()]).with_read_only(true);
+        ro_menu.set_trigger_dropdown_indicator(true);
+        let mut icon_text_menu = MenuContent::new("", vec!["A".into()]);
+        icon_text_menu
+            .set_trigger_icon_label("tekes-folder-edit", "Scope")
+            .unwrap();
+        icon_text_menu.set_trigger_dropdown_indicator(true);
+        let mut icon_btn = Button::new(Content::new(
+            ComponentId(506),
+            IconContent::new("tekes-search").unwrap(),
+        ))
+        .with_accessible_name("Search");
+        icon_btn.set_toolbar_icon_slot(true);
+
+        ToolbarGroup::new(
+            ToolbarPlacement::PrimaryAction,
+            vec![
+                Content::new(ComponentId(501), Button::new("Save")),
+                Content::new(ComponentId(502), edit_menu),
+                Content::new(ComponentId(503), ro_menu),
+                Content::new(ComponentId(504), icon_text_menu),
+                Content::new(ComponentId(505), icon_btn),
+            ],
+        )
+    }
+
+    #[test]
+    fn plain_toolbar_text_buttons_and_menus_use_space_snug_insets_across_scales() {
+        for scale in [1.0_f32, 1.5] {
+            let mut text = ScaledRecordingText::new(scale);
+            let snug = proposal::metric("spacing", "space-snug").unwrap() * scale;
+            let tight = proposal::metric("spacing", "space-tight").unwrap() * scale;
+            let regular = proposal::metric("spacing", "space-regular").unwrap() * scale;
+            let metrics = crate::toolbar::metrics(&mut text, proposal::TextRole::UiBody);
+            let box_size = metrics.box_size;
+            let icon_side = proposal::metric("size", "size-icon-standard").unwrap() * scale;
+
+            let mut standalone_group = build_plain_group_1();
+            let standalone_measured = standalone_group
+                .measure(&mut text, Size::new(2000., metrics.row))
+                .size;
+
+            let viewport = Rect::new(0., 0., 1200., 200.);
+            let region =
+                ToolbarRegion::new(ComponentId(500), Rect::new(0., 0., 1200., metrics.row));
+            let mut host: ToolbarHost<u64> = ToolbarHost::new(ComponentId(1), 1, viewport).unwrap();
+            host.set_regions(1, viewport, vec![region.clone()]).unwrap();
+            host.register(ToolbarRegistration {
+                region: region.id,
+                order: 0,
+                group: Content::new(ComponentId(520), build_plain_group_1()),
+                bindings: vec![
+                    ToolbarCommandBinding {
+                        target: ComponentId(501),
+                        action: None,
+                        command: 501,
+                        source: 1,
+                    },
+                    ToolbarCommandBinding {
+                        target: ComponentId(502),
+                        action: None,
+                        command: 502,
+                        source: 1,
+                    },
+                    ToolbarCommandBinding {
+                        target: ComponentId(503),
+                        action: None,
+                        command: 503,
+                        source: 1,
+                    },
+                    ToolbarCommandBinding {
+                        target: ComponentId(504),
+                        action: None,
+                        command: 504,
+                        source: 1,
+                    },
+                    ToolbarCommandBinding {
+                        target: ComponentId(505),
+                        action: None,
+                        command: 505,
+                        source: 1,
+                    },
+                ],
+            })
+            .unwrap();
+            host.register(ToolbarRegistration {
+                region: region.id,
+                order: 1,
+                group: Content::new(
+                    ComponentId(530),
+                    ToolbarGroup::new(
+                        ToolbarPlacement::PrimaryAction,
+                        vec![Content::new(ComponentId(511), Button::new("Export"))],
+                    ),
+                ),
+                bindings: vec![ToolbarCommandBinding {
+                    target: ComponentId(511),
+                    action: None,
+                    command: 511,
+                    source: 1,
+                }],
+            })
+            .unwrap();
+
+            text.clear_draws();
+            let mut scene = Scene::new();
+            host.render(&mut scene, &mut text, tekes_ui_tokens::Theme::LIGHT.into())
+                .unwrap();
+
+            let ch = host.content_host();
+            let f501 = ch.get(ComponentId(501)).unwrap().frame();
+            let f502 = ch.get(ComponentId(502)).unwrap().frame();
+            let f503 = ch.get(ComponentId(503)).unwrap().frame();
+            let f504 = ch.get(ComponentId(504)).unwrap().frame();
+            let f505 = ch.get(ComponentId(505)).unwrap().frame();
+            let f511 = ch.get(ComponentId(511)).unwrap().frame();
+
+            approx_eq(
+                f505.max_x() - f501.min_x(),
+                standalone_measured.width,
+                "standalone measure matches rendered group span",
+            );
+            approx_eq(f501.size.width, 4. * 8. * scale + 2. * snug, "Save width");
+            approx_eq(f501.size.height, box_size, "Save height");
+            approx_eq(f502.size.width, 5. * 8. * scale + 2. * snug, "Model width");
+            approx_eq(f502.size.height, box_size, "Model height");
+            approx_eq(
+                f503.size.width,
+                7. * 8. * scale + (icon_side + tight) + 2. * snug,
+                "Harness width",
+            );
+            approx_eq(f503.size.height, box_size, "Harness height");
+            approx_eq(
+                f504.size.width,
+                (icon_side + tight) + 5. * 8. * scale + (icon_side + tight) + 2. * snug,
+                "Scope width",
+            );
+            approx_eq(f504.size.height, box_size, "Scope height");
+            approx_eq(f505.size.width, box_size, "icon slot width");
+            approx_eq(f505.size.height, box_size, "icon slot height");
+
+            approx_eq(f502.min_x() - f501.max_x(), tight, "gap 501->502");
+            approx_eq(f503.min_x() - f502.max_x(), tight, "gap 502->503");
+            approx_eq(f504.min_x() - f503.max_x(), tight, "gap 503->504");
+            approx_eq(f505.min_x() - f504.max_x(), tight, "gap 504->505");
+            approx_eq(f511.min_x() - f505.max_x(), regular, "cross-group gap");
+
+            let save_rect = text.draw_rect("Save");
+            let model_rect = text.draw_rect("Model");
+            approx_eq(save_rect.min_x() - f501.min_x(), snug, "Save leading inset");
+            approx_eq(
+                f501.max_x() - save_rect.max_x(),
+                snug,
+                "Save trailing inset",
+            );
+            approx_eq(
+                model_rect.min_x() - f502.min_x(),
+                snug,
+                "Model leading inset",
+            );
+            approx_eq(
+                model_rect.min_x() - save_rect.max_x(),
+                16.0 * scale,
+                "nominal text-to-text gap (6+4+6)",
+            );
+
+            // Hit consistency: leading 6pt inset hits 501, tight gap does not hit, leading inset opens read-only menu 503.
+            let leading_hit = Point::new(f501.min_x() + 2.0 * scale, f501.center().y);
+            assert!(host.event(&ContentEvent::PointerDown(leading_hit)).consumed);
+            assert!(host.event(&ContentEvent::PointerUp(leading_hit)).activated);
+            let cmds = host.drain_commands();
+            assert_eq!(cmds.len(), 1);
+            assert_eq!(cmds[0].command, 501);
+
+            let gap_hit = Point::new(f501.max_x() + tight * 0.5, f501.center().y);
+            assert!(!host.event(&ContentEvent::PointerDown(gap_hit)).consumed);
+            assert!(!host.event(&ContentEvent::PointerUp(gap_hit)).activated);
+            assert!(host.drain_commands().is_empty());
+
+            let ro_hit = Point::new(f503.min_x() + 2.0 * scale, f503.center().y);
+            assert!(host.event(&ContentEvent::PointerDown(ro_hit)).consumed);
+            assert!(host.event(&ContentEvent::PointerUp(ro_hit)).consumed);
+            assert!(
+                host.content_host()
+                    .get(ComponentId(503))
+                    .unwrap()
+                    .component::<MenuContent>()
+                    .unwrap()
+                    .is_open()
+            );
+            host.event(&ContentEvent::Key {
+                key: crate::ControlKey::Escape,
+                down: true,
+            });
+            assert!(
+                !host
+                    .content_host()
+                    .get(ComponentId(503))
+                    .unwrap()
+                    .component::<MenuContent>()
+                    .unwrap()
+                    .is_open()
+            );
+            assert!(host.drain_commands().is_empty());
+        }
+    }
+
+    #[test]
+    fn non_toolbar_controls_capsule_tabs_and_explicit_overrides_retain_their_insets() {
+        for scale in [1.0_f32, 1.5] {
+            let mut text = ScaledRecordingText::new(scale);
+            let snug = proposal::metric("spacing", "space-snug").unwrap() * scale;
+            let relaxed = proposal::metric("spacing", "space-relaxed").unwrap() * scale;
+            let regular = proposal::metric("spacing", "space-regular").unwrap() * scale;
+            let micro = proposal::metric("spacing", "space-micro").unwrap() * scale;
+            let metrics = crate::toolbar::metrics(&mut text, proposal::TextRole::UiBody);
+            let avail = Size::new(1000., 200.);
+
+            let mut nt_btn = Button::new("Save");
+            approx_eq(
+                nt_btn.measure(&mut text, avail).size.width,
+                4. * 8. * scale + 2. * relaxed,
+                "non-toolbar quiet button inset",
+            );
+            let mut nt_primary = Button::new("Save").with_variant(ButtonVariant::Primary);
+            approx_eq(
+                nt_primary.measure(&mut text, avail).size.width,
+                4. * 8. * scale + 2. * relaxed,
+                "non-toolbar primary button inset",
+            );
+            let mut nt_menu = MenuContent::new("Save", vec!["One".into()]);
+            approx_eq(
+                nt_menu.measure(&mut text, avail).size.width,
+                4. * 8. * scale + 2. * relaxed,
+                "non-toolbar menu trigger inset",
+            );
+
+            // Primary CTA inside ToolbarContent retains non-toolbar 12pt insets.
+            let mut tb_primary = ToolbarContent::new(vec![Content::new(
+                ComponentId(601),
+                Button::new("Save").with_variant(ButtonVariant::Primary),
+            )]);
+            let tb_frame = Rect::new(0., 0., 400., metrics.row);
+            tb_primary.arrange(&mut text, tb_frame, tb_frame);
+            approx_eq(
+                tb_primary.children[0].frame().size.width,
+                4. * 8. * scale + 2. * relaxed,
+                "toolbar primary button retains relaxed inset",
+            );
+
+            // Explicit horizontal_inset_override takes precedence over toolbar snug inset.
+            let mut explicit_btn = Button::new("Save").with_variant(ButtonVariant::Toolbar);
+            explicit_btn
+                .button
+                .set_horizontal_inset_override(Some((14.0 * scale, 10.0 * scale)));
+            approx_eq(
+                explicit_btn.measure(&mut text, avail).size.width,
+                4. * 8. * scale + 24.0 * scale,
+                "explicit horizontal_inset_override",
+            );
+
+            // Explicit leading_content_inset takes precedence over toolbar snug inset.
+            let mut leading_btn = Button::new("Save")
+                .with_variant(ButtonVariant::Toolbar)
+                .with_leading_content_inset(Some(16.0 * scale));
+            approx_eq(
+                leading_btn.measure(&mut text, avail).size.width,
+                4. * 8. * scale + 16.0 * scale + relaxed,
+                "explicit leading_content_inset",
+            );
+
+            // Capsule group keeps 8pt inner / 10pt outer segment insets and 0pt gap.
+            let mut capsule_tb = ToolbarContent::new(vec![Content::new(
+                ComponentId(610),
+                ToolbarGroup::new(
+                    ToolbarPlacement::PrimaryAction,
+                    vec![
+                        Content::new(
+                            ComponentId(611),
+                            Button::new("Alpha").with_variant(ButtonVariant::Toolbar),
+                        ),
+                        Content::new(
+                            ComponentId(612),
+                            Button::new("Beta").with_variant(ButtonVariant::Toolbar),
+                        ),
+                    ],
+                )
+                .with_chrome(ToolbarGroupChrome::Capsule { divided: true }),
+            )]);
+            capsule_tb.arrange(&mut text, tb_frame, tb_frame);
+            let segs = capsule_tb.children[0].component.children();
+            approx_eq(
+                segs[0].frame().size.width,
+                5. * 8. * scale + (regular + micro) + regular,
+                "capsule first segment inset",
+            );
+            approx_eq(
+                segs[1].frame().size.width,
+                4. * 8. * scale + regular + (regular + micro),
+                "capsule last segment inset",
+            );
+            approx_eq(
+                segs[1].frame().min_x() - segs[0].frame().max_x(),
+                0.,
+                "capsule zero gap",
+            );
+
+            // Toolbar TabStripContent retains 12pt per side (space-relaxed), not 6pt.
+            let mut strip = TabStripContent::new(
+                vec![TabStripItem {
+                    label: Content::new(ComponentId(621), TextContent::new("TabOne")),
+                    name: "TabOne".into(),
+                    closable: false,
+                }],
+                0,
+            );
+            strip.set_toolbar_presentation(true);
+            approx_eq(
+                strip.measure(&mut text, avail).size.width,
+                6. * 8. * scale + 2. * relaxed,
+                "toolbar tab strip keeps relaxed inset",
+            );
+
+            // Standalone ToolbarControl: text actions use 6pt snug, icons keep box_size, outer/inter-item keep m.inset.
+            let mut control = ToolbarControl::window();
+            control.set_actions(vec![
+                ToolbarAction {
+                    id: 1,
+                    title: "Save".into(),
+                    enabled: true,
+                },
+                ToolbarAction {
+                    id: 2,
+                    title: "Find".into(),
+                    enabled: true,
+                },
+            ]);
+            control.set_action_icon(2, Some(ImageId(9)));
+            let expected_text_w = 4. * 8. * scale + 2. * snug;
+            let measured = control.measure(&mut text);
+            approx_eq(
+                measured.width,
+                metrics.inset * 2. + expected_text_w + metrics.inset + metrics.box_size,
+                "standalone ToolbarControl measure width",
+            );
+            let mut host = ContentHost::new(Content::new(ComponentId(630), control)).unwrap();
+            let frame = Rect::new(0., 0., 400., metrics.row);
+            host.render(
+                &mut Scene::new(),
+                &mut text,
+                frame,
+                frame,
+                tekes_ui_tokens::Theme::LIGHT.into(),
+            )
+            .unwrap();
+            let parts = host
+                .semantics()
+                .into_iter()
+                .find(|n| n.id == ComponentId(630))
+                .unwrap()
+                .parts;
+            let save_part = parts.iter().find(|p| p.semantics.name == "Save").unwrap();
+            let find_part = parts.iter().find(|p| p.semantics.name == "Find").unwrap();
+            approx_eq(
+                save_part.frame.min_x(),
+                metrics.inset,
+                "ToolbarControl outer inset",
+            );
+            approx_eq(
+                save_part.frame.size.width,
+                expected_text_w,
+                "ToolbarControl text width",
+            );
+            approx_eq(
+                find_part.frame.size.width,
+                metrics.box_size,
+                "ToolbarControl icon width",
+            );
+            approx_eq(
+                find_part.frame.min_x() - save_part.frame.max_x(),
+                metrics.inset,
+                "ToolbarControl inter-item inset",
+            );
+        }
     }
 }

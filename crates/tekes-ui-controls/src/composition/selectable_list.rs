@@ -270,6 +270,7 @@ pub struct KeyedSelectableListContent {
     custom_slots: Vec<usize>,
     last_intent: Option<ListIntent>,
     row_auxiliary_actions: BTreeMap<K, ListRowAction>,
+    row_progress: BTreeMap<K, String>,
     last_row_action: Option<ListRowActionIntent>,
     navigation_reveal: Option<Result<HostRevealOutcome, HostRevealError>>,
     slot_metrics_cache: Option<(ListMetricsKey, f32, bool, Vec<Option<Size>>)>,
@@ -387,6 +388,7 @@ impl KeyedSelectableListContent {
             custom_slots: Vec::new(),
             last_intent: None,
             row_auxiliary_actions: BTreeMap::new(),
+            row_progress: BTreeMap::new(),
             last_row_action: None,
             navigation_reveal: None,
             slot_metrics_cache: None,
@@ -443,6 +445,25 @@ impl KeyedSelectableListContent {
             .iter()
             .position(|child| child.id() == row_id)?;
         self.view.trailing_action_rect_for_id(idx)
+    }
+    /// Replace trailing controls on busy rows with a non-interactive spinner.
+    /// Each value is the localized status announced on the row. Passing an
+    /// empty map restores the configured actions without changing selection.
+    pub fn set_row_progress(&mut self, labels: BTreeMap<K, String>) {
+        self.row_progress = labels;
+        self.sync_row_progress();
+        self.slot_metrics_cache = None;
+    }
+    fn sync_row_progress(&mut self) {
+        let busy = self
+            .model
+            .snapshot()
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, item)| self.row_progress.contains_key(&item.key).then_some(i))
+            .collect();
+        self.view.set_progress_rows(busy);
     }
     /// Set generic per-row direct auxiliary actions (e.g. direct pin/toggle icon)
     /// keyed by `ListItemKey`. Passing an empty map removes all auxiliary slots.
@@ -1004,6 +1025,7 @@ impl KeyedSelectableListContent {
         self.view = p.view;
         self.last_intent = None;
         self.last_row_action = None;
+        self.sync_row_progress();
         self.sync_row_auxiliary_actions();
         self.custom_slots = custom_slots;
         self.validation_cache.mark_full_clean(self.model.revision());
@@ -1432,6 +1454,7 @@ impl Component for KeyedSelectableListContent {
                 continue;
             };
             let mut semantics = ContentSemantics::new(ContentRole::ListItem, &item.name);
+            semantics.value = self.row_progress.get(&item.key).cloned();
             semantics.selected = self.model.selected_key() == Some(item.key);
             semantics.disabled = self.disabled;
             out.push(SemanticPart {

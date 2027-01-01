@@ -168,6 +168,7 @@ pub(crate) struct MenuContentState {
     entries: Option<Vec<MenuEntry>>,
     shortcuts: std::collections::BTreeMap<Vec<String>, String>,
     icons: std::collections::BTreeMap<Vec<String>, String>,
+    read_only_submenus: BTreeSet<Vec<String>>,
     panels: Vec<MenuPanel>,
     retiring: Vec<MenuPanel>,
     root_parts: Vec<usize>,
@@ -192,6 +193,7 @@ impl MenuContentState {
             entries: None,
             shortcuts: std::collections::BTreeMap::new(),
             icons: std::collections::BTreeMap::new(),
+            read_only_submenus: BTreeSet::new(),
             panels: Vec::new(),
             retiring: Vec::new(),
             root_parts: Vec::new(),
@@ -215,6 +217,7 @@ impl MenuContentState {
         let content = std::mem::take(&mut self.trigger_content);
         let shortcuts = std::mem::take(&mut self.shortcuts);
         let icons = std::mem::take(&mut self.icons);
+        let read_only_submenus = std::mem::take(&mut self.read_only_submenus);
         let measured = self.trigger_measured;
         let popup_viewport = self.popup_viewport;
         let compact = self.compact;
@@ -223,6 +226,7 @@ impl MenuContentState {
         self.compact = compact;
         self.shortcuts = shortcuts;
         self.icons = icons;
+        self.read_only_submenus = read_only_submenus;
         self.context = context;
         self.trigger_content = content;
         self.trigger_measured = measured;
@@ -298,6 +302,42 @@ impl MenuContentState {
             entries = children;
         }
         Some(entries)
+    }
+    fn value_path_for(&self, path: &[usize]) -> Option<Vec<String>> {
+        let mut values = Vec::with_capacity(path.len());
+        let mut current = self.entries.as_deref()?;
+        for &index in path {
+            let entry = current.get(index)?;
+            values.push(entry.value()?.to_owned());
+            if let MenuEntry::Submenu { entries, .. } = entry {
+                current = entries;
+            } else {
+                break;
+            }
+        }
+        (values.len() == path.len()).then_some(values)
+    }
+    fn submenu_is_read_only(&self, root_read_only: bool, path: &[usize]) -> bool {
+        if root_read_only {
+            return true;
+        }
+        if self.read_only_submenus.is_empty() || path.is_empty() {
+            return false;
+        }
+        let Some(values) = self.value_path_for(path) else {
+            return false;
+        };
+        (1..=values.len()).any(|len| self.read_only_submenus.contains(&values[..len]))
+    }
+    fn sync_panel_read_only(&mut self, root_read_only: bool) {
+        let flags = self
+            .panels
+            .iter()
+            .map(|panel| self.submenu_is_read_only(root_read_only, &panel.path))
+            .collect::<Vec<_>>();
+        for (panel, read_only) in self.panels.iter_mut().zip(flags) {
+            panel.view.set_read_only(read_only);
+        }
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -600,6 +640,56 @@ impl MenuContent {
     pub fn is_disabled(&self) -> bool {
         self.trigger.is_disabled()
     }
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.set_read_only(read_only);
+        self
+    }
+    /// Builder alias for [`Self::with_read_only`], matching `LocalToolbarMenu::read_only`.
+    pub fn read_only(self, read_only: bool) -> Self {
+        self.with_read_only(read_only)
+    }
+    /// Toggle read-only inspection for popup entries while keeping the trigger expandable.
+    pub fn set_read_only(&mut self, read_only: bool) {
+        self.reconcile_model();
+        self.menu.set_read_only(read_only);
+        if let Some(state) = &mut self.menu.content_state {
+            state.sync_panel_read_only(read_only);
+        }
+    }
+    pub fn is_read_only(&self) -> bool {
+        self.menu.is_read_only()
+    }
+    /// Mark a declared submenu (by `MenuEntry` value path) as read-only while keeping
+    /// the parent menu and submenu trigger expandable.
+    pub fn set_submenu_read_only<I, S>(&mut self, path: I, read_only: bool)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.reconcile_model();
+        let path = path.into_iter().map(Into::into).collect::<Vec<_>>();
+        if path.is_empty() {
+            self.set_read_only(read_only);
+            return;
+        }
+        let root_read_only = self.menu.is_read_only();
+        if let Some(state) = &mut self.menu.content_state {
+            if read_only {
+                state.read_only_submenus.insert(path);
+            } else {
+                state.read_only_submenus.remove(&path);
+            }
+            state.sync_panel_read_only(root_read_only);
+        }
+    }
+    pub fn clear_read_only_submenus(&mut self) {
+        self.reconcile_model();
+        let root_read_only = self.menu.is_read_only();
+        if let Some(state) = &mut self.menu.content_state {
+            state.read_only_submenus.clear();
+            state.sync_panel_read_only(root_read_only);
+        }
+    }
     pub fn set_loading(&mut self, loading: bool) {
         self.trigger.set_loading(loading);
         if loading {
@@ -899,6 +989,9 @@ impl MenuContent {
         }
     }
     fn select(&mut self, index: usize) {
+        if self.menu.is_read_only() {
+            return;
+        }
         self.selected = Some(index);
         let state = self
             .menu
@@ -1089,6 +1182,14 @@ impl MenuContent {
         let mut path = self.panel_path(level);
         path.push(index);
         let state = self.menu.content_state.as_ref().unwrap();
+        let parent_read_only = if level == 0 {
+            self.menu.is_read_only()
+        } else {
+            state.panels[level - 1].view.is_read_only()
+        };
+        if parent_read_only {
+            return false;
+        }
         if state
             .panels
             .get(level)
@@ -1108,6 +1209,7 @@ impl MenuContent {
         };
         let styles = entries.iter().map(MenuEntry::style).collect::<Vec<_>>();
         let count = entries.len();
+        let child_read_only = state.submenu_is_read_only(self.menu.is_read_only(), &path);
         let parent = if level == 0 {
             state.root_parts[index]
         } else {
@@ -1115,10 +1217,11 @@ impl MenuContent {
         };
         self.retire_after(level);
         let mut view = MenuView::new(count);
+        view.set_read_only(child_read_only);
         view.set_row_styles(styles);
         view.set_submenu_placement();
         view.show(0);
-        view.set_keyboard_focus(keyboard);
+        view.set_keyboard_focus(keyboard && !child_read_only);
         self.menu
             .content_state
             .as_mut()
@@ -1135,7 +1238,16 @@ impl MenuContent {
         true
     }
     fn select_declared(&mut self, level: usize, index: usize) {
-        let mut indices = self.panel_path(level);
+        let panel_path = self.panel_path(level);
+        if self
+            .menu
+            .content_state
+            .as_ref()
+            .is_some_and(|state| state.submenu_is_read_only(self.menu.is_read_only(), &panel_path))
+        {
+            return;
+        }
+        let mut indices = panel_path;
         indices.push(index);
         let state = self.menu.content_state.as_ref().unwrap();
         let mut values = Vec::new();
@@ -1580,14 +1692,31 @@ impl MenuContent {
                 state.panels[level - 1].view.is_open()
             };
             let parent_index = *state.panels[level].path.last().unwrap();
-            let current = parent_layout
-                .as_ref()
-                .and_then(|p| p.items.get(parent_index))
-                .filter(|row| row.visible.is_some())
-                .map(|row| row.frame);
+            let current = parent_layout.as_ref().and_then(|p| {
+                let row = p.items.get(parent_index)?;
+                row.visible?;
+                Some(Rect::new(
+                    p.popup.min_x(),
+                    row.frame.min_y(),
+                    p.popup.size.width,
+                    row.frame.size.height,
+                ))
+            });
             if (!parent_open || current.is_none()) && state.panels[level].view.is_open() {
                 state.panels[level].view.deactivate();
             }
+            let preferred_dir = if level == 0 {
+                if text.layout_direction().is_rtl() {
+                    crate::composite::SubmenuDirection::Left
+                } else {
+                    crate::composite::SubmenuDirection::Right
+                }
+            } else {
+                state.panels[level - 1].view.actual_submenu_direction()
+            };
+            state.panels[level]
+                .view
+                .set_submenu_direction(preferred_dir);
             let anchor = current
                 .or_else(|| {
                     state.panels[level]
@@ -1636,6 +1765,7 @@ impl MenuContent {
                           ids: &[usize],
                           group: usize,
                           active: bool,
+                          read_only: bool,
                           expanded: Option<usize>| {
             parts.push(SemanticPart {
                 index: group,
@@ -1654,11 +1784,12 @@ impl MenuContent {
                 semantics.value = style
                     .checked
                     .map(|checked| if checked { "on" } else { "off" }.into());
-                semantics.expanded = style.submenu.then_some(expanded == Some(index));
+                semantics.expanded =
+                    (!read_only && style.submenu).then_some(expanded == Some(index));
                 parts.push(SemanticPart {
                     index: ids[index],
                     frame: row.frame,
-                    focused: active && layout.active_item == index && !style.disabled,
+                    focused: !read_only && active && layout.active_item == index && !style.disabled,
                     semantics,
                 });
             }
@@ -1670,6 +1801,7 @@ impl MenuContent {
                 &state.root_parts,
                 group,
                 level == 0,
+                self.menu.is_read_only(),
                 state
                     .panels
                     .first()
@@ -1690,6 +1822,7 @@ impl MenuContent {
                     &panel.parts,
                     panel.group,
                     level == index + 1,
+                    panel.view.is_read_only(),
                     state
                         .panels
                         .get(index + 1)
@@ -2048,6 +2181,7 @@ impl Component for MenuContent {
         if !self.overlay_open() || self.model_revision().is_none() {
             return Vec::new();
         }
+        let read_only = self.menu.is_read_only();
         self.popup.as_ref().map_or_else(Vec::new, |p| {
             p.items
                 .iter()
@@ -2071,7 +2205,7 @@ impl Component for MenuContent {
                         SemanticPart {
                             index,
                             frame,
-                            focused: p.active_item == index && !semantics.disabled,
+                            focused: !read_only && p.active_item == index && !semantics.disabled,
                             semantics,
                         }
                     })
@@ -2126,6 +2260,12 @@ impl Component for MenuContent {
         }
         self.trigger.measure(t, a)
     }
+    fn min_inline_width(&mut self, t: &mut dyn ButtonTextRenderer) -> f32 {
+        if self.context().is_some() {
+            return 0.0;
+        }
+        self.measure(t, Size::new(1e6, 1e6)).size.width
+    }
     fn arrange(&mut self, t: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
         self.measure(t, frame.size);
         if let Some(state) = &mut self.menu.content_state
@@ -2159,6 +2299,13 @@ impl Component for MenuContent {
         if let Some(state) = &self.menu.content_state
             && !state.trigger_content.is_empty()
         {
+            let prev_insets = self.trigger.button.horizontal_inset_override;
+            if prev_insets.is_none() && !self.trigger.is_toolbar_icon_slot() {
+                let insets = self.trigger.resolved_horizontal_insets(t);
+                self.trigger
+                    .button
+                    .set_horizontal_inset_override(Some(insets));
+            }
             let prev_radii = self.trigger.button.corner_radii;
             if self.trigger.is_navigation_trailing_slot() {
                 let r = proposal::metric("radius", "radius-row").unwrap_or(6.0);
@@ -2176,6 +2323,9 @@ impl Component for MenuContent {
                 self.trigger.variant,
             );
             self.trigger.button.set_corner_radii(prev_radii);
+            self.trigger
+                .button
+                .set_horizontal_inset_override(prev_insets);
         } else {
             self.trigger.paint(s, t, f, c, theme);
         }
@@ -3162,5 +3312,1008 @@ mod scope_context_menu_tests {
             scope.can_show_context_menu(bound),
             host.can_show_context_menu(bound)
         );
+    }
+}
+
+#[cfg(test)]
+mod read_only_menu_tests {
+    use super::*;
+    use crate::{ButtonTextAlign, ButtonTextRenderer, ControlMotionContext};
+    use std::time::Duration;
+    use tekes_ui_tokens::Theme;
+
+    struct MotionText {
+        millis: u64,
+    }
+    impl ButtonTextRenderer for MotionText {
+        fn motion_context(&self) -> Option<ControlMotionContext> {
+            Some(ControlMotionContext {
+                now: Duration::from_millis(self.millis),
+                reduced_motion: true,
+            })
+        }
+        fn measure(&mut self, value: &str, role: proposal::TextRole, width: f32) -> Size {
+            Size::new(
+                (value.chars().count() as f32 * 8.).min(width),
+                role.style().line_height,
+            )
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: proposal::TextRole,
+            _: Rect,
+            _: ButtonTextAlign,
+            _: Rgba,
+        ) {
+        }
+    }
+
+    fn render(host: &mut ContentHost, text: &mut MotionText) {
+        let frame = Rect::new(0., 0., 480., 320.);
+        host.render(&mut Scene::new(), text, frame, frame, Theme::LIGHT.into())
+            .unwrap();
+    }
+
+    fn find_part(host: &ContentHost, menu_id: ComponentId, name: &str) -> SemanticPart {
+        host.semantics()
+            .into_iter()
+            .find(|node| node.id == menu_id)
+            .unwrap()
+            .parts
+            .into_iter()
+            .find(|part| part.semantics.name == name)
+            .unwrap()
+    }
+
+    #[test]
+    fn read_only_menu_keeps_readable_checked_rows_and_blocks_selection_and_highlight() {
+        let menu_id = ComponentId(8801);
+        let mut menu = MenuContent::new("Mode", Vec::new()).with_read_only(true);
+        menu.set_trigger_help(Some("Current mode".into()));
+        menu.set_entries(vec![
+            MenuEntry::Item {
+                value: "current".into(),
+                label: "Current".into(),
+                checked: Some(true),
+                disabled: false,
+            },
+            MenuEntry::Item {
+                value: "other".into(),
+                label: "Other".into(),
+                checked: Some(false),
+                disabled: false,
+            },
+            MenuEntry::Separator,
+            MenuEntry::Item {
+                value: "locked".into(),
+                label: "Locked".into(),
+                checked: None,
+                disabled: true,
+            },
+        ])
+        .unwrap();
+        let mut host = ContentHost::new(Content::new(menu_id, menu)).unwrap();
+        host.set_action_events(true);
+        let mut text = MotionText { millis: 0 };
+        render(&mut host, &mut text);
+
+        // Trigger stays interactive and expandable.
+        let trigger = host.get(menu_id).unwrap().frame().center();
+        host.event(&ContentEvent::PointerDown(trigger));
+        host.event(&ContentEvent::PointerUp(trigger));
+        render(&mut host, &mut text);
+        assert!(
+            host.get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+
+        let checked_part = find_part(&host, menu_id, "Current");
+        let other_part = find_part(&host, menu_id, "Other");
+        let disabled_part = find_part(&host, menu_id, "Locked");
+        assert!(checked_part.semantics.selected);
+        assert_eq!(checked_part.semantics.value.as_deref(), Some("on"));
+        assert!(!checked_part.semantics.disabled);
+        assert!(!checked_part.focused);
+        assert!(!other_part.semantics.disabled);
+        assert!(!other_part.focused);
+        assert!(disabled_part.semantics.disabled);
+        assert!(!disabled_part.focused);
+
+        let states = host
+            .get(menu_id)
+            .unwrap()
+            .component::<MenuContent>()
+            .unwrap()
+            .menu
+            .row_button_states();
+        assert!(!states[0].disabled);
+        assert!(!states[1].disabled);
+        assert!(states[3].disabled);
+        for state in &states {
+            assert!(!state.hovered && !state.pressed && !state.focused && !state.focus_visible);
+            assert!(!state.selected);
+        }
+
+        // Pointer hover/click, keyboard navigation/activation, and AX actions cannot highlight or dispatch.
+        host.event(&ContentEvent::PointerMove(other_part.frame.center()));
+        host.event(&ContentEvent::PointerDown(other_part.frame.center()));
+        host.event(&ContentEvent::PointerUp(other_part.frame.center()));
+        for key in [
+            ControlKey::Down,
+            ControlKey::Up,
+            ControlKey::Home,
+            ControlKey::End,
+            ControlKey::Enter,
+            ControlKey::Space,
+        ] {
+            host.event(&ContentEvent::Key { key, down: true });
+            host.event(&ContentEvent::Key { key, down: false });
+        }
+        assert!(
+            !host
+                .accessibility_action(menu_id, Some(other_part.index), AccessibilityAction::Focus)
+                .consumed
+        );
+        assert!(
+            !host
+                .accessibility_action(menu_id, Some(other_part.index), AccessibilityAction::Press)
+                .consumed
+        );
+        render(&mut host, &mut text);
+        assert!(host.drain_action_records().is_empty());
+        let menu = host
+            .get(menu_id)
+            .unwrap()
+            .component::<MenuContent>()
+            .unwrap();
+        assert!(menu.is_open());
+        assert_eq!(menu.selected(), None);
+        assert!(menu.action_payload(ContentActionKind::Activate).is_none());
+        for state in menu.menu.row_button_states() {
+            assert!(!state.hovered && !state.pressed && !state.focused && !state.focus_visible);
+            assert!(!state.selected);
+        }
+
+        // Outside click closes cleanly.
+        host.event(&ContentEvent::PointerDown(Point::new(470., 310.)));
+        assert!(
+            !host
+                .get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+
+        // Re-open and Escape closes cleanly.
+        host.event(&ContentEvent::PointerDown(trigger));
+        host.event(&ContentEvent::PointerUp(trigger));
+        render(&mut host, &mut text);
+        assert!(
+            host.get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+        host.event(&ContentEvent::Key {
+            key: ControlKey::Escape,
+            down: true,
+        });
+        assert!(
+            !host
+                .get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+    }
+
+    #[test]
+    fn read_only_submenu_blocks_selection_while_parent_remains_editable() {
+        let menu_id = ComponentId(8802);
+        let mut menu = MenuContent::new("More", Vec::new());
+        menu.set_entries(vec![
+            MenuEntry::item("edit", "Edit Item"),
+            MenuEntry::submenu(
+                "ro",
+                "Details",
+                vec![
+                    MenuEntry::Item {
+                        value: "current".into(),
+                        label: "Current Value".into(),
+                        checked: Some(true),
+                        disabled: false,
+                    },
+                    MenuEntry::Item {
+                        value: "other".into(),
+                        label: "Other Value".into(),
+                        checked: Some(false),
+                        disabled: false,
+                    },
+                ],
+            ),
+        ])
+        .unwrap();
+        menu.set_submenu_read_only(["ro"], true);
+        let mut host = ContentHost::new(Content::new(menu_id, menu)).unwrap();
+        host.set_action_events(true);
+        let mut text = MotionText { millis: 0 };
+        render(&mut host, &mut text);
+
+        assert!(
+            host.accessibility_action(menu_id, None, AccessibilityAction::Press)
+                .consumed
+        );
+        render(&mut host, &mut text);
+        let sub = find_part(&host, menu_id, "Details");
+        assert!(
+            host.accessibility_action(menu_id, Some(sub.index), AccessibilityAction::Press)
+                .consumed
+        );
+        render(&mut host, &mut text);
+
+        let current = find_part(&host, menu_id, "Current Value");
+        let other = find_part(&host, menu_id, "Other Value");
+        assert!(current.semantics.selected);
+        assert!(!current.semantics.disabled);
+        assert!(!current.focused);
+        assert!(!other.semantics.disabled);
+        assert!(!other.focused);
+
+        host.event(&ContentEvent::PointerMove(other.frame.center()));
+        host.event(&ContentEvent::PointerDown(other.frame.center()));
+        host.event(&ContentEvent::PointerUp(other.frame.center()));
+        for key in [ControlKey::Down, ControlKey::Enter, ControlKey::Space] {
+            host.event(&ContentEvent::Key { key, down: true });
+            host.event(&ContentEvent::Key { key, down: false });
+        }
+        assert!(
+            !host
+                .accessibility_action(menu_id, Some(other.index), AccessibilityAction::Focus)
+                .consumed
+        );
+        assert!(
+            !host
+                .accessibility_action(menu_id, Some(other.index), AccessibilityAction::Press)
+                .consumed
+        );
+        assert!(host.drain_action_records().is_empty());
+
+        // Left arrow closes only the read-only submenu and returns focus to parent.
+        host.event(&ContentEvent::Key {
+            key: ControlKey::Left,
+            down: true,
+        });
+        render(&mut host, &mut text);
+        assert!(
+            host.get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+        let edit = find_part(&host, menu_id, "Edit Item");
+        assert!(
+            host.accessibility_action(menu_id, Some(edit.index), AccessibilityAction::Press)
+                .activated
+        );
+        assert_eq!(host.drain_action_records().len(), 1);
+
+        // Escape dismisses when the read-only submenu is open.
+        assert!(
+            host.accessibility_action(menu_id, None, AccessibilityAction::Press)
+                .consumed
+        );
+        render(&mut host, &mut text);
+        let sub = find_part(&host, menu_id, "Details");
+        assert!(
+            host.accessibility_action(menu_id, Some(sub.index), AccessibilityAction::Press)
+                .consumed
+        );
+        render(&mut host, &mut text);
+        host.event(&ContentEvent::Key {
+            key: ControlKey::Escape,
+            down: true,
+        });
+        assert!(
+            !host
+                .get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+    }
+
+    struct RecordingIcons {
+        calls: Vec<(String, f32, f32, Rgba)>,
+    }
+    impl crate::layout_view::IconRenderer for RecordingIcons {
+        fn prepare_icon(
+            &mut self,
+            name: &str,
+            size: f32,
+            backing_scale: f32,
+            tint: Rgba,
+        ) -> Result<IconImage, IconRenderError> {
+            self.calls
+                .push((name.to_owned(), size, backing_scale, tint));
+            Ok(IconImage::new(
+                tekes_ui_scene::ImageId(92),
+                std::rc::Rc::new(()),
+            ))
+        }
+        fn draw_icon(&mut self, _: &mut Scene, name: &str, frame: Rect, tint: Rgba) {
+            self.calls
+                .push((name.to_owned(), frame.size.width, 1.0, tint));
+        }
+    }
+
+    struct RecordingText {
+        locale: &'static str,
+        draws: Vec<(String, proposal::TextRole, Rect, Rgba)>,
+        icons: RecordingIcons,
+    }
+    impl RecordingText {
+        fn new(locale: &'static str) -> Self {
+            Self {
+                locale,
+                draws: Vec::new(),
+                icons: RecordingIcons { calls: Vec::new() },
+            }
+        }
+        fn clear(&mut self) {
+            self.draws.clear();
+            self.icons.calls.clear();
+        }
+    }
+    impl ButtonTextRenderer for RecordingText {
+        fn icon_renderer(&mut self) -> Option<&mut dyn crate::layout_view::IconRenderer> {
+            Some(&mut self.icons)
+        }
+        fn motion_context(&self) -> Option<ControlMotionContext> {
+            Some(ControlMotionContext {
+                now: Duration::from_millis(0),
+                reduced_motion: true,
+            })
+        }
+        fn ui_locale(&self) -> Option<&str> {
+            Some(self.locale)
+        }
+        fn measure(&mut self, value: &str, role: proposal::TextRole, width: f32) -> Size {
+            Size::new(
+                (value.chars().count() as f32 * 8.0).min(width),
+                role.style().line_height,
+            )
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            value: &str,
+            role: proposal::TextRole,
+            rect: Rect,
+            _: ButtonTextAlign,
+            ink: Rgba,
+        ) {
+            self.draws.push((value.to_owned(), role, rect, ink));
+        }
+    }
+
+    #[test]
+    fn read_only_menu_header_and_row_inks_follow_ui_locale_and_theme_without_changing_trigger_or_ax()
+     {
+        for (theme, locale, expected_hint, entries) in [
+            (
+                Theme::LIGHT,
+                "en_US.UTF-8",
+                "Read Only",
+                vec![
+                    MenuEntry::Item {
+                        value: "current".into(),
+                        label: "当前".into(),
+                        checked: Some(true),
+                        disabled: false,
+                    },
+                    MenuEntry::Item {
+                        value: "other".into(),
+                        label: "其他".into(),
+                        checked: Some(false),
+                        disabled: false,
+                    },
+                    MenuEntry::Separator,
+                    MenuEntry::Item {
+                        value: "disabled".into(),
+                        label: "禁用".into(),
+                        checked: None,
+                        disabled: true,
+                    },
+                ],
+            ),
+            (
+                Theme::DARK,
+                "zh_CN.UTF-8",
+                "只读",
+                vec![
+                    MenuEntry::Item {
+                        value: "current".into(),
+                        label: "Current".into(),
+                        checked: Some(true),
+                        disabled: false,
+                    },
+                    MenuEntry::Item {
+                        value: "other".into(),
+                        label: "Other".into(),
+                        checked: Some(false),
+                        disabled: false,
+                    },
+                    MenuEntry::Separator,
+                    MenuEntry::Item {
+                        value: "disabled".into(),
+                        label: "Disabled".into(),
+                        checked: None,
+                        disabled: true,
+                    },
+                ],
+            ),
+        ] {
+            let palette = Palette::from(theme);
+            let primary_ink = tekes_ui_tokens::surface_palette::resolve_surface(
+                palette,
+                "popover",
+                "action-quiet",
+                "rest",
+            )
+            .unwrap()
+            .text;
+            let secondary_ink = tekes_ui_tokens::surface_palette::resolve_surface(
+                palette,
+                "popover",
+                "data-category-label",
+                "rest",
+            )
+            .unwrap()
+            .text;
+            let disabled_ink = tekes_ui_tokens::surface_palette::resolve_surface(
+                palette,
+                "popover",
+                "action-quiet",
+                "disabled",
+            )
+            .unwrap()
+            .text;
+            assert_ne!(primary_ink, secondary_ink);
+            assert_ne!(secondary_ink, disabled_ink);
+
+            let checked_label = match &entries[0] {
+                MenuEntry::Item { label, .. } => label.clone(),
+                _ => unreachable!(),
+            };
+            let unchecked_label = match &entries[1] {
+                MenuEntry::Item { label, .. } => label.clone(),
+                _ => unreachable!(),
+            };
+            let disabled_label = match &entries[3] {
+                MenuEntry::Item { label, .. } => label.clone(),
+                _ => unreachable!(),
+            };
+
+            let mut editable = MenuContent::new("Mode", Vec::new());
+            editable.set_entries(entries.clone()).unwrap();
+            let mut read_only = MenuContent::new("Mode", Vec::new()).read_only(true);
+            read_only.set_entries(entries).unwrap();
+
+            let mut text = RecordingText::new(locale);
+            let edit_measure = editable.measure(&mut text, Size::new(400.0, 200.0));
+            let ro_measure = read_only.measure(&mut text, Size::new(400.0, 200.0));
+            assert_eq!(ro_measure, edit_measure);
+
+            let frame = Rect::new(0.0, 0.0, 480.0, 320.0);
+            let mut edit_host =
+                ContentHost::new(Content::new(ComponentId(8811), editable)).unwrap();
+            let mut ro_host = ContentHost::new(Content::new(ComponentId(8812), read_only)).unwrap();
+            edit_host
+                .render(&mut Scene::new(), &mut text, frame, frame, palette)
+                .unwrap();
+            ro_host
+                .render(&mut Scene::new(), &mut text, frame, frame, palette)
+                .unwrap();
+            assert_eq!(
+                ro_host.get(ComponentId(8812)).unwrap().frame(),
+                edit_host.get(ComponentId(8811)).unwrap().frame()
+            );
+            assert!(text.icons.calls.is_empty());
+
+            assert!(
+                edit_host
+                    .accessibility_action(ComponentId(8811), None, AccessibilityAction::Press)
+                    .consumed
+            );
+            assert!(
+                ro_host
+                    .accessibility_action(ComponentId(8812), None, AccessibilityAction::Press)
+                    .consumed
+            );
+            text.clear();
+            edit_host
+                .render(&mut Scene::new(), &mut text, frame, frame, palette)
+                .unwrap();
+            assert!(text.icons.calls.is_empty());
+            assert!(
+                !text
+                    .draws
+                    .iter()
+                    .any(|(label, _, _, _)| label == expected_hint)
+            );
+            let edit_parts = edit_host
+                .semantics()
+                .into_iter()
+                .find(|node| node.id == ComponentId(8811))
+                .unwrap()
+                .parts;
+
+            text.clear();
+            ro_host
+                .render(&mut Scene::new(), &mut text, frame, frame, palette)
+                .unwrap();
+            let ro_parts = ro_host
+                .semantics()
+                .into_iter()
+                .find(|node| node.id == ComponentId(8812))
+                .unwrap()
+                .parts;
+            assert_eq!(ro_parts.len(), edit_parts.len());
+            assert!(!ro_parts.iter().any(|p| p.semantics.name == expected_hint));
+            for (ro_p, edit_p) in ro_parts.iter().zip(&edit_parts) {
+                assert_eq!(ro_p.semantics.name, edit_p.semantics.name);
+                assert_eq!(ro_p.semantics.role, edit_p.semantics.role);
+                assert_eq!(ro_p.semantics.selected, edit_p.semantics.selected);
+                assert_eq!(ro_p.semantics.value, edit_p.semantics.value);
+                assert_eq!(ro_p.semantics.disabled, edit_p.semantics.disabled);
+            }
+
+            assert_eq!(text.icons.calls.len(), 1);
+            assert_eq!(text.icons.calls[0].0, "tekes-lock-fill");
+            assert_eq!(text.icons.calls[0].3, secondary_ink);
+            let hint_draw = text
+                .draws
+                .iter()
+                .find(|(label, _, _, _)| label == expected_hint)
+                .unwrap();
+            assert_eq!(hint_draw.1, proposal::TextRole::UiCaption);
+            assert_eq!(hint_draw.3, secondary_ink);
+
+            let checked_draw = text
+                .draws
+                .iter()
+                .find(|(label, _, _, _)| label == &checked_label)
+                .unwrap();
+            let check_mark = text
+                .draws
+                .iter()
+                .find(|(label, _, _, _)| label == "✓")
+                .unwrap();
+            let unchecked_draw = text
+                .draws
+                .iter()
+                .find(|(label, _, _, _)| label == &unchecked_label)
+                .unwrap();
+            let disabled_draw = text
+                .draws
+                .iter()
+                .find(|(label, _, _, _)| label == &disabled_label)
+                .unwrap();
+            assert_eq!(checked_draw.3, primary_ink);
+            assert_eq!(check_mark.3, primary_ink);
+            assert_eq!(unchecked_draw.3, secondary_ink);
+            assert_eq!(disabled_draw.3, disabled_ink);
+            assert!(hint_draw.2.max_y() <= checked_draw.2.min_y());
+        }
+    }
+
+    #[test]
+    fn mixed_menu_applies_read_only_header_and_secondary_ink_only_to_read_only_submenu() {
+        let palette = Palette::from(Theme::LIGHT);
+        let primary_ink = tekes_ui_tokens::surface_palette::resolve_surface(
+            palette,
+            "popover",
+            "action-quiet",
+            "rest",
+        )
+        .unwrap()
+        .text;
+        let secondary_ink = tekes_ui_tokens::surface_palette::resolve_surface(
+            palette,
+            "popover",
+            "data-category-label",
+            "rest",
+        )
+        .unwrap()
+        .text;
+        let menu_id = ComponentId(8813);
+        let mut menu = MenuContent::new("More", Vec::new());
+        menu.set_entries(vec![
+            MenuEntry::item("edit", "Edit Item"),
+            MenuEntry::submenu(
+                "rw_sub",
+                "Writable Group",
+                vec![MenuEntry::item("rw_leaf", "Writable Leaf")],
+            ),
+            MenuEntry::submenu(
+                "ro",
+                "Read Only Group",
+                vec![
+                    MenuEntry::Item {
+                        value: "current".into(),
+                        label: "Current Value".into(),
+                        checked: Some(true),
+                        disabled: false,
+                    },
+                    MenuEntry::Item {
+                        value: "other".into(),
+                        label: "Other Value".into(),
+                        checked: Some(false),
+                        disabled: false,
+                    },
+                ],
+            ),
+        ])
+        .unwrap();
+        menu.set_submenu_read_only(["ro"], true);
+
+        let mut host = ContentHost::new(Content::new(menu_id, menu)).unwrap();
+        let mut text = RecordingText::new("en_US.UTF-8");
+        let frame = Rect::new(0.0, 0.0, 480.0, 320.0);
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+
+        // Open root menu: no lock header, editable sibling stays primary.
+        assert!(
+            host.accessibility_action(menu_id, None, AccessibilityAction::Press)
+                .consumed
+        );
+        text.clear();
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        {
+            let component = host
+                .get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap();
+            assert!(component.menu.rendered_header_frame().is_none());
+        }
+        assert!(text.icons.calls.is_empty());
+        assert!(
+            text.draws
+                .iter()
+                .any(|(label, _, _, ink)| label == "Edit Item" && *ink == primary_ink)
+        );
+
+        // Open editable sibling submenu: still no lock header, leaf stays primary.
+        let rw_sub = find_part(&host, menu_id, "Writable Group");
+        assert!(
+            host.accessibility_action(menu_id, Some(rw_sub.index), AccessibilityAction::Press)
+                .consumed
+        );
+        text.clear();
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        {
+            let component = host
+                .get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap();
+            assert!(component.menu.rendered_header_frame().is_none());
+            assert!(
+                component.menu.content_state.as_ref().unwrap().panels[0]
+                    .view
+                    .rendered_header_frame()
+                    .is_none()
+            );
+        }
+        assert!(text.icons.calls.is_empty());
+        assert!(
+            text.draws
+                .iter()
+                .any(|(label, _, _, ink)| label == "Writable Leaf" && *ink == primary_ink)
+        );
+
+        // Open read-only submenu: only the read-only panel gets the lock header and secondary unchecked row.
+        let ro_sub = find_part(&host, menu_id, "Read Only Group");
+        assert!(
+            host.accessibility_action(menu_id, Some(ro_sub.index), AccessibilityAction::Press)
+                .consumed
+        );
+        text.clear();
+        host.render(&mut Scene::new(), &mut text, frame, frame, palette)
+            .unwrap();
+        {
+            let component = host
+                .get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap();
+            assert!(component.menu.rendered_header_frame().is_none());
+            assert!(
+                component.menu.content_state.as_ref().unwrap().panels[0]
+                    .view
+                    .rendered_header_frame()
+                    .is_some()
+            );
+        }
+        assert_eq!(text.icons.calls.len(), 1);
+        assert_eq!(text.icons.calls[0].0, "tekes-lock-fill");
+        assert_eq!(text.icons.calls[0].3, secondary_ink);
+        assert!(
+            text.draws
+                .iter()
+                .any(|(label, _, _, ink)| label == "Edit Item" && *ink == primary_ink)
+        );
+        assert!(
+            text.draws
+                .iter()
+                .any(|(label, role, _, ink)| label == "Read Only"
+                    && *role == proposal::TextRole::UiCaption
+                    && *ink == secondary_ink)
+        );
+        assert!(
+            text.draws
+                .iter()
+                .any(|(label, _, _, ink)| label == "Current Value" && *ink == primary_ink)
+        );
+        assert!(
+            text.draws
+                .iter()
+                .any(|(label, _, _, ink)| label == "✓" && *ink == primary_ink)
+        );
+        assert!(
+            text.draws
+                .iter()
+                .any(|(label, _, _, ink)| label == "Other Value" && *ink == secondary_ink)
+        );
+    }
+}
+
+#[cfg(test)]
+mod deep_submenu_tests {
+    use super::*;
+    use crate::{ButtonTextAlign, ButtonTextRenderer};
+    use tekes_ui_tokens::Theme;
+
+    struct StaticText;
+    impl ButtonTextRenderer for StaticText {
+        fn measure(&mut self, value: &str, role: proposal::TextRole, width: f32) -> Size {
+            Size::new(
+                (value.chars().count() as f32 * 8.0).min(width),
+                role.style().line_height,
+            )
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            _: &str,
+            _: proposal::TextRole,
+            _: Rect,
+            _: ButtonTextAlign,
+            _: Rgba,
+        ) {
+        }
+    }
+
+    fn build_four_level_entries() -> Vec<MenuEntry> {
+        let mut entries = vec![MenuEntry::item("leaf", "Final action")];
+        for level in (1..=3).rev() {
+            entries = vec![
+                MenuEntry::submenu(format!("l{level}"), format!("Level {level}"), entries),
+                MenuEntry::item("other", "Other"),
+            ];
+        }
+        entries
+    }
+
+    fn render_at(host: &mut ContentHost, trigger: Rect, viewport: Rect) {
+        host.render(
+            &mut Scene::new(),
+            &mut StaticText,
+            trigger,
+            viewport,
+            Theme::LIGHT.into(),
+        )
+        .unwrap();
+    }
+
+    fn menu_parts(host: &ContentHost, id: ComponentId) -> Vec<SemanticPart> {
+        host.semantics()
+            .into_iter()
+            .find(|node| node.id == id)
+            .unwrap()
+            .parts
+    }
+
+    fn menu_panels(host: &ContentHost, id: ComponentId) -> Vec<Rect> {
+        menu_parts(host, id)
+            .into_iter()
+            .filter(|part| part.semantics.role == ContentRole::Menu)
+            .map(|part| part.frame)
+            .collect()
+    }
+
+    fn find_part(host: &ContentHost, id: ComponentId, name: &str) -> SemanticPart {
+        menu_parts(host, id)
+            .into_iter()
+            .find(|part| part.semantics.name == name)
+            .unwrap()
+    }
+
+    #[test]
+    fn deep_recursive_submenu_four_levels_preserves_cascade_direction_left_step_back_hover_and_escape()
+     {
+        let menu_id = ComponentId(8901);
+        let viewport = Rect::new(0.0, 0.0, 1100.0, 640.0);
+        let trailing_trigger = Rect::new(980.0, 12.0, 100.0, 28.0);
+        let mut menu = MenuContent::new("Nested", Vec::new());
+        menu.set_entries(build_four_level_entries()).unwrap();
+        menu.set_popup_viewport(Some(viewport));
+        let mut host = ContentHost::new(Content::new(menu_id, menu)).unwrap();
+        host.set_action_events(true);
+        render_at(&mut host, trailing_trigger, viewport);
+
+        // Open 4 levels near trailing edge via Right key: cascade monotonically leftward.
+        assert!(
+            host.accessibility_action(menu_id, None, AccessibilityAction::Press)
+                .consumed
+        );
+        render_at(&mut host, trailing_trigger, viewport);
+        for _ in 0..3 {
+            host.event(&ContentEvent::Key {
+                key: ControlKey::Right,
+                down: true,
+            });
+            host.event(&ContentEvent::Key {
+                key: ControlKey::Right,
+                down: false,
+            });
+            render_at(&mut host, trailing_trigger, viewport);
+        }
+        let panels = menu_panels(&host, menu_id);
+        assert_eq!(panels.len(), 4);
+        for panel in &panels {
+            assert_eq!(panel.intersection(&viewport), Some(*panel));
+        }
+        for pair in panels.windows(2) {
+            assert!(
+                pair[1].max_x() <= pair[0].min_x(),
+                "trailing cascade must continue left without overlapping ancestors: {panels:?}"
+            );
+        }
+
+        // Left arrow steps back exactly one level at a time.
+        for (expected_len, parent_name) in [(3, "Level 3"), (2, "Level 2"), (1, "Level 1")] {
+            host.event(&ContentEvent::Key {
+                key: ControlKey::Left,
+                down: true,
+            });
+            render_at(&mut host, trailing_trigger, viewport);
+            assert_eq!(menu_panels(&host, menu_id).len(), expected_len);
+            assert!(find_part(&host, menu_id, parent_name).focused);
+        }
+
+        // Re-open all 4 levels and Escape dismisses the whole menu.
+        for _ in 0..3 {
+            host.event(&ContentEvent::Key {
+                key: ControlKey::Right,
+                down: true,
+            });
+            render_at(&mut host, trailing_trigger, viewport);
+        }
+        assert_eq!(menu_panels(&host, menu_id).len(), 4);
+        host.event(&ContentEvent::Key {
+            key: ControlKey::Escape,
+            down: true,
+        });
+        assert!(
+            !host
+                .get(menu_id)
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+        assert!(menu_parts(&host, menu_id).is_empty());
+
+        // Hover expansion through 4 levels keeps leftward cascade and delivers full value_path.
+        assert!(
+            host.accessibility_action(menu_id, None, AccessibilityAction::Press)
+                .consumed
+        );
+        render_at(&mut host, trailing_trigger, viewport);
+        for label in ["Level 1", "Level 2", "Level 3"] {
+            let point = find_part(&host, menu_id, label).frame.center();
+            host.event(&ContentEvent::PointerMove(point));
+            render_at(&mut host, trailing_trigger, viewport);
+        }
+        let hover_panels = menu_panels(&host, menu_id);
+        assert_eq!(hover_panels.len(), 4);
+        for pair in hover_panels.windows(2) {
+            assert!(pair[1].max_x() <= pair[0].min_x());
+        }
+        let leaf = find_part(&host, menu_id, "Final action").frame.center();
+        host.event(&ContentEvent::PointerDown(leaf));
+        host.event(&ContentEvent::PointerUp(leaf));
+        let records = host.drain_action_records();
+        assert_eq!(records.len(), 1);
+        match records[0].payload.as_ref() {
+            Some(ContentActionPayload::MenuSelection(sel)) => {
+                assert_eq!(
+                    sel.value_path(),
+                    Some(["l1", "l2", "l3", "leaf"].map(String::from).as_slice())
+                );
+            }
+            other => panic!("expected MenuSelection payload, got {other:?}"),
+        }
+
+        // Leading-edge trigger cascades monotonically rightward.
+        let leading_trigger = Rect::new(20.0, 12.0, 100.0, 28.0);
+        render_at(&mut host, leading_trigger, viewport);
+        assert!(
+            host.accessibility_action(menu_id, None, AccessibilityAction::Press)
+                .consumed
+        );
+        render_at(&mut host, leading_trigger, viewport);
+        for _ in 0..3 {
+            host.event(&ContentEvent::Key {
+                key: ControlKey::Right,
+                down: true,
+            });
+            render_at(&mut host, leading_trigger, viewport);
+        }
+        let right_panels = menu_panels(&host, menu_id);
+        assert_eq!(right_panels.len(), 4);
+        for pair in right_panels.windows(2) {
+            assert!(
+                pair[1].min_x() >= pair[0].max_x(),
+                "leading cascade must continue right without overlapping ancestors: {right_panels:?}"
+            );
+        }
+
+        // Tight viewport: all 4 open panels stay bounded inside viewport even when forced to flip.
+        let tight = Rect::new(0.0, 0.0, 360.0, 400.0);
+        let tight_trigger = Rect::new(260.0, 12.0, 80.0, 28.0);
+        host.get_mut(menu_id)
+            .unwrap()
+            .component_mut::<MenuContent>()
+            .unwrap()
+            .close();
+        host.get_mut(menu_id)
+            .unwrap()
+            .component_mut::<MenuContent>()
+            .unwrap()
+            .set_popup_viewport(Some(tight));
+        render_at(&mut host, tight_trigger, tight);
+        assert!(
+            host.accessibility_action(menu_id, None, AccessibilityAction::Press)
+                .consumed
+        );
+        render_at(&mut host, tight_trigger, tight);
+        for _ in 0..3 {
+            host.event(&ContentEvent::Key {
+                key: ControlKey::Right,
+                down: true,
+            });
+            render_at(&mut host, tight_trigger, tight);
+        }
+        let tight_panels = menu_panels(&host, menu_id);
+        assert_eq!(tight_panels.len(), 4);
+        for panel in &tight_panels {
+            assert_eq!(panel.intersection(&tight), Some(*panel));
+        }
     }
 }

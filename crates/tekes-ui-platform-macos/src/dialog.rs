@@ -2,6 +2,34 @@
 
 use std::path::PathBuf;
 
+// AppKit can deliver a second Escape to the presenting window after runModal
+// returns. Match its original timestamp, never debounce a new Escape pressed
+// after dismissal.
+#[cfg(target_os = "macos")]
+thread_local! {
+    static LAST_MODAL: std::cell::Cell<Option<(isize, f64, f64)>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(target_os = "macos")]
+fn run_native_modal<T>(mtm: objc2::MainThreadMarker, run: impl FnOnce() -> T) -> T {
+    let owner = objc2_app_kit::NSApplication::sharedApplication(mtm)
+        .keyWindow()
+        .map(|window| window.windowNumber());
+    let clock = objc2_foundation::NSProcessInfo::processInfo();
+    let start = clock.systemUptime();
+    let response = run();
+    let end = clock.systemUptime();
+    LAST_MODAL.set(owner.map(|id| (id, start, end)));
+    response
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn escape_from_native_modal(window: isize, timestamp: f64) -> bool {
+    LAST_MODAL
+        .get()
+        .is_some_and(|(owner, start, end)| window == owner && (start..=end).contains(&timestamp))
+}
+
 /// Configuration for [`pick_directory`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectoryPickerOptions {
@@ -87,7 +115,7 @@ fn pick_paths(options: &DirectoryPickerOptions, directory: bool, multiple: bool)
         panel.setDirectoryURL(Some(&url));
     }
 
-    if panel.runModal() != NSModalResponseOK {
+    if run_native_modal(mtm, || panel.runModal()) != NSModalResponseOK {
         return vec![];
     }
     panel
@@ -152,7 +180,7 @@ pub fn pick_rgb(title: &str, initial: [u8; 3]) -> Option<[u8; 3]> {
         NSColorPanel::sharedColorPanelExists(mtm) && NSColorPanel::sharedColorPanel(mtm).isVisible()
     };
     let already_visible = panel_visible();
-    let confirmed = alert.runModal() == NSAlertFirstButtonReturn;
+    let confirmed = run_native_modal(mtm, || alert.runModal()) == NSAlertFirstButtonReturn;
     well.deactivate();
     if !already_visible && panel_visible() {
         NSColorPanel::sharedColorPanel(mtm).orderOut(None);
@@ -201,7 +229,8 @@ pub fn prompt_secret(title: &str, message: &str) -> Option<String> {
         .addButtonWithTitle(&NSString::from_str("Cancel"))
         .setKeyEquivalent(&NSString::from_str("\u{1b}"));
     alert.window().setInitialFirstResponder(Some(&field));
-    (alert.runModal() == NSAlertFirstButtonReturn).then(|| field.stringValue().to_string())
+    (run_native_modal(mtm, || alert.runModal()) == NSAlertFirstButtonReturn)
+        .then(|| field.stringValue().to_string())
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -211,6 +240,19 @@ pub fn prompt_secret(_title: &str, _message: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn modal_escape_only_filters_events_generated_during_the_dialog_for_its_owner() {
+        use super::{LAST_MODAL, escape_from_native_modal};
+        LAST_MODAL.set(Some((17, 10.0, 12.0)));
+        assert!(escape_from_native_modal(17, 11.99));
+        assert!(!escape_from_native_modal(17, 12.001));
+        assert!(!escape_from_native_modal(17, 9.999));
+        assert!(!escape_from_native_modal(18, 11.99));
+        LAST_MODAL.set(None);
+        assert!(!escape_from_native_modal(17, 11.99));
+    }
+
     use super::*;
 
     #[test]

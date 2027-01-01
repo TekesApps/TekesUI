@@ -57,7 +57,7 @@ pub(super) fn paint_surface_background(
     }
 }
 #[allow(clippy::too_many_arguments)]
-pub(super) fn paint_notice_background(
+pub(crate) fn paint_notice_background(
     scene: &mut Scene,
     frame: Rect,
     ancestor_clip: Option<Rect>,
@@ -182,8 +182,8 @@ pub(super) fn draw_text_with_color(
 /// Align notice markers to the first shaped line, including wrapped messages
 /// and host text scaling. Keep multiline text top-aligned; the marker must not
 /// drift toward the paragraph center or use an unrelated fixed Y offset.
-pub(super) fn notice_marker_frame(
-    text: &mut impl ButtonTextRenderer,
+pub(crate) fn notice_marker_frame(
+    text: &mut (impl ButtonTextRenderer + ?Sized),
     message: &str,
     role: proposal::TextRole,
     message_frame: Rect,
@@ -443,7 +443,7 @@ impl ToolbarView {
 }
 
 mod fields;
-mod notices;
+pub(crate) mod notices;
 mod overlays;
 mod status_and_empty;
 

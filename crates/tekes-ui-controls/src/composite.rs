@@ -165,6 +165,7 @@ pub use dialog::{DialogEvent, DialogLayout, DialogView};
 pub use menu::{MenuEvent, MenuLayout, MenuView, MenuWheelEvent, MenuWheelInput};
 pub(crate) use menu::{
     MenuHeader, MenuPreparedAction, MenuPreparedKind, MenuRenderContext, MenuRowStyle,
+    SubmenuDirection,
 };
 pub use tabs::{TabsLayout, TabsView};
 

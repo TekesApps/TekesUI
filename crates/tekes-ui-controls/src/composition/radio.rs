@@ -207,8 +207,9 @@ impl RadioGroupContent {
     }
     /// Change the arrangement direction and invalidate geometry-bound input
     /// and accessibility authority until the next original layout publication.
+    /// Explicitly setting an axis disables adaptive orientation.
     pub fn set_axis(&mut self, axis: Axis) {
-        if self.view.axis() == axis {
+        if self.view.axis() == axis && !self.view.adaptive_axis() {
             return;
         }
         self.view.set_axis(axis);
@@ -217,8 +218,48 @@ impl RadioGroupContent {
         self.focus_receipt = false;
         self.revoke();
     }
+    /// Enable adaptive orientation (horizontal when options fit cleanly on one
+    /// line, stacked vertical otherwise) and invalidate geometry-bound authority
+    /// until the next layout publication.
+    pub fn with_adaptive_axis(mut self, adaptive: bool) -> Self {
+        self.set_adaptive_axis(adaptive);
+        self
+    }
+    pub fn set_adaptive_axis(&mut self, adaptive: bool) {
+        if self.view.adaptive_axis() == adaptive {
+            return;
+        }
+        self.view.set_adaptive_axis(adaptive);
+        self.runnable = false;
+        self.last_intent = None;
+        self.focus_receipt = false;
+        self.revoke();
+    }
+    pub fn adaptive_axis(&self) -> bool {
+        self.view.adaptive_axis()
+    }
     pub fn view(&self) -> &RadioGroupView {
         &self.view
+    }
+    pub fn with_content_alignment(
+        mut self,
+        alignment: proposal::layout::MainAxisDistribution,
+    ) -> Self {
+        self.set_content_alignment(alignment);
+        self
+    }
+    pub fn set_content_alignment(&mut self, alignment: proposal::layout::MainAxisDistribution) {
+        if self.view.content_alignment() == alignment {
+            return;
+        }
+        self.view.set_content_alignment(alignment);
+        self.runnable = false;
+        self.last_intent = None;
+        self.focus_receipt = false;
+        self.revoke();
+    }
+    pub fn content_alignment(&self) -> proposal::layout::MainAxisDistribution {
+        self.view.content_alignment()
     }
     /// Current published semantic part token for an original fixed logical slot.
     /// Read-only: no reservation, recovery or input is performed. Hidden/pending
@@ -375,13 +416,48 @@ impl RadioGroupContent {
 impl Component for RadioGroupContent {
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
         let labels: Vec<_> = self.labels.iter().map(String::as_str).collect();
-        MeasuredChild::new(RadioGroupView::measure_content(
+        MeasuredChild::new(RadioGroupView::measure_content_aligned(
             &mut TextAdapter(text),
             &self.model,
             available.width,
             &labels,
             self.view.axis(),
+            self.view.adaptive_axis(),
+            self.view.content_alignment(),
         ))
+    }
+    fn measure_intrinsic(
+        &mut self,
+        text: &mut dyn ButtonTextRenderer,
+        available: Size,
+    ) -> MeasuredChild {
+        let labels: Vec<_> = self.labels.iter().map(String::as_str).collect();
+        let probe_axis = if self.view.adaptive_axis() {
+            Axis::Horizontal
+        } else {
+            self.view.axis()
+        };
+        let natural_w =
+            RadioGroupView::natural_width(&mut TextAdapter(text), &self.model, &labels, probe_axis);
+        let width = natural_w.min(available.width.max(0.0));
+        MeasuredChild::new(RadioGroupView::measure_content_aligned(
+            &mut TextAdapter(text),
+            &self.model,
+            width,
+            &labels,
+            self.view.axis(),
+            self.view.adaptive_axis(),
+            self.view.content_alignment(),
+        ))
+    }
+    fn min_inline_width(&mut self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        let labels: Vec<_> = self.labels.iter().map(String::as_str).collect();
+        let min_axis = if self.view.adaptive_axis() {
+            Axis::Vertical
+        } else {
+            self.view.axis()
+        };
+        RadioGroupView::natural_width(&mut TextAdapter(text), &self.model, &labels, min_axis)
     }
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
         let labels: Vec<_> = self.labels.iter().map(String::as_str).collect();

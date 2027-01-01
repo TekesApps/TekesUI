@@ -239,6 +239,7 @@ impl ButtonRuntime {
 pub(crate) enum DisclosureHeaderStyle {
     #[default]
     Default,
+    SettingsSectionHeader,
     SectionHeader,
     NavigationSectionHeader,
     GroupRow,
@@ -357,11 +358,15 @@ impl DisclosureView {
     ) -> (tekes_ui_tokens::Rgba, tekes_ui_tokens::Rgba) {
         if matches!(
             style,
-            DisclosureHeaderStyle::SectionHeader | DisclosureHeaderStyle::NavigationSectionHeader
+            DisclosureHeaderStyle::SettingsSectionHeader
+                | DisclosureHeaderStyle::SectionHeader
+                | DisclosureHeaderStyle::NavigationSectionHeader
         ) && !self.runtime.button.state.disabled
         {
             let usage = if self.runtime.button.state.hovered {
                 "content"
+            } else if style == DisclosureHeaderStyle::SettingsSectionHeader {
+                "data-category-label"
             } else {
                 "selection"
             };
@@ -431,6 +436,32 @@ impl DisclosureView {
                 Rect::new(chevron_x, frame.center().y - side * 0.5, side, side),
             );
         }
+        if style == DisclosureHeaderStyle::SettingsSectionHeader {
+            let side = 12.0 * m.scale;
+            let gap = proposal::metric("spacing", "space-snug").unwrap_or(6.0) * m.scale;
+            let title_w = (frame.size.width - side - gap).max(0.);
+            let natural_w = size.width.min(title_w);
+            let title_h = size.height.min(frame.size.height);
+            let title_x = if rtl {
+                frame.max_x() - title_w
+            } else {
+                frame.min_x()
+            };
+            let chevron_x = if rtl {
+                (frame.max_x() - natural_w - gap - side).max(frame.min_x())
+            } else {
+                (frame.min_x() + natural_w + gap).min((frame.max_x() - side).max(frame.min_x()))
+            };
+            return (
+                Rect::new(title_x, frame.center().y - title_h * 0.5, title_w, title_h),
+                Rect::new(
+                    chevron_x,
+                    frame.center().y - side * 0.5,
+                    side.min(frame.size.width.max(0.)),
+                    side.min(frame.size.height.max(0.)),
+                ),
+            );
+        }
         let plain_header = style != DisclosureHeaderStyle::Default;
         let inset = if plain_header {
             m.section_inset
@@ -486,7 +517,8 @@ impl DisclosureView {
         let row_radius = proposal::metric("radius", "radius-row").expect("Disclosure radius token");
         let l = if matches!(
             style,
-            DisclosureHeaderStyle::SectionHeader
+            DisclosureHeaderStyle::SettingsSectionHeader
+                | DisclosureHeaderStyle::SectionHeader
                 | DisclosureHeaderStyle::NavigationSectionHeader
                 | DisclosureHeaderStyle::NavigationGroupHeader
         ) {

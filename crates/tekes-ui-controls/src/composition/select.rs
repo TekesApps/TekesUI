@@ -481,6 +481,9 @@ impl Component for SelectContent {
         size.width = (size.width + indicator).min(available.width);
         MeasuredChild::new(size)
     }
+    fn min_inline_width(&mut self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        self.measure(text, Size::new(1e6, 1e6)).size.width
+    }
     fn paint(
         &mut self,
         scene: &mut Scene,

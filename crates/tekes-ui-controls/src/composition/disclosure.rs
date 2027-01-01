@@ -78,6 +78,11 @@ impl Trigger {
     fn title_measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> Size {
         let m = DisclosureView::content_insets(&mut TextAdapter(text));
         let width = match self.header_style {
+            DisclosureHeaderStyle::SettingsSectionHeader => {
+                let side = 12.0 * m.scale;
+                let gap = proposal::metric("spacing", "space-snug").unwrap_or(6.0) * m.scale;
+                (available.width - side - gap).max(0.)
+            }
             DisclosureHeaderStyle::NavigationSectionHeader => {
                 (available.width - m.section_inset - m.trailing_slot_width).max(0.)
             }
@@ -99,10 +104,15 @@ impl Trigger {
             }
             DisclosureHeaderStyle::SectionHeader
             | DisclosureHeaderStyle::NavigationSectionHeader => m.section_row_height,
-            DisclosureHeaderStyle::Default => m.row_height,
+            DisclosureHeaderStyle::Default | DisclosureHeaderStyle::SettingsSectionHeader => {
+                m.row_height
+            }
         };
         let v_pad = match self.header_style {
             DisclosureHeaderStyle::Default => m.icon_gap * 2.,
+            DisclosureHeaderStyle::SettingsSectionHeader => {
+                tekes_ui_tokens::Spacing::Tight.value() * 2.
+            }
             DisclosureHeaderStyle::GroupRow | DisclosureHeaderStyle::NavigationGroupHeader => {
                 tekes_ui_tokens::Spacing::Tight.value() * 2.
             }
@@ -264,6 +274,56 @@ impl Component for Trigger {
                     chevron_rect,
                     visible,
                     (theme.palette, chevron_ink),
+                );
+            } else {
+                self.image = None;
+            }
+            return;
+        }
+        if self.header_style == DisclosureHeaderStyle::SettingsSectionHeader {
+            let backing = text.backing_scale();
+            if let Some(service) = text.icon_renderer()
+                && let Some(visible) = layout.visible
+            {
+                let chevron_rect = self.view.icon_frame();
+                struct SettingsChevron<'a> {
+                    service: &'a mut dyn crate::layout_view::IconRenderer,
+                    image: &'a mut Option<IconImage>,
+                    backing: f32,
+                }
+                impl crate::layout_view::IconRenderer for SettingsChevron<'_> {
+                    fn draw_icon(
+                        &mut self,
+                        scene: &mut Scene,
+                        name: &str,
+                        frame: Rect,
+                        tint: Rgba,
+                    ) {
+                        if let Ok(image) =
+                            self.service
+                                .prepare_icon(name, frame.size.width, self.backing, tint)
+                        {
+                            scene.push_image(ImageQuad {
+                                rect: frame,
+                                image: image.id(),
+                                opacity: 1.,
+                            });
+                            *self.image = Some(image);
+                        }
+                    }
+                }
+                self.view.render_inline_indicator(
+                    scene,
+                    &mut SettingsChevron {
+                        service,
+                        image: &mut self.image,
+                        backing,
+                    },
+                    &self.model,
+                    self.rtl,
+                    chevron_rect,
+                    visible,
+                    (theme.palette, icon_ink),
                 );
             } else {
                 self.image = None;
@@ -585,6 +645,14 @@ impl DisclosureContent {
     /// input focus on pointer clicks and AX Press activations.
     pub fn with_preserve_activation_focus(mut self, preserve: bool) -> Self {
         self.trigger_mut().preserve_activation_focus = preserve;
+        self
+    }
+    /// Settings-detail collapsible heading: title aligns flush with peer section
+    /// headings (`0pt` leading inset) and an always-visible chevron follows right
+    /// after the title text. Headless-safe without icon services; paints the
+    /// standard chevron when an `IconRenderer` is attached.
+    pub fn with_settings_section_header_layout(mut self) -> Self {
+        self.trigger_mut().header_style = DisclosureHeaderStyle::SettingsSectionHeader;
         self
     }
     /// Use a plain section heading: transparent at rest with no hover fill slab,
@@ -1037,6 +1105,49 @@ mod header_style_tests {
             DisclosureHeaderStyle::SectionHeader,
         );
         assert_ne!(rest_ink, hov_ink, "section header ink must shift on hover");
+
+        // Settings titles have a different chevron placement, but never paint a hover slab.
+        let settings = DisclosureContent::new(
+            ComponentId(42),
+            Content::new(ComponentId(43), TextContent::section_label("Connection")),
+            Content::new(ComponentId(44), StackContent::vertical(0., Vec::new())),
+            false,
+        )
+        .with_settings_section_header_layout();
+        let mut settings_host = ContentHost::new(Content::new(ComponentId(41), settings)).unwrap();
+        for theme in [tekes_ui_tokens::Theme::LIGHT, tekes_ui_tokens::Theme::DARK] {
+            let mut inks = vec![];
+            for x in [300., 40., 300.] {
+                let _ = settings_host.event(&ContentEvent::PointerMove(Point::new(x, 12.)));
+                let mut scene = Scene::new();
+                settings_host
+                    .render(&mut scene, &mut TestText, bounds, bounds, theme.into())
+                    .unwrap();
+                assert!(
+                    !scene
+                        .primitives()
+                        .iter()
+                        .any(|p| matches!(p, tekes_ui_scene::Primitive::Quad(_)))
+                );
+                let trigger = settings_host
+                    .get(ComponentId(42))
+                    .unwrap()
+                    .component::<Trigger>()
+                    .unwrap();
+                inks.push(
+                    trigger
+                        .view
+                        .content_inks_for_style(
+                            theme.into(),
+                            "canvas",
+                            DisclosureHeaderStyle::SettingsSectionHeader,
+                        )
+                        .0,
+                );
+            }
+            assert_ne!(inks[0], inks[1]);
+            assert_eq!(inks[0], inks[2]);
+        }
 
         // GroupRow: nav row height & inset, transparent at rest, hover wash on pointer enter.
         let grp = DisclosureContent::new(

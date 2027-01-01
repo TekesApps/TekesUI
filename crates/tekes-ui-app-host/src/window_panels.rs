@@ -415,7 +415,7 @@ impl Panel {
                     return Ok(());
                 }
                 Some(crate::LocalToolbarItem::Menu(menu)) => {
-                    if !menu.enabled {
+                    if !menu.enabled || menu.read_only {
                         return Ok(());
                     }
                     let Some(selection) = action.menu_selection() else {
@@ -430,6 +430,7 @@ impl Panel {
                     self.seq += 1;
                     return Ok(());
                 }
+                Some(crate::LocalToolbarItem::ProgressRing(_)) => return Ok(()),
                 Some(crate::LocalToolbarItem::Group(_)) | None => return self.command(action.id),
             }
         }
@@ -541,7 +542,7 @@ impl Panel {
             return Rect::new(
                 body.min_x(),
                 header.min_y(),
-                body.size.width,
+                body.max_x().max(header.max_x()) - body.min_x(),
                 (body.max_y() - header.min_y()).max(0.),
             );
         }

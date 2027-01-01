@@ -583,6 +583,7 @@ define_class!(
                 }
                 let duration = link.duration();
                 if should_yield_display_link(
+                    shared.can_dispatch_synchronously(),
                     self.ivars().yield_next_animation_tick.replace(false),
                     self.ivars().last_animation_end.get(),
                     callback_time,
@@ -876,6 +877,9 @@ define_class!(
         #[unsafe(method(keyDown:))]
         fn key_down(&self, e: &NSEvent) {
             crate::ffi_boundary("TekesView::keyDown:", || {
+                if e.keyCode() == 53 && crate::dialog::escape_from_native_modal(e.windowNumber(), e.timestamp()) {
+                    return;
+                }
                 self.flush_pending_mouse_move();
                 let Some(shared) = self.shared() else {
                     return;
@@ -1809,6 +1813,13 @@ impl TekesView {
     }
 
     fn enqueue_mouse_move(&self, e: &NSEvent) {
+        #[cfg(feature = "selftest")]
+        if let Some(shared) = self.shared() {
+            // Track native ingress, before coalescing can hide a move away and back.
+            shared
+                .pointer_epoch
+                .set(shared.pointer_epoch.get().wrapping_add(1));
+        }
         let ev = MouseEvent {
             kind: MouseEventKind::Moved,
             position: self.view_point(e),
@@ -1837,6 +1848,13 @@ impl TekesView {
     }
 
     fn mouse(&self, e: &NSEvent, kind: MouseEventKind) {
+        #[cfg(feature = "selftest")]
+        if let Some(shared) = self.shared() {
+            // Track native ingress, before coalescing can hide a move away and back.
+            shared
+                .pointer_epoch
+                .set(shared.pointer_epoch.get().wrapping_add(1));
+        }
         self.flush_pending_mouse_move();
         if matches!(kind, MouseEventKind::Down { .. } | MouseEventKind::Entered) {
             self.flush_cursor_tracking_if_needed();
@@ -1990,12 +2008,17 @@ fn resize_cursor(horizontal: bool) -> Retained<objc2_app_kit::NSCursor> {
 }
 
 fn should_yield_display_link(
+    can_dispatch: bool,
     yield_flag: bool,
     last_end: f64,
     callback_time: f64,
     duration: f64,
 ) -> bool {
-    if yield_flag {
+    // A nested AppKit loop (e.g. NSAlert.runModal) keeps ticking while the
+    // window handler is borrowed. A CADisplayLink tick has no drawable to
+    // retain. Let the next live tick advance time instead of replaying
+    // missed presentations on the input thread when the handler returns.
+    if !can_dispatch || yield_flag {
         return true;
     }
     let min_idle_gap = if duration.is_finite() && duration > 0.0 {
@@ -2304,25 +2327,47 @@ mod tests {
     }
 
     #[test]
+    fn nested_run_loop_skips_stale_ticks_and_resumes_on_the_next_live_frame() {
+        let period = 1.0 / 60.0;
+        let last_end = 10.0;
+        for tick in 1..=132 {
+            let now = last_end + f64::from(tick) * period;
+            assert!(super::should_yield_display_link(
+                false, false, last_end, now, period
+            ));
+        }
+        let resumed = last_end + 133.0 * period;
+        assert!(!super::should_yield_display_link(
+            true, false, last_end, resumed, period
+        ));
+    }
+
+    #[test]
     fn display_link_yield_breaks_overrun_and_preserves_healthy_cadence() {
         use super::{animation_frame_overran, should_yield_display_link};
         // 120Hz healthy: 3ms work, 5.3ms gap -> no overrun, no yield.
         let d120 = 1.0 / 120.0;
         assert!(!animation_frame_overran(10.0, 10.003, d120));
-        assert!(!should_yield_display_link(false, 10.003, 10.0083, d120));
+        assert!(!should_yield_display_link(
+            true, false, 10.003, 10.0083, d120
+        ));
 
         // 30Hz healthy: 4ms work, 29.3ms gap -> no overrun, no yield.
         let d30 = 1.0 / 30.0;
         assert!(!animation_frame_overran(10.0, 10.004, d30));
-        assert!(!should_yield_display_link(false, 10.004, 10.0333, d30));
+        assert!(!should_yield_display_link(
+            true, false, 10.004, 10.0333, d30
+        ));
 
         // 30Hz FIFO-blocked: 31ms work (>= 75% of 33.3ms) -> overrun forces next tick to yield.
         assert!(animation_frame_overran(10.0, 10.031, d30));
-        assert!(should_yield_display_link(true, 10.031, 10.066, d30));
+        assert!(should_yield_display_link(true, true, 10.031, 10.066, d30));
 
         // Back-to-back tick with only 0.15ms idle gap yields even without overrun flag.
-        assert!(should_yield_display_link(false, 10.031, 10.03115, d30));
+        assert!(should_yield_display_link(
+            true, false, 10.031, 10.03115, d30
+        ));
         // After yielding once and giving the run loop room, normal ticks resume.
-        assert!(!should_yield_display_link(false, 10.031, 10.066, d30));
+        assert!(!should_yield_display_link(true, false, 10.031, 10.066, d30));
     }
 }

@@ -125,6 +125,11 @@ pub trait ButtonTextRenderer {
     fn layout_direction(&self) -> crate::layout::LayoutDirection {
         crate::layout::LayoutDirection::Ltr
     }
+    /// Optional BCP 47 / POSIX UI locale tag (for example `"en-US"` or `"zh-CN"`).
+    /// When `None`, controls fall back to the process UI locale cached once at startup.
+    fn ui_locale(&self) -> Option<&str> {
+        None
+    }
     /// Window-level permission for a descendant to request another frame.
     fn animation_frames_allowed(&self) -> bool {
         true
@@ -206,6 +211,9 @@ impl<T: ButtonTextRenderer + ?Sized> ButtonTextRenderer for &mut T {
     }
     fn layout_direction(&self) -> crate::layout::LayoutDirection {
         (**self).layout_direction()
+    }
+    fn ui_locale(&self) -> Option<&str> {
+        (**self).ui_locale()
     }
     fn animation_frames_allowed(&self) -> bool {
         (**self).animation_frames_allowed()

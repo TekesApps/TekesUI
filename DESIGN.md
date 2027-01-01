@@ -93,7 +93,7 @@
 
 ### 工具栏菜单与逻辑分组
 
-带标题的工具栏菜单允许前置语义图标与尾部下拉箭头同时出现。箭头参与测量、布局与收纳，跟随文字方向、字号和前景状态，不新增点击或辅助功能节点。纯图标按钮保留原来的方形槽位，锁定状态可用 `dropdown_indicator(false)` 隐藏箭头。逻辑相关且需要一起收纳的菜单可用 `LocalToolbarGroup::plain()` 保留各自的标准工具栏外观和悬停反馈。默认分组继续使用胶囊样式。
+带标题的工具栏菜单允许前置语义图标与尾部下拉箭头同时出现。箭头参与测量、布局与收纳，跟随文字方向、字号和前景状态，不新增点击或辅助功能节点。纯图标按钮保留原来的方形槽位，锁定状态可用 `dropdown_indicator(false)` 隐藏箭头。逻辑相关且需要一起收纳的菜单可用 `LocalToolbarGroup::plain()` 保留各自的标准工具栏外观和悬停反馈。默认分组继续使用胶囊样式。只读查看场景使用 `LocalToolbarMenu::read_only(true)`（贯通共享 `MenuContent` 与溢出子菜单 `read_only_submenus`），与禁用态区分：触发器保持可展开、支持 Tooltip、外部点击与 `Escape` 关闭，内容保留正常可读颜色及当前勾选，指针、键盘与辅助操作均不产生可选择高亮、聚焦或派发动作；可编辑菜单与 `disabled` 行保持原有行为。
 
 ### 集成胶囊分段工具栏组（`v0.4.8`）
 
@@ -159,3 +159,30 @@ Theme/Palette/Surface 基础 API 已交付；controls 中仍有直接 proposal/P
 ### 动态 UI 与 A2UI 1.0 设计与候选实施索引（已授权实施，候选中）
 
 - 用户已授权按 [动态 UI 与 A2UI 1.0 架构设计](docs/design/dynamic-ui.md)（跟踪总单 [#570](https://github.com/TekesApps/TekesUI/issues/570)）开展实施，当前处于候选验收阶段：包含可选协议无关运行时 `crates/tekes-ui-dynamic`、首个 A2UI v1.0 适配器与 `basic-core-v1` 原生目录 `crates/tekes-ui-a2ui`、离线消费端 `examples/a2ui-consumer` 及 Gallery `dynamic-a2ui` 展品。该能力保持独立可选，不强迫普通控件或 `AppHost` 依赖；首期精简目录 `basic-core-v1` 不宣告官方 Basic ID，系统 AX、键鼠、实体 IME、离屏/实机 GPU 与性能各自独立验收，VoiceOver 已由用户明确延期（恢复需用户另行安排）。
+
+### 声明式动态设置与验收（[TekesUI #581](https://github.com/TekesApps/TekesUI/issues/581) · [Tekes #126](https://github.com/TekesApps/Tekes/issues/126)）
+
+Swift 参照 TekesSwift SettingsRootController 与 TekesClientKit c289bc9 的 SettingsSectionItem、SettingsSectionView、ClientSettingsPageView。消费者只声明页面、分组、稳定选项标识、标题与说明、值与可用性、动作意图、校验与数据。框架保留输入焦点、滚动位置、未完成编辑和动态行身份。AppHost 对外提供同一套设置接入，保留既有静态 schema、路由及持久化契约。tekes-ui-settings 负责设置页、分组、折叠、带操作的提示和动作区，Controls 负责测量、回排、键盘和命中。消费者无需指定间距、方向、对齐、列宽、圆角、表面或展开图标。
+
+- 标签左齐，值及动作尾端对齐。字段与动作能放下时同排，放不下时整组回排并保留可编辑宽度。极窄时动作也可分行，不能靠裁切、重叠或禁用解决。带标签开关和危险操作不得挤出行。设置折叠标题贴齐同层标题，箭头紧随文字右侧，保留普通导航树语义。提示与操作在同一个区域显示，段落有清晰间隔。
+- Tekes 拥有配置、连接身份、权限和凭据。首次使用选择提供方、填密钥、获取或手动填写模型、设为默认。高级按需展开。按可识别的连接名称展示有效目标与凭据来源。保留不同连接、路由与独立实例的关系，不因同名自动合并。协议未显式修改时保持原记录，删除或更换共享凭据前列出影响范围。参见 Tekes #61、#112、#124、#125。UI 框架不依赖这些业务类型。
+- 以独立消费者和真实应用分别验收。宽屏、最窄可达窗口、双语言、深浅主题、长名称、多动作、空态与失败，验证折叠、焦点、输入法、点击、保存、取消及重新打开。回归几何矩阵区分可达宽度和极窄压力。按 Gold7 逐项记录设计、代码和实际体验。
+
+### 设置标题和导航首行（#581 复验）
+
+Settings 普通标题、带操作的标题、折叠标题均使用正文常规字重和次要文字色，折叠标题在指针悬停时仅提升文字及指示符对比度。保留键盘焦点可见性。正文滚动区和侧栏列表按各自用途选择框架默认值。侧栏第一项的顶部距离和左右边距统一使用 NavigationMetrics.pane_inset。AppHost 不再次叠加边距。验收应同时核对实际窗口坐标、渲染颜色和内容层级。
+
+### 设置可选说明与空白折叠（#581）
+
+`TextContent` 提供显式 opt-in 空白折叠（`with_collapse_when_blank` / `set_collapse_when_blank` / `collapse_when_blank`，默认关闭）；普通 `TextContent` 的空字符串高度、基线与语义节点行为不变。启用后，当文本为空或全空白（`text.trim().is_empty()`）时，`measure` 与 `measure_intrinsic` 返回零宽高且无基线，绘制跳过，且 `semantic_hidden()` 返回 `true` 以避免无障碍幽灵节点；文本更新为非空长文本后恢复正常测量、换行、绘制与语义发布，清空后完全复原。
+
+`tekes_ui_settings::settings_optional_caption(id, text)`（并经 `tekes_ui_app_host::settings_ui::settings_optional_caption` 原样导出）创建启用空白折叠且使用次要文字前景的 `TextContent::caption` 节点，保留真实 `TextContent` 与稳定 `ComponentId`，支持既有 `host.get_mut(id).component_mut::<TextContent>().set_text(...)` 原地更新。`SettingsRow::described`、`SettingsSummary::with_detail`、`SettingsSection::with_description`、`SettingsSection::with_footer`、`SettingsEmptyState` 提示、`SettingsRow::note` 空值槽与 `ActionBannerContent` 可选标题/说明统一遵循空白折叠，不硬编码 `56pt` 行高，不压制正常多行文本、标题或输入占位符。`StackContent` 在首、中、末位置的零尺寸折叠项不计入横/纵向 `gap`、弹性扣减或无效基线，并透传子项 `min_inline_width`；`GroupedFormRowContent` 在值槽为纵向堆叠时以首个非空子项对齐行标签垂直中心，行高完全由实际非空子项自然决定。
+
+### N 级递归子菜单与工具栏只读进度圆环
+
+- **通用 N 级递归子菜单**：`MenuEntry::Submenu` 支持任意层级递归与完整 `value_path` 派发。`Right` / `Enter` / `Space` 逐级展开，`Left` 仅关闭最深层子菜单并回到父项焦点，`Escape` 保持关闭整个菜单；指针悬停保留安全三角走廊与滞留判定。子菜单以父弹层外框为锚点并继承上层实际展开方向（初始默认向右，RTL 向左），仅在偏好侧视口空间不足时才翻转到另一侧，避免深层子菜单反向覆盖祖先弹层。
+- **工具栏通用只读进度圆环**：新增 `ProgressRingContent` 与 `LocalToolbarItem::progress_ring(id, fraction, tooltip)`（`fraction` 归一化至 `0..=1`，非有限值归零），复用 `progress-track` 与次要文字表面 token，绘制圆环与等宽百分比（窄宽下仅保留圆环），无按钮底色、不可点击、不可聚焦，保留悬停 tooltip 与 `ContentRole::ProgressIndicator`（`0..=100`）只读无障碍语义，溢出菜单内退化为禁用只读状态项。纯图标 `LocalToolbarMenu` 保留 tooltip、无障碍名称与可读溢出子菜单标题（空白 tooltip 回退为 `"Menu"`）。
+
+### 声明式按到达时间渐显文本（[#583](https://github.com/TekesApps/TekesUI/issues/583)）
+
+普通文本（`TextContent` / `TextFieldContent::read_only_content`）与富文本（`RichContent`）共用 `tekes_ui_controls::TextRevealState`（`Default + Clone + Debug + Send + Sync`，无全局静态表）及 `.with_text_reveal(state)` 声明式 opt-in 渐显，静态文本默认关闭。时序与曲线集中定义在 `tekes_ui_motion::typing`（常规单簇 `230ms`、`0.16 -> 1.0`，批内按簇从头到尾轻度错峰 `10ms`/簇且整批上限 `85ms`；Reduced Motion `80ms`、`0.60 -> 1.0`、`0ms` 错峰，`arrival_smoothstep`），单实例活动范围上限 `64`、单段落活动 alpha 桶上限 `32`。新内容立即参与布局、选择、复制和语义；绘制阶段仅对可见且相交的活动字形簇改 alpha，保留富文本分色、代码块、中文、组合字符、连字与彩色 Emoji，历史恢复与非追加修订不重播，经 `ContentHost::repaint_current` 零重排推进并于结束后停帧。Gallery 真实评审入口为 `Components / Documents & code / Markdown` → `Playground`（`TEKESUI_GALLERY_PAGE=component-markdown/playground`）。详见 [按到达时间渐显设计契约](docs/design/text-reveal.md)。候选阶段保持开放，构建、测试、原生 GPU 像素、静止零空转与 AgentKit #203 验收由协调者统一执行。

@@ -161,7 +161,10 @@ impl Button {
         self.circular
     }
     pub(crate) fn set_toolbar_presentation(&mut self, toolbar: bool) {
-        self.toolbar_presentation = toolbar;
+        if self.toolbar_presentation != toolbar {
+            self.toolbar_presentation = toolbar;
+            self.measured = Size::default();
+        }
     }
     pub fn with_compact(mut self, compact: bool) -> Self {
         self.set_compact(compact);
@@ -176,7 +179,10 @@ impl Button {
     pub(super) fn control_size(&self) -> ButtonSize {
         ButtonSize::inline_control(self.compact)
     }
-    fn resolved_horizontal_insets(&self, text: &mut dyn ButtonTextRenderer) -> (f32, f32) {
+    pub(super) fn resolved_horizontal_insets(
+        &self,
+        text: &mut dyn ButtonTextRenderer,
+    ) -> (f32, f32) {
         self.effective_horizontal_insets(text).unwrap_or_else(|| {
             let inset = ButtonSize::Body.scaled_horizontal_inset(text, proposal::TextRole::UiBody);
             (inset, inset)
@@ -286,6 +292,17 @@ impl Button {
             self.variant
         }
     }
+    fn is_icon_only_button(&self) -> bool {
+        self.toolbar_icon_slot
+            || self.navigation_trailing_slot.is_some()
+            || (self.label.trim().is_empty()
+                && (self.image.is_some()
+                    || self.icon.is_some()
+                    || self
+                        .content
+                        .first()
+                        .is_some_and(|c| c.component::<IconContent>().is_some())))
+    }
     fn effective_horizontal_insets(&self, text: &mut dyn ButtonTextRenderer) -> Option<(f32, f32)> {
         if self.navigation_row {
             let inset = NavigationMetrics::current().row_inset;
@@ -317,6 +334,13 @@ impl Button {
             let trailing =
                 ButtonSize::Body.scaled_horizontal_inset(text, proposal::TextRole::UiBody);
             Some((0.0, trailing))
+        } else if variant == ButtonVariant::Toolbar
+            && self.button.frame_policy == crate::ButtonFramePolicy::Minimum
+            && !self.is_icon_only_button()
+            && self.capsule_segment.is_none()
+        {
+            let inset = crate::toolbar::text_horizontal_inset(text, proposal::TextRole::UiBody);
+            Some((inset, inset))
         } else {
             None
         }
@@ -1225,7 +1249,8 @@ impl Component for Button {
         }
         let is_icon_only = self.toolbar_icon_slot
             || self.navigation_trailing_slot.is_some()
-            || (self.label.trim().is_empty() && !self.content.is_empty());
+            || (self.label.trim().is_empty()
+                && (self.icon.is_some() || self.image.is_some() || !self.content.is_empty()));
         if is_icon_only {
             self.accessible_name
                 .as_deref()
@@ -1237,6 +1262,16 @@ impl Component for Button {
     }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
         self.measure_button(text, available)
+    }
+    fn measure_intrinsic(
+        &mut self,
+        text: &mut dyn ButtonTextRenderer,
+        available: Size,
+    ) -> MeasuredChild {
+        self.measure_button(text, available)
+    }
+    fn min_inline_width(&mut self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        self.measure_button(text, Size::new(1e6, 1e6)).size.width
     }
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
         self.measure_button(text, frame.size);

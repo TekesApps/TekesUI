@@ -16,6 +16,8 @@ The generic component API and original source-identity rules below still apply t
 
 In a presentation window, wrap the local pane in `Content::new(id, WindowHeaderContent::new(header, body))` and opt in with `LocalContainer::window_header(id)`. The wrapper may sit directly inside a transparent full-size shell. The visible focus pane receives the widest available interval after native controls and mounted toolbar commands have their final allocations. The body stays in the padded content frame. For other panes the two children stack inline.
 
+When the focus pane reaches the right window edge, AppHost mirrors the leading margin of the visible native window controls. The header’s outer surface padding counts toward this margin. Do not add document padding again. Mounted commands still reserve their own space. With hidden controls or an interior pane, the header uses the normal content bounds.
+
 Use one editor in the header, including its existing `search_entry` binding. Its original content host owns text input, selection, focus and accessibility. Only interactive regions take pointer input from window dragging. When a header editor has marked text, a focus-pane exchange that would reflow the editor waits for composition to end. Toolbar menus paint above both slots.
 
 ## Minimal command group

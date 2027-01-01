@@ -1522,6 +1522,8 @@ impl Host {
                         height: toolbar_paint_height,
                         native_leading: leading as f32,
                     },
+                    w.titlebar_control_edge_inset()
+                        .map(|inset| (whole.max_x(), inset as f32)),
                 )?;
                 self.paint_panel_body(
                     index,
@@ -4490,6 +4492,7 @@ impl Host {
                     height: toolbar_paint_height,
                     native_leading: 0.,
                 },
+                None,
             )?;
             self.paint_panel_body(index, active, scale, palette, &mut scene, renderer)?;
         }
@@ -6055,14 +6058,17 @@ mod settings_close_input_tests {
     use tekes_ui_controls::composition::NumberFieldContent;
     use tekes_ui_settings::{FileProvider, Snapshot};
     fn fixture(schema: &str) -> (Host, std::path::PathBuf) {
+        static NEXT_FIXTURE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = NEXT_FIXTURE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path = std::env::temp_dir()
             .join(format!(
-                "settings-close-input-{}-{}",
+                "settings-close-input-{}-{}-{}",
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap()
-                    .as_nanos()
+                    .as_nanos(),
+                seq
             ))
             .join("settings.toml");
         let options = SettingsWindow::from_toml(schema, path.clone()).unwrap();

@@ -338,6 +338,9 @@ impl Component for StepperContent {
         let h = action.height.max(value_h).max(btn_w);
         MeasuredChild::new(Size::new(available.width.max(0.).min(natural_w), h))
     }
+    fn min_inline_width(&mut self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        self.measure(text, Size::new(1e6, 1e6)).size.width
+    }
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
         if !self.child_mode || self.children.len() != 2 {

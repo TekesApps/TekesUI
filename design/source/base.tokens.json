@@ -2069,6 +2069,11 @@
         "value": "{space-regular}"
       },
       {
+        "name": "space-popup-anchor-gap",
+        "usage": "菜单及贴靠浮层与锚点边缘之间的间距",
+        "value": "{space-micro}"
+      },
+      {
         "name": "space-nav-row-gap",
         "usage": "导航列表 / 树行间垂直间距",
         "value": "{space-micro}"

@@ -24,6 +24,7 @@ mod apphost_selection;
 mod apphost_split;
 pub(super) mod apphost_story;
 pub(crate) mod apphost_text_pages;
+mod apphost_text_reveal;
 mod basic_states;
 mod brand_preview;
 mod durable_draft;

@@ -314,6 +314,7 @@ pub(super) struct LabelRenderer<'a> {
     in_list_row: bool,
     list_row_content_hovered: bool,
     is_text_content: bool,
+    text_reveal: Option<crate::TextRevealState>,
 }
 impl<'a> LabelRenderer<'a> {
     pub fn new(
@@ -330,6 +331,7 @@ impl<'a> LabelRenderer<'a> {
             in_list_row: false,
             list_row_content_hovered: false,
             is_text_content: false,
+            text_reveal: None,
         }
     }
     pub fn with_theme(mut self, theme: ContentTheme) -> Self {
@@ -341,6 +343,10 @@ impl<'a> LabelRenderer<'a> {
     }
     pub fn with_text_content(mut self, is_text_content: bool) -> Self {
         self.is_text_content = is_text_content;
+        self
+    }
+    pub fn with_text_reveal(mut self, reveal: Option<crate::TextRevealState>) -> Self {
+        self.text_reveal = reveal;
         self
     }
     pub(super) fn failed(&self) -> bool {
@@ -526,6 +532,19 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
             && self.host.text_surface_host().is_none()
         {
             let source = text.replace(['\r', '\n'], " ");
+            let ink = if let Some(reveal) = &self.text_reveal {
+                let frame = reveal.sync_and_sample(
+                    &source,
+                    self.host.motion_context(),
+                    self.host.animation_frames_allowed(),
+                );
+                if frame.needs_frame() {
+                    self.host.request_animation_frame();
+                }
+                ink.with_alpha((ink.a * frame.fallback_alpha()).clamp(0.0, 1.0))
+            } else {
+                ink
+            };
             let size = self.host.measure(&source, role, f32::MAX);
             let x = match align {
                 ButtonTextAlign::Leading => rect.min_x(),
@@ -569,6 +588,19 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
             self.state.marquee.reset_motion();
             if self.state.graceful_fallback {
                 let source = normalize_single_line(text);
+                let ink = if let Some(reveal) = &self.text_reveal {
+                    let frame = reveal.sync_and_sample(
+                        source.as_ref(),
+                        self.host.motion_context(),
+                        self.host.animation_frames_allowed(),
+                    );
+                    if frame.needs_frame() {
+                        self.host.request_animation_frame();
+                    }
+                    ink.with_alpha((ink.a * frame.fallback_alpha()).clamp(0.0, 1.0))
+                } else {
+                    ink
+                };
                 let size = self.host.measure(&source, role, f32::MAX);
                 let x = match align {
                     ButtonTextAlign::Leading => rect.min_x(),
@@ -589,6 +621,18 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
             }
             return;
         };
+        let reveal_frame = self.text_reveal.as_ref().map(|reveal| {
+            let frame = reveal.sync_and_sample(
+                &effective_str,
+                self.host.motion_context(),
+                self.host.animation_frames_allowed(),
+            );
+            if frame.needs_frame() {
+                self.host.request_animation_frame();
+            }
+            frame
+        });
+        let active_reveal = reveal_frame.as_ref().filter(|frame| !frame.is_settled());
         let is_truncated = !layout.elided_utf16().is_empty();
         self.state.marquee.last_truncated = is_truncated;
         let marquee_policy_enabled = self.in_list_row
@@ -629,7 +673,19 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
                             (rect.min_y() + (rect.size.height - full.height() as f32) * 0.5)
                                 .round(),
                         );
-                        host.push_visible(scene, full.paragraph(), origin, ink, title_clip);
+                        if let Some(reveal) = active_reveal {
+                            text_reveal::push_paragraph_revealed(
+                                host,
+                                scene,
+                                full.paragraph(),
+                                origin,
+                                ink,
+                                title_clip,
+                                reveal,
+                            );
+                        } else {
+                            host.push_visible(scene, full.paragraph(), origin, ink, title_clip);
+                        }
                         scene.pop_clip();
                     }
                     return;
@@ -732,11 +788,27 @@ impl ButtonTextRenderer for LabelRenderer<'_> {
                                 fonts: p.fonts.clone(),
                                 utf16_len: p.utf16_len,
                             };
-                            host.push_visible(scene, &part, origin, color, clip);
+                            if let Some(reveal) = active_reveal {
+                                text_reveal::push_paragraph_revealed(
+                                    host, scene, &part, origin, color, clip, reveal,
+                                );
+                            } else {
+                                host.push_visible(scene, &part, origin, color, clip);
+                            }
                             start = end;
                         }
                     }
                 }
+            } else if let Some(reveal) = active_reveal {
+                text_reveal::push_paragraph_revealed(
+                    host,
+                    scene,
+                    layout.paragraph(),
+                    origin,
+                    ink,
+                    clip,
+                    reveal,
+                );
             } else {
                 host.push_visible(scene, layout.paragraph(), origin, ink, clip);
             }

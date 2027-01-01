@@ -21,6 +21,12 @@ show_popover(owner, anchor) returns a PopoverSession; use that session to close 
 
 Host owns anchor identity, focus scope, restoration and dismissal. The body retains its text services and actions. A popover is not another window or host. HoverPreviewContent has a separate passive-preview contract; clear_presentation is cleanup, not saving.
 
+## Anchoring a non-modal surface
+
+Use `FloatingSurface` for suggestions that leave text input and IME ownership with an editor. Arrange the main subtree first. Resolve `main.anchor_frame(id)` on each layout, then call `FloatingSurface::arrange_above(panel, text, anchor, viewport)` on the mounted surface. Pass the visible container bounds as the viewport. Hide the panel when the anchor is absent.
+
+The surface follows the anchor's leading edge and width, subject to its maximum width and viewport margins. `space-popup-anchor-gap` is the shared menu and surface spacing (2 pt). An anchor flush with the top opens below. Put long results in a flexible [scroll viewport](scroll-area.md) so they can shrink independently of the search field.
+
 ## Related APIs
 
 [Dialog](dialog.md)

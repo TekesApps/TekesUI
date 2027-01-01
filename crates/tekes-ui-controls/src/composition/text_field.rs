@@ -126,6 +126,7 @@ pub struct TextFieldContent {
     pub(super) ghost_text_cache: Option<CachedPlaceholder>,
     last_activation: Option<FieldActivation>,
     inline_width_em: Option<f32>,
+    text_reveal: Option<crate::TextRevealState>,
     pub(super) focused: bool,
     backing_scale: f32,
     pub(super) last_frame: Option<std::time::Duration>,
@@ -196,6 +197,7 @@ impl TextFieldContent {
             ghost_text_cache: None,
             last_activation: None,
             inline_width_em: None,
+            text_reveal: None,
             focused: false,
             backing_scale: 1.,
             last_frame: None,
@@ -243,6 +245,13 @@ impl TextFieldContent {
             0.
         });
         content
+    }
+
+    /// Set or clear the optional em-based width cap applied to single-line inline fields.
+    /// Pass `None` when a responsive parent container (such as `FieldActionRowContent`)
+    /// owns the field's horizontal allocation.
+    pub fn set_inline_width_em(&mut self, width_em: Option<f32>) {
+        self.inline_width_em = width_em.map(|w| if w.is_finite() { w.max(0.) } else { 0. });
     }
 
     /// Selectable document text without a visible form label, help, input
@@ -347,6 +356,24 @@ impl TextFieldContent {
 
     pub fn delegates_focus_ring(&self) -> bool {
         self.surface.delegates_focus_ring()
+    }
+
+    /// Opt in to arrival-based text reveal using a shared, cloneable state handle.
+    /// Static text and editable inputs remain off by default. For restored history,
+    /// call `state.set_baseline(text)` before rendering.
+    pub fn with_text_reveal(mut self, state: crate::TextRevealState) -> Self {
+        self.text_reveal = Some(state);
+        self
+    }
+
+    /// Attach, replace, or disable arrival-based text reveal on this text field.
+    pub fn set_text_reveal(&mut self, state: Option<crate::TextRevealState>) {
+        self.text_reveal = state;
+    }
+
+    /// Read the currently attached arrival-reveal state handle, if any.
+    pub fn text_reveal(&self) -> Option<&crate::TextRevealState> {
+        self.text_reveal.as_ref()
     }
 
     /// Set an explicit corner radius for standalone `TextSurfacePresentation::Content` focus rings.
@@ -1385,9 +1412,22 @@ impl TextFieldContent {
                 presentation,
             );
         }
+        let reveal_frame = self.text_reveal.as_ref().map(|state| {
+            let frame = state.sync_and_sample(
+                self.surface.input.text(),
+                t.motion_context(),
+                t.animation_frames_allowed(),
+            );
+            if frame.needs_frame() {
+                t.request_animation_frame();
+            }
+            frame
+        });
+        let active_reveal = reveal_frame.as_ref().filter(|frame| !frame.is_settled());
         #[cfg(feature = "syntax-highlighting")]
         if let Some(code) = &self.code
-            && let Some(mut renderer) = code.renderer(t, &self.surface, theme.palette)
+            && let Some(mut renderer) =
+                code.renderer(t, &self.surface, theme.palette, active_reveal)
         {
             let caret_visible = renderer.caret_visible;
             self.surface.draw(
@@ -1401,8 +1441,19 @@ impl TextFieldContent {
         }
         if let Some(host) = t.text_surface_host() {
             let caret_visible = host.caret_visible();
-            self.surface
-                .draw(host, s, theme.palette, self.has_focus(), caret_visible);
+            if let Some(reveal) = active_reveal {
+                let mut revealed = text_reveal::RevealSurfaceRenderer::new(host, reveal);
+                self.surface.draw(
+                    &mut revealed,
+                    s,
+                    theme.palette,
+                    self.has_focus(),
+                    caret_visible,
+                );
+            } else {
+                self.surface
+                    .draw(host, s, theme.palette, self.has_focus(), caret_visible);
+            }
         }
     }
 

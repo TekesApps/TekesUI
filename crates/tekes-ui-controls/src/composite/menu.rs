@@ -158,6 +158,9 @@ impl<T: ButtonTextRenderer> ButtonTextRenderer for MenuRowText<'_, T> {
     fn backing_scale(&self) -> f32 {
         self.text.backing_scale()
     }
+    fn ui_locale(&self) -> Option<&str> {
+        self.text.ui_locale()
+    }
     fn text_surface_host(&mut self) -> Option<&mut dyn crate::TextSurfaceHost> {
         self.text.text_surface_host()
     }
@@ -198,6 +201,71 @@ pub(crate) struct MenuRenderContext<'a, T: ButtonTextRenderer> {
     pub compact: bool,
 }
 
+/// Preferred and resolved horizontal cascade direction for recursive submenus.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum SubmenuDirection {
+    #[default]
+    Right,
+    Left,
+}
+
+fn place_beside_overlay(
+    anchor: Rect,
+    size: Size,
+    viewport: Rect,
+    gap: f32,
+    preferred: SubmenuDirection,
+) -> (Rect, SubmenuDirection) {
+    if !anchor.min_x().is_finite()
+        || !anchor.min_y().is_finite()
+        || !anchor.size.width.is_finite()
+        || !anchor.size.height.is_finite()
+        || !viewport.min_x().is_finite()
+        || !viewport.min_y().is_finite()
+        || !viewport.size.width.is_finite()
+        || !viewport.size.height.is_finite()
+        || !size.width.is_finite()
+        || !size.height.is_finite()
+    {
+        return (Rect::default(), preferred);
+    }
+    let safe = crate::feedback_view::safe_overlay_viewport(viewport);
+    let w = size.width.max(0.0).min(safe.size.width.max(0.0));
+    let h = size.height.max(0.0).min(safe.size.height.max(0.0));
+    let right_x = anchor.max_x() + gap;
+    let left_x = anchor.min_x() - gap - w;
+    let right_fits = right_x + w <= safe.max_x();
+    let left_fits = left_x >= safe.min_x();
+    let space_right = (safe.max_x() - (anchor.max_x() + gap)).max(0.0);
+    let space_left = ((anchor.min_x() - gap) - safe.min_x()).max(0.0);
+    let (raw_x, chosen) = match preferred {
+        SubmenuDirection::Right => {
+            if right_fits {
+                (right_x, SubmenuDirection::Right)
+            } else if left_fits || space_left > space_right {
+                (left_x, SubmenuDirection::Left)
+            } else {
+                (right_x, SubmenuDirection::Right)
+            }
+        }
+        SubmenuDirection::Left => {
+            if left_fits {
+                (left_x, SubmenuDirection::Left)
+            } else if right_fits || space_right > space_left {
+                (right_x, SubmenuDirection::Right)
+            } else {
+                (left_x, SubmenuDirection::Left)
+            }
+        }
+    };
+    let x = raw_x.clamp(safe.min_x(), (safe.max_x() - w).max(safe.min_x()));
+    let y = anchor
+        .min_y()
+        .clamp(safe.min_y(), (safe.max_y() - h).max(safe.min_y()));
+    (Rect::new(x, y, w, h), chosen)
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn menu_popup_geometry(
     anchor: Rect,
     natural: Size,
@@ -205,9 +273,10 @@ pub(crate) fn menu_popup_geometry(
     inset: f32,
     row_heights: &[f32],
     beside: bool,
+    preferred_direction: SubmenuDirection,
     header: Option<Size>,
-) -> (Rect, Rect, Rect) {
-    let gap = proposal::metric("spacing", "space-micro").expect("canonical popup spacing");
+) -> (Rect, Rect, Rect, SubmenuDirection) {
+    let gap = crate::composition::FloatingSurface::anchor_gap();
     let header_height = header.map_or(0.0, |size| size.height.max(0.0));
     let header_gap = if header.is_some() && !row_heights.is_empty() {
         menu_header_gap()
@@ -236,16 +305,13 @@ pub(crate) fn menu_popup_geometry(
         available
     };
     let size = Size::new(size.width, size.height.min(limit));
-    let popup = if beside {
-        let transpose = |r: Rect| Rect::new(r.min_y(), r.min_x(), r.size.height, r.size.width);
-        transpose(crate::feedback_view::place_overlay(
-            transpose(anchor),
-            Size::new(size.height, size.width),
-            transpose(viewport),
-            gap,
-        ))
+    let (popup, actual_direction) = if beside {
+        place_beside_overlay(anchor, size, viewport, gap, preferred_direction)
     } else {
-        crate::feedback_view::place_overlay(anchor, size, viewport, gap)
+        (
+            crate::feedback_view::place_overlay(anchor, size, viewport, gap),
+            preferred_direction,
+        )
     };
     let inner = Rect::new(
         popup.min_x() + inset,
@@ -266,7 +332,7 @@ pub(crate) fn menu_popup_geometry(
         inner.size.width,
         (inner.max_y() - rows_top).max(0.0),
     );
-    (popup, header_frame, rows)
+    (popup, header_frame, rows, actual_direction)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -287,7 +353,7 @@ pub(crate) struct MenuPreparedAction {
 pub(super) struct MenuPreparedState {
     pub(super) model: (bool, usize, usize, Option<usize>),
     pub(super) generation: u64,
-    pub(super) availability: (bool, bool, bool),
+    pub(super) availability: (bool, bool, bool, bool),
     pub(super) return_focus: Option<usize>,
     pub(super) layout: MenuLayout,
     pub(super) row_styles: Vec<MenuRowStyle>,
@@ -473,7 +539,17 @@ impl MenuView {
         let rows =
             Self::measure_row_heights(text, labels, (width - inset * 2.0).max(0.0), role, compact);
         let natural = Size::new(width, menu_surface_height_for_rows(&rows, inset));
-        menu_popup_geometry(anchor, natural, viewport, inset, &rows, false, Some(header)).1
+        menu_popup_geometry(
+            anchor,
+            natural,
+            viewport,
+            inset,
+            &rows,
+            false,
+            SubmenuDirection::Right,
+            Some(header),
+        )
+        .1
     }
 
     pub(crate) fn render_with_header(
@@ -535,6 +611,7 @@ impl MenuView {
                 window_active: true,
                 disabled: false,
                 focus_visible: false,
+                read_only: false,
                 compact: false,
                 row_heights: vec![menu_min_row_height(false); count],
                 scroll_viewport: Rect::default(),
@@ -547,9 +624,13 @@ impl MenuView {
                 row_styles: Vec::new(),
                 submenu_request: None,
                 beside_anchor: false,
+                submenu_direction: SubmenuDirection::Right,
+                actual_submenu_direction: SubmenuDirection::Right,
                 open_generation: 0,
                 popup_min_width: None,
                 popup_max_width: None,
+                #[cfg(test)]
+                header_frame: None,
                 retained_icons: Vec::new(),
             },
         }
@@ -750,6 +831,12 @@ impl MenuView {
     pub(crate) fn set_submenu_placement(&mut self) {
         self.runtime.beside_anchor = true;
     }
+    pub(crate) fn set_submenu_direction(&mut self, direction: SubmenuDirection) {
+        self.runtime.submenu_direction = direction;
+    }
+    pub(crate) fn actual_submenu_direction(&self) -> SubmenuDirection {
+        self.runtime.actual_submenu_direction
+    }
     pub(crate) fn next_open_generation(&self) -> Option<u64> {
         self.runtime.open_generation.checked_add(1)
     }
@@ -775,7 +862,11 @@ impl MenuView {
         self.runtime.buttons.iter().any(ButtonModel::pointer_armed)
     }
     pub(crate) fn pointer_release_index(&self, model: &Menu, point: Point) -> Option<usize> {
-        if !model.open || !self.runtime.window_active {
+        if !model.open
+            || !self.runtime.window_active
+            || self.runtime.disabled
+            || self.runtime.read_only
+        {
             return None;
         }
         self.runtime
@@ -791,7 +882,7 @@ impl MenuView {
         self.runtime.open_generation
     }
     pub(crate) fn set_keyboard_focus(&mut self, visible: bool) {
-        self.runtime.focus_visible = visible;
+        self.runtime.focus_visible = !self.runtime.read_only && visible;
         self.runtime.sync_focus(self.model.items.selected);
     }
     pub(crate) fn item_style(&self, index: usize) -> Option<MenuRowStyle> {
@@ -869,6 +960,36 @@ impl MenuView {
         if disabled {
             self.runtime.cancel_buttons();
         }
+    }
+
+    pub fn set_read_only(&mut self, read_only: bool) {
+        if self.runtime.read_only != read_only {
+            self.runtime.read_only = read_only;
+            if read_only {
+                self.runtime.submenu_request = None;
+                self.runtime.focus_visible = false;
+                self.runtime.cancel_buttons();
+                self.runtime.clear_button_pointer_positions();
+            }
+        }
+    }
+
+    pub fn is_read_only(&self) -> bool {
+        self.runtime.read_only
+    }
+
+    #[cfg(test)]
+    pub(crate) fn row_button_states(&self) -> Vec<crate::ControlState> {
+        self.runtime
+            .buttons
+            .iter()
+            .map(|button| button.state)
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rendered_header_frame(&self) -> Option<Rect> {
+        self.runtime.header_frame
     }
 
     #[allow(clippy::too_many_arguments)]

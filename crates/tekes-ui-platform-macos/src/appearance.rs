@@ -9,7 +9,7 @@ use objc2_app_kit::{
     NSColorSpace, NSFont, NSFontTextStyleBody, NSFontTextStyleOptionKey, NSView, NSWorkspace,
 };
 use objc2_core_foundation::CGFloat;
-use objc2_foundation::{NSArray, NSDictionary};
+use objc2_foundation::{NSArray, NSDictionary, NSLocale};
 
 use crate::event::Rgba;
 
@@ -19,16 +19,19 @@ use crate::event::Rgba;
 /// 增强对比度取自 `NSWorkspace.accessibilityDisplayShouldIncreaseContrast`，
 /// 这是系统设置“辅助功能 > 显示 > 增强对比度”的开关。
 pub(crate) fn read(view: &NSView) -> (bool, bool) {
-    let appearance = view.effectiveAppearance();
-    // SAFETY: 这两个是 AppKit 导出的全局常量，进程生命周期内有效。
-    let names = unsafe { NSArray::from_slice(&[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) };
-    let best = appearance.bestMatchFromAppearancesWithNames(&names);
-    let dark = best
-        .map(|n| &*n == unsafe { NSAppearanceNameDarkAqua })
-        .unwrap_or(false);
+    let dark = effective_dark(view).unwrap_or(false);
     let increase_contrast =
         NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast();
     (dark, increase_contrast)
+}
+
+pub(crate) fn effective_dark(view: &NSView) -> Option<bool> {
+    let appearance = view.effectiveAppearance();
+    // SAFETY: AppKit constants live for the lifetime of the process.
+    let names = unsafe { NSArray::from_slice(&[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) };
+    appearance
+        .bestMatchFromAppearancesWithNames(&names)
+        .map(|n| &*n == unsafe { NSAppearanceNameDarkAqua })
 }
 
 /// Convert `NSColor::controlAccentColor()` safely into encoded sRGB [`Rgba`].
@@ -88,6 +91,19 @@ pub(crate) fn font_scale() -> f32 {
     let preferred =
         unsafe { NSFont::preferredFontForTextStyle_options(NSFontTextStyleBody, &options) };
     normalize_font_scale(preferred.pointSize(), base)
+}
+
+/// Read the first non-empty BCP 47 UI language tag from `NSLocale::preferredLanguages()`.
+pub(crate) fn preferred_ui_language() -> Option<String> {
+    let languages = NSLocale::preferredLanguages();
+    for index in 0..languages.count() {
+        let language = languages.objectAtIndex(index).to_string();
+        let trimmed = language.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_owned());
+        }
+    }
+    None
 }
 
 #[cfg(test)]

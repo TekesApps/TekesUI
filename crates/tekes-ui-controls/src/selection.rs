@@ -461,6 +461,9 @@ pub struct RadioGroupView {
     surface: &'static str,
     layout: RadioGroupLayout,
     axis: Axis,
+    adaptive_axis: bool,
+    effective_axis: Axis,
+    content_alignment: proposal::layout::MainAxisDistribution,
     focused: Option<usize>,
     focus_visible: bool,
     hovered: Option<usize>,
@@ -512,25 +515,100 @@ impl RadioGroupView {
     }
     /// Change the layout direction and discard geometry and gesture state from
     /// the previous arrangement. Selection remains in the original model.
+    /// Explicitly setting an axis disables adaptive orientation.
     pub fn set_axis(&mut self, axis: Axis) {
-        if self.axis != axis {
+        if self.axis != axis || self.adaptive_axis || self.effective_axis != axis {
             self.axis = axis;
+            self.adaptive_axis = false;
+            self.effective_axis = axis;
             self.clear_content_layout();
         }
     }
     pub fn axis(&self) -> Axis {
         self.axis
     }
-    fn measured_layout(
+    /// Enable or disable adaptive orientation (horizontal when all options fit on
+    /// one line without wrapping, vertical otherwise). Disabled by default so
+    /// explicit `Axis` callers keep their exact layout contract.
+    pub fn set_adaptive_axis(&mut self, adaptive: bool) {
+        if self.adaptive_axis != adaptive {
+            self.adaptive_axis = adaptive;
+            self.effective_axis = if adaptive {
+                Axis::Horizontal
+            } else {
+                self.axis
+            };
+            self.clear_content_layout();
+        }
+    }
+    pub fn adaptive_axis(&self) -> bool {
+        self.adaptive_axis
+    }
+    pub fn effective_axis(&self) -> Axis {
+        if self.adaptive_axis {
+            self.effective_axis
+        } else {
+            self.axis
+        }
+    }
+    pub fn set_content_alignment(&mut self, alignment: proposal::layout::MainAxisDistribution) {
+        if self.content_alignment != alignment {
+            self.content_alignment = alignment;
+            self.clear_content_layout();
+        }
+    }
+    pub fn content_alignment(&self) -> proposal::layout::MainAxisDistribution {
+        self.content_alignment
+    }
+    pub(crate) fn natural_width(
+        text: &mut impl ButtonTextRenderer,
+        model: &RadioGroup,
+        labels: &[&str],
+        axis: Axis,
+    ) -> f32 {
+        let row_gap = tekes_ui_tokens::Spacing::Snug.value();
+        let indicator_size =
+            proposal::metric("size", "size-icon-standard").expect("radio indicator size");
+        let indicator_gap = tekes_ui_tokens::Spacing::Regular.value();
+        let chrome_width = indicator_size + indicator_gap;
+        if axis == Axis::Horizontal {
+            let sum: f32 = (0..model.len())
+                .map(|index| {
+                    let label = labels.get(index).copied().unwrap_or("");
+                    (text
+                        .measure(label, proposal::TextRole::UiBody, f32::MAX)
+                        .width
+                        .max(0.)
+                        + chrome_width)
+                        .max(56.)
+                })
+                .sum();
+            sum + row_gap * model.len().saturating_sub(1) as f32
+        } else {
+            (0..model.len())
+                .map(|index| {
+                    let label = labels.get(index).copied().unwrap_or("");
+                    text.measure(label, proposal::TextRole::UiBody, f32::MAX)
+                        .width
+                        .max(0.)
+                        + chrome_width
+                })
+                .fold(0., f32::max)
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn measured_layout_aligned(
         text: &mut impl ButtonTextRenderer,
         model: &RadioGroup,
         bounds: Rect,
         clip: Option<Rect>,
         labels: &[&str],
         axis: Axis,
-    ) -> RadioGroupLayout {
+        adaptive_axis: bool,
+        alignment: proposal::layout::MainAxisDistribution,
+    ) -> (RadioGroupLayout, Axis) {
         if invalid_rect(bounds) || invalid_clip(clip) {
-            return RadioGroupLayout::default();
+            return (RadioGroupLayout::default(), axis);
         }
         let normalized = ControlFrame::new(bounds, clip).frame();
         let minimum =
@@ -541,7 +619,8 @@ impl RadioGroupView {
             proposal::metric("size", "size-icon-standard").expect("radio indicator size");
         let indicator_gap = tekes_ui_tokens::Spacing::Regular.value();
         let chrome_width = pad_x + indicator_size_nominal + indicator_gap + pad_x;
-        let intrinsic_widths: Vec<f32> = if axis == Axis::Horizontal {
+        let check_horizontal = axis == Axis::Horizontal || adaptive_axis;
+        let horizontal_intrinsic_widths: Vec<f32> = if check_horizontal {
             (0..model.len())
                 .map(|index| {
                     let label = labels.get(index).copied().unwrap_or("");
@@ -556,23 +635,57 @@ impl RadioGroupView {
         } else {
             Vec::new()
         };
-        let intrinsic_total =
-            intrinsic_widths.iter().sum::<f32>() + row_gap * model.len().saturating_sub(1) as f32;
-        let horizontal_gap = if axis == Axis::Horizontal && model.len() > 1 {
+        let horizontal_intrinsic_total = horizontal_intrinsic_widths.iter().sum::<f32>()
+            + row_gap * model.len().saturating_sub(1) as f32;
+        let horizontal_gap = if check_horizontal && model.len() > 1 {
             row_gap.min(normalized.size.width.max(0.) / (model.len() - 1) as f32)
         } else {
             row_gap
         };
-        let item_widths = if axis == Axis::Horizontal {
-            let available = normalized.size.width.max(0.);
-            if intrinsic_total <= available {
-                intrinsic_widths.clone()
+        let gap_total = horizontal_gap * model.len().saturating_sub(1) as f32;
+        // Adaptive mode switches cleanly between single-line horizontal and stacked
+        // vertical; non-adaptive horizontal+End falls back only when ultra-narrow.
+        let effective_axis = if adaptive_axis {
+            if model.len() > 1 && horizontal_intrinsic_total > normalized.size.width + 0.01 {
+                Axis::Vertical
             } else {
-                let gap_total = horizontal_gap * model.len().saturating_sub(1) as f32;
+                Axis::Horizontal
+            }
+        } else if axis == Axis::Horizontal
+            && alignment == proposal::layout::MainAxisDistribution::End
+            && model.len() > 1
+            && horizontal_intrinsic_total > normalized.size.width + 0.01
+            && (normalized.size.width - gap_total).max(0.) / (model.len() as f32)
+                < chrome_width + 32.0
+        {
+            Axis::Vertical
+        } else {
+            axis
+        };
+        let trailing = alignment == proposal::layout::MainAxisDistribution::End;
+        let vertical_block_width = if effective_axis == Axis::Vertical && trailing {
+            (0..model.len())
+                .map(|index| {
+                    let label = labels.get(index).copied().unwrap_or("");
+                    text.measure(label, proposal::TextRole::UiBody, f32::MAX)
+                        .width
+                        .max(0.)
+                        + chrome_width
+                })
+                .fold(0., f32::max)
+                .min(normalized.size.width.max(0.))
+        } else {
+            normalized.size.width
+        };
+        let item_widths = if effective_axis == Axis::Horizontal {
+            let available = normalized.size.width.max(0.);
+            if horizontal_intrinsic_total <= available {
+                horizontal_intrinsic_widths.clone()
+            } else {
                 vec![(available - gap_total).max(0.) / model.len() as f32; model.len()]
             }
         } else {
-            vec![normalized.size.width; model.len()]
+            vec![vertical_block_width; model.len()]
         };
         let mut labels_metrics = Vec::with_capacity(model.len());
         let pad_y = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
@@ -586,14 +699,19 @@ impl RadioGroupView {
             let measured = measured.max(first_line).max(0.0);
             labels_metrics.push((minimum.max(measured + pad_y), measured, first_line.max(0.0)));
         }
-        let rows = match axis {
+        let rows = match effective_axis {
             Axis::Vertical => {
+                let row_x = if trailing {
+                    normalized.max_x() - vertical_block_width
+                } else {
+                    normalized.min_x()
+                };
                 let mut y = normalized.min_y();
                 labels_metrics
                     .iter()
                     .map(|(height, _, _)| {
                         let row = ControlFrame::new(
-                            Rect::new(normalized.min_x(), y, normalized.size.width, *height),
+                            Rect::new(row_x, y, vertical_block_width, *height),
                             clip,
                         );
                         y += *height + row_gap;
@@ -602,7 +720,12 @@ impl RadioGroupView {
                     .collect::<Vec<_>>()
             }
             Axis::Horizontal => {
-                let mut x = normalized.min_x();
+                let total_w = item_widths.iter().sum::<f32>() + gap_total;
+                let mut x = if trailing {
+                    normalized.min_x() + (normalized.size.width - total_w).max(0.)
+                } else {
+                    normalized.min_x()
+                };
                 item_widths
                     .iter()
                     .zip(&labels_metrics)
@@ -617,27 +740,38 @@ impl RadioGroupView {
                     .collect::<Vec<_>>()
             }
         };
-        let frame = match axis {
+        let frame = match effective_axis {
             Axis::Vertical => Rect::new(
-                normalized.min_x(),
+                if trailing {
+                    normalized.max_x() - vertical_block_width
+                } else {
+                    normalized.min_x()
+                },
                 normalized.min_y(),
-                normalized.size.width,
+                vertical_block_width,
                 labels_metrics
                     .iter()
                     .map(|(height, _, _)| *height)
                     .sum::<f32>()
                     + row_gap * rows.len().saturating_sub(1) as f32,
             ),
-            Axis::Horizontal => Rect::new(
-                normalized.min_x(),
-                normalized.min_y(),
-                rows.iter().map(|row| row.frame().size.width).sum::<f32>()
-                    + horizontal_gap * rows.len().saturating_sub(1) as f32,
-                labels_metrics
-                    .iter()
-                    .map(|(height, _, _)| *height)
-                    .fold(0., f32::max),
-            ),
+            Axis::Horizontal => {
+                let total_w =
+                    rows.iter().map(|row| row.frame().size.width).sum::<f32>() + gap_total;
+                Rect::new(
+                    if trailing {
+                        normalized.min_x() + (normalized.size.width - total_w).max(0.)
+                    } else {
+                        normalized.min_x()
+                    },
+                    normalized.min_y(),
+                    total_w,
+                    labels_metrics
+                        .iter()
+                        .map(|(height, _, _)| *height)
+                        .fold(0., f32::max),
+                )
+            }
         };
         let mut indicators = Vec::with_capacity(rows.len());
         let mut label_slots = Vec::with_capacity(rows.len());
@@ -666,28 +800,37 @@ impl RadioGroupView {
             indicators.push(indicator);
             label_slots.push(label);
         }
-        RadioGroupLayout {
-            frame,
-            rows,
-            indicators,
-            labels: label_slots,
-        }
+        (
+            RadioGroupLayout {
+                frame,
+                rows,
+                indicators,
+                labels: label_slots,
+            },
+            effective_axis,
+        )
     }
-    pub(crate) fn measure_content(
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn measure_content_aligned(
         text: &mut impl ButtonTextRenderer,
         model: &RadioGroup,
         width: f32,
         labels: &[&str],
         axis: Axis,
+        adaptive_axis: bool,
+        alignment: proposal::layout::MainAxisDistribution,
     ) -> Size {
-        Self::measured_layout(
+        Self::measured_layout_aligned(
             text,
             model,
             Rect::new(0., 0., width, 0.),
             None,
             labels,
             axis,
+            adaptive_axis,
+            alignment,
         )
+        .0
         .frame
         .size
     }
@@ -699,7 +842,18 @@ impl RadioGroupView {
         clip: Option<Rect>,
         labels: &[&str],
     ) -> RadioGroupLayout {
-        self.layout = Self::measured_layout(text, model, bounds, clip, labels, self.axis);
+        let (layout, effective_axis) = Self::measured_layout_aligned(
+            text,
+            model,
+            bounds,
+            clip,
+            labels,
+            self.axis,
+            self.adaptive_axis,
+            self.content_alignment,
+        );
+        self.layout = layout;
+        self.effective_axis = effective_axis;
         if self
             .focused
             .is_some_and(|i| i >= model.len() || !model.is_enabled(i))
@@ -1077,7 +1231,12 @@ impl RadioGroupView {
                 | ControlKey::Home
                 | ControlKey::End
         );
-        let navigation = match self.axis {
+        let nav_axis = if self.adaptive_axis {
+            self.effective_axis
+        } else {
+            self.axis
+        };
+        let navigation = match nav_axis {
             Axis::Vertical => navigation,
             Axis::Horizontal => matches!(
                 key,
@@ -1136,6 +1295,9 @@ impl Default for RadioGroupView {
             surface: "canvas",
             layout: RadioGroupLayout::default(),
             axis: Axis::Vertical,
+            adaptive_axis: false,
+            effective_axis: Axis::Vertical,
+            content_alignment: proposal::layout::MainAxisDistribution::Start,
             focused: None,
             focus_visible: false,
             hovered: None,
@@ -1154,6 +1316,7 @@ impl Default for RadioGroupView {
 pub struct SwitchView {
     pub(crate) mini: Option<MiniSwitch>,
     pub(crate) inline_size: Option<crate::ButtonSize>,
+    pub(crate) intrinsic_width: bool,
     surface: &'static str,
     error: bool,
     placement: ControlFrame,
@@ -1211,6 +1374,22 @@ impl SwitchView {
         self.track_size().width + tekes_ui_tokens::Spacing::Regular.value()
     }
 
+    pub(crate) fn measure_labeled_intrinsic(
+        &self,
+        text: &mut (impl ButtonTextRenderer + ?Sized),
+        label: &str,
+    ) -> Size {
+        let min_row = self.minimum_height(text);
+        if label.is_empty() {
+            return Size::new(self.target_width(), min_row);
+        }
+        let pad_y = tekes_ui_tokens::Spacing::Tight.value() * 2.0;
+        let measured = text.measure(label, proposal::TextRole::UiBody, f32::MAX);
+        let first_line = text.first_line_height(label, proposal::TextRole::UiBody, f32::MAX);
+        let row_height = min_row.max(measured.height.max(first_line).max(0.0) + pad_y);
+        Size::new(self.label_offset() + measured.width.max(0.0), row_height)
+    }
+
     pub(crate) fn measure_labeled(
         &self,
         text: &mut (impl ButtonTextRenderer + ?Sized),
@@ -1231,7 +1410,7 @@ impl SwitchView {
         let measured = text.measure(label, proposal::TextRole::UiBody, label_width);
         let first_line = text.first_line_height(label, proposal::TextRole::UiBody, label_width);
         let row_height = min_row.max(measured.height.max(first_line).max(0.0) + pad_y);
-        let width = if self.mini.is_some() {
+        let width = if self.mini.is_some() || self.intrinsic_width {
             max_width.min(self.label_offset() + measured.width)
         } else {
             max_width
@@ -1779,6 +1958,7 @@ impl Default for SwitchView {
         Self {
             mini: None,
             inline_size: None,
+            intrinsic_width: false,
             surface: "canvas",
             error: false,
             placement: ControlFrame::default(),

@@ -65,6 +65,15 @@ pub(crate) fn tab_leading_inset(text: &mut dyn ButtonTextRenderer) -> f32 {
     let focus_outset = crate::extended::FocusRingMetrics::new(text.backing_scale()).outset();
     tab_gap(text).max(focus_outset)
 }
+/// Shared horizontal padding for plain toolbar text buttons and menu triggers
+/// (`space-snug` = 6pt at 1x, scaled by resolved typography).
+pub(crate) fn text_horizontal_inset(
+    text: &mut (impl ButtonTextRenderer + ?Sized),
+    role: proposal::TextRole,
+) -> f32 {
+    proposal::metric("spacing", "space-snug").expect("toolbar text inset token")
+        * crate::button_typography_scale(text, role)
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolbarAction {
     pub id: u64,
@@ -211,7 +220,8 @@ impl ToolbarControl {
         {
             m.box_size
         } else {
-            text.measure(&action.title, self.text_role, f32::MAX).width + m.inset * 2.
+            text.measure(&action.title, self.text_role, f32::MAX).width
+                + text_horizontal_inset(text, self.text_role) * 2.
         };
         Size::new(width, m.box_size)
     }
@@ -1449,6 +1459,9 @@ impl ButtonTextRenderer for ToolbarText<'_> {
     }
     fn backing_scale(&self) -> f32 {
         self.0.backing_scale()
+    }
+    fn ui_locale(&self) -> Option<&str> {
+        self.0.ui_locale()
     }
 }
 

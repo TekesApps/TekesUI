@@ -15,7 +15,7 @@ struct NoticePrepared {
     role: proposal::TextRole,
     clip: Option<Rect>,
 }
-fn notice_usage(tone: NoticeTone, toast: bool) -> &'static str {
+pub(crate) fn notice_usage(tone: NoticeTone, toast: bool) -> &'static str {
     match tone {
         NoticeTone::Info => "notice-marker-info",
         NoticeTone::Success => "notice-marker-success",
@@ -26,11 +26,11 @@ fn notice_usage(tone: NoticeTone, toast: bool) -> &'static str {
 }
 const NOTICE_STACK_WIDTH: f32 = 280.0;
 
-fn notice_marker_diameter() -> f32 {
+pub(crate) fn notice_marker_diameter() -> f32 {
     proposal::metric("size", "size-dot").expect("notice marker dot size token")
 }
 
-fn paint_notice_marker(
+pub(crate) fn paint_notice_marker(
     scene: &mut Scene,
     marker: Rect,
     tone: NoticeTone,

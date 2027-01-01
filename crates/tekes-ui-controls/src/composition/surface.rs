@@ -52,6 +52,11 @@ impl SurfaceContent {
         self
     }
 
+    /// Insets already reserved between the surface and its content.
+    pub fn padding(&self) -> Insets {
+        self.padding
+    }
+
     /// Override uniform/four-edge inner padding (defaults to `Spacing::Loose` = 16 pt).
     pub fn with_padding(mut self, padding: Insets) -> Self {
         self.padding = Insets::new(

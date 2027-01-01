@@ -19,6 +19,8 @@ For known progress use a value from 0 to 1. `value()` reads it and `set_value` u
 
 The parent supplies a finite bar region; add labels and result text as siblings. Progress has no focus, adjustment action or completion event. Indeterminate presentation is currently a static segment. The application determines success independently from the numeric fraction.
 
+For compact, read-only inline or toolbar status display with a known `0..=1` fraction, use `ProgressRingContent`. It renders a circular progress ring alongside tabular percentage text (collapsing to the ring alone when constrained horizontally), reuses `progress-track` and secondary label surface tokens without button fill, preserves its hover tooltip, exposes `ContentRole::ProgressIndicator` with a `0..=100` range, and ignores pointer, focus, and accessibility adjustment actions.
+
 ## Related APIs
 
 [Status Badge](status-badge.md)

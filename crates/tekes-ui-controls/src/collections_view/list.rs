@@ -162,6 +162,7 @@ pub struct ListView {
     pub(super) active_trailing: Option<usize>,
     retained_trailing_icons: Vec<crate::composition::IconImage>,
     pub(super) row_auxiliary_actions: Vec<Option<ListRowAction>>,
+    progress_rows: std::collections::BTreeSet<usize>,
     pub(super) hovered_auxiliary: Option<usize>,
     pub(super) pressed_auxiliary: Option<usize>,
     retained_auxiliary_icons: Vec<crate::composition::IconImage>,
@@ -193,6 +194,7 @@ impl Default for ListView {
             active_trailing: None,
             retained_trailing_icons: Vec::new(),
             row_auxiliary_actions: Vec::new(),
+            progress_rows: Default::default(),
             hovered_auxiliary: None,
             pressed_auxiliary: None,
             retained_auxiliary_icons: Vec::new(),
@@ -270,7 +272,26 @@ impl ListView {
             self.hovered_auxiliary = None;
         }
     }
+    pub(crate) fn set_progress_rows(&mut self, rows: std::collections::BTreeSet<usize>) {
+        if self.progress_rows.is_empty() != rows.is_empty() {
+            self.pending_measure = None;
+        }
+        for target in [
+            &mut self.pressed_auxiliary,
+            &mut self.hovered_auxiliary,
+            &mut self.hovered_trailing,
+            &mut self.active_trailing,
+        ] {
+            if target.is_some_and(|id| rows.contains(&id)) {
+                *target = None;
+            }
+        }
+        self.progress_rows = rows;
+    }
     pub fn row_auxiliary_action(&self, id: usize) -> Option<&ListRowAction> {
+        if self.progress_rows.contains(&id) {
+            return None;
+        }
         self.row_auxiliary_actions.get(id).and_then(Option::as_ref)
     }
     pub fn has_auxiliary_actions(&self) -> bool {
@@ -323,7 +344,9 @@ impl ListView {
                     slot_w * 0.5 + TRAILING_ACTION_SIZE * 0.5
                 };
                 (leftmost_from_max_x + TRAILING_ACTION_GAP - nav_right).max(0.0)
-            } else if matches!(&self.trailing_action, Some(spec) if spec.right_offset <= 0.0) {
+            } else if !self.progress_rows.is_empty()
+                || matches!(&self.trailing_action, Some(spec) if spec.right_offset <= 0.0)
+            {
                 (slot_w * 0.5 + TRAILING_ACTION_SIZE * 0.5 + TRAILING_ACTION_GAP - nav_right)
                     .max(0.0)
             } else {
@@ -331,6 +354,7 @@ impl ListView {
             }
         } else {
             let primary = match &self.trailing_action {
+                _ if !self.progress_rows.is_empty() => TRAILING_ACTION_SIZE + TRAILING_ACTION_GAP,
                 Some(spec) if spec.right_offset <= 0.0 => {
                     TRAILING_ACTION_SIZE + TRAILING_ACTION_GAP
                 }
@@ -345,10 +369,16 @@ impl ListView {
         }
     }
     pub(crate) fn trailing_action_rect_for_row(&self, row: &CollectionItemLayout) -> Option<Rect> {
+        if self.progress_rows.contains(&row.id) {
+            return None;
+        }
         let spec = self.trailing_action.as_ref()?;
+        Some(self.trailing_slot_rect(row, spec.right_offset))
+    }
+    fn trailing_slot_rect(&self, row: &CollectionItemLayout, offset: f32) -> Rect {
         let side = TRAILING_ACTION_SIZE.min(row.frame.size.height);
-        let offset = if spec.right_offset.is_finite() {
-            spec.right_offset.max(0.0)
+        let offset = if offset.is_finite() {
+            offset.max(0.0)
         } else {
             0.0
         };
@@ -360,7 +390,7 @@ impl ListView {
         };
         let x = (row.frame.max_x() - right_inset - offset - side).max(row.frame.min_x());
         let y = row.frame.min_y() + (row.frame.size.height - side) * 0.5;
-        Some(Rect::new(x, y, side, side))
+        Rect::new(x, y, side, side)
     }
     pub(crate) fn auxiliary_action_rect_for_row(&self, row: &CollectionItemLayout) -> Option<Rect> {
         self.row_auxiliary_action(row.id)?;
@@ -952,9 +982,9 @@ impl ListView {
                     || self.active_trailing == Some(row.id)
                     || self.hovered_auxiliary == Some(row.id)
                     || self.pressed_auxiliary == Some(row.id));
-            let row_icon_color = button
-                .surface_colors(palette, ButtonVariant::Quiet, surface.unwrap_or("canvas"))
-                .icon;
+            let row_colors =
+                button.surface_colors(palette, ButtonVariant::Quiet, surface.unwrap_or("canvas"));
+            let row_icon_color = row_colors.icon;
             let paint_action =
                 |scene: &mut Scene,
                  text: &mut dyn ButtonTextRenderer,
@@ -962,19 +992,36 @@ impl ListView {
                  trigger_rect: Rect,
                  icon_color: tekes_ui_tokens::Rgba,
                  hovered_trigger: bool,
+                 progress: bool,
                  opacity: f32,
                  retained: &mut Vec<crate::composition::IconImage>| {
-                    if hovered_trigger
-                        && let Ok(fill) = tekes_ui_tokens::surface_palette::resolve_surface(
-                            palette,
-                            surface.unwrap_or("sidebar"),
-                            "quiet-button",
-                            "hover",
-                        )
-                    {
+                    if hovered_trigger {
+                        // A nested quiet action sits on an already hovered or selected
+                        // row. Apply the button's state change over that row, otherwise
+                        // the two identical hover fills can hide the button.
+                        let background = |hovered| {
+                            crate::paint::button_surface_colors(
+                                palette,
+                                surface.unwrap_or("canvas"),
+                                control_state(false, hovered, false, false, false),
+                                ButtonVariant::Quiet,
+                                if hovered { 1.0 } else { 0.0 },
+                                0.0,
+                            )
+                            .background
+                        };
+                        let rest = background(false);
+                        let hover = background(true);
+                        let base = row_colors.background;
+                        let fill = tekes_ui_tokens::Rgba::new(
+                            (base.r + hover.r - rest.r).clamp(0.0, 1.0),
+                            (base.g + hover.g - rest.g).clamp(0.0, 1.0),
+                            (base.b + hover.b - rest.b).clamp(0.0, 1.0),
+                            hover.a,
+                        );
                         let radius = proposal::metric("radius", "radius-compact").unwrap_or(5.0);
                         scene.push_quad(
-                            tekes_ui_scene::Quad::new(trigger_rect, fill.background)
+                            tekes_ui_scene::Quad::new(trigger_rect, fill)
                                 .with_corner_radius(radius),
                         );
                     }
@@ -993,14 +1040,49 @@ impl ListView {
                             icon_side,
                             icon_side,
                         );
-                        scene.push_image(tekes_ui_scene::ImageQuad {
+                        let quad = tekes_ui_scene::ImageQuad {
                             rect: icon_rect,
                             image: image.id(),
                             opacity,
-                        });
+                        };
+                        if progress
+                            && text.animation_frames_allowed()
+                            && let Some(motion) = text.motion_context()
+                        {
+                            // Use the host clock, not a per-row timer. A recycled row or
+                            // streaming update never restarts the turn.
+                            let period = if motion.reduced_motion { 2.0 } else { 1.0 };
+                            let phase = (motion.now.as_secs_f64() / period).fract() as f32;
+                            scene.push_transformed_image(
+                                tekes_ui_scene::TransformedImageQuad::new(
+                                    quad,
+                                    phase * std::f32::consts::TAU,
+                                ),
+                            );
+                            text.request_animation_frame();
+                        } else {
+                            scene.push_image(quad);
+                        }
                         retained.push(image);
                     }
                 };
+            if self.progress_rows.contains(&row.id) {
+                let slot = self.trailing_slot_rect(row, 0.0);
+                if slot.intersection(&own).is_some_and(|r| !r.is_empty()) {
+                    paint_action(
+                        scene,
+                        text,
+                        "tekes-progress",
+                        slot,
+                        row_icon_color,
+                        false,
+                        true,
+                        1.0,
+                        &mut self.retained_trailing_icons,
+                    );
+                }
+                continue;
+            }
             if let Some(aux) = self.row_auxiliary_action(row.id).cloned()
                 && !self.disabled
                 && (aux.always_visible || row_revealed)
@@ -1017,6 +1099,7 @@ impl ListView {
                     aux_rect,
                     row_icon_color,
                     hovered_aux,
+                    false,
                     opacity,
                     &mut self.retained_auxiliary_icons,
                 );
@@ -1034,6 +1117,7 @@ impl ListView {
                     trigger_rect,
                     row_icon_color,
                     hovered_trigger,
+                    false,
                     1.0,
                     &mut self.retained_trailing_icons,
                 );

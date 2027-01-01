@@ -1,8 +1,8 @@
 {
   "format": "tekesui-composition-audit/1",
-  "head": "f5fe3ed8f3966350a6f77328852443762d03f67e",
-  "source": "Incremental #294 source review on fedb69b6: affected original Gallery fixtures and AppHost/Controls integration; scoped CPU checks through Check380 and release build Check381 passed. Original programs and failed checks retain identity; r3 native acceptance and public delivery remain separate.",
-  "audited_at": "2026-11-23",
+  "head": "dae9ccefff9b99dd5a61d947a35f837b386c3dd0",
+  "source": "Incremental review of desktop composition changes for 1.1.0, with exact original API anchors retained. Prior reviews and native acceptance scopes remain separate.",
+  "audited_at": "2027-01-01",
   "issue14_updated_at": "2026-10-17T08:15:16Z",
   "status_values": [
     "已实现",
@@ -117,13 +117,13 @@
         {
           "api": "tekes_ui_controls::composition::GridContent",
           "path": "crates/tekes-ui-controls/src/composition/containers.rs",
-          "line": 414,
+          "line": 454,
           "anchor": "pub struct GridContent {"
         },
         {
           "api": "tekes_ui_controls::composition::ResponsiveGridContent",
           "path": "crates/tekes-ui-controls/src/composition/containers.rs",
-          "line": 2324,
+          "line": 2622,
           "anchor": "pub struct ResponsiveGridContent {"
         }
       ]
@@ -251,7 +251,7 @@
         {
           "api": "tekes_ui_controls::composition::ScrollContent",
           "path": "crates/tekes-ui-controls/src/composition/containers.rs",
-          "line": 540,
+          "line": 580,
           "anchor": "pub struct ScrollContent {"
         }
       ]
@@ -276,7 +276,7 @@
       "heterogeneous_consumer_content": "已实现",
       "runtime_profile": "owned-content",
       "state_identity": "One fixed trigger and original independently mounted body retain Content identity; external confirmation settles generation/revision without replacing either subtree.",
-      "limits": "Retained passive title Content and original independently mounted body use one fixed trigger action/focus/AX owner, original ButtonRuntime and canonical SDK indicator. Controlled DisclosureIntent/confirm and authoritative updates retain mounts; collapse gates input/Tab/AX while reveal may retain paint, and marked body text refuses collapse. Native screenshots, physical IME and VoiceOver remain unverified.",
+      "limits": "Grouped form headers use trailing indicators and text-only hover feedback. Retained passive title Content and original independently mounted body use one fixed trigger action/focus/AX owner, original ButtonRuntime and canonical SDK indicator. Controlled DisclosureIntent/confirm and authoritative updates retain mounts; collapse gates input/Tab/AX while reveal may retain paint, and marked body text refuses collapse. Native screenshots, physical IME and VoiceOver remain unverified.",
       "native_acceptance": "未验证",
       "accessibility": "One trigger Button/expanded semantic owner and original active body semantics. Programmatic public consumer actions passed; native/VoiceOver acceptance remains unverified.",
       "requires_internal_source_edit": "no; use the public DisclosureContent adapter and its controlled confirmation API",
@@ -291,13 +291,13 @@
         {
           "api": "tekes_ui_controls::layout_view::DisclosureView",
           "path": "crates/tekes-ui-controls/src/layout_view/disclosure_link.rs",
-          "line": 276,
+          "line": 277,
           "anchor": "pub struct DisclosureView {"
         },
         {
           "api": "tekes_ui_controls::composition::DisclosureContent",
           "path": "crates/tekes-ui-controls/src/composition/disclosure.rs",
-          "line": 512,
+          "line": 572,
           "anchor": "pub struct DisclosureContent {"
         },
         {
@@ -380,7 +380,7 @@
       "heterogeneous_consumer_content": "已实现",
       "runtime_profile": "owned-content",
       "state_identity": "Original Component owner retains stable command IDs; registration refresh preserves matching focus, clears replaced/empty hit geometry, cancels old pointer/keyboard arms and skips disabled actions. Runtime action queue has one group owner.",
-      "limits": "Each Container owns a MountedToolbar with an original ToolbarHost. Both horizontal and vertical ToolbarContent axes apply symmetric Spacing::Regular (8pt) end padding when no custom inset is set. General multi-window lifecycle and complete native/VoiceOver coverage are not established by this matrix.",
+      "limits": "Toolbar text controls have independent content insets and group spacing. Each Container owns a MountedToolbar with an original ToolbarHost. Both horizontal and vertical ToolbarContent axes apply symmetric Spacing::Regular (8pt) end padding when no custom inset is set. General multi-window lifecycle and complete native/VoiceOver coverage are not established by this matrix.",
       "native_acceptance": "未验证",
       "accessibility": "Original descendant semantic owners persist. ToolbarControl exposes original action parts and help; valid AX Focus transfers ownership after original part validation. Hidden native object tests and WIP physical receipts do not prove complete VoiceOver coverage of this published source.",
       "requires_internal_source_edit": "No for declared command groups and Window/Container toolbar placement; arbitrary custom-content overflow and broader native semantics remain outside the verified scope.",
@@ -401,13 +401,13 @@
         {
           "api": "tekes_ui_controls::ToolbarControl",
           "path": "crates/tekes-ui-controls/src/toolbar.rs",
-          "line": 83,
+          "line": 92,
           "anchor": "pub struct ToolbarControl {"
         },
         {
           "api": "tekes_ui_controls::composition::ToolbarContent",
           "path": "crates/tekes-ui-controls/src/composition/toolbar_content.rs",
-          "line": 660,
+          "line": 677,
           "anchor": "pub struct ToolbarContent {"
         },
         {
@@ -435,7 +435,7 @@
       "heterogeneous_consumer_content": "不适用",
       "runtime_profile": "owned-content",
       "state_identity": "Content stable key + retained owned production objects",
-      "limits": "TextContent supports heading/label/secondary/caption constructors and role-aware Surface ink (data-category-label/rest for UiSecondary|UiCaption, content/rest otherwise when foreground is unset), plus public Content::with_secondary_foreground(). TextFieldContent::read_only_content remains for selectable multiline TextSurface.",
+      "limits": "Opt-in TextRevealState tracks the opacity of appended ranges without changing measurement. TextContent supports heading/label/secondary/caption constructors and role-aware Surface ink (data-category-label/rest for UiSecondary|UiCaption, content/rest otherwise when foreground is unset), plus public Content::with_secondary_foreground(). TextFieldContent::read_only_content remains for selectable multiline TextSurface.",
       "native_acceptance": "未验证",
       "accessibility": "Existing Component semantics and macOS bridge are used by independent consumers; Gallery also exports workbench/default-page nodes through Host. Source plumbing does not establish this component family native/VoiceOver acceptance.",
       "requires_internal_source_edit": "no; existing public composition adapters and caller Component implementations",
@@ -450,7 +450,7 @@
         {
           "api": "tekes_ui_controls::composition::TextContent",
           "path": "crates/tekes-ui-controls/src/composition/containers.rs",
-          "line": 1873,
+          "line": 1970,
           "anchor": "pub struct TextContent {"
         }
       ]
@@ -509,7 +509,7 @@
       "heterogeneous_consumer_content": "已实现",
       "runtime_profile": "owned-content",
       "state_identity": "Unified composition::Button retains the original ButtonModel action state; its Content node owns the ComponentId, optional decorative Content subtree and presentation state.",
-      "limits": "Arbitrary decorative Content tree, one action/name/focus; nested independent interaction rejected; fixed child replacement requires explicit subtree rebuild",
+      "limits": "Icon actions support hover and press feedback within list items. Arbitrary decorative Content tree, one action/name/focus; nested independent interaction rejected; fixed child replacement requires explicit subtree rebuild",
       "native_acceptance": "未验证",
       "accessibility": "Existing Component semantics and macOS bridge are used by independent consumers; Gallery also exports workbench/default-page nodes through Host. Source plumbing does not establish this component family native/VoiceOver acceptance.",
       "requires_internal_source_edit": "no; existing public composition adapters and caller Component implementations",
@@ -586,7 +586,7 @@
         {
           "api": "tekes_ui_controls::layout_view::LinkView",
           "path": "crates/tekes-ui-controls/src/layout_view/disclosure_link.rs",
-          "line": 814,
+          "line": 846,
           "anchor": "pub struct LinkView {"
         },
         {
@@ -796,7 +796,7 @@
         {
           "api": "tekes_ui_controls::composition::SliderContent",
           "path": "crates/tekes-ui-controls/src/composition/adapters.rs",
-          "line": 578,
+          "line": 600,
           "anchor": "pub struct SliderContent {"
         }
       ]
@@ -907,7 +907,7 @@
         {
           "api": "tekes_ui_controls::layout_view::SwitchView",
           "path": "crates/tekes-ui-controls/src/selection.rs",
-          "line": 1154,
+          "line": 1316,
           "anchor": "pub struct SwitchView {"
         },
         {
@@ -1271,7 +1271,7 @@
       "heterogeneous_consumer_content": "已实现",
       "runtime_profile": "owned-content",
       "state_identity": "Generic ListContent retains original owned Component objects; KeyedSelectableListContent adds dataset/item keys, caller row IDs, retained passive display objects, current exposure and typed intent/reading transactions over the original KeyedList/ListView owner.",
-      "limits": "Existing generic ListContent retains heterogeneous owned content. SelectableListContent is the legacy label bridge; KeyedSelectableListContent provides finite passive row displays and single-selection through the original ListView/reducer. Nested interactive/reading owners in passive rows are rejected; no virtualization, multi-selection, borrowed DSL or new native acceptance.",
+      "limits": "Sidebar layout shares leading alignment for top-level entries and indents child items. Existing generic ListContent retains heterogeneous owned content. SelectableListContent is the legacy label bridge; KeyedSelectableListContent provides finite passive row displays and single-selection through the original ListView/reducer. Nested interactive/reading owners in passive rows are rejected; no virtualization, multi-selection, borrowed DSL or new native acceptance.",
       "native_acceptance": "未验证",
       "accessibility": "Default Gallery actual ListView row projection and original activation; List/ListItem stable IDs, selected/focused, actual clipped bounds; bounded native evidence in list-accessibility-20261019; full notification/VoiceOver remains pending.",
       "requires_internal_source_edit": "no; existing public composition adapters and caller Component implementations",
@@ -1476,7 +1476,7 @@
       "heterogeneous_consumer_content": "部分实现",
       "runtime_profile": "owned-content",
       "state_identity": "Content stable key + retained owned production objects",
-      "limits": "Original MenuContent supports controlled nested MenuEntry item/submenu/separator declarations, checked distinct from active, per-item disabled and a named decorative trigger Content slot. Shared CompoundButton slot geometry and original Button/MenuRuntime/ScrollArea/OverlayPresence are reused; no consumer menu engine. Owned selection records capture stable full value paths and mount/model identity at delivery. Fixed row templates intentionally exclude arbitrary interactive Content; narrow panels may overlap within the real clip and Left returns to parent. Precise scroll capture and host-clocked original rebound are preserved across the composed panels. No portal/new native window or full family native/VoiceOver maturity is implied.",
+      "limits": "Read-only menus retain the full hierarchy and distinguish unavailable selection. Panels use the actual opening direction when positioning children. Original MenuContent supports controlled nested MenuEntry item/submenu/separator declarations, checked distinct from active, per-item disabled and a named decorative trigger Content slot. Shared CompoundButton slot geometry and original Button/MenuRuntime/ScrollArea/OverlayPresence are reused; no consumer menu engine. Owned selection records capture stable full value paths and mount/model identity at delivery. Fixed row templates intentionally exclude arbitrary interactive Content; narrow panels may overlap within the real clip and Left returns to parent. Precise scroll capture and host-clocked original rebound are preserved across the composed panels. No portal/new native window or full family native/VoiceOver maturity is implied.",
       "native_acceptance": "未验证",
       "accessibility": "Original runtime publishes live MenuButton/Menu/MenuItem parts, checks separate from focus, expanded state and disabled rejection. Additive public part-parent query projects the hierarchy in actual public native consumer and Gallery; wrapper forwarding is tested. Speech and final external native acceptance remain separately required.",
       "requires_internal_source_edit": "no; existing public composition adapters and caller Component implementations",
@@ -1642,7 +1642,7 @@
         {
           "api": "tekes_ui_controls::composition::DialogContent",
           "path": "crates/tekes-ui-controls/src/composition/adapters.rs",
-          "line": 294,
+          "line": 316,
           "anchor": "pub struct DialogContent {"
         }
       ]
@@ -1717,7 +1717,7 @@
       "heterogeneous_consumer_content": "已实现",
       "runtime_profile": "owned-content",
       "state_identity": "Original model/View owner retained by Content adapter; its fixed action proxy retains the declared ComponentId; no arbitrary child replacement contract.",
-      "limits": "Adapts BannerView into Content with symmetric Spacing::Relaxed (12pt) outer padding, Spacing::Regular (8pt) gaps, and quiet secondary Dismiss (ButtonVariant::Quiet) matching notice hierarchy. Arbitrary slots and live-region announcements absent.",
+      "limits": "ActionBannerContent also arranges retained actions and notice text across narrow widths. Adapts BannerView into Content with symmetric Spacing::Relaxed (12pt) outer padding, Spacing::Regular (8pt) gaps, and quiet secondary Dismiss (ButtonVariant::Quiet) matching notice hierarchy. Arbitrary slots and live-region announcements absent.",
       "native_acceptance": "未验证",
       "accessibility": "Content exposes accepted owner semantics and fixed action proxy through existing Content tree. No arbitrary Content body slot or live-region announcement contract; native/VoiceOver acceptance remains unverified.",
       "requires_internal_source_edit": "no; accepted public Content adapter is available; arbitrary slots or broader semantics remain outside its contract",
@@ -1815,7 +1815,7 @@
       "heterogeneous_consumer_content": "不适用",
       "runtime_profile": "owned-content",
       "state_identity": "Original model/View state retained by one mounted Content component; no child-key or virtualization contract applies.",
-      "limits": "ProgressContent defines token-based intrinsic height (DEFAULT_HEIGHT = Spacing::Relaxed = 12pt) with with_height/with_max_width/with_indeterminate_label builders and English 'Indeterminate' default accessibility value; read-only ProgressIndicator without adjustment actions or animation ownership.",
+      "limits": "ProgressRingContent adds circular progress and a rotating indeterminate presentation. ProgressContent defines token-based intrinsic height (DEFAULT_HEIGHT = Spacing::Relaxed = 12pt) with with_height/with_max_width/with_indeterminate_label builders and English 'Indeterminate' default accessibility value; read-only ProgressIndicator without adjustment actions or animation ownership.",
       "native_acceptance": "未验证",
       "accessibility": "Passive dedicated Content/wire/macOS ProgressIndicator role: known numeric value/domain or indeterminate nil value/domain. Native-window selectors and VoiceOver acceptance remain unverified.",
       "requires_internal_source_edit": "no; accepted public Content adapter is available; arbitrary slots or broader semantics remain outside its contract",
@@ -2078,62 +2078,62 @@
     "tui.data-table"
   ],
   "source_sha256": {
-    "DESIGN.md": "f39cc0ab4c8f2b7de78219f7387a0ddd1eef9c165886f00ce0f40714c45d4918",
-    "crates/tekes-ui-app-host/src/lib.rs": "bbda260a1168fa70d915ec219bd998cb5f6ea47d1a8e8c8ff65140c3ec49bfb7",
-    "crates/tekes-ui-app-host/src/window.rs": "19836b64bca3a87bd3c370dad12562cfe9a9f4535a49035125e0aa2f58b302c7",
-    "crates/tekes-ui-app-host/src/window_toolbar.rs": "ffbb43939373af06cb5838567def8b9ae43259f64058e60950467e600de2c8be",
+    "DESIGN.md": "73e4638dd8cd03d4df6bb33840928fa3315629f9eac594a7a253cc6544c483f5",
+    "crates/tekes-ui-app-host/src/lib.rs": "fbf3f1d33939361d943b93d1c8034503d3bb5260b46a8330693fb1d518ee12e0",
+    "crates/tekes-ui-app-host/src/window.rs": "e581def53d7f42214c110b8a0fbef24c76ebee895cd31962e36e10e8575de9a0",
+    "crates/tekes-ui-app-host/src/window_toolbar.rs": "42399283ea257a4cb1e07924b6a65217a40304248fe32e71635283b45af3fdae",
     "crates/tekes-ui-controls/src/chart.rs": "a762cd537e54cc9699993ee621cc48b8eb2e89c7732afaa28d89e28d19f2d23d",
     "crates/tekes-ui-controls/src/collections_view.rs": "fbd12b3437bbd9857777ecf872eb89f8c76ba764b79c09570237590673ea46a8",
-    "crates/tekes-ui-controls/src/composite.rs": "9b3c9f5a0b1bb4c1e4778cc89afcda47e05668bfbec1ab70eb2b10dd07e249a0",
-    "crates/tekes-ui-controls/src/composition.rs": "b1b1c07bac827c5c4b37cd0d6bb814afed839e9b5e55e5751ba413859188d9a1",
+    "crates/tekes-ui-controls/src/composite.rs": "8e50e5c9f253aac6a717ebeef1f8b7706c11aa16e1899238af35866cdb020138",
+    "crates/tekes-ui-controls/src/composition.rs": "a2959eea7ade2dccaab2791f195432493b729407bd98d993bf9cadd308096700",
     "crates/tekes-ui-controls/src/composition/actions.rs": "8327ea70557b31b9c593fe0d48135a88673ad724c0d626935032670bb6c833d6",
-    "crates/tekes-ui-controls/src/composition/adapters.rs": "d23a537080aab5c88f02a20de471eca7d74a20cae26eaad14bc977826dd04995",
-    "crates/tekes-ui-controls/src/composition/button.rs": "d841eb09ee615f3bf4b0fe2df45871b50e41f424719ff88bbbb88e2c5cd758f8",
+    "crates/tekes-ui-controls/src/composition/adapters.rs": "9f1a237f76f44a387c9915f15618be8a77b67645101e181955e83e202f4494b8",
+    "crates/tekes-ui-controls/src/composition/button.rs": "7e7bea0f10285bae61a97bd82a97330c26dda1e821c93eef14bf2c9565f0fbba",
     "crates/tekes-ui-controls/src/composition/chart_content.rs": "4992049a606475fa91cff7105b71901034b9dd713a1a62426d88b2bd4b5e58c1",
     "crates/tekes-ui-controls/src/composition/checkbox.rs": "53647c12c4140fe4038e680ea23619c963e5a8175ccc6435eb4a372ad1dd170f",
     "crates/tekes-ui-controls/src/composition/combobox.rs": "4661f9a6f3b36322e81105daef7e1badc5bcf81a7104b9352e4285f9b5c65d79",
     "crates/tekes-ui-controls/src/composition/content_reading.rs": "4ac2d4aac79cc311f1ae0536b8385e975cb67359e1e120fe0300eeb8d55dd5a7",
     "crates/tekes-ui-controls/src/composition/content_reveal.rs": "1d2173c778670f825e67257ea54912d04f497d555f293ced0228e19f8a1b2dde",
-    "crates/tekes-ui-controls/src/composition/disclosure.rs": "b6da72c174e893b6a5ea299d4592457f5403e00f8d088f64e904347694ce7096",
+    "crates/tekes-ui-controls/src/composition/disclosure.rs": "6c895323cc3be34b06a1b5ddc06635de5bc35fcdfe177a4173743076d0f30632",
     "crates/tekes-ui-controls/src/composition/empty_state.rs": "06e2275b9310bce8e609db97d01874afae6825183c57a799860d5917a733c95d",
     "crates/tekes-ui-controls/src/composition/help.rs": "3e48cbc3f23114be7f6446bca8852a6608ed779341f503ad07c7670c60fcf685",
-    "crates/tekes-ui-controls/src/composition/icon.rs": "81d8d625fc1c63a71b6aa08cb4deb1935a469c9d72301ccd44bd2a8365144447",
+    "crates/tekes-ui-controls/src/composition/icon.rs": "406db0a3dcdbf9c77d61555090881d1454c7d339291a7ed4470f4e33927ad321",
     "crates/tekes-ui-controls/src/composition/key.rs": "9a182d2e0bbc9eb40236aa88205dd5f115516cf89298e8b705b0eec149dbd23c",
-    "crates/tekes-ui-controls/src/composition/label.rs": "96d3814d1117f4b87f2891c47a6f7947e678dba67dd478432fb74cb5ffe19289",
+    "crates/tekes-ui-controls/src/composition/label.rs": "094e8ee51162809b80ce4bc7daaee16def5e7af7c607c333426f5be402d7249e",
     "crates/tekes-ui-controls/src/composition/link.rs": "edd733d8707c1dbd391b5b482e8df66f4aceb89d70c4b7c7fb5c2b4c042128d5",
-    "crates/tekes-ui-controls/src/composition/menu.rs": "2520191e36a89b82c7a4c6d724bf44dd9945c55e14c82d9ee9998fdcfd2c5095",
+    "crates/tekes-ui-controls/src/composition/menu.rs": "f3c841c1c9c81021ef7edbbe9eaba506b16598847236f417421c69a29504469f",
     "crates/tekes-ui-controls/src/composition/navigation.rs": "044362d0066d9c4043ca1de055806cdb9e12543a8b2faee8f1fa44105b925a41",
     "crates/tekes-ui-controls/src/composition/navigation/breadcrumb.rs": "690f515e0ecb90a90ecc18b6b5d24c90b178cb7e3e212028211354714403e173",
     "crates/tekes-ui-controls/src/composition/navigation/command.rs": "5af15ceb62e5ad6114452217f16649c45426f5c38a3420060801d361d01eed79",
-    "crates/tekes-ui-controls/src/composition/notice.rs": "1a483aee00c9011abcce3cfbac27012cffd0188be8d12ee74a870ced99c0f47a",
-    "crates/tekes-ui-controls/src/composition/number.rs": "89ed1f8f4f3355383eff88cafed15f4a3d47af854041431ab94bf1032fae6774",
+    "crates/tekes-ui-controls/src/composition/notice.rs": "75a13ee07e36feafc40305f111429804f94931089657bdaf380e8054b627b5ef",
+    "crates/tekes-ui-controls/src/composition/number.rs": "15f7e8a13ac9cb96ea842960a465d1eaefaa4813319a0cef306f0e10b559c97d",
     "crates/tekes-ui-controls/src/composition/panel.rs": "5111c58ca8b82dbd422adbc261ce495dc1ad2557a360477cc52203a5ccc1c643",
     "crates/tekes-ui-controls/src/composition/pointer.rs": "676cc6ce4020a56894b7654756d2c74873e9cc788bdc0ce652f753526ea8fb06",
-    "crates/tekes-ui-controls/src/composition/popover.rs": "2f882c9b64e3ced15eb351804c0637509c6bc2bdfbb9ae744b0d44ec7fe39391",
-    "crates/tekes-ui-controls/src/composition/progress.rs": "e6b819cc0022b13cb817b5f7f0564a93b2c7f3c4114cac167a04f5b2f2a60b9f",
-    "crates/tekes-ui-controls/src/composition/radio.rs": "909379d98f21b9516a1669416eedd266a3369f952b080c64d86ec1373a1dcda6",
-    "crates/tekes-ui-controls/src/composition/rich_content.rs": "ca487a2a75f1f2559d94a54533c14c590014bd1875cc35ca029899106f679021",
-    "crates/tekes-ui-controls/src/composition/rich_document.rs": "f510628562da9630af0aa6d297878dff38f3dfe07048cfa2b2e1d259648e343f",
-    "crates/tekes-ui-controls/src/composition/segmented.rs": "67fd86902afe9c1f7dd9f5b65a9ae361d0d2a1833b29ce5487a937adfc81f215",
+    "crates/tekes-ui-controls/src/composition/popover.rs": "00f740e73ddd2111a26b475eb9b6a34156542bba72d8146cbc329c69fbe6bdc1",
+    "crates/tekes-ui-controls/src/composition/progress.rs": "5c828bbe08e36a697595d037a779a3f86cde7622c04084b0ca9c13fb9719729b",
+    "crates/tekes-ui-controls/src/composition/radio.rs": "525119012906d8942cfb31ecd95ad081f514964682ee625ba71b61bf821e4d8c",
+    "crates/tekes-ui-controls/src/composition/rich_content.rs": "5e465ce308d15b7c61bb1b2d5f04f7a42542b2759728383663b401069055494b",
+    "crates/tekes-ui-controls/src/composition/rich_document.rs": "021f95362d35efd59946e411226a19d6404062e185923cbe7cca116f6170a896",
+    "crates/tekes-ui-controls/src/composition/segmented.rs": "bb0d27104f321c32a8af1afa57174b8e60c2545bd4ccecc9492d14c82e4a7c05",
     "crates/tekes-ui-controls/src/composition/separator.rs": "8d633863422a439011c5e26f08441e62cb83ac0cab8c6c433b98ee57da49f7bc",
     "crates/tekes-ui-controls/src/composition/skeleton.rs": "ee0d63af2cbc5eb1eda045870cff969636e4ca25431e28ccabdc060c9bffbefe",
     "crates/tekes-ui-controls/src/composition/split_view.rs": "d3a568876c807c90669fbf567651eef12044934883abe20c3d7bf10ca309f51b",
     "crates/tekes-ui-controls/src/composition/status_badge.rs": "27ab661b63182a208da1ea152bdcc8622c581a4d21c6683dc2a6d09976f98e41",
-    "crates/tekes-ui-controls/src/composition/toolbar_content.rs": "eed7b30f848d23b59643779e28792585da0428f48c6adb821c9ed640bf4b115a",
+    "crates/tekes-ui-controls/src/composition/toolbar_content.rs": "ef623c2cb32ae0fb22b6113d791f95f2c00b8402b1458a1f1c1902e5d35100fd",
     "crates/tekes-ui-controls/src/control_motion.rs": "b3ec0549bf6b8df9895e79f28831ec363d5c4a0b73af9b47aec9ad19cb4bac8e",
     "crates/tekes-ui-controls/src/extended.rs": "4cf7fb464e775029156ef1097002f82f35a931a7cf50496051707fc43454362f",
-    "crates/tekes-ui-controls/src/feedback_view.rs": "9926b55d8da70b84955e19bf61aa2b0768ad5048d460000f52f401306ba94b0a",
+    "crates/tekes-ui-controls/src/feedback_view.rs": "d0fa77c9a9848e63d066ffd44602b36c76a4ecbbc1cbcd63708d8c690031f5a6",
     "crates/tekes-ui-controls/src/layout_view.rs": "d1089fb2af5e7f240ca087c7312bd88e5b5dbcd28b9808c10d6cc764ece4bfad",
-    "crates/tekes-ui-controls/src/lib.rs": "12dc96cbb0a07d7ff3b0927d58c0df28703220573e51f21a39403262e3f19f69",
+    "crates/tekes-ui-controls/src/lib.rs": "e9a6a7a988cb646c7505c5b523519dca8a7a56fe6a19962e81372433dd6e58f8",
     "crates/tekes-ui-controls/src/reading.rs": "65fae5533cfe23601197b33fcf8521b5e68999138dad658d6de67c00bad14d82",
     "crates/tekes-ui-controls/src/scroll_view.rs": "01b78c20ff0b0388fa994de35ed537d1ec2893b33391ba89bb3bebbdfe537bb3",
     "crates/tekes-ui-controls/src/scroll_view/reveal.rs": "2dd39df1081728f5f33c7c96ec1a901dd8590c2d182f3b5a7281ed714bc9990e",
-    "crates/tekes-ui-controls/src/selection.rs": "139a6c7e8683411f56d4c45fdae5abf2a5cd18c363269dbc3a216c34c9312362",
+    "crates/tekes-ui-controls/src/selection.rs": "cf2f1242a41b174d81299c58cd4399d723c12d70b4a5f77df683f8a67d8b9766",
     "crates/tekes-ui-controls/src/text_input.rs": "5394dee44e0ac623a5c1e52b3df0551d48e514f0925e52975db144c6b031c247",
     "crates/tekes-ui-controls/src/text_input/external.rs": "872c6a58fc112c17f7711ce3fe88c868a6ecb0e2ee32fc394ed8877fa30626ca",
     "crates/tekes-ui-controls/src/text_surface.rs": "539d2b8ba14903abba92024b0bbec7edcb3e456dc488bd70d74958660bb53417",
-    "crates/tekes-ui-controls/src/toolbar.rs": "c09811769104a3a7c3b3328ad4f59c5b6e9714018f49b8fa2616d435c964454d",
-    "crates/tekes-ui-controls/src/widgets.rs": "05bf2da721783e8433e39f718b13436590a15217ed37cebdf5027bc1779fb4bf",
+    "crates/tekes-ui-controls/src/toolbar.rs": "b3bf86c75f0543f1061d17e28733f488ef0b4e064092c3dd0f84fae7a66fc1a9",
+    "crates/tekes-ui-controls/src/widgets.rs": "7f743c0923921e6b1572807e6d140e25cb18d44dcac791d2d933e6123c472ca9",
     "crates/tekes-ui-controls/tests/choice_contract.rs": "6328803289eb92fdd12e433e75ba44b3f6658a3eefebcc9d6b649a8e94bb30ce",
     "crates/tekes-ui-controls/tests/choice_selection_states.rs": "abf9b30911ad5979852c8ee2ccd50784c883d549b9a3564ab5401317806842cf",
     "crates/tekes-ui-controls/tests/choice_trigger_states.rs": "34f995ea9fa2f0bf03144b7c950e8b26cd5782a704399221dfefd84082f69699",
@@ -2142,7 +2142,7 @@
     "crates/tekes-ui-controls/tests/collection_live_input.rs": "57f318912758da06f666641f865c63e95afeba24e7390105cc5e3c6b11325937",
     "crates/tekes-ui-controls/tests/collection_navigation_live.rs": "dd358b0475fe719e1e5cecd95b936c1df66930298fb33872f9ddd4562db83e43",
     "crates/tekes-ui-controls/tests/command_result_states.rs": "19cbea958eceab5933d890d0063606205ad9010f89a13e060e230b0313ef05ef",
-    "crates/tekes-ui-controls/tests/component_registry_api.rs": "f732bf518baadcddd8ea285317991b9eccd75128c3fdb766cc1ba320c89f2c6b",
+    "crates/tekes-ui-controls/tests/component_registry_api.rs": "a384b11f5b9b23010f95577a293686c858844bb568923067e6a1a51f481a7032",
     "crates/tekes-ui-controls/tests/composition.rs": "4cd4bc0bc6fc329108e71c1820f9a1437c45b5506f5061608b860d88e9c7d245",
     "crates/tekes-ui-controls/tests/content_reading.rs": "778cafd29c70bb808773216c2739d45e7b1cb670ab3b2b3618ba18b9d725a4e8",
     "crates/tekes-ui-controls/tests/external_preflight.rs": "d7d24015e597b89178fc9332d32f2ada9e1d16e425d5ca89fb295b5ee3d86ec0",
@@ -2151,7 +2151,7 @@
     "crates/tekes-ui-controls/tests/owned_paint_contract.rs": "ebe651ed4104d47eb1706c513d27d0168601ab7b2d4c1ffd583e2020055ac5db",
     "crates/tekes-ui-controls/tests/pointer_contract.rs": "1186e1fc50f966e7a109f0c244cfe5cc4ddfe5f6772c388d2dd8cec9ebcce7c1",
     "crates/tekes-ui-controls/tests/popover_layout_contract.rs": "e817e03ce0a6acf08ba5d2324513a81992d5103dcb5fa23b16c3c7db1f88e1e4",
-    "crates/tekes-ui-controls/tests/popup_placement.rs": "ec297a30a0c99dd9e5eb067a2e0ff26cfd241215847879ad00a879b6484668a4",
+    "crates/tekes-ui-controls/tests/popup_placement.rs": "475b59b768df510e3cf551febb34900093f9a94778d1bcaf42f0ef4b77f39a16",
     "crates/tekes-ui-controls/tests/selection_availability.rs": "555758a4e8238c29964c24dad5e9ed7881d4e38506f07992ebb346e66e482d10",
     "crates/tekes-ui-controls/tests/separator_scale.rs": "8391916da3f98b9aa57d7c1960a3c9f3eb1d9c84008b7663acf47b5d92923117",
     "crates/tekes-ui-controls/tests/toolbar_contract.rs": "60dbdbfc9c8b13237b1b0c819f84df12c067b820399cde51b3cc0ba3a684783b",
@@ -2161,7 +2161,7 @@
     "crates/tekes-ui-gallery/src/gallery/quality_effects.rs": "53bf12ad64ebacd58ef20958042798462bdc7dc85c3ddc126c2e6abc8e75619b",
     "crates/tekes-ui-gallery/src/gallery/text.rs": "981e1dc43ebd91c0db4590d679bee2f11dc351b5728d38a790b7e6b87db62615",
     "crates/tekes-ui-gallery/src/gallery/text_demo.rs": "161b83f16f9c163ba2c71122ffddd91f8844f8fede513e13d339677d27bf0966",
-    "crates/tekes-ui-gallery/src/gallery/workbench.rs": "28c499e6b6493591a888c111afc611ef6d83daa2559f2b11b8558a483fb4f616",
+    "crates/tekes-ui-gallery/src/gallery/workbench.rs": "97de0e89b1ecef3bbca9539b018375271b096745b32c031741c069eddcf52c9e",
     "crates/tekes-ui-gallery/src/gallery/workbench/accessibility.rs": "e25771a4d5cd00d080f7748e57f7cf9390a09bd4ac16836827d6c1dd0b747c29",
     "crates/tekes-ui-gallery/src/gallery/workbench/extended.rs": "c880e97353eade9ca4a8ede8548d48145caaa7e01c22f1191b2e301cedf2c381",
     "crates/tekes-ui-gallery/src/gallery/workbench/extended/collections_adapter.rs": "913a43bc3268a90adc80f7cba9d24aa6218482a8c8a83007c20b46800aa576b8",
@@ -2170,23 +2170,23 @@
     "crates/tekes-ui-platform-macos/src/accessibility.rs": "b4ef7f7e160df17fc69c9472761001092e233b0de007a51a870daf32ee4baa10",
     "crates/tekes-ui-platform-macos/src/app.rs": "e737a31367d354650bd63f979bab4ee1b0ecaf7027e2e3f9be79239db29c59aa",
     "crates/tekes-ui-platform-macos/src/event.rs": "205b356fdc2cdee38635d3bd94d905860dd5cad801d03b7d562981cb8321b73b",
-    "crates/tekes-ui-platform-macos/src/lib.rs": "b1a9cabf1a973fb20abf258cd89e780948341d96a8a51d8de2735bf5e520d329",
-    "crates/tekes-ui-platform-macos/src/shared.rs": "84c06d4b73cdadd769b99bc4a7066fc425dcd9ec88b58f15af074f36892cea14",
+    "crates/tekes-ui-platform-macos/src/lib.rs": "b54c17c7f8e16e11e28d36422970568f2449badb5462a15624d33ed08a6dc1aa",
+    "crates/tekes-ui-platform-macos/src/shared.rs": "5923c4c826d249b5708ec3b937b001d9177146b20f2d6215dfff9655daa3ee45",
     "crates/tekes-ui-platform-macos/src/text_key.rs": "2d17364ccd846719db6bba796959a3e58ce9cbe5def6b7c2c51929dc91274115",
-    "crates/tekes-ui-platform-macos/src/view.rs": "92c70f27817546b0f657e72c174f420f5b244a8a4d30e993f4600929855ac06e",
+    "crates/tekes-ui-platform-macos/src/view.rs": "f59a5a7a4e93d9117ccca2d6a72a6f0ade7b67bc5f0c1f3f871fdd8b17fe66ff",
     "crates/tekes-ui-text/src/coretext/label.rs": "d53db430fcec39211bea2367fa1087d45d5078d63c426c9d0a7e355213863188",
     "crates/tekes-ui-text/src/coretext/mod.rs": "ecf4194a57981453a62ca58162b2f1e0d944759ac746237136c22002fb88a76b",
     "crates/tekes-ui-text/src/coretext/shaper.rs": "c5642c1764c93fd279c10a63446d2b944211bace9a5bb0ed15649b85eb8dbfbc",
     "crates/tekes-ui-text/src/label.rs": "ebfa93f9689dd7b461bf7a1b2899f541b178a6a7703ba858dc837cb2ea324886",
     "crates/tekes-ui-text/src/lib.rs": "10308cae5f28d2748b39500f48c7e5cdf6a0eb28631a00b947676cc8d3cd34e8",
     "design/gallery/catalog.json": "4a9dde47550b1a7aa355c877649db73a8e9ec918e82bb823db19f8882a85433f",
-    "design/gallery/public-api-surface.json": "bbd952c084978bc39ad7d1ef57c7c553fa10b476325d14d127fb1031c08cc4bd",
+    "design/gallery/public-api-surface.json": "6c8b66c2243a51195105bda1105bfbece384f887e664e26f62fe8bfbd52ba047",
     "docs/charter.md": "3d4f7d5cc0f25682b1595a900c5059c170b98661e4c33b4f978489c2002be12c",
     "docs/archive/design-logs/menu-action-records-20261021.md": "27b925716d27757e750c7be222ebfe0844bbd618a0e5b5373d35c5820164fa88",
     "docs/archive/design-logs/menu-declarations-20261021.md": "5abc201ec9ed24dab456f1eaf0092f8357da52e11dcd59a43f374f18b70996dd",
     "docs/roadmap.md": "1648c62ec9209c206b98c18da6a48cda8e9df306d635e294b5d0ad5dcf1bd331",
     "examples/composition-consumer/Cargo.toml": "0f3becd46122911e118c0012048ca607133e3a5992440bb0748db755827938f3",
-    "examples/composition-consumer/examples/native.rs": "73e21657245e4a6e3000e0a933c44fbe165fff70b8af3d806c10795ade4b9adc",
+    "examples/composition-consumer/examples/native.rs": "c65def007a412e2194051a9040447b847d56d938cc3de0c149c2bb1680feb3c2",
     "examples/composition-consumer/examples/support/native_key.rs": "6932a589bce50e2f4365c780c67ab0c467a126c9a4677ad23eeda132f146adae",
     "examples/composition-consumer/src/choice_status.rs": "ce62ff9188fb5f7983f7b6fbe358ab4485bd75719c8b39a61454de7a3e8cadca",
     "examples/composition-consumer/src/combo_status.rs": "69dbe16efe09e02f0b44246d7070459b81dd95056ef2f9436fe9765f51a14e07",
@@ -2203,7 +2203,7 @@
     "examples/composition-consumer/src/item_navigation.rs": "ce9cb1f877ccb5960db7e42dc99434d3b7a7b02032b93b79b24282dc74a195c9",
     "examples/composition-consumer/src/label_content.rs": "a9830c2617b8a8e0dd1fba944af9ddaf70b929157fd57446ac0c3d73a87cb099",
     "examples/composition-consumer/src/layout_activation.rs": "487823a46d4fad4dccd7131d9984aee5392c5423179dc6d30a800323b7d3e7e5",
-    "examples/composition-consumer/src/lib.rs": "6c8b7c591e517f6e919bd447f164fabed6bc3e40aeb7173b4668bda5587d9746",
+    "examples/composition-consumer/src/lib.rs": "22bdfb48729460094a2cf081fdf65109219d67548a901a5042684da555ed6426",
     "examples/composition-consumer/src/padding_focus.rs": "6f5944e9f54220222ac2b8f526738197ca0af01674412ca9e9981544f2f1aeaa",
     "examples/composition-consumer/src/plain_text.rs": "a70edc9516f2bc92d4c4d1276a1d9de41e7e47d6728580bb11a800c6ccd08563",
     "examples/composition-consumer/src/popover_content.rs": "5dbe7a45e8f0aec2a89e79bfaa4a23c73e6d98537c021fdef6ed93acd4df457a",
@@ -2243,11 +2243,11 @@
     "examples/composition-consumer/tests/slider_states.rs": "e016ebb4f1d83cc7ef93a4eb3cad061910900769e9b43b3a17c7ff6b54f029d1",
     "examples/composition-consumer/tests/surface_host_scale.rs": "5acdb60052a9ba69617358d96918867de26f1ef4f212af2850012ac65fa21257",
     "scripts/audit-component-tokens.py": "ca6231136c73c4fd8b2307f826724fa711e45b0c7b27961cd831585aa12bf312",
-    "crates/tekes-ui-controls/src/composition/select.rs": "b53f05795a9626a68561eb4b4d9fad21feb91f758627fa42b90baf6853850324",
+    "crates/tekes-ui-controls/src/composition/select.rs": "dae1252c7bc749961a3b3ee5a8853473bb939b46c3496c7c4d621584c979fe18",
     "crates/tekes-ui-controls/src/composition/search.rs": "47a52ee4d6eac10a48faa3df37b75f86fef529d55cb3e8f82f2bdc2c541f2c27",
     "docs/archive/design-logs/navigation-content-combo17-recovery-20261031.md": "cab75179ffc5ed7be2ab4de95d3d43ed430c5195a0f5b2b7bf56ca215f454090",
     "crates/tekes-ui-controls/src/composition/legacy_selectable_list.rs": "767d12f908d0dd0fc7e6685de8b994afde2ef5fd768cbbcd6640de74a607ae59",
-    "crates/tekes-ui-controls/src/composition/selectable_list.rs": "fa86e29db575e100e2150bdc6c0af98fda4c5d83b4dd009aa1ce2d145e133319",
+    "crates/tekes-ui-controls/src/composition/selectable_list.rs": "c4042af17980b0204971e2d8d1db0bcf27f70bbf2d136a7133a949f53d4fa25a",
     "crates/tekes-ui-controls/src/composition/tree.rs": "cc5ea0bfff5f4d7277c8dccb01101cd7a389952ef9239219d8c5a65ebb31c397",
     "crates/tekes-ui-controls/src/composition/datatable.rs": "751b77cc52391ab6810d2ae8973b9645417f1d65e0152c4dae4002a18cdb8175",
     "docs/archive/design-logs/selectable-list-public-content-20261024.md": "caa3246925653bd620cc586b5ddfc4b8061538d50d39b5b4dd55229827327cfe",
@@ -2255,10 +2255,10 @@
     "docs/archive/design-logs/datatable-public-content-20261024.md": "812988af6954e21b11d6aca4fe769bfb405f26f256685c400f88cc28ef377cf9",
     "docs/archive/design-logs/disclosure-public-content-20261024.md": "1d9a5e8149c04ab5320ffe8639026034b25dfdd267c38631dd8f9c3f2b078f39",
     "docs/archive/design-logs/media-viewer-design-20261031.md": "1b3205a11b7d11f67c8d628e9a7c684283ddfea46a1fb5c54097d86ab11d52b0",
-    "crates/tekes-ui-app-host/src/columns.rs": "d5f2f50df1856cd8d14eb5c7c56755b9535c385319d4a4bc6558719c800902e1",
+    "crates/tekes-ui-app-host/src/columns.rs": "cd88787a3cc59e163136db43e6ef66506cfc3b067d54d32cc06cf53d873d5ea9",
     "crates/tekes-ui-app-host/src/presentation.rs": "29c3b6c8c161bfb7b4ed4bd99c5ec57bfb2575cebb03e78fd224aacf22ff4980",
-    "crates/tekes-ui-app-host/src/window_presentation.rs": "66993abbaaab9d55bbb4021773117e9b570bd9d64d6ea8b5c6fbf2706411e8d5",
-    "crates/tekes-ui-controls/src/composition/toolbar_host.rs": "693c11db0d132a34f7a194735bd5662620d7870e8c1c702e2c6ab25f4450a53f",
+    "crates/tekes-ui-app-host/src/window_presentation.rs": "48438b8d14c6a8365662e4de986136053e715a08c9815c842b9b49665b5a8195",
+    "crates/tekes-ui-controls/src/composition/toolbar_host.rs": "ca8914785c3f015c75c483cbad9ad070612c01e9adb2843ce37ab91f16ddc19d",
     "crates/tekes-ui-controls/src/composition/tab_strip.rs": "f317dc1e144789d81d6a9d700dce04f368b4c09d176040ae39c2fceac1e7b786",
     "crates/tekes-ui-controls/src/composition/inspection.rs": "3617aee5acba9f29bdc36714d453c01de44a058823e7bd9f102a8919c6e0e8bf",
     "crates/tekes-ui-gallery/src/gallery/apphost_workbench.rs": "cae10387b832c6b198416b3cfb061c3e311c55a802772cca1c4a1d339b67fdc2",
@@ -2268,14 +2268,14 @@
     "crates/tekes-ui-gallery/src/gallery/workbench/search_input.rs": "7e5ff7d8e874b267b22c81974c12e17a28d6dfe79702227186242252e40d44d4",
     "crates/tekes-ui-gallery/src/gallery/workbench/select_story.rs": "bfbe571c2a41f0f292f87bc007d98e998e51c1014ad16521cfb32baa9921dcb6",
     "crates/tekes-ui-gallery/src/gallery/workbench/search_host.rs": "fb3f7631e4da6c6d6c690c008934d75722f4c7feb1e5532b9820ee8e5ee16525",
-    "crates/tekes-ui-app-host/src/window_columns.rs": "64f242f5d896262a181e510210c66c6337f65e898769bca3dd24dac7a9f78098",
+    "crates/tekes-ui-app-host/src/window_columns.rs": "e7ef98b955a97e15585dfaf6939e3a97d11ffb6d836357580f03bec29ac8d049",
     "examples/composition-consumer/tests/rich_content.rs": "69a118ab0bee11de3530b2a671b5958372a846e4e60a7d3d10db4824579ca94f",
     "crates/tekes-ui-controls/src/composition/key_value_table.rs": "e89428d40e8dea12df26de7e0be227669d8e05068a7a73a6745f08cd42cdec72",
-    "crates/tekes-ui-app-host/src/window_panels.rs": "e4af51f5324161837a4af52fa759be9f047359e76f36e1c7a4248c66e7021854",
-    "crates/tekes-ui-controls/src/composition/containers.rs": "bcabff843c2312550fa1d10b7745e386582bb62bd5fc29318133fb1c70702ce7",
-    "crates/tekes-ui-controls/src/layout_view/disclosure_link.rs": "08d5e883eeaac8e989ab28b37d4d391ecdb1c1967f6943a820c7fd5eb063f040",
+    "crates/tekes-ui-app-host/src/window_panels.rs": "dde2e94302b7d127e8a5d9b28ebe126c5e4d810d7ccddba011726a485950d5bd",
+    "crates/tekes-ui-controls/src/composition/containers.rs": "dff3320e857e6141a2c3b1be234b0de4053e6f4ca6df268dd56a2a96967d8121",
+    "crates/tekes-ui-controls/src/layout_view/disclosure_link.rs": "7096c4cf5324e7ac014b3f232b5653b888e923794d7d24af6ebe2e8073b9731d",
     "crates/tekes-ui-controls/src/widgets/models.rs": "5144b3dd7193c64cb79007b8cf31144a731b778393d8239aa6639e881edb1730",
-    "crates/tekes-ui-controls/src/composition/text_field.rs": "1f7220a0a983d595bf9fdc63d1b0704b9683aff11edf2aa00cf382ad6fc5ba02",
+    "crates/tekes-ui-controls/src/composition/text_field.rs": "f7eccc08cce41b7d525e3f42d76f2c7817c13495cf52eeb1fdf14bcb74ed9d18",
     "crates/tekes-ui-controls/src/extended/feedback_and_paint.rs": "7189aff18d14a00ad5e63a97b259916d7454004218e9aa9f929bd1cd6a051129",
     "crates/tekes-ui-controls/src/layout_view/combo_command.rs": "8064d1f76e73e8f347dc345b31f0498164b900164ebd3911cff74d18d0950e3f",
     "crates/tekes-ui-controls/src/extended/selection_models.rs": "f9eda4dcf09dba7a0740d1e13762c8e276e2e6e8220f978ff5372b2f9979235d",
@@ -2283,20 +2283,20 @@
     "crates/tekes-ui-controls/src/feedback_view/fields.rs": "9a7a75ea57607706736d89c877c29b0afa42c440ff14e4d42d6862497a73137d",
     "crates/tekes-ui-controls/src/layout_view/menus_and_pickers.rs": "06543d35cf075cacd8e4b5895e019979038e67dc50721f624a44fb8663280b1d",
     "crates/tekes-ui-controls/src/composite/tabs.rs": "db336f70e002195d90da55812d2aadd0a11a7d51264f61d30b845ae3cb57ddd2",
-    "crates/tekes-ui-controls/src/collections_view/list.rs": "58cd855835e15b35704d51b9f464ca7ef8b7a76bb30af72f8a4b46830074351e",
+    "crates/tekes-ui-controls/src/collections_view/list.rs": "718b8b943c0b4568c592b8e09e00f3cd53e136cf62bbf54e7a3c32b72dfb5994",
     "crates/tekes-ui-controls/src/extended/list_tree.rs": "7dc059d005d69eedaed85c9ce126fb56216c29e5154564c37cf78bbd86fffd41",
     "crates/tekes-ui-controls/src/collections_view/tree.rs": "d190803dc0949193959a3154f752c81d01c46a85bb46290b44c5a10a2a2c6692",
     "crates/tekes-ui-controls/src/collections_view/table.rs": "5e933639585e5780530746d5e3963e4dd3d91cd1f68782fd614ab18bc2ddabe9",
     "crates/tekes-ui-controls/src/extended/datatable.rs": "b8fbd4c95dbd555f6679af0094d0b846714b7afdf6927ff6a4dbd2765c798ffa",
     "crates/tekes-ui-controls/src/collections_view/chart_and_docs.rs": "ee45f10ef6a1d3310498bf00d2079b9cf1eb0787b8754f67680318f4936bff71",
-    "crates/tekes-ui-controls/src/composite/menu.rs": "2ce7ab705882d1b7c23a45ec3d4994e69eb3d73af128bb2e9e042f29d444eace",
+    "crates/tekes-ui-controls/src/composite/menu.rs": "01d5e85ba66617e246f8d1bbabee68cc6a7feb308c780dca77881656f8613c34",
     "crates/tekes-ui-controls/src/feedback_view/overlays.rs": "559bf3579776ae10b0798c0ab3a4bcadce5dcfcf0afddfe866095d3a5c2698cd",
     "crates/tekes-ui-controls/src/composite/dialog.rs": "deba5548f25b833979d16dfa8982f0fe9a6c25686fe36734919c65d05723bddc",
-    "crates/tekes-ui-controls/src/feedback_view/notices.rs": "158116eb001fedae68abd8888ea083d520d44a43beb949abc9eecb1811fd1270",
+    "crates/tekes-ui-controls/src/feedback_view/notices.rs": "02d75cabe5315f9243265211e939317eae11e30d3ca9313e4c7937833c02afd1",
     "crates/tekes-ui-controls/src/feedback_view/status_and_empty.rs": "5c25a0b5e06a404388b29cf92995845edad9b039aa1d49ab128422bd2675de30",
     "crates/tekes-ui-controls/src/composition/host.rs": "9478f0c3a2792b3d25421bd788c3f70755d391d7177177bc808df9c7fb40e55c",
     "crates/tekes-ui-controls/src/composition/host_ops.rs": "e31af42367a4563b4aeec75f403832052bdad8fa9f92a2f41338512373bb1324",
-    "crates/tekes-ui-controls/src/composition/content_node.rs": "294c984fbe2ec1394eaacf6d9255e49269e3ed9383555def419e4feab0848491",
+    "crates/tekes-ui-controls/src/composition/content_node.rs": "9e9d3146f3ea828aa2e36c8fb9fff34f15a60215b3147f321fc000d64bed44ea",
     "examples/composition-consumer/examples/actions_acceptance.rs": "ba17812ecd156f95bd5b74b33e7c37c109fdaa8b5164eb2dbad2c550a0de3e58",
     "examples/composition-consumer/examples/controlled_acceptance.rs": "142987ad0b9868d186b67c13ce0e7f4fdf4d3c419e1197de27d4b211adb551db",
     "examples/composition-consumer/examples/viewport_acceptance.rs": "ee9640b0c8bdf9c8de8d9b742bf3727760a1eb4bba13ea21951601fab6f337fc",
@@ -2306,17 +2306,20 @@
     "crates/tekes-ui-controls/src/composition/markdown_projection.rs": "5f0080352e36c01dcb84b75bcfbd64f2e99a8ade2b941aab38e0704aa9f555c8",
     "crates/tekes-ui-controls/src/composition/rich_content/syntax.rs": "a8167fa7699d1580c881ec7fce3e20b96e3992063acaa0542965ad4aab1d0056",
     "crates/tekes-ui-controls/tests/markdown_projected_editing.rs": "44df7e43911d104d103ae22d9783b6f837ba9f9347d1c1e4e41a7b02281c32f3",
-    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_display.rs": "a4915544a2d7e3503127b8259853bd54cc0c8b5ce43fa13e063b72174a36063d",
+    "crates/tekes-ui-gallery/src/gallery/workbench/apphost_display.rs": "5ec745d7bae2947241b007138195b21089f56878617102dc2723bb1e2a2eeafe",
     "crates/tekes-ui-gallery/src/gallery/apphost_workbench_tests.rs": "50b12c3d21a555a7817fdfd3248ebf4456a1642a3fb6ecf0d347db1e0f25d684",
     "docs/design/markdown-projected-editing.md": "8e375ca74864c2c7d26dc4919b490327747e005c12f2499ed3a2c7a7d02ec254",
     "crates/tekes-ui-app-host/src/window_settings.rs": "a24846472ba19ee3cc3ade98214c95add87c2f169c1a48c2d6f46ad615a20c06",
     "crates/tekes-ui-settings/src/sidebar.rs": "5b3ae9bbbc361e1eb4d1dc316d6689844ae7a43288e08d115bfcaaf304c934ad",
     "crates/tekes-ui-settings/tests/form_sidebar.rs": "70766a1cf48dc52c08ae2c0bb0a85df6cf3be81e85247af3e0432cd392a3926d",
-    "crates/tekes-ui-controls/src/composition/grouped_form_row.rs": "832619879a91943b408ab906bab6707f99602e3a8fec7a1dfd438f14d12e3437",
-    "crates/tekes-ui-controls/src/composition/stepper.rs": "f031dbe2fb620b83ba6e9224943831912ce338bee8273c4910e1767b20aea4b6",
-    "crates/tekes-ui-controls/src/composition/surface.rs": "4c3be877022d48bbf7e78b5fdb53108b0c1ae307bdb3a676d39a6d34d69bbfe3",
+    "crates/tekes-ui-controls/src/composition/grouped_form_row.rs": "acc5bbc0dad611440ae4e07660d84a7154b57f0c8cf86ce1a4b2b7ce51895b6b",
+    "crates/tekes-ui-controls/src/composition/stepper.rs": "95109e18cd7e196b8862704653e2542ad641412573c662e0275859c1cd96c7a5",
+    "crates/tekes-ui-controls/src/composition/surface.rs": "7b1ac2761bea1fb87d56e9ca0fc5a9bcac64bfc1ebca800c3802f50714fa0177",
     "crates/tekes-ui-controls/src/composition/icon_text.rs": "03c687968262c9ce4883f719e2c696ee6d278c1b6b6ddfa09e49f1334c02199e",
-    "crates/tekes-ui-controls/src/composition/text_field/code.rs": "e650b53c83e659b078d02e3dadd3e7fff1ce9ee26cfb454b4dc2493fa509615f"
+    "crates/tekes-ui-controls/src/composition/text_field/code.rs": "eeb7ebe4f1cab6896309a0d84266eebe3e33026a63042dc05d1a2842b1d47b07",
+    "crates/tekes-ui-controls/src/composition/flow_row.rs": "23b0d8cbb659e49a92c5a78ff77ad7d3146a3431b198d376095902076c239c58",
+    "crates/tekes-ui-controls/src/composition/field_action_row.rs": "9c3795d4171d30d66efc5e22b1ffab5967679cc35e534b0186b1429241bc685d",
+    "crates/tekes-ui-controls/src/composition/text_reveal.rs": "41d741ce30e7c1e36b6c73185da276094a6cb3f3f6b6d7a444976acb6f5616b8"
   },
   "remaining": [
     "Collections49 public adapter/support paths recovered in thisf4df candidate; actual compatible compilation/consumer/IPC acceptance and publication remain Main gates. Tree/Table and keyed List slots remain finite passive contracts, not arbitrary interactive content or virtualization.",
@@ -2328,7 +2331,7 @@
   "shared_evidence": [
     {
       "path": "crates/tekes-ui-controls/src/composition.rs",
-      "line": 658,
+      "line": 664,
       "anchor": "pub trait Component: Debug + Any {"
     },
     {
@@ -2378,12 +2381,12 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/content_node.rs",
-      "line": 1077,
+      "line": 1118,
       "anchor": "pub(super) fn lifecycle(&mut self, event: Lifecycle) {"
     },
     {
       "path": "crates/tekes-ui-platform-macos/src/shared.rs",
-      "line": 1190,
+      "line": 1205,
       "anchor": "pub fn set_accessibility_nodes(&self, nodes: Vec<crate::accessibility::AccessibilityNode>) {"
     },
     {
@@ -2398,12 +2401,12 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/widgets.rs",
-      "line": 188,
+      "line": 193,
       "anchor": "impl<T: ButtonTextRenderer + ?Sized> ButtonTextRenderer for &mut T {"
     },
     {
       "path": "crates/tekes-ui-controls/src/composite/menu.rs",
-      "line": 307,
+      "line": 373,
       "anchor": "pub fn measure("
     },
     {
@@ -2418,7 +2421,7 @@
     },
     {
       "path": "crates/tekes-ui-app-host/src/window.rs",
-      "line": 2207,
+      "line": 2209,
       "anchor": "fn event(&mut self, event: Event, w: &mut Window) -> Result<()> {"
     },
     {
@@ -2453,7 +2456,7 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/adapters.rs",
-      "line": 643,
+      "line": 665,
       "anchor": "impl Component for SliderContent {"
     },
     {
@@ -2508,12 +2511,12 @@
     },
     {
       "path": "crates/tekes-ui-platform-macos/src/shared.rs",
-      "line": 1208,
+      "line": 1223,
       "anchor": "pub fn set_accessibility_text_layouts("
     },
     {
       "path": "crates/tekes-ui-app-host/src/window.rs",
-      "line": 1709,
+      "line": 1711,
       "anchor": "w.set_content_accessibility_publication(publication);"
     },
     {
@@ -2528,7 +2531,7 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/text_field.rs",
-      "line": 1437,
+      "line": 1488,
       "anchor": "s.required = self.field.required;"
     },
     {
@@ -2544,7 +2547,7 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition.rs",
-      "line": 864,
+      "line": 875,
       "anchor": "fn paints_children(&self) -> bool {",
       "purpose": "Optional child paint ownership; default preserves automatic traversal"
     },
@@ -2696,12 +2699,12 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/menu.rs",
-      "line": 794,
+      "line": 884,
       "anchor": "pub fn set_values(&mut self, values: Vec<String>) -> Result<(), MenuValuesError> {"
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/menu.rs",
-      "line": 881,
+      "line": 971,
       "anchor": "pub fn model_revision(&self) -> Option<u64> {"
     },
     {
@@ -2716,37 +2719,37 @@
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/menu.rs",
-      "line": 680,
+      "line": 770,
       "anchor": "pub fn set_entries(&mut self, entries: Vec<MenuEntry>) -> Result<(), MenuEntriesError> {"
     },
     {
       "path": "crates/tekes-ui-controls/src/composition.rs",
-      "line": 1100,
+      "line": 1111,
       "anchor": "fn bubble_handled_event(&self, _event: &ContentEvent) -> bool {"
     },
     {
       "path": "crates/tekes-ui-controls/src/toolbar.rs",
-      "line": 850,
+      "line": 860,
       "anchor": "impl crate::composition::Component for ToolbarControl {"
     },
     {
       "path": "crates/tekes-ui-platform-macos/src/shared.rs",
-      "line": 1522,
+      "line": 1543,
       "anchor": "pub fn try_begin_titlebar_drag(&self) -> bool {"
     },
     {
       "path": "crates/tekes-ui-app-host/src/lib.rs",
-      "line": 478,
+      "line": 496,
       "anchor": "pub fn from_containers("
     },
     {
       "path": "crates/tekes-ui-app-host/src/window_toolbar.rs",
-      "line": 294,
+      "line": 335,
       "anchor": "pub(crate) struct MountedToolbar {"
     },
     {
       "path": "crates/tekes-ui-app-host/src/window.rs",
-      "line": 4251,
+      "line": 4253,
       "anchor": ".render_layers(toolbar_scene, toolbar_overlays, text, palette)"
     },
     {
@@ -2766,12 +2769,12 @@
     },
     {
       "path": "crates/tekes-ui-app-host/src/window_presentation.rs",
-      "line": 3664,
+      "line": 3786,
       "anchor": "pub(super) fn sync_container_toolbars("
     },
     {
       "path": "crates/tekes-ui-controls/src/composition/toolbar_host.rs",
-      "line": 868,
+      "line": 874,
       "anchor": "pub fn blur(&mut self) {"
     },
     {
@@ -5419,6 +5422,70 @@
         "examples/composition-consumer/tests/label_content.rs"
       ],
       "validation": "Retain the original frame, Tab traversal and viewport clip. Check F1 widths, visibility and alpha."
+    },
+    {
+      "issue": 581,
+      "scope": "Settings reflow, nested menus, progress, toolbar actions and text reveal (#583).",
+      "source_paths": [
+        "DESIGN.md",
+        "crates/tekes-ui-app-host/src/lib.rs",
+        "crates/tekes-ui-app-host/src/window.rs",
+        "crates/tekes-ui-app-host/src/window_toolbar.rs",
+        "crates/tekes-ui-controls/src/composite.rs",
+        "crates/tekes-ui-controls/src/composition.rs",
+        "crates/tekes-ui-controls/src/composition/adapters.rs",
+        "crates/tekes-ui-controls/src/composition/button.rs",
+        "crates/tekes-ui-controls/src/composition/disclosure.rs",
+        "crates/tekes-ui-controls/src/composition/icon.rs",
+        "crates/tekes-ui-controls/src/composition/label.rs",
+        "crates/tekes-ui-controls/src/composition/menu.rs",
+        "crates/tekes-ui-controls/src/composition/notice.rs",
+        "crates/tekes-ui-controls/src/composition/number.rs",
+        "crates/tekes-ui-controls/src/composition/popover.rs",
+        "crates/tekes-ui-controls/src/composition/progress.rs",
+        "crates/tekes-ui-controls/src/composition/radio.rs",
+        "crates/tekes-ui-controls/src/composition/rich_content.rs",
+        "crates/tekes-ui-controls/src/composition/rich_document.rs",
+        "crates/tekes-ui-controls/src/composition/segmented.rs",
+        "crates/tekes-ui-controls/src/composition/toolbar_content.rs",
+        "crates/tekes-ui-controls/src/feedback_view.rs",
+        "crates/tekes-ui-controls/src/lib.rs",
+        "crates/tekes-ui-controls/src/selection.rs",
+        "crates/tekes-ui-controls/src/toolbar.rs",
+        "crates/tekes-ui-controls/src/widgets.rs",
+        "crates/tekes-ui-controls/tests/component_registry_api.rs",
+        "crates/tekes-ui-controls/tests/popup_placement.rs",
+        "crates/tekes-ui-gallery/src/gallery/workbench.rs",
+        "crates/tekes-ui-platform-macos/src/lib.rs",
+        "crates/tekes-ui-platform-macos/src/shared.rs",
+        "crates/tekes-ui-platform-macos/src/view.rs",
+        "design/gallery/public-api-surface.json",
+        "examples/composition-consumer/examples/native.rs",
+        "examples/composition-consumer/src/lib.rs",
+        "crates/tekes-ui-controls/src/composition/select.rs",
+        "crates/tekes-ui-controls/src/composition/selectable_list.rs",
+        "crates/tekes-ui-app-host/src/columns.rs",
+        "crates/tekes-ui-app-host/src/window_presentation.rs",
+        "crates/tekes-ui-controls/src/composition/toolbar_host.rs",
+        "crates/tekes-ui-app-host/src/window_columns.rs",
+        "crates/tekes-ui-app-host/src/window_panels.rs",
+        "crates/tekes-ui-controls/src/composition/containers.rs",
+        "crates/tekes-ui-controls/src/layout_view/disclosure_link.rs",
+        "crates/tekes-ui-controls/src/composition/text_field.rs",
+        "crates/tekes-ui-controls/src/collections_view/list.rs",
+        "crates/tekes-ui-controls/src/composite/menu.rs",
+        "crates/tekes-ui-controls/src/feedback_view/notices.rs",
+        "crates/tekes-ui-controls/src/composition/content_node.rs",
+        "crates/tekes-ui-gallery/src/gallery/workbench/apphost_display.rs",
+        "crates/tekes-ui-controls/src/composition/grouped_form_row.rs",
+        "crates/tekes-ui-controls/src/composition/stepper.rs",
+        "crates/tekes-ui-controls/src/composition/surface.rs",
+        "crates/tekes-ui-controls/src/composition/text_field/code.rs",
+        "crates/tekes-ui-controls/src/composition/flow_row.rs",
+        "crates/tekes-ui-controls/src/composition/field_action_row.rs",
+        "crates/tekes-ui-controls/src/composition/text_reveal.rs"
+      ],
+      "validation": "Reviewed component ownership, added layout and reveal helpers, matched existing declarations by exact anchors, retained prior acceptance limits."
     }
   ]
 }

@@ -880,6 +880,9 @@ impl Component for NumberFieldContent {
                 .max(proposal::metric("size", "size-button-md").expect("JSON input minimum")),
         ))
     }
+    fn min_inline_width(&mut self, t: &mut dyn ButtonTextRenderer) -> f32 {
+        self.measure(t, Size::new(1e6, 1e6)).size.width
+    }
     fn arrange(&mut self, t: &mut dyn ButtonTextRenderer, mut f: Rect, c: Rect) {
         let outer_w = f.size.width.max(0.);
         let outer_limit = outer_w / 3.;

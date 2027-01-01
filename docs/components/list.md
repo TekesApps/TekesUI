@@ -38,3 +38,25 @@ Read selected_key, focused_key and model. Use host.replace_keyed_list and set_ke
 ## Related APIs
 
 [Tree](tree.md)
+
+## Progress in a row’s action area
+
+Use `set_row_progress` on a keyed list to supply a map from busy item keys to
+localized status values. Keep the normal auxiliary and menu actions configured.
+A busy item replaces both with one rotating indicator in the trailing slot,
+including on hover, selection and keyboard focus. Its title remains the accessible
+name and its progress label becomes the row value. Hidden controls have no hit
+targets or accessibility actions. Selection and the row’s context menu remain
+available. Remove the key to restore the current actions without changing the
+row’s selection or its pinned state.
+
+Only visible indicators request animation frames. Rotation follows the host
+clock at one turn per second and slows to half speed under reduced motion.
+Without a clock or permission to animate the progress glyph remains visible.
+
+## Inline action feedback
+
+The auxiliary and menu buttons each have their own hover target. A nested
+button applies the standard Quiet button hover change over the row's current
+surface, including selected rows. Moving between buttons clears the previous
+highlight. Read-only actions and the busy indicator have no hover highlight.

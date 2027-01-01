@@ -446,6 +446,9 @@ impl ButtonTextRenderer for WithIconRenderer<'_> {
     fn layout_direction(&self) -> crate::layout::LayoutDirection {
         self.text.layout_direction()
     }
+    fn ui_locale(&self) -> Option<&str> {
+        self.text.ui_locale()
+    }
     fn animation_frames_allowed(&self) -> bool {
         self.text.animation_frames_allowed()
     }

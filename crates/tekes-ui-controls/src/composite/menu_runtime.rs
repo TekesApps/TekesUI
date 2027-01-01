@@ -1,6 +1,6 @@
 use super::menu::{
     MenuEvent, MenuHeader, MenuLayout, MenuPreparedState, MenuRowStyle, MenuRowText, MenuView,
-    MenuWheelEvent, MenuWheelInput, menu_popup_geometry, menu_surface_height,
+    MenuWheelEvent, MenuWheelInput, SubmenuDirection, menu_popup_geometry, menu_surface_height,
     menu_surface_height_for_rows,
 };
 use super::{
@@ -24,6 +24,7 @@ pub(super) struct MenuRuntime {
     pub(super) window_active: bool,
     pub(super) disabled: bool,
     pub(super) focus_visible: bool,
+    pub(super) read_only: bool,
     pub(super) compact: bool,
     pub(super) row_heights: Vec<f32>,
     pub(super) scroll_viewport: Rect,
@@ -36,10 +37,276 @@ pub(super) struct MenuRuntime {
     pub(super) row_styles: Vec<MenuRowStyle>,
     pub(super) submenu_request: Option<usize>,
     pub(super) beside_anchor: bool,
+    pub(super) submenu_direction: SubmenuDirection,
+    pub(super) actual_submenu_direction: SubmenuDirection,
     pub(super) open_generation: u64,
     pub(super) popup_min_width: Option<f32>,
     pub(super) popup_max_width: Option<f32>,
+    #[cfg(test)]
+    pub(super) header_frame: Option<Rect>,
     pub(super) retained_icons: Vec<crate::composition::IconImage>,
+}
+
+const READ_ONLY_LOCK_ICON: &str = "tekes-lock-fill";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReadOnlyUiLanguage {
+    En,
+    Zh,
+}
+
+impl ReadOnlyUiLanguage {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::En => "Read Only",
+            Self::Zh => "只读",
+        }
+    }
+}
+
+fn resolve_ui_language(text: &impl ButtonTextRenderer) -> ReadOnlyUiLanguage {
+    let Some(tag) = text.ui_locale().map(str::trim).filter(|v| !v.is_empty()) else {
+        return ReadOnlyUiLanguage::En;
+    };
+    let without_codeset = tag.split(['.', '@']).next().unwrap_or(tag);
+    let primary = without_codeset
+        .split(['-', '_'])
+        .next()
+        .unwrap_or(without_codeset);
+    if primary.eq_ignore_ascii_case("zh") {
+        ReadOnlyUiLanguage::Zh
+    } else {
+        ReadOnlyUiLanguage::En
+    }
+}
+
+fn menu_secondary_ink(palette: Palette) -> tekes_ui_tokens::Rgba {
+    tekes_ui_tokens::surface_palette::resolve_surface(
+        palette,
+        "popover",
+        "data-category-label",
+        "rest",
+    )
+    .ok()
+    .map(|packet| packet.text)
+    .unwrap_or_else(|| {
+        paint::button_surface_colors_with_tone_and_selection_progress(
+            palette,
+            "popover",
+            crate::ControlState::default(),
+            paint::ButtonVariant::Quiet,
+            0.0,
+            0.0,
+            paint::ButtonTone::Default,
+            false,
+            None,
+        )
+        .text
+    })
+}
+
+#[derive(Clone, Copy, Debug)]
+struct ReadOnlyHeaderMetrics {
+    label: &'static str,
+    role: proposal::TextRole,
+    size: Size,
+    horiz_inset: f32,
+    icon_side: f32,
+    gap: f32,
+    top_pad: f32,
+    bottom_pad: f32,
+    rule_height: f32,
+}
+
+fn finite_positive(value: f32) -> f32 {
+    if value.is_finite() && value > 0.0 {
+        value
+    } else {
+        0.0
+    }
+}
+
+fn measure_read_only_header(
+    text: &mut impl ButtonTextRenderer,
+    body_role: proposal::TextRole,
+    horiz_inset: f32,
+) -> ReadOnlyHeaderMetrics {
+    let label = resolve_ui_language(text).label();
+    let role = proposal::TextRole::UiCaption;
+    let caption_scale = menu_typography_scale(text, role);
+    let body_scale = menu_typography_scale(text, body_role);
+    let icon_side = proposal::metric("size", "size-icon-small")
+        .expect("canonical menu indicator size")
+        * caption_scale;
+    let gap = proposal::metric("spacing", "space-tight")
+        .expect("canonical menu indicator-caption spacing")
+        * caption_scale;
+    let top_pad = proposal::metric("spacing", "space-micro")
+        .expect("canonical menu read-only header top spacing")
+        * body_scale;
+    let bottom_pad = proposal::metric("spacing", "space-tight")
+        .expect("canonical menu read-only header bottom spacing")
+        * body_scale;
+    let rule_height =
+        proposal::metric("stroke", "stroke-rule").expect("canonical menu separator rule");
+    let measured = text.measure(label, role, f32::MAX);
+    let text_w = finite_positive(measured.width);
+    let text_h = {
+        let measured_h = finite_positive(measured.height);
+        if measured_h > 0.0 {
+            measured_h
+        } else {
+            role.style().line_height * caption_scale
+        }
+    };
+    let content_h = icon_side.max(text_h);
+    let size = Size::new(
+        horiz_inset * 2.0 + icon_side + gap + text_w,
+        top_pad + content_h + bottom_pad + rule_height,
+    );
+    ReadOnlyHeaderMetrics {
+        label,
+        role,
+        size,
+        horiz_inset,
+        icon_side,
+        gap,
+        top_pad,
+        bottom_pad,
+        rule_height,
+    }
+}
+
+fn draw_fallback_lock_icon(
+    scene: &mut Scene,
+    rect: Rect,
+    ink: tekes_ui_tokens::Rgba,
+    backing_scale: f32,
+) {
+    let side = rect.size.width.min(rect.size.height);
+    if !side.is_finite() || side <= 0.0 {
+        return;
+    }
+    let px = if backing_scale.is_finite() && backing_scale > 0.0 {
+        1.0 / backing_scale
+    } else {
+        1.0
+    };
+    let scale = side / 24.0;
+    let shackle_w = 9.25 * scale;
+    let shackle_h = 8.5 * scale;
+    let shackle_rect = Rect::new(
+        rect.min_x() + 7.375 * scale,
+        rect.min_y() + 3.375 * scale,
+        shackle_w,
+        shackle_h,
+    );
+    let shackle_stroke = (1.25 * scale).max(px);
+    scene.push_quad(
+        tekes_ui_scene::Quad::new(shackle_rect, tekes_ui_tokens::Rgba::new(0.0, 0.0, 0.0, 0.0))
+            .with_corner_radii(CornerRadii::top(shackle_w * 0.5))
+            .with_border(shackle_stroke, ink),
+    );
+    let body_rect = Rect::new(
+        rect.min_x() + 4.5 * scale,
+        rect.min_y() + 10.5 * scale,
+        15.0 * scale,
+        9.5 * scale,
+    );
+    scene.push_quad(tekes_ui_scene::Quad::new(body_rect, ink).with_corner_radius(2.5 * scale));
+}
+
+fn paint_read_only_header(
+    retained_icons: &mut Vec<crate::composition::IconImage>,
+    scene: &mut Scene,
+    text: &mut impl ButtonTextRenderer,
+    frame: Rect,
+    palette: Palette,
+    metrics: ReadOnlyHeaderMetrics,
+) {
+    if frame.size.width <= 0.0 || frame.size.height <= 0.0 {
+        return;
+    }
+    let ink = menu_secondary_ink(palette);
+    let backing = text.backing_scale();
+    let sep_h = metrics.rule_height.min(frame.size.height);
+    let content_top = frame.min_y() + metrics.top_pad;
+    let content_bottom = (frame.max_y() - sep_h - metrics.bottom_pad).max(content_top);
+    let band_h = (content_bottom - content_top).max(0.0);
+    let inner_min_x = frame.min_x() + metrics.horiz_inset;
+    let inner_max_x = (frame.max_x() - metrics.horiz_inset).max(inner_min_x);
+    let inner_w = (inner_max_x - inner_min_x).max(0.0);
+    let icon_side = metrics.icon_side.min(inner_w).min(band_h);
+    let label_avail = (inner_w - icon_side - metrics.gap).max(0.0);
+    let (icon_x, label_rect) = if text.layout_direction().is_rtl() {
+        let icon_x = inner_max_x - icon_side;
+        let measured_w =
+            finite_positive(text.measure(metrics.label, metrics.role, label_avail).width)
+                .min(label_avail);
+        let label_x = (icon_x - metrics.gap - measured_w).max(inner_min_x);
+        let label_w = (icon_x - metrics.gap - label_x).max(0.0);
+        (icon_x, Rect::new(label_x, content_top, label_w, band_h))
+    } else {
+        let icon_x = inner_min_x;
+        let label_x = (icon_x + icon_side + metrics.gap).min(inner_max_x);
+        let label_w = (inner_max_x - label_x).max(0.0);
+        (icon_x, Rect::new(label_x, content_top, label_w, band_h))
+    };
+    let icon_rect = Rect::new(
+        icon_x,
+        content_top + (band_h - icon_side) * 0.5,
+        icon_side,
+        icon_side,
+    );
+    scene.push_clip(frame);
+    if icon_side > 0.0 {
+        let mut drew_icon = false;
+        if let Some(service) = text.icon_renderer() {
+            match service.prepare_icon(READ_ONLY_LOCK_ICON, icon_side, backing, ink) {
+                Ok(image) => {
+                    scene.push_image(tekes_ui_scene::ImageQuad {
+                        rect: icon_rect,
+                        image: image.id(),
+                        opacity: 1.0,
+                    });
+                    retained_icons.push(image);
+                    drew_icon = true;
+                }
+                Err(crate::composition::IconRenderError::UnsupportedRenderer) => {
+                    service.draw_icon(scene, READ_ONLY_LOCK_ICON, icon_rect, ink);
+                    drew_icon = true;
+                }
+                Err(_) => {}
+            }
+        }
+        if !drew_icon {
+            draw_fallback_lock_icon(scene, icon_rect, ink, backing);
+        }
+    }
+    if label_rect.size.width > 0.0 && label_rect.size.height > 0.0 {
+        text.draw(
+            scene,
+            metrics.label,
+            metrics.role,
+            label_rect,
+            ButtonTextAlign::Leading,
+            ink,
+        );
+    }
+    let sep_rect = Rect::new(
+        frame.min_x(),
+        (frame.max_y() - sep_h).max(frame.min_y()),
+        frame.size.width,
+        sep_h,
+    );
+    crate::extended::separator_at_scale(
+        scene,
+        sep_rect,
+        palette,
+        crate::extended::Axis::Horizontal,
+        backing,
+    );
+    scene.pop_clip();
 }
 
 impl MenuRuntime {
@@ -61,7 +328,12 @@ impl MenuRuntime {
                 model.last_action,
             ),
             generation: self.open_generation,
-            availability: (self.window_active, self.disabled, self.focus_visible),
+            availability: (
+                self.window_active,
+                self.disabled,
+                self.focus_visible,
+                self.read_only,
+            ),
             return_focus: self.return_focus,
             layout: self.placement.clone(),
             row_styles: self.row_styles.clone(),
@@ -135,6 +407,7 @@ impl MenuRuntime {
     }
     pub(super) fn semantic_item_mounted(&self, model: &Menu, index: usize) -> bool {
         !self.disabled
+            && !self.read_only
             && self.window_active
             && model.open
             && index < model.items.count
@@ -254,9 +527,17 @@ impl MenuRuntime {
             return None;
         }
         let header_size = header.as_ref().map(|(size, _)| *size);
+        let read_only_label =
+            (self.read_only && header.is_none()).then(|| resolve_ui_language(text).label());
+        let caption_font_size = read_only_label
+            .is_some()
+            .then(|| text.resolved_font_size(proposal::TextRole::UiCaption));
+        let direction = text.layout_direction();
         let paint_context = format!(
-            "{header_size:?}{anchor:?}{visible_bounds:?}{ancestor_clip:?}{palette:?}{role:?}{compact:?}{}{labels:?}{shortcuts:?}{icons:?}{:?}{:?}{:?}",
+            "{header_size:?}{anchor:?}{visible_bounds:?}{ancestor_clip:?}{palette:?}{role:?}{compact:?}{}{}{read_only_label:?}{caption_font_size:?}{direction:?}{:?}{labels:?}{shortcuts:?}{icons:?}{:?}{:?}{:?}",
             text.backing_scale(),
+            self.read_only,
+            self.submenu_direction,
             self.row_styles,
             self.popup_min_width,
             self.popup_max_width
@@ -278,6 +559,9 @@ impl MenuRuntime {
         let min_row_height = menu_min_row_height(compact);
         let row_radius = menu_row_radius();
         let horiz_inset = menu_row_horizontal_inset(text, role);
+        let read_only_header = (self.read_only && header.is_none())
+            .then(|| measure_read_only_header(text, role, horiz_inset));
+        let effective_header_size = header_size.or_else(|| read_only_header.map(|h| h.size));
         self.focus_outset = popup_inset;
         let anchor = safe_rect(anchor);
         let visible_bounds = safe_rect(visible_bounds);
@@ -358,7 +642,7 @@ impl MenuRuntime {
             self.popup_min_width,
             self.popup_max_width,
         );
-        if let Some(header) = header_size {
+        if let Some(header) = effective_header_size {
             let max_limit = menu_max_width_limit(
                 safe_viewport.size.width,
                 self.popup_max_width.unwrap_or(MENU_MAX_WIDTH),
@@ -401,15 +685,21 @@ impl MenuRuntime {
         self.row_heights = heights;
         let natural_content = self.row_heights.iter().take(count).sum::<f32>()
             + count.saturating_sub(1) as f32 * row_gap;
-        let (popup, header_frame, inner_viewport) = menu_popup_geometry(
+        let (popup, header_frame, inner_viewport, actual_direction) = menu_popup_geometry(
             anchor,
             natural_size,
             visible_bounds,
             popup_inset,
             &self.row_heights[..count],
             self.beside_anchor,
-            header_size,
+            self.submenu_direction,
+            effective_header_size,
         );
+        self.actual_submenu_direction = actual_direction;
+        #[cfg(test)]
+        {
+            self.header_frame = effective_header_size.map(|_| header_frame);
+        }
         let popup_container =
             ContainerLayout::new(popup, Insets::ZERO, Insets::ZERO, ancestor_clip);
         let visible = popup_container.visible_clip();
@@ -419,10 +709,11 @@ impl MenuRuntime {
             Size::new(inner_viewport.size.width, document_height),
         );
         self.scroll_viewport = inner_viewport;
-        if old_scroll_viewport != inner_viewport
-            || old_row_heights != self.row_heights
-            || self.placement.items.is_empty()
-            || self.placement.active_item != model.items.selected
+        if !self.read_only
+            && (old_scroll_viewport != inner_viewport
+                || old_row_heights != self.row_heights
+                || self.placement.items.is_empty()
+                || self.placement.active_item != model.items.selected)
         {
             self.reveal_active(model);
         }
@@ -452,8 +743,19 @@ impl MenuRuntime {
             && visible.is_some()
         {
             paint_header(scene, text, header_frame);
+        } else if let Some(metrics) = read_only_header
+            && visible.is_some()
+        {
+            paint_read_only_header(
+                &mut self.retained_icons,
+                scene,
+                text,
+                header_frame,
+                palette,
+                metrics,
+            );
         }
-        let rows_visible = if header_size.is_some() {
+        let rows_visible = if effective_header_size.is_some() {
             let top = (inner_viewport.min_y() - popup_inset).max(header_frame.max_y());
             let gutter = Rect::new(
                 popup.min_x(),
@@ -502,15 +804,27 @@ impl MenuRuntime {
             button.set_corner_radii(Some(CornerRadii::uniform(row_radius)));
             button.set_horizontal_inset_override(Some((horiz_inset, horiz_inset)));
             button.set_defer_focus_ring(true);
+            button.set_tone(if self.read_only && style.checked != Some(true) {
+                paint::ButtonTone::Secondary
+            } else {
+                paint::ButtonTone::Default
+            });
+            if self.read_only {
+                button.blur();
+            }
             set_button_state(
                 button,
-                self.window_active && model.open && model.items.selected == index,
-                self.window_active
+                !self.read_only
+                    && self.window_active
+                    && model.open
+                    && model.items.selected == index,
+                !self.read_only
+                    && self.window_active
                     && model.open
                     && self.focus_visible
                     && model.items.selected == index,
                 self.disabled || style.disabled,
-                model.items.selected == index && !style.disabled,
+                !self.read_only && model.items.selected == index && !style.disabled,
             );
             let label = labels.get(index).copied().unwrap_or("");
             let row_trailing = if style.submenu {
@@ -722,7 +1036,7 @@ impl MenuRuntime {
     }
 
     pub(super) fn hovered_enabled_row(&self, model: &Menu, point: Point) -> Option<usize> {
-        if !model.open || !self.window_active || self.disabled {
+        if !model.open || !self.window_active || self.disabled || self.read_only {
             return None;
         }
         self.placement
@@ -735,7 +1049,7 @@ impl MenuRuntime {
     }
 
     pub(super) fn pointer_move_model(&mut self, model: &mut Menu, point: Point) {
-        if !model.open || !self.window_active || self.disabled {
+        if !model.open || !self.window_active || self.disabled || self.read_only {
             return;
         }
         if let Some(index) = self.hovered_enabled_row(model, point) {
@@ -764,7 +1078,7 @@ impl MenuRuntime {
         if !self.placement.popup.contains(point) {
             return self.dismiss_model(model);
         }
-        if self.disabled {
+        if self.disabled || self.read_only {
             return MenuEvent::None;
         }
         if let Some(index) = self
@@ -785,7 +1099,7 @@ impl MenuRuntime {
     }
 
     pub(super) fn pointer_up_model(&mut self, model: &mut Menu, point: Point) -> MenuEvent {
-        if !model.open || !self.window_active {
+        if !model.open || !self.window_active || self.disabled || self.read_only {
             return MenuEvent::None;
         }
         for index in 0..self.buttons.len() {
@@ -803,7 +1117,7 @@ impl MenuRuntime {
         if down && key == ControlKey::Escape {
             return self.dismiss_model(model);
         }
-        if self.disabled {
+        if self.disabled || self.read_only {
             return MenuEvent::None;
         }
         if !down {
@@ -899,7 +1213,7 @@ impl MenuRuntime {
     }
 
     pub(super) fn activate_model(&mut self, model: &mut Menu, index: usize) -> MenuEvent {
-        if index >= model.items.count || !self.item_enabled(index) {
+        if self.read_only || index >= model.items.count || !self.item_enabled(index) {
             return MenuEvent::None;
         }
         if self.row_style(index).submenu {
@@ -966,7 +1280,7 @@ impl MenuRuntime {
 
     pub(super) fn sync_focus(&mut self, selected: usize) {
         for (index, button) in self.buttons.iter_mut().enumerate() {
-            let focused = index == selected && self.window_active;
+            let focused = !self.read_only && index == selected && self.window_active;
             if button.state.focused && !focused {
                 button.state.focused = false;
                 button.state.focus_visible = false;
@@ -983,6 +1297,10 @@ impl MenuRuntime {
         self.submenu_request = None;
         self.cancel_buttons();
         self.placement = MenuLayout::default();
+        #[cfg(test)]
+        {
+            self.header_frame = None;
+        }
         self.focus_visible = false;
     }
 
@@ -1062,5 +1380,324 @@ impl super::menu::MenuView {
             compact,
             None,
         )
+    }
+}
+
+#[cfg(test)]
+mod read_only_header_tests {
+    use super::*;
+    use crate::ControlMotionContext;
+    use crate::composite::MenuRenderContext;
+    use crate::composition::{IconImage, IconRenderError};
+    use crate::layout_view::IconRenderer;
+    use std::rc::Rc;
+    use std::time::Duration;
+    use tekes_ui_scene::{ImageId, Primitive};
+    use tekes_ui_tokens::{Rgba, Theme};
+
+    struct RecordingIcons {
+        calls: Vec<(String, f32, f32, Rgba)>,
+    }
+
+    impl IconRenderer for RecordingIcons {
+        fn prepare_icon(
+            &mut self,
+            name: &str,
+            size: f32,
+            backing_scale: f32,
+            tint: Rgba,
+        ) -> Result<IconImage, IconRenderError> {
+            self.calls
+                .push((name.to_owned(), size, backing_scale, tint));
+            Ok(IconImage::new(ImageId(91), Rc::new(())))
+        }
+        fn draw_icon(&mut self, _: &mut Scene, name: &str, frame: Rect, tint: Rgba) {
+            self.calls
+                .push((name.to_owned(), frame.size.width, 1.0, tint));
+        }
+    }
+
+    struct HeaderTestText {
+        locale: Option<&'static str>,
+        type_scale: f32,
+        backing_scale: f32,
+        draws: Vec<(String, proposal::TextRole, Rect, Rgba)>,
+        icons: Option<RecordingIcons>,
+    }
+
+    impl HeaderTestText {
+        fn new(locale: Option<&'static str>, with_icons: bool) -> Self {
+            Self {
+                locale,
+                type_scale: 1.0,
+                backing_scale: 1.0,
+                draws: Vec::new(),
+                icons: with_icons.then_some(RecordingIcons { calls: Vec::new() }),
+            }
+        }
+    }
+
+    impl ButtonTextRenderer for HeaderTestText {
+        fn icon_renderer(&mut self) -> Option<&mut dyn IconRenderer> {
+            self.icons
+                .as_mut()
+                .map(|icons| icons as &mut dyn IconRenderer)
+        }
+        fn motion_context(&self) -> Option<ControlMotionContext> {
+            Some(ControlMotionContext {
+                now: Duration::from_millis(0),
+                reduced_motion: true,
+            })
+        }
+        fn backing_scale(&self) -> f32 {
+            self.backing_scale
+        }
+        fn ui_locale(&self) -> Option<&str> {
+            self.locale
+        }
+        fn resolved_font_size(&mut self, role: proposal::TextRole) -> f32 {
+            role.style().size * self.type_scale
+        }
+        fn measure(&mut self, text: &str, role: proposal::TextRole, width: f32) -> Size {
+            let char_w = 7.0 * self.type_scale;
+            Size::new(
+                (text.chars().count() as f32 * char_w).min(width),
+                role.style().line_height * self.type_scale,
+            )
+        }
+        fn draw(
+            &mut self,
+            _: &mut Scene,
+            text: &str,
+            role: proposal::TextRole,
+            rect: Rect,
+            _: ButtonTextAlign,
+            ink: Rgba,
+        ) {
+            self.draws.push((text.to_owned(), role, rect, ink));
+        }
+    }
+
+    #[test]
+    fn read_only_ui_language_maps_locale_tags_and_defaults_english() {
+        assert_eq!(
+            resolve_ui_language(&HeaderTestText::new(None, false)),
+            ReadOnlyUiLanguage::En
+        );
+        assert_eq!(
+            resolve_ui_language(&HeaderTestText::new(Some("en_US.UTF-8"), false)),
+            ReadOnlyUiLanguage::En
+        );
+        assert_eq!(
+            resolve_ui_language(&HeaderTestText::new(Some("C"), false)),
+            ReadOnlyUiLanguage::En
+        );
+        assert_eq!(
+            resolve_ui_language(&HeaderTestText::new(Some("zh_CN.UTF-8"), false)),
+            ReadOnlyUiLanguage::Zh
+        );
+        assert_eq!(
+            resolve_ui_language(&HeaderTestText::new(Some("zh-Hans-CN"), false)),
+            ReadOnlyUiLanguage::Zh
+        );
+    }
+
+    #[test]
+    fn standalone_read_only_menu_view_paints_header_scales_scrolls_and_preserves_custom_header() {
+        let palette = Palette::from(Theme::LIGHT);
+        let secondary_ink = menu_secondary_ink(palette);
+        let anchor = Rect::new(20.0, 20.0, 120.0, 28.0);
+        let viewport = Rect::new(0.0, 0.0, 480.0, 400.0);
+
+        // Standalone read-only MenuView with icon renderer at 2x backing / 1.5x type scale.
+        let mut view = MenuView::new(2);
+        view.set_read_only(true);
+        view.show(0);
+        let mut text = HeaderTestText::new(Some("en_US.UTF-8"), true);
+        text.backing_scale = 2.0;
+        text.type_scale = 1.5;
+        let mut scene = Scene::new();
+        let layout = view
+            .render_with_shortcuts_and_icons(
+                &mut scene,
+                &mut text,
+                &["甲", "乙"],
+                &[],
+                &[],
+                anchor,
+                viewport,
+                Some(viewport),
+                palette,
+                proposal::TextRole::UiBody,
+                false,
+            )
+            .unwrap();
+        let header = view
+            .rendered_header_frame()
+            .expect("read-only header frame");
+        assert_eq!(layout.items.len(), 2);
+        assert!(header.min_y() >= layout.popup.min_y());
+        assert!(header.max_y() <= layout.items[0].frame.min_y());
+        let icon_calls = &text.icons.as_ref().unwrap().calls;
+        assert_eq!(icon_calls.len(), 1);
+        assert_eq!(icon_calls[0].0, READ_ONLY_LOCK_ICON);
+        assert_eq!(icon_calls[0].2, 2.0);
+        assert_eq!(icon_calls[0].3, secondary_ink);
+        assert!(icon_calls[0].1 > 12.0);
+        let header_draw = text
+            .draws
+            .iter()
+            .find(|(label, _, _, _)| label == "Read Only")
+            .expect("English header label even for CJK items");
+        assert_eq!(header_draw.1, proposal::TextRole::UiCaption);
+        assert_eq!(header_draw.3, secondary_ink);
+        assert!(header_draw.2.max_y() <= header.max_y());
+
+        // Without an IconRenderer, geometric lock fallback quads are painted inside the header.
+        let mut fallback_text = HeaderTestText::new(Some("zh_CN.UTF-8"), false);
+        let mut fallback_scene = Scene::new();
+        let _ = view
+            .render_with_shortcuts_and_icons(
+                &mut fallback_scene,
+                &mut fallback_text,
+                &["First", "Second"],
+                &[],
+                &[],
+                anchor,
+                viewport,
+                Some(viewport),
+                palette,
+                proposal::TextRole::UiBody,
+                false,
+            )
+            .unwrap();
+        let fallback_header = view.rendered_header_frame().expect("zh header frame");
+        assert!(
+            fallback_text
+                .draws
+                .iter()
+                .any(|(label, role, _, ink)| label == "只读"
+                    && *role == proposal::TextRole::UiCaption
+                    && *ink == secondary_ink)
+        );
+        let lock_quads = fallback_scene
+            .primitives()
+            .iter()
+            .filter(|prim| match prim {
+                Primitive::Quad(q) => {
+                    q.rect.min_x() >= fallback_header.min_x()
+                        && q.rect.max_x() <= fallback_header.max_x()
+                        && q.rect.min_y() >= fallback_header.min_y()
+                        && q.rect.max_y() <= fallback_header.max_y()
+                        && (q.fill == secondary_ink || q.border_color == secondary_ink)
+                }
+                _ => false,
+            })
+            .count();
+        assert!(lock_quads >= 2);
+
+        // Constrained 216pt viewport scrolls via wheel to reveal the last row without covering the header.
+        let labels = [
+            "Row 1", "Row 2", "Row 3", "Row 4", "Row 5", "Row 6", "Row 7", "Row 8", "Row 9",
+            "Row 10", "Row 11", "Row 12",
+        ];
+        let mut scroll_view = MenuView::new(labels.len());
+        scroll_view.set_read_only(true);
+        scroll_view.set_reduced_motion(true);
+        scroll_view.show(0);
+        let short_vp = Rect::new(0.0, 0.0, 320.0, 216.0);
+        let mut scroll_text = HeaderTestText::new(Some("en_US.UTF-8"), true);
+        let initial = scroll_view
+            .render_with_shortcuts_and_icons(
+                &mut Scene::new(),
+                &mut scroll_text,
+                &labels,
+                &[],
+                &[],
+                Rect::new(20.0, 8.0, 120.0, 28.0),
+                short_vp,
+                Some(short_vp),
+                palette,
+                proposal::TextRole::UiBody,
+                false,
+            )
+            .unwrap();
+        let scroll_header = scroll_view.rendered_header_frame().unwrap();
+        assert!(initial.items.last().unwrap().visible.is_none());
+        assert_eq!(
+            scroll_view.wheel_event(MenuWheelInput {
+                point: initial.popup.center(),
+                // ScrollArea::wheel_at uses positive delta.y to increase content offset.
+                delta: Point::new(0.0, 600.0),
+                precise: true,
+                begin: true,
+                end: true,
+                time: 1.0,
+                ..MenuWheelInput::default()
+            }),
+            MenuWheelEvent::Consumed { scrolled: true }
+        );
+        let scrolled = scroll_view
+            .render_with_shortcuts_and_icons(
+                &mut Scene::new(),
+                &mut scroll_text,
+                &labels,
+                &[],
+                &[],
+                Rect::new(20.0, 8.0, 120.0, 28.0),
+                short_vp,
+                Some(short_vp),
+                palette,
+                proposal::TextRole::UiBody,
+                false,
+            )
+            .unwrap();
+        let last = scrolled.items.last().unwrap();
+        assert_eq!(scroll_view.rendered_header_frame(), Some(scroll_header));
+        assert!(scrolled.scroll_offset > 0.0);
+        assert!(last.visible.is_some());
+        assert!(last.frame.min_y() < initial.items.last().unwrap().frame.min_y());
+        assert!(last.frame.min_y() >= scroll_header.max_y());
+        assert!(last.frame.max_y() <= scrolled.popup.max_y() + 0.01);
+
+        // Custom render_with_header retains its custom header frame and callback untouched.
+        let mut custom_view = MenuView::new_external();
+        let mut custom_model = Menu::new(1);
+        custom_model.open = true;
+        custom_view.set_read_only(true);
+        let mut custom_text = HeaderTestText::new(Some("zh_CN.UTF-8"), true);
+        let mut custom_frame = None;
+        let custom_size = Size::new(180.0, 34.0);
+        let mut paint_custom = |_: &mut Scene, _: &mut dyn ButtonTextRenderer, frame: Rect| {
+            custom_frame = Some(frame);
+        };
+        let _ = custom_view
+            .render_with_header(
+                &mut custom_model,
+                &["Item"],
+                MenuRenderContext {
+                    scene: &mut Scene::new(),
+                    text: &mut custom_text,
+                    anchor,
+                    visible: viewport,
+                    clip: Some(viewport),
+                    palette,
+                    role: proposal::TextRole::UiBody,
+                    compact: false,
+                },
+                custom_size,
+                &mut paint_custom,
+            )
+            .unwrap();
+        let custom_header = custom_frame.expect("custom header callback must run");
+        assert_eq!(custom_view.rendered_header_frame(), Some(custom_header));
+        assert_eq!(custom_header.size.height, custom_size.height);
+        assert!(custom_text.icons.as_ref().unwrap().calls.is_empty());
+        assert!(
+            !custom_text
+                .draws
+                .iter()
+                .any(|(label, _, _, _)| label == "只读")
+        );
     }
 }

@@ -467,6 +467,14 @@
       "reason": "Versioned read-only history update data for existing ReadingController/TextSurface; no standalone component or route."
     },
     {
+      "api": "tekes_ui_controls::TextRevealState",
+      "category": "component-support",
+      "components": [
+        "tui.text"
+      ],
+      "reason": "Tracks the opacity of appended text ranges while preserving layout and reading position. Text and rich content share the transition state."
+    },
+    {
       "api": "tekes_ui_controls::TextSurface",
       "category": "component",
       "components": [
@@ -741,6 +749,14 @@
       "category": "composition",
       "components": [],
       "reason": "Existing experimental composition protocol/runtime, stable identity, routed events, semantics and lifecycle; not an additional Gallery component."
+    },
+    {
+      "api": "tekes_ui_controls::composition::ActionBannerContent",
+      "category": "component-adapter",
+      "components": [
+        "tui.banner"
+      ],
+      "reason": "Composes a banner message and its actions with responsive placement."
     },
     {
       "api": "tekes_ui_controls::composition::BadgeContent",
@@ -1160,6 +1176,12 @@
       "reason": "Public Content adapter mounts the original EmptyState View and sole action owner; retains the existing registered identity."
     },
     {
+      "api": "tekes_ui_controls::composition::FieldActionRowContent",
+      "category": "composition",
+      "components": [],
+      "reason": "Arranges a field and its actions against the available width."
+    },
+    {
       "api": "tekes_ui_controls::composition::FloatingOverlayContent",
       "category": "composition",
       "components": [],
@@ -1172,6 +1194,18 @@
         "tui.popover"
       ],
       "reason": "Non-focus-stealing SurfaceKind::Floating container with popover elevation shadows, floating radius, hairline border, and viewport-safe clamping; preserves host editor focus and IME composition."
+    },
+    {
+      "api": "tekes_ui_controls::composition::FlowRowAlignment",
+      "category": "composition",
+      "components": [],
+      "reason": "Controls the alignment of each wrapped line inside FlowRowContent."
+    },
+    {
+      "api": "tekes_ui_controls::composition::FlowRowContent",
+      "category": "composition",
+      "components": [],
+      "reason": "Wraps retained content with directional alignment and row spacing."
     },
     {
       "api": "tekes_ui_controls::composition::FocusModality",
@@ -1198,6 +1232,12 @@
       "category": "composition",
       "components": [],
       "reason": "Shared two-column grouped form row layout, panel surface propagation and inset divider container; children retain original labels and control states, parent owns scrolling."
+    },
+    {
+      "api": "tekes_ui_controls::composition::GroupedFormRowLayout",
+      "category": "composition",
+      "components": [],
+      "reason": "Selects the label and value arrangement of a grouped form row."
     },
     {
       "api": "tekes_ui_controls::composition::HostRevealBudget",
@@ -1918,6 +1958,14 @@
       "reason": "Ordinary Content adapter consumes the existing Progress model and shared Surface packet; retains the registered Progress identity."
     },
     {
+      "api": "tekes_ui_controls::composition::ProgressRingContent",
+      "category": "component-adapter",
+      "components": [
+        "tui.progress"
+      ],
+      "reason": "Draws the determinate or rotating ring presentation of progress."
+    },
+    {
       "api": "tekes_ui_controls::composition::RadioContentError",
       "category": "component-support",
       "components": [
@@ -2513,6 +2561,14 @@
       "category": "composition",
       "components": [],
       "reason": "Shared input metadata, editor policy and once-only text-key acknowledgement at existing Component/ContentHost boundary; no editor state machine or additional component."
+    },
+    {
+      "api": "tekes_ui_controls::composition::TextRevealState",
+      "category": "component-support",
+      "components": [
+        "tui.text"
+      ],
+      "reason": "Tracks the opacity of appended text ranges while preserving layout and reading position. Text and rich content share the transition state."
     },
     {
       "api": "tekes_ui_controls::composition::TextSubmitPolicy",

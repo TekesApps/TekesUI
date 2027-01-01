@@ -124,6 +124,18 @@ impl SwitchContent {
         self.view.mini = Some(crate::extended::MiniSwitch { accent, thumb });
         self
     }
+    /// Size a labeled switch to its track + gap + label width instead of filling
+    /// the entire proposed column width. Defaults to `false`.
+    pub fn with_intrinsic_width(mut self, intrinsic: bool) -> Self {
+        self.view.intrinsic_width = intrinsic;
+        self
+    }
+    pub fn set_intrinsic_width(&mut self, intrinsic: bool) {
+        self.view.intrinsic_width = intrinsic;
+    }
+    pub fn intrinsic_width(&self) -> bool {
+        self.view.intrinsic_width
+    }
     /// Provide a name for assistive technology without painting a second row label.
     pub fn with_accessible_name(mut self, name: impl Into<String>) -> Self {
         self.accessible_name = Some(name.into());
@@ -214,6 +226,16 @@ impl Component for SwitchContent {
 
     fn measure(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
         MeasuredChild::new(self.view.measure_labeled(t, &self.label, a.width))
+    }
+    fn measure_intrinsic(&mut self, t: &mut dyn ButtonTextRenderer, a: Size) -> MeasuredChild {
+        let natural = self.view.measure_labeled_intrinsic(t, &self.label);
+        MeasuredChild::new(Size::new(
+            natural.width.min(a.width.max(0.0)),
+            natural.height,
+        ))
+    }
+    fn min_inline_width(&mut self, t: &mut dyn ButtonTextRenderer) -> f32 {
+        self.view.measure_labeled_intrinsic(t, &self.label).width
     }
     fn paint(
         &mut self,

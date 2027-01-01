@@ -64,9 +64,17 @@ pub(crate) struct MenuDeclaration {
     pub icon_slot: bool,
     pub tooltip: Option<String>,
     pub enabled: bool,
+    pub read_only: bool,
     pub selected: bool,
     pub tone: ButtonTone,
     pub entries: Vec<MenuEntry>,
+    pub read_only_submenus: Vec<Vec<String>>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ProgressRingDeclaration {
+    pub id: u64,
+    pub fraction: f32,
+    pub tooltip: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum CapsuleGroupMember {
@@ -78,26 +86,40 @@ pub(crate) enum CapsuleGroupMember {
         component_id: ComponentId,
         decl: MenuDeclaration,
     },
+    ProgressRing {
+        component_id: ComponentId,
+        decl: ProgressRingDeclaration,
+    },
 }
 impl CapsuleGroupMember {
     pub(crate) fn component_id(&self) -> ComponentId {
         match self {
-            Self::Button { component_id, .. } | Self::Menu { component_id, .. } => *component_id,
+            Self::Button { component_id, .. }
+            | Self::Menu { component_id, .. }
+            | Self::ProgressRing { component_id, .. } => *component_id,
         }
     }
     pub(crate) fn command_id(&self) -> u64 {
         match self {
             Self::Button { decl, .. } => decl.id,
             Self::Menu { decl, .. } => decl.id,
+            Self::ProgressRing { decl, .. } => decl.id,
         }
     }
-    pub(crate) fn is_menu(&self) -> bool {
-        matches!(self, Self::Menu { .. })
+    pub(crate) fn kind_tag(&self) -> u8 {
+        match self {
+            Self::Button { .. } => 0,
+            Self::Menu { .. } => 1,
+            Self::ProgressRing { .. } => 2,
+        }
+    }
+    pub(crate) fn is_actionable(&self) -> bool {
+        !matches!(self, Self::ProgressRing { .. })
     }
     pub(crate) fn preserves_focus(&self) -> bool {
         match self {
             Self::Button { decl, .. } => decl.preserves_focus,
-            Self::Menu { .. } => false,
+            Self::Menu { .. } | Self::ProgressRing { .. } => false,
         }
     }
 }
@@ -123,6 +145,7 @@ pub(crate) enum Contents {
         selected: Vec<u64>,
     },
     Menu(MenuDeclaration),
+    ProgressRing(ProgressRingDeclaration),
     CapsuleGroup(CapsuleGroupDeclaration),
     Title(String),
 }
@@ -238,6 +261,11 @@ pub(crate) fn apply_menu_declaration(
     menu.set_trigger_accessible_name(decl.accessible_name.clone());
     menu.set_trigger_help(decl.tooltip.clone());
     menu.set_disabled(!decl.enabled);
+    menu.set_read_only(decl.read_only);
+    menu.clear_read_only_submenus();
+    for path in &decl.read_only_submenus {
+        menu.set_submenu_read_only(path.iter().cloned(), true);
+    }
     menu.set_trigger_selected(decl.selected);
     menu.set_trigger_tone(decl.tone);
     menu.set_entries(decl.entries.clone())
@@ -251,6 +279,16 @@ pub(crate) fn build_menu_content(
     let mut menu = MenuContent::new(decl.title.clone(), Vec::new());
     apply_menu_declaration(&mut menu, decl, viewport, extensions);
     menu
+}
+pub(crate) fn apply_progress_ring_declaration(
+    ring: &mut ProgressRingContent,
+    decl: &ProgressRingDeclaration,
+) {
+    ring.set_fraction(decl.fraction);
+    ring.set_tooltip(decl.tooltip.clone());
+}
+pub(crate) fn build_progress_ring_content(decl: &ProgressRingDeclaration) -> ProgressRingContent {
+    ProgressRingContent::new(decl.fraction, decl.tooltip.as_deref().unwrap_or(""))
 }
 pub(crate) fn build_capsule_group_content(
     placement: ToolbarPlacement,
@@ -274,6 +312,9 @@ pub(crate) fn build_capsule_group_content(
                 *component_id,
                 build_menu_content(decl, viewport, extensions),
             ),
+            CapsuleGroupMember::ProgressRing { component_id, decl } => {
+                Content::new(*component_id, build_progress_ring_content(decl))
+            }
         })
         .collect();
     let mut group = ToolbarGroup::new(placement, children).with_chrome(decl.chrome);
@@ -394,6 +435,7 @@ impl MountedToolbar {
                                 }
                                 validate_menu_entries(&decl.entries)?;
                             }
+                            CapsuleGroupMember::ProgressRing { .. } => {}
                         }
                     }
                 }
@@ -461,6 +503,7 @@ impl MountedToolbar {
                             | Contents::SelectedTemplateCommands { buttons: b, .. },
                         ) => a.iter().map(|b| b.id).eq(b.iter().map(|b| b.id)),
                         (Contents::Menu(a), Contents::Menu(b)) => a.id == b.id,
+                        (Contents::ProgressRing(a), Contents::ProgressRing(b)) => a.id == b.id,
                         (Contents::CapsuleGroup(_), Contents::CapsuleGroup(_)) => true,
                         (Contents::Title(_), Contents::Title(_)) => true,
                         _ => false,
@@ -542,6 +585,15 @@ impl MountedToolbar {
                                     })
                                     .map_err(|e| anyhow::anyhow!("toolbar values: {e:?}"))?;
                             }
+                            (_, Contents::ProgressRing(decl)) => {
+                                self.host
+                                    .update_component::<ProgressRingContent>(d.id, target, |ring| {
+                                        apply_progress_ring_declaration(ring, decl)
+                                    })
+                                    .map_err(|e| {
+                                        anyhow::anyhow!("toolbar progress values: {e:?}")
+                                    })?;
+                            }
                             (_, Contents::Title(title)) => {
                                 self.host
                                     .update_component::<TextContent>(d.id, target, |label| {
@@ -567,9 +619,9 @@ impl MountedToolbar {
                                 let structure_changed = old_g
                                     .members
                                     .iter()
-                                    .map(|m| (m.component_id(), m.is_menu(), m.preserves_focus()))
+                                    .map(|m| (m.component_id(), m.kind_tag(), m.preserves_focus()))
                                     .ne(new_g.members.iter().map(|m| {
-                                        (m.component_id(), m.is_menu(), m.preserves_focus())
+                                        (m.component_id(), m.kind_tag(), m.preserves_focus())
                                     }));
                                 if structure_changed {
                                     let added: Vec<Content> = new_g
@@ -578,7 +630,7 @@ impl MountedToolbar {
                                         .filter(|new_m| {
                                             !old_g.members.iter().any(|old_m| {
                                                 old_m.component_id() == new_m.component_id()
-                                                    && old_m.is_menu() == new_m.is_menu()
+                                                    && old_m.kind_tag() == new_m.kind_tag()
                                                     && old_m.preserves_focus()
                                                         == new_m.preserves_focus()
                                             })
@@ -608,6 +660,13 @@ impl MountedToolbar {
                                                     ),
                                                 )
                                             }
+                                            CapsuleGroupMember::ProgressRing {
+                                                component_id,
+                                                decl,
+                                            } => Content::new(
+                                                *component_id,
+                                                build_progress_ring_content(decl),
+                                            ),
                                         })
                                         .collect();
                                     let order: Vec<ComponentId> = new_g
@@ -618,6 +677,7 @@ impl MountedToolbar {
                                     let bindings: Vec<ToolbarCommandBinding<Source>> = new_g
                                         .members
                                         .iter()
+                                        .filter(|member| member.is_actionable())
                                         .map(|member| ToolbarCommandBinding {
                                             target: member.component_id(),
                                             action: None,
@@ -634,7 +694,7 @@ impl MountedToolbar {
                                 for new_m in &new_g.members {
                                     let Some(old_m) = old_g.members.iter().find(|old_m| {
                                         old_m.component_id() == new_m.component_id()
-                                            && old_m.is_menu() == new_m.is_menu()
+                                            && old_m.kind_tag() == new_m.kind_tag()
                                     }) else {
                                         continue;
                                     };
@@ -681,6 +741,25 @@ impl MountedToolbar {
                                                 )
                                                 .map_err(|e| {
                                                     anyhow::anyhow!("toolbar menu values: {e:?}")
+                                                })?;
+                                        }
+                                        (
+                                            CapsuleGroupMember::ProgressRing { decl: a, .. },
+                                            CapsuleGroupMember::ProgressRing {
+                                                component_id,
+                                                decl: b,
+                                            },
+                                        ) if a != b => {
+                                            self.host
+                                                .update_component::<ProgressRingContent>(
+                                                    d.id,
+                                                    *component_id,
+                                                    |ring| apply_progress_ring_declaration(ring, b),
+                                                )
+                                                .map_err(|e| {
+                                                    anyhow::anyhow!(
+                                                        "toolbar progress values: {e:?}"
+                                                    )
                                                 })?;
                                         }
                                         (
@@ -794,10 +873,21 @@ impl MountedToolbar {
                         source: d.source.clone(),
                     }],
                 ),
+                Contents::ProgressRing(decl) => (
+                    Content::new(
+                        d.id,
+                        ToolbarGroup::new(
+                            d.placement,
+                            vec![Content::new(target, build_progress_ring_content(decl))],
+                        ),
+                    ),
+                    vec![],
+                ),
                 Contents::CapsuleGroup(decl) => {
                     let bindings = decl
                         .members
                         .iter()
+                        .filter(|member| member.is_actionable())
                         .map(|member| ToolbarCommandBinding {
                             target: member.component_id(),
                             action: None,
@@ -1134,9 +1224,11 @@ mod tests {
             icon_slot: false,
             tooltip: Some(tooltip.into()),
             enabled,
+            read_only: false,
             selected,
             tone: ButtonTone::Default,
             entries,
+            read_only_submenus: Vec::new(),
         }
     }
 
@@ -1670,6 +1762,7 @@ mod tests {
                 icon_slot: true,
                 tooltip: Some("Access".into()),
                 enabled: true,
+                read_only: false,
                 selected: false,
                 tone: tekes_ui_controls::ButtonTone::Default,
                 entries: vec![MenuEntry::Item {
@@ -1678,6 +1771,7 @@ mod tests {
                     checked: Some(true),
                     disabled: false,
                 }],
+                read_only_submenus: Vec::new(),
             },
         };
         let m1002 = |title: &str, tone: tekes_ui_controls::ButtonTone| CapsuleGroupMember::Menu {
@@ -1691,6 +1785,7 @@ mod tests {
                 icon_slot: false,
                 tooltip: Some("Model".into()),
                 enabled: true,
+                read_only: false,
                 selected: false,
                 tone,
                 entries: vec![MenuEntry::Item {
@@ -1699,6 +1794,7 @@ mod tests {
                     checked: Some(true),
                     disabled: false,
                 }],
+                read_only_submenus: Vec::new(),
             },
         };
         let m1003 = |selected: bool| CapsuleGroupMember::Button {
@@ -1967,6 +2063,278 @@ mod tests {
                 .mount_identity(),
             id1003
         );
+    }
+
+    #[test]
+    fn capsule_group_sibling_progress_sync_preserves_pressed_menu_and_selection_path() {
+        let mut toolbar = MountedToolbar::new();
+        let mut text = Text::new();
+        let rect = Rect::new(0., 0., 720., 260.);
+        let region = ToolbarRegion::new(ComponentId(20), Rect::new(0., 0., 700., 44.));
+        let region_id = region.id;
+        let model_menu = |enabled: bool| CapsuleGroupMember::Menu {
+            component_id: ComponentId(1001),
+            decl: menu_declaration(
+                101,
+                "gpt-5",
+                "Model",
+                enabled,
+                false,
+                vec![MenuEntry::Submenu {
+                    value: "more".into(),
+                    label: "Custom".into(),
+                    disabled: false,
+                    entries: vec![MenuEntry::Item {
+                        value: "local".into(),
+                        label: "Local Runner".into(),
+                        checked: None,
+                        disabled: false,
+                    }],
+                }],
+            ),
+        };
+        let progress_ring = |fraction: f32| CapsuleGroupMember::ProgressRing {
+            component_id: ComponentId(1002),
+            decl: ProgressRingDeclaration {
+                id: 102,
+                fraction,
+                tooltip: Some("Quota usage".into()),
+            },
+        };
+        let group = |enabled: bool, fraction: f32| Declaration {
+            id: ComponentId(100),
+            region: region_id,
+            placement: ToolbarPlacement::PrimaryAction,
+            order: 0,
+            contents: Contents::CapsuleGroup(CapsuleGroupDeclaration {
+                chrome: ToolbarGroupChrome::Capsule { divided: true },
+                label: Some("Session".into()),
+                tooltip: None,
+                members: vec![model_menu(enabled), progress_ring(fraction)],
+            }),
+            source: Source::Panel {
+                instance: 1,
+                index: 0,
+                module: "main".into(),
+                pid: None,
+                generation: 1,
+            },
+            preserves_focus: false,
+        };
+
+        toolbar
+            .sync(rect, vec![region.clone()], vec![group(true, 0.25)])
+            .unwrap();
+        render_theme(&mut toolbar, &mut text, tekes_ui_tokens::Theme::LIGHT);
+
+        let pos = toolbar
+            .host
+            .content_host()
+            .get(ComponentId(1001))
+            .unwrap()
+            .frame()
+            .center();
+        assert!(toolbar.host.event(&ContentEvent::PointerDown(pos)).consumed);
+        toolbar
+            .sync(rect, vec![region.clone()], vec![group(true, 0.26)])
+            .unwrap();
+        render_theme(&mut toolbar, &mut text, tekes_ui_tokens::Theme::LIGHT);
+        assert_eq!(
+            toolbar
+                .host
+                .content_host()
+                .get(ComponentId(1001))
+                .unwrap()
+                .frame()
+                .center(),
+            pos
+        );
+        assert!(toolbar.host.event(&ContentEvent::PointerUp(pos)).consumed);
+        render_theme(&mut toolbar, &mut text, tekes_ui_tokens::Theme::LIGHT);
+        assert!(
+            toolbar
+                .host
+                .content_host()
+                .get(ComponentId(1001))
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+
+        let (sub_ax, _) = menu_item(&toolbar, ComponentId(1001), "Custom");
+        assert!(
+            toolbar
+                .host
+                .accessibility_action(sub_ax, AccessibilityAction::Press)
+                .consumed
+        );
+        render_theme(&mut toolbar, &mut text, tekes_ui_tokens::Theme::LIGHT);
+        let (leaf_ax, _) = menu_item(&toolbar, ComponentId(1001), "Local Runner");
+        assert!(
+            toolbar
+                .host
+                .accessibility_action(leaf_ax, AccessibilityAction::Press)
+                .consumed
+        );
+        render_theme(&mut toolbar, &mut text, tekes_ui_tokens::Theme::LIGHT);
+        let invocations = toolbar.host.drain_commands();
+        assert_eq!(invocations.len(), 1);
+        assert_eq!(invocations[0].command, 101);
+        match invocations[0].payload.as_ref() {
+            Some(ContentActionPayload::MenuSelection(selection)) => {
+                assert_eq!(
+                    selection.value_path(),
+                    Some(["more".into(), "local".into()].as_slice())
+                );
+            }
+            other => panic!("expected MenuSelection payload, got {other:?}"),
+        }
+
+        // Disabling the pressed menu itself still cancels capture safely.
+        assert!(toolbar.host.event(&ContentEvent::PointerDown(pos)).consumed);
+        toolbar
+            .sync(rect, vec![region], vec![group(false, 0.26)])
+            .unwrap();
+        render_theme(&mut toolbar, &mut text, tekes_ui_tokens::Theme::LIGHT);
+        toolbar.host.event(&ContentEvent::PointerUp(pos));
+        render_theme(&mut toolbar, &mut text, tekes_ui_tokens::Theme::LIGHT);
+        assert!(
+            !toolbar
+                .host
+                .content_host()
+                .get(ComponentId(1001))
+                .unwrap()
+                .component::<MenuContent>()
+                .unwrap()
+                .is_open()
+        );
+    }
+
+    #[test]
+    fn progress_ring_core_text_width_stays_stable_across_percent_boundaries() {
+        use tekes_ui_controls::ButtonTextRenderer;
+        let mut toolbar = MountedToolbar::new();
+        let mut text = Text::new();
+        let rect = Rect::new(0., 0., 720., 260.);
+        let region = ToolbarRegion::new(ComponentId(20), Rect::new(0., 0., 700., 44.));
+        let region_id = region.id;
+        let make_group = |fraction: f32| Declaration {
+            id: ComponentId(100),
+            region: region_id,
+            placement: ToolbarPlacement::PrimaryAction,
+            order: 0,
+            contents: Contents::CapsuleGroup(CapsuleGroupDeclaration {
+                chrome: ToolbarGroupChrome::Capsule { divided: true },
+                label: Some("Session".into()),
+                tooltip: None,
+                members: vec![
+                    CapsuleGroupMember::Menu {
+                        component_id: ComponentId(1001),
+                        decl: menu_declaration(
+                            101,
+                            "gpt-5",
+                            "Model",
+                            true,
+                            false,
+                            vec![MenuEntry::item("a", "Alpha")],
+                        ),
+                    },
+                    CapsuleGroupMember::ProgressRing {
+                        component_id: ComponentId(1002),
+                        decl: ProgressRingDeclaration {
+                            id: 102,
+                            fraction,
+                            tooltip: Some("Quota usage".into()),
+                        },
+                    },
+                ],
+            }),
+            source: Source::Panel {
+                instance: 1,
+                index: 0,
+                module: "main".into(),
+                pid: None,
+                generation: 1,
+            },
+            preserves_focus: false,
+        };
+
+        let mut expected_center = None;
+        let mut expected_ring_width = None;
+        for pct in [0, 9, 10, 25, 26, 99, 100] {
+            toolbar
+                .sync(
+                    rect,
+                    vec![region.clone()],
+                    vec![make_group(pct as f32 / 100.0)],
+                )
+                .unwrap();
+            render_theme(&mut toolbar, &mut text, tekes_ui_tokens::Theme::LIGHT);
+            let center = toolbar
+                .host
+                .content_host()
+                .get(ComponentId(1001))
+                .unwrap()
+                .frame()
+                .center();
+            let ring_frame = toolbar
+                .host
+                .content_host()
+                .get(ComponentId(1002))
+                .unwrap()
+                .frame();
+            if let Some(prev) = expected_center {
+                assert_eq!(center, prev, "menu center shifted at {pct}%");
+            } else {
+                expected_center = Some(center);
+            }
+            if let Some(prev) = expected_ring_width {
+                assert_eq!(
+                    ring_frame.size.width, prev,
+                    "progress ring width shifted at {pct}%"
+                );
+            } else {
+                expected_ring_width = Some(ring_frame.size.width);
+            }
+        }
+
+        // Verify reserved slot fits every integer label 0..=100 under real CoreText without truncation.
+        let mut standalone = ProgressRingContent::new(0.0, "Quota usage");
+        let reserved = Component::measure(
+            &mut standalone,
+            &mut text,
+            tekes_ui_scene::Size::new(10_000.0, 44.0),
+        )
+        .size
+        .width;
+        let scale = {
+            let base = tekes_ui_tokens::proposal::TextRole::UiBody.style().size;
+            let resolved = text.resolved_font_size(tekes_ui_tokens::proposal::TextRole::UiBody);
+            if base > 0.0 && resolved.is_finite() && resolved > 0.0 {
+                resolved / base
+            } else {
+                1.0
+            }
+        };
+        let ring_d =
+            tekes_ui_tokens::proposal::metric("size", "size-icon-standard").unwrap_or(16.0) * scale;
+        let tight =
+            tekes_ui_tokens::proposal::metric("spacing", "space-tight").unwrap_or(4.0) * scale;
+        for pct in 0..=100 {
+            let label = format!("{pct}%");
+            let label_w = text
+                .measure(
+                    &label,
+                    tekes_ui_tokens::proposal::TextRole::UiCaption,
+                    10_000.0,
+                )
+                .width;
+            assert!(
+                reserved >= tight * 2.0 + ring_d + tight + label_w,
+                "reserved width {reserved} must fit {label} (label_w={label_w})"
+            );
+        }
     }
 }
 

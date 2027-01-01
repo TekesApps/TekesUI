@@ -1646,6 +1646,54 @@ pub struct FloatingSurface {
 }
 
 impl FloatingSurface {
+    /// Edge-to-edge spacing shared with anchored menus.
+    pub fn anchor_gap() -> f32 {
+        tekes_ui_tokens::proposal::metric("spacing", "space-popup-anchor-gap")
+            .expect("canonical popup spacing")
+    }
+
+    /// Match the anchor's leading edge and width, measuring into the available
+    /// height above it. A top-docked anchor with no space above opens below.
+    /// The mounted frame used for hit testing matches the painted surface.
+    pub fn arrange_above(
+        panel: &mut Content,
+        text: &mut dyn ButtonTextRenderer,
+        anchor: Rect,
+        viewport: Rect,
+    ) {
+        let surface = panel
+            .component::<Self>()
+            .expect("expected a FloatingSurface");
+        let safe = Self::clamp_to_viewport(viewport, viewport, surface.viewport_margin);
+        let width = anchor
+            .size
+            .width
+            .min(surface.max_width.unwrap_or(f32::INFINITY))
+            .min(safe.size.width);
+        let x = anchor
+            .min_x()
+            .clamp(safe.min_x(), (safe.max_x() - width).max(safe.min_x()));
+        let gap = Self::anchor_gap();
+        let above = anchor.min_y() - gap > safe.min_y();
+        let edge = if above {
+            (anchor.min_y() - gap).min(safe.max_y())
+        } else {
+            (anchor.max_y() + gap).clamp(safe.min_y(), safe.max_y())
+        };
+        let room = if above {
+            edge - safe.min_y()
+        } else {
+            safe.max_y() - edge
+        };
+        let height = panel
+            .measure(text, Size::new(width, room))
+            .size
+            .height
+            .min(room);
+        let y = if above { edge - height } else { edge };
+        panel.arrange(text, Rect::new(x, y, width, height), viewport);
+    }
+
     pub fn new(child: Content) -> Self {
         Self {
             child: vec![child],
