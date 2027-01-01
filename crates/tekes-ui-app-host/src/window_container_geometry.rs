@@ -230,14 +230,26 @@ impl Host {
                     }
                     content
                 }
-                Contents::Menu(decl) => Content::new(
-                    ComponentId(1),
-                    crate::window_toolbar::build_menu_content(
-                        &decl,
-                        Rect::default(),
-                        &self.extension_icons,
-                    ),
-                ),
+                Contents::Menu(decl) => {
+                    let mut content = Content::new(
+                        ComponentId(1),
+                        crate::window_toolbar::build_menu_content(
+                            &decl,
+                            Rect::default(),
+                            &self.extension_icons,
+                        ),
+                    );
+                    content.prepare_toolbar_presentation();
+                    content
+                }
+                Contents::ProgressRing(decl) => {
+                    let mut content = Content::new(
+                        ComponentId(1),
+                        crate::window_toolbar::build_progress_ring_content(&decl),
+                    );
+                    content.prepare_toolbar_presentation();
+                    content
+                }
                 Contents::CapsuleGroup(decl) => {
                     let mut group = crate::window_toolbar::build_capsule_group_content(
                         tekes_ui_controls::composition::ToolbarPlacement::PrimaryAction,
@@ -246,12 +258,18 @@ impl Host {
                         &self.extension_icons,
                     );
                     group.set_axis(axis);
-                    Content::new(ComponentId(1), group)
+                    let mut content = Content::new(ComponentId(1), group);
+                    content.prepare_toolbar_presentation();
+                    content
                 }
-                Contents::Title(title) => Content::new(
-                    ComponentId(1),
-                    tekes_ui_controls::composition::TextContent::label(title),
-                ),
+                Contents::Title(title) => {
+                    let mut content = Content::new(
+                        ComponentId(1),
+                        tekes_ui_controls::composition::TextContent::label(title),
+                    );
+                    content.prepare_toolbar_presentation();
+                    content
+                }
             };
             // Use the original action geometry; constraints affect main-axis
             // overflow later, never an invented vertical cross-axis estimate.

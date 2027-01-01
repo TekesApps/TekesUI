@@ -22,6 +22,12 @@ pub struct WindowHeaderContent {
 }
 
 impl WindowHeaderContent {
+    pub(crate) fn trailing_padding(&self) -> f32 {
+        self.children[0]
+            .component::<tekes_ui_controls::composition::SurfaceContent>()
+            .map_or(0., |surface| surface.padding().right)
+    }
+
     pub fn new(header: Content, body: Content) -> Self {
         Self {
             children: vec![header, body],

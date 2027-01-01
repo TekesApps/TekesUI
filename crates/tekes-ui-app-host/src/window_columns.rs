@@ -3495,6 +3495,7 @@ mod audit_apphost_regression_tests {
     }
 
     struct MockEventWindow {
+        control_inset: Option<f32>,
         whole: Rect,
         active: Cell<bool>,
         redraw_requests: Cell<usize>,
@@ -3508,6 +3509,7 @@ mod audit_apphost_regression_tests {
     impl MockEventWindow {
         fn new(whole: Rect) -> Self {
             Self {
+                control_inset: None,
                 whole,
                 active: Cell::new(true),
                 redraw_requests: Cell::new(0),
@@ -3632,7 +3634,13 @@ mod audit_apphost_regression_tests {
             }
             if let Some(index) = header_owner {
                 let mut scene = Scene::new();
-                host.begin_window_header(&mut scene, &mut toolbar, index, band)?;
+                host.begin_window_header(
+                    &mut scene,
+                    &mut toolbar,
+                    index,
+                    band,
+                    self.control_inset.map(|inset| (self.whole.max_x(), inset)),
+                )?;
                 let panel = &mut host.panel_mgr.panels[index];
                 let frame = panel.local_frame();
                 let clip = frame.intersection(&panel.clip).unwrap_or_default();
@@ -4480,6 +4488,60 @@ mod audit_apphost_regression_tests {
                 assert_eq!(h.text_surface(NAME).unwrap().text(), "新配置");
                 assert_eq!(h.text_surface(ComponentId(3)).unwrap().text(), "");
             });
+    }
+
+    #[test]
+    fn projected_settings_search_mirrors_window_controls_without_moving_body() {
+        use crate::settings_ui::{SettingsHeader, settings_detail_shell};
+        const SEARCH: ComponentId = ComponentId(7);
+        const BODY: ComponentId = ComponentId(8);
+        let header = SettingsHeader::new(ComponentId(2), ComponentId(3))
+            .with_breadcrumb(
+                ComponentId(4),
+                None,
+                ComponentId(5),
+                Content::new(ComponentId(6), TextContent::label("General")),
+            )
+            .with_search(ComponentId(9), SEARCH, "Search settings")
+            .build();
+        let detail = LocalContainer::new(
+            "detail",
+            settings_detail_shell(
+                ComponentId(1),
+                header,
+                Content::new(BODY, TextContent::new("Body")),
+            ),
+        )
+        .unwrap()
+        .window_header(ComponentId(1))
+        .content_padding(16.);
+        let mut host = AppWindow::from_containers(
+            vec![detail.into()],
+            crate::PresentationOptions::new("detail"),
+        )
+        .unwrap()
+        .into_host(false);
+        assert!(host.mount_columns());
+        host.layout.container_window_boundary = Some(48.);
+        let mut mock = MockEventWindow::new(Rect::new(0., 0., 900., 540.));
+        for inset in [Some(19.), Some(23.), None] {
+            mock.control_inset = inset;
+            mock.draw_host(&mut host).unwrap();
+            let panel = &mut host.panel_mgr.panels[0];
+            let body = panel.content_frame();
+            let mut field = Rect::default();
+            panel.local.as_mut().unwrap().with_host(&mut |h| {
+                field = h.get(SEARCH).unwrap().frame();
+                assert_eq!(h.get(BODY).unwrap().frame(), body);
+            });
+            assert_eq!(body.max_x(), 884.);
+            // Fractional search-slot widths can round by one f32 step at the window edge.
+            let expected = mock.whole.max_x() - inset.unwrap_or(32.);
+            assert!((field.max_x() - expected).abs() <= f32::EPSILON * mock.whole.size.width);
+            assert!(
+                host.panel_contains_point(0, Point::new(field.max_x() - 2., field.min_y() + 14.))
+            );
+        }
     }
 
     #[test]

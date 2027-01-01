@@ -3,9 +3,10 @@ use tekes_ui_controls::{
     ButtonTextRenderer, Insets, TextSurfaceAlignment, TextSurfacePresentation,
     composition::{
         ComponentId, Content, ContentActionPayload, ContentEvent, ContentHost, DecimalNumberFormat,
-        GroupedFormRowContent, MenuContent, MenuEntry, NumberCommitReason, NumberFieldContent,
-        NumberFormat, NumberParseError, NumberValidation, RadioGroupContent, ScrollContent,
-        StackContent, SwitchContent, TextContent, TextFieldContent,
+        FlowRowAlignment, FlowRowContent, GroupedFormRowContent, GroupedFormRowLayout, MenuContent,
+        MenuEntry, NumberCommitReason, NumberFieldContent, NumberFormat, NumberParseError,
+        NumberValidation, RadioGroupContent, ScrollContent, StackContent, SwitchContent,
+        TextContent, TextFieldContent,
     },
     extended::{Axis, Stack},
 };
@@ -154,17 +155,15 @@ fn stack(id: u64, axis: Axis, gap: f32, children: Vec<Content>) -> Content {
 }
 
 fn footer_actions(children: Vec<Content>) -> Content {
-    stack(
-        ACTIONS.0,
-        Axis::Horizontal,
-        Spacing::Regular.value(),
-        children,
+    Content::new(
+        ACTIONS,
+        FlowRowContent::new(children).with_alignment(FlowRowAlignment::Leading),
     )
 }
 
 fn footer_container(children: Vec<Content>) -> Content {
     let pad = Spacing::Loose.value();
-    StackContent::vertical(Spacing::Regular.value(), children)
+    StackContent::vertical(Spacing::Relaxed.value(), children)
         .into_content_with_padding(FOOTER, Insets::new(Spacing::Regular.value(), pad, pad, pad))
 }
 impl SettingsForm {
@@ -229,7 +228,8 @@ impl SettingsForm {
                             let mut radio = RadioGroupContent::new(
                                 &f.label,
                                 f.options.iter().map(|o| o.label.clone()).collect(),
-                            );
+                            )
+                            .with_content_alignment(proposal::layout::MainAxisDistribution::End);
                             radio.set_axis(Axis::Horizontal);
                             let _ =
                                 radio.set_selected(f.options.iter().position(|o| o.value == raw));
@@ -289,6 +289,7 @@ impl SettingsForm {
                             label,
                             control.with_help(&f.description),
                         )
+                        .with_layout(GroupedFormRowLayout::InlineOnly)
                         .in_group(position == 0, position + 1 == fields.len()),
                     ));
                 }
@@ -346,11 +347,7 @@ impl SettingsForm {
     /// Center the readable body within the caller's content allocation.
     /// Hosts own pane/titlebar insets; Settings owns the typography-scaled width.
     pub fn body_rect(text: &mut dyn ButtonTextRenderer, frame: Rect) -> Rect {
-        let role = proposal::TextRole::UiBody;
-        let max_width = proposal::metric("size", "c-settings-content-max-width")
-            .expect("Settings content width")
-            * text.resolved_font_size(role)
-            / role.style().size;
+        let max_width = crate::layout::settings_content_max_width(text);
         let width = frame.size.width.min(max_width);
         Rect::new(
             frame.min_x() + (frame.size.width - width) * 0.5,

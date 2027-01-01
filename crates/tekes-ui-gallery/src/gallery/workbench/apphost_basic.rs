@@ -908,6 +908,13 @@ impl BasicStory {
                         );
                 }
             } else if record.action.kind == ContentActionKind::Activate {
+                if super::apphost_display::handle_action(
+                    self.entry.renderer(),
+                    &mut self.host,
+                    record.action.target,
+                ) {
+                    continue;
+                }
                 let Some(command) = record.action.target.0.checked_sub(COMMAND) else {
                     continue;
                 };

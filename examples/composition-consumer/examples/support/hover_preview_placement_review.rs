@@ -177,7 +177,16 @@ impl Review {
         if popup.is_open() != open {
             errors.push(format!("unexpected placement lifetime at{id}"));
         }
-        let gap = 6.;
+        // The fixture is large enough for the full viewport inset, even
+        // in the narrow case. Assert independently of the placement solver.
+        let margin = tekes_ui_tokens::Spacing::Regular.value();
+        let safe = Rect::new(
+            bounds.min_x() + margin,
+            bounds.min_y() + margin,
+            bounds.size.width - 2. * margin,
+            bounds.size.height - 2. * margin,
+        );
+        let gap = tekes_ui_tokens::Spacing::Snug.value();
         let epsilon = 0.5;
         let right = anchor.max_x() + gap;
         let left = anchor.min_x() - gap - frame.size.width;
@@ -203,31 +212,31 @@ impl Review {
             if frame.size.width < 180. {
                 errors.push("bounded long body did not create placement pressure".into());
             }
-            if frame.min_x() < bounds.min_x() - epsilon
-                || frame.max_x() > bounds.max_x() + epsilon
-                || frame.min_y() < bounds.min_y() - epsilon
-                || frame.max_y() > bounds.max_y() + epsilon
+            if frame.min_x() < safe.min_x() - epsilon
+                || frame.max_x() > safe.max_x() + epsilon
+                || frame.min_y() < safe.min_y() - epsilon
+                || frame.max_y() > safe.max_y() + epsilon
             {
-                errors.push("actual native preview escaped host viewport".into());
+                errors.push("actual native preview escaped safe viewport".into());
             }
             for target in [BODY, INPUT, OUTPUT] {
                 if !nodes.iter().any(|node| node.id == target) {
                     errors.push(format!("original passive subtree node{target:?} missing"));
                 }
             }
-            if (frame.min_y() - anchor.min_y()).abs() > epsilon {
+            if (frame.min_y() - anchor.min_y().max(safe.min_y())).abs() > epsilon {
                 errors.push("RightStart original anchor alignment changed".into());
             }
             match id {
                 46101
-                    if right + frame.size.width > bounds.max_x() + epsilon
+                    if right + frame.size.width > safe.max_x() + epsilon
                         || (frame.min_x() - right).abs() > epsilon =>
                 {
                     errors.push("right-fit case did not actually fit/prefer right".into());
                 }
                 46103
-                    if right + frame.size.width <= bounds.max_x() + epsilon
-                        || left < bounds.min_x() - epsilon
+                    if right + frame.size.width <= safe.max_x() + epsilon
+                        || left < safe.min_x() - epsilon
                         || (frame.max_x() - (anchor.min_x() - gap)).abs() > epsilon =>
                 {
                     errors.push(
@@ -235,13 +244,13 @@ impl Review {
                     );
                 }
                 46105
-                    if right + frame.size.width <= bounds.max_x() + epsilon
-                        || left >= bounds.min_x() - epsilon
-                        || (frame.max_x() - bounds.max_x()).abs() > epsilon
+                    if right + frame.size.width <= safe.max_x() + epsilon
+                        || left >= safe.min_x() - epsilon
+                        || (frame.max_x() - safe.max_x()).abs() > epsilon
                         || (frame.min_x() - right).abs() <= epsilon
                         || (frame.min_x() - left).abs() <= epsilon =>
                 {
-                    errors.push("native clamp case did not overflow both preferred sides and clamp to viewport".into());
+                    errors.push("native clamp case did not overflow both preferred sides and clamp to safe viewport".into());
                 }
                 _ => {}
             }
@@ -249,7 +258,7 @@ impl Review {
         if id == LAST && self.completed != (FIRST..LAST).collect::<Vec<_>>() {
             errors.push("placement checkpoints missing/reordered".into());
         }
-        let report = serde_json::json!({"phase":id,"passed":errors.is_empty(),"errors":errors,"case":match id {46101=>"right-fit",46103=>"flip-left",46105=>"both-sides-clamp",_=>"retired"},"anchor":rect(anchor),"popup":rect(frame),"viewport":rect(bounds),"right_candidate_x":right,"left_candidate_x":left,"gap":gap,"owner_mount":self.owner_mount,"text":input.text(),"selection":input.selection(),"marked":input.marked(),"focus":f.host.focused().map(|id|id.0),"activations":self.actions.iter().map(|id|id.0).collect::<Vec<_>>(),"native_software_only":true,"physical_ime":"not_run","voiceover":"not_run"});
+        let report = serde_json::json!({"phase":id,"passed":errors.is_empty(),"errors":errors,"case":match id {46101=>"right-fit",46103=>"flip-left",46105=>"both-sides-clamp",_=>"retired"},"anchor":rect(anchor),"popup":rect(frame),"viewport":rect(bounds),"safe_viewport":rect(safe),"right_candidate_x":right,"left_candidate_x":left,"gap":gap,"owner_mount":self.owner_mount,"text":input.text(),"selection":input.selection(),"marked":input.marked(),"focus":f.host.focused().map(|id|id.0),"activations":self.actions.iter().map(|id|id.0).collect::<Vec<_>>(),"native_software_only":true,"physical_ime":"not_run","voiceover":"not_run"});
         if let Some(path) = evidence {
             std::fs::create_dir_all(path).unwrap();
             std::fs::write(

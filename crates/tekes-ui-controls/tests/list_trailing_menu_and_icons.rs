@@ -42,17 +42,31 @@ impl IconRenderer for RecordingIcons {
 
 struct StubText {
     icons: RecordingIcons,
+    now_ms: Option<u64>,
+    requested: bool,
 }
 
 impl StubText {
     fn new(drawn: Rc<RefCell<Vec<(String, f32)>>>) -> Self {
         Self {
             icons: RecordingIcons { drawn },
+            now_ms: None,
+            requested: false,
         }
     }
 }
 
 impl ButtonTextRenderer for StubText {
+    fn motion_context(&self) -> Option<tekes_ui_controls::ControlMotionContext> {
+        self.now_ms
+            .map(|ms| tekes_ui_controls::ControlMotionContext {
+                now: std::time::Duration::from_millis(ms),
+                reduced_motion: false,
+            })
+    }
+    fn request_animation_frame(&mut self) {
+        self.requested = true;
+    }
     fn icon_renderer(&mut self) -> Option<&mut dyn IconRenderer> {
         Some(&mut self.icons)
     }
@@ -743,4 +757,193 @@ fn navigation_trailing_pair_axes_aux_click_drag_cancel_visibility_and_ax() {
         PointerButton::Primary,
     ));
     assert!(host.drain_action_records().is_empty());
+}
+
+#[test]
+fn busy_row_replaces_both_actions_and_advances_only_while_visible() {
+    use tekes_ui_controls::composition::ListRowAction;
+    use tekes_ui_scene::Primitive;
+    let (mut host, list_id, a, b, _, _) = build_fixture(0.0);
+    let key = ListItemKey(1);
+    let list = host
+        .get_mut(list_id)
+        .unwrap()
+        .component_mut::<KeyedSelectableListContent>()
+        .unwrap();
+    list.set_row_auxiliary_actions(
+        [(
+            key,
+            ListRowAction::new("direct", "tekes-pinned", "Unpin").with_always_visible(true),
+        )]
+        .into(),
+    );
+    let _ = host.set_keyed_list_selection(list_id, Some(key));
+    let drawn = Rc::new(RefCell::new(Vec::new()));
+    render_host(&mut host, &drawn);
+    let list = host
+        .get(list_id)
+        .unwrap()
+        .component::<KeyedSelectableListContent>()
+        .unwrap();
+    let more = list.trailing_action_rect_for_row(a).unwrap();
+    let aux = list.auxiliary_action_rect_for_row(a).unwrap();
+    let stale = list
+        .semantic_parts()
+        .into_iter()
+        .find(|p| p.semantics.name == "Unpin: Row A")
+        .unwrap()
+        .index;
+    let _ = host.event(&pointer_event(
+        aux.center(),
+        PointerPhase::Down,
+        PointerButton::Primary,
+    ));
+    host.get_mut(list_id)
+        .unwrap()
+        .component_mut::<KeyedSelectableListContent>()
+        .unwrap()
+        .set_row_progress([(key, "Running".to_owned())].into());
+    let _ = host.event(&pointer_event(
+        aux.center(),
+        PointerPhase::Up,
+        PointerButton::Primary,
+    ));
+    let _ = host.event(&pointer_event(
+        more.center(),
+        PointerPhase::Move,
+        PointerButton::Primary,
+    ));
+    let mut text = StubText::new(drawn.clone());
+    let frame = Rect::new(0., 0., 240., 200.);
+    let mut angles = vec![];
+    for ms in [0, 250] {
+        drawn.borrow_mut().clear();
+        text.now_ms = Some(ms);
+        text.requested = false;
+        let mut scene = Scene::new();
+        host.render(&mut scene, &mut text, frame, frame, Theme::DARK.into())
+            .unwrap();
+        assert!(text.requested);
+        let turns: Vec<_> = scene
+            .primitives()
+            .iter()
+            .filter_map(|p| match p {
+                Primitive::TransformedImage(i) => Some((i.rotation, i.quad.rect.center())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(turns.len(), 1);
+        assert_eq!(turns[0].1, more.center());
+        angles.push(turns[0].0);
+        assert_eq!(
+            drawn
+                .borrow()
+                .iter()
+                .map(|x| x.0.as_str())
+                .collect::<Vec<_>>(),
+            ["tekes-progress"]
+        );
+    }
+    assert_ne!(angles[0], angles[1]);
+    let list = host
+        .get(list_id)
+        .unwrap()
+        .component::<KeyedSelectableListContent>()
+        .unwrap();
+    assert!(list.auxiliary_action_rect_for_row(a).is_none());
+    assert!(list.trailing_action_rect_for_row(a).is_none());
+    assert!(list.trailing_action_rect_for_row(b).is_some());
+    assert!(
+        list.semantic_parts()
+            .iter()
+            .any(|p| p.semantics.selected && p.semantics.value.as_deref() == Some("Running"))
+    );
+    let _ = host.accessibility_action(list_id, Some(stale), AccessibilityAction::Press);
+    assert!(
+        !host
+            .drain_action_records()
+            .iter()
+            .any(|r| matches!(r.payload, Some(ContentActionPayload::ListRowAction(_))))
+    );
+    host.get_mut(list_id)
+        .unwrap()
+        .component_mut::<KeyedSelectableListContent>()
+        .unwrap()
+        .set_row_progress(Default::default());
+    drawn.borrow_mut().clear();
+    text.requested = false;
+    text.now_ms = Some(2000);
+    host.render(
+        &mut Scene::new(),
+        &mut text,
+        frame,
+        frame,
+        Theme::DARK.into(),
+    )
+    .unwrap();
+    let list = host
+        .get(list_id)
+        .unwrap()
+        .component::<KeyedSelectableListContent>()
+        .unwrap();
+    assert_eq!(list.auxiliary_action_rect_for_row(a), Some(aux));
+    assert_eq!(list.trailing_action_rect_for_row(a), Some(more));
+    assert!(!drawn.borrow().iter().any(|x| x.0 == "tekes-progress"));
+    assert!(!text.requested);
+}
+
+#[test]
+fn hovering_a_list_button_highlights_only_its_own_slot() {
+    use tekes_ui_controls::composition::ListRowAction;
+    use tekes_ui_scene::Primitive;
+
+    for theme in Theme::ALL {
+        for selected in [false, true] {
+            let (mut host, id, a, _, _, _) = build_fixture(0.0);
+            let key = ListItemKey(1);
+            host.get_mut(id)
+                .unwrap()
+                .component_mut::<KeyedSelectableListContent>()
+                .unwrap()
+                .set_row_auxiliary_actions(
+                    [(key, ListRowAction::new("direct", "tekes-pin", "Pin"))].into(),
+                );
+            if selected {
+                let _ = host.set_keyed_list_selection(id, Some(key));
+            }
+            let drawn = Rc::new(RefCell::new(Vec::new()));
+            render_host(&mut host, &drawn);
+            let list = host
+                .get(id)
+                .unwrap()
+                .component::<KeyedSelectableListContent>()
+                .unwrap();
+            let aux = list.auxiliary_action_rect_for_row(a).unwrap();
+            let menu = list.trailing_action_rect_for_row(a).unwrap();
+            for target in [Some(aux), Some(menu), None] {
+                let point = target.map_or(Point::new(50., aux.center().y), |r| r.center());
+                let _ = host.event(&pointer_event(
+                    point,
+                    PointerPhase::Move,
+                    PointerButton::Primary,
+                ));
+                let mut scene = Scene::new();
+                let frame = Rect::new(0., 0., 240., 200.);
+                let mut text = StubText::new(drawn.clone());
+                host.render(&mut scene, &mut text, frame, frame, theme.into())
+                    .unwrap();
+                for slot in [aux, menu] {
+                    let painted = scene.primitives().iter().any(|p| {
+                        matches!(p,
+                        Primitive::Quad(q) if q.rect == slot && q.fill.a > 0.)
+                    });
+                    assert_eq!(
+                        painted,
+                        target == Some(slot),
+                        "{theme:?} selected={selected}"
+                    );
+                }
+            }
+        }
+    }
 }

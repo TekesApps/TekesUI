@@ -34,6 +34,10 @@ let editor = MarkdownEditorContent::new("notes", 1, "# Title\n\n- Item `code`")
 
 Fenced code appears on a separate themed code surface with inset text and decorative line numbers (excluded from fences during editing and excluded from copy). Both `RichContent` and `MarkdownEditorContent` color recognized fenced languages using shared semantic tokens and report link activations via `drain_link_actions`. Inline code in `MarkdownEditorContent` uses `c-code-string`. Physical IME candidate positioning (#12) and VoiceOver acceptance (#5) remain tracked separately. Full CommonMark, GFM tables, HTML, remote images and scripts are unsupported.
 
+## Arrival-based reveal (opt-in)
+
+`RichContent` disables reveal by default. Pass a shared `tekes_ui_controls::TextRevealState` via `.with_text_reveal(state.clone())` to fade only newly appended UTF-16 glyph clusters (`16% -> 100%` over `230ms` with intra-batch stagger capped at `85ms`; Reduced Motion `60% -> 100%` over `80ms` with `0ms` stagger) without delaying layout, selection, or copy. Both per-batch `RichContent` rebuilds and in-place `RichContent::update` preserve active timers across revisions; call `state.set_baseline(document.text())` for history restores or remounts, and keep the state attached on the final batch so it settles cleanly before stopping frame requests. See [Text Reveal Design](../design/text-reveal.md) and the live Gallery demo under `Components / Documents & code / Markdown` (`TEKESUI_GALLERY_PAGE=component-markdown/playground`).
+
 ## Related APIs
 
-[Code Block](code-block.md) · [Diff View](diff-view.md)
+[Code Block](code-block.md) · [Diff View](diff-view.md) · [Text Reveal Design](../design/text-reveal.md)

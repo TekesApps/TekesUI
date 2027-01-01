@@ -210,6 +210,20 @@ impl LocalContainer {
         self.header_id = Some(wrapper);
         self
     }
+    pub(crate) fn header_trailing_padding(&mut self) -> f32 {
+        let mut padding = 0.;
+        if let Some(id) = self.header_id {
+            self.source.with_host(&mut |host| {
+                if let Some(header) = host
+                    .get(id)
+                    .and_then(|n| n.component::<crate::WindowHeaderContent>())
+                {
+                    padding = header.trailing_padding();
+                }
+            });
+        }
+        padding
+    }
     pub fn title(mut self, title: impl Into<String>) -> Self {
         self.options.title = Some(title.into());
         self

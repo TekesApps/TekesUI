@@ -45,8 +45,12 @@ pub use tree::{
 };
 mod key_value_table;
 pub use key_value_table::KeyValueTableContent;
+mod field_action_row;
+pub use field_action_row::FieldActionRowContent;
+mod flow_row;
+pub use flow_row::{FlowRowAlignment, FlowRowContent};
 mod grouped_form_row;
-pub use grouped_form_row::GroupedFormRowContent;
+pub use grouped_form_row::{GroupedFormRowContent, GroupedFormRowLayout};
 mod datatable;
 pub use datatable::{
     DataTableContent, TableCellDisplay, TableContentError, TableDisplayUpdate, TableDisplays,
@@ -80,7 +84,7 @@ mod segmented;
 pub use segmented::{SegmentIntent, SegmentedContentError, SegmentedControlContent};
 mod action_proxy;
 mod notice;
-pub use notice::{BannerContent, ToastContent};
+pub use notice::{ActionBannerContent, BannerContent, ToastContent};
 mod empty_state;
 pub use empty_state::EmptyStateContent;
 mod floating_overlay;
@@ -129,7 +133,7 @@ pub use separator::SeparatorContent;
 mod skeleton;
 pub use skeleton::SkeletonContent;
 mod progress;
-pub use progress::ProgressContent;
+pub use progress::{ProgressContent, ProgressRingContent};
 mod help;
 mod key;
 mod label;
@@ -174,7 +178,9 @@ pub use popover::{
 };
 mod pointer;
 mod text_query;
+mod text_reveal;
 pub use overlay_scope::OverlayScope;
+pub use text_reveal::TextRevealState;
 mod toolbar_content;
 mod toolbar_host;
 pub use crate::TextEditCommand;
@@ -837,6 +843,11 @@ pub trait Component: Debug + Any {
         available: Size,
     ) -> MeasuredChild {
         self.measure(text, available)
+    }
+    /// Minimum incompressible inline width needed before a parent form row
+    /// should stack or wrap. `0.0` means the control freely fits its allocation.
+    fn min_inline_width(&mut self, _text: &mut dyn ButtonTextRenderer) -> f32 {
+        0.0
     }
     /// Check semantic slot constraints before a host mounts or uses this node.
     fn validate(&self) -> Result<(), CompositionError> {

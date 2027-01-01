@@ -257,6 +257,7 @@ pub enum Action {
     },
     /// 只改这一个窗口的外观（深色或跟随系统），不碰系统设置；
     /// 内容视图的 `effectiveAppearance` 随之变化，平台层会投递 `SystemAppearanceChanged`。
+    /// `false` restores system appearance. For a fixed theme use [`Action::fixed_window_theme`].
     WindowDark(bool),
     /// Force Aqua on this selftest window only, independent of system appearance.
     WindowLight,
@@ -305,6 +306,78 @@ pub enum Action {
     },
     /// Invoke a read-only callback with a snapshot of currently published AX nodes on the main thread.
     InspectPublishedNodes(PublishedNodesHook),
+}
+
+impl Action {
+    /// Pin a test window to the requested theme regardless of macOS appearance.
+    pub fn fixed_window_theme(is_dark: bool) -> Self {
+        if is_dark {
+            Self::WindowDark(true)
+        } else {
+            Self::WindowLight
+        }
+    }
+}
+
+const THEME_MISMATCH: &str = "SELFTEST_WINDOW_THEME_MISMATCH";
+
+fn check_theme_match(expected: bool, actual: Option<bool>) -> Result<(), String> {
+    if actual == Some(expected) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{THEME_MISMATCH}: expected_dark={expected} effective_dark={actual:?}"
+        ))
+    }
+}
+
+fn check_window_theme(w: &NSWindow, stage: &str) -> Result<(), String> {
+    let number = w.windowNumber();
+    let Some(dark) = find_shared_for_window(number).and_then(|s| s.expected_window_dark.get())
+    else {
+        return Ok(());
+    };
+    let actual = w
+        .contentView()
+        .and_then(|view| crate::appearance::effective_dark(&view));
+    check_theme_match(dark, actual).map_err(|err| format!("{err} window={number} {stage}"))?;
+    let theme = if dark { "dark" } else { "light" };
+    eprintln!("SELFTEST WINDOW_THEME window={number} effective={theme} {stage}");
+    Ok(())
+}
+
+fn apply_window_theme(w: &NSWindow, action: &Action) -> Result<(), String> {
+    let number = w.windowNumber();
+    let shared = find_shared_for_window(number)
+        .ok_or_else(|| format!("{THEME_MISMATCH}: window={number} unavailable"))?;
+    let expected = match action {
+        Action::WindowLight => Some(false),
+        Action::WindowDark(true) => Some(true),
+        Action::WindowDark(false) => None,
+        _ => unreachable!(),
+    };
+    let appearance = expected
+        .map(|dark| {
+            // SAFETY: both names are process-lifetime AppKit constants.
+            let name = unsafe {
+                if dark {
+                    NSAppearanceNameDarkAqua
+                } else {
+                    NSAppearanceNameAqua
+                }
+            };
+            NSAppearance::appearanceNamed(name)
+                .ok_or_else(|| format!("{THEME_MISMATCH}: missing AppKit appearance {name}"))
+        })
+        .transpose()?;
+    w.setAppearance(appearance.as_deref());
+    shared.expected_window_dark.set(expected);
+    check_window_theme(w, "applied")
+}
+
+fn fail_legacy_script(err: String) -> ! {
+    eprintln!("SELFTEST STEP_FAILED {err}");
+    std::process::exit(2);
 }
 
 /// 内容区坐标（左上角原点）→ 窗口坐标（左下角原点）。
@@ -559,6 +632,9 @@ fn run_step_inner(action: Action) {
         _ => {}
     }
     let Some(w) = active_selftest_window(&app) else {
+        if matches!(action, Action::WindowLight | Action::WindowDark(_)) {
+            fail_legacy_script(format!("{THEME_MISMATCH}: no window for {action:?}"));
+        }
         eprintln!("selftest: 没有窗口，跳过 {action:?}");
         return;
     };
@@ -1006,8 +1082,10 @@ fn run_step_inner(action: Action) {
                 .shared
                 .upgrade()
                 .expect("selftest view shared alive");
-            dispatch_published_click_in_window(&app, &w, &shared, label, None, secondary, mtm)
-                .unwrap_or_else(|e| panic!("{e}"));
+            dispatch_published_click_in_window(
+                &app, &w, &shared, label, None, secondary, None, mtm,
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
         }
         Action::AXPressPublished { label } => {
             use objc2::{DefinedClass, msg_send, runtime::Bool, sel};
@@ -1203,19 +1281,10 @@ fn run_step_inner(action: Action) {
                 .expect("real native content view")
                 .scrollWheel(&event);
         }
-        Action::WindowLight => {
-            let appearance = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameAqua })
-                .expect("AppKit Aqua appearance");
-            w.setAppearance(Some(&appearance));
-        }
-        Action::WindowDark(on) => {
-            let a = if on {
-                // SAFETY: AppKit 导出的常量，进程内有效。
-                NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua })
-            } else {
-                None
-            };
-            w.setAppearance(a.as_deref());
+        Action::WindowLight | Action::WindowDark(_) => {
+            if let Err(err) = apply_window_theme(&w, &action) {
+                fail_legacy_script(err);
+            }
         }
         Action::Capture { path } => {
             let number = w.windowNumber();
@@ -1318,9 +1387,39 @@ fn dispatch_script_action(action: Action) {
     unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, run_step) };
 }
 
+fn capture_script_window(path: &str) -> Result<(), String> {
+    // Resolve on the main queue after prior actions. Check the same window on
+    // both sides of screencapture without blocking the AppKit run loop.
+    let target = |number: Option<isize>, stage: &'static str| {
+        let (send, receive) = std::sync::mpsc::channel();
+        let context = format!("{stage} capture {path}");
+        dispatch_script_action(Action::Hook(SelftestHook(Arc::new(move || {
+            let app =
+                NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
+            let window = match number {
+                Some(id) => find_window_by_number(&app, id),
+                None => active_selftest_window(&app),
+            };
+            let result = window
+                .ok_or_else(|| format!("{context}: missing window"))
+                .and_then(|w| check_window_theme(&w, &context).map(|()| w.windowNumber()));
+            let _ = send.send(result);
+        }))));
+        receive
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|err| format!("{stage} capture {path}: {err}"))?
+    };
+    let number = target(None, "before")?;
+    run_screencapture_window(number, path);
+    target(Some(number), "after").map(|_| ())
+}
+
 /// 在后台线程里按时间表执行步骤。截图尚未完成时，延迟后续操作，保持主线程响应。
 pub fn run_script(steps: Vec<(u64, Action)>) {
+    // The legacy runner also drives hover reviews. Scope continuity to
+    // each hover sequence; intentional window transitions stay independent.
     std::thread::spawn(move || {
+        let mut hover = None::<ActiveWindowGuard>;
         let mut last = 0;
         let mut capture_elapsed = Duration::ZERO;
         for (t, action) in steps {
@@ -1328,21 +1427,44 @@ pub fn run_script(steps: Vec<(u64, Action)>) {
             std::thread::sleep(delay.saturating_sub(capture_elapsed));
             last = t;
             capture_elapsed = Duration::ZERO;
-            if let Action::Capture { path } = action {
-                // Resolve the target after preceding main-queue actions. Only the
-                // script thread waits for screencapture, so the next route cannot
-                // replace the page while macOS is still capturing it.
+            let moving = matches!(action, Action::MouseMove { .. } | Action::MouseExit);
+            if moving || hover.is_some() {
+                let guard = hover.get_or_insert_with(ActiveWindowGuard::new);
                 let started = std::time::Instant::now();
-                let (send, receive) = std::sync::mpsc::channel();
-                dispatch_script_action(Action::Hook(SelftestHook(Arc::new(move || {
-                    let mtm = MainThreadMarker::new().expect("main queue");
-                    let app = NSApplication::sharedApplication(mtm);
-                    let _ = send.send(active_selftest_window(&app).map(|w| w.windowNumber()));
-                }))));
-                match receive.recv_timeout(Duration::from_secs(5)) {
-                    Ok(Some(number)) => run_screencapture_window(number, &path),
-                    Ok(None) => eprintln!("selftest: no window for capture -> {path}"),
-                    Err(err) => eprintln!("selftest: capture target unavailable -> {path}: {err}"),
+                let result = if moving {
+                    run_script_awaiting_published_with_guard(
+                        vec![(0, action.clone())],
+                        Duration::from_secs(5),
+                        PublishedTimeoutBehavior::StopRunLoop,
+                        guard.clone(),
+                    )
+                    .wait()
+                } else if let Action::Capture { path } = &action {
+                    let result = guard.capture(path);
+                    capture_elapsed = started.elapsed();
+                    result
+                } else {
+                    guard.check_from_worker("scripted hover")
+                };
+                if let Err(err) = result {
+                    // Fire-and-forget scripts have no result receiver. Use the
+                    // same failure exit as the existing script assertions.
+                    fail_legacy_script(err);
+                }
+                if moving || matches!(action, Action::Capture { .. }) {
+                    continue;
+                }
+                if !matches!(
+                    action,
+                    Action::WakeRedraw | Action::Log(_) | Action::Hook(_) | Action::MenuCommand(_)
+                ) {
+                    hover = None;
+                }
+            }
+            if let Action::Capture { path } = action {
+                let started = std::time::Instant::now();
+                if let Err(err) = capture_script_window(&path) {
+                    fail_legacy_script(err);
                 }
                 capture_elapsed = started.elapsed();
                 continue;
@@ -1354,6 +1476,8 @@ pub fn run_script(steps: Vec<(u64, Action)>) {
                     Arc::clone(&gate),
                     action.clone(),
                     None::<crate::AccessibilityKey>,
+                    None::<isize>,
+                    None::<ActiveWindowGuard>,
                     complete,
                 )))
                 .cast::<c_void>();
@@ -1651,6 +1775,476 @@ fn validate_text_input_target(
     ))
 }
 
+/// Stable machine-readable error code emitted when an opt-in active-window
+/// guard detects focus loss, transient blur-and-return, key-window switch, or
+/// window hide/close/retirement during a guarded interaction.
+pub const ACTIVE_WINDOW_INTERRUPTED_CODE: &str = "SELFTEST_ACTIVE_WINDOW_INTERRUPTED";
+
+/// A different pointer event entered the target view during a scripted hover.
+pub const POINTER_INTERRUPTED_CODE: &str = "SELFTEST_POINTER_INTERRUPTED";
+
+/// Both errors invalidate the sample. Neither is a successful test or an
+/// instruction to retry. Keep the specific code in the failure report.
+pub fn is_input_interrupted_error(error: &str) -> bool {
+    is_active_window_interrupted_error(error) || error.contains(POINTER_INTERRUPTED_CODE)
+}
+
+/// Returns `true` when `error` reports an opt-in active-window interruption.
+pub fn is_active_window_interrupted_error(error: &str) -> bool {
+    error.contains(ACTIVE_WINDOW_INTERRUPTED_CODE)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ActiveWindowLease {
+    window_number: isize,
+    focus_loss_epoch: u64,
+    pointer_epoch: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ActiveWindowSnapshot {
+    window_number: Option<isize>,
+    key_window_number: Option<isize>,
+    process_id: u32,
+    front_pid: Option<i32>,
+    frontmost: bool,
+    app_active: bool,
+    window_key: bool,
+    window_visible: bool,
+    window_closed_or_dormant: bool,
+    focus_loss_epoch: Option<u64>,
+    pointer_epoch: Option<u64>,
+}
+
+/// Reusable opt-in active-window guard spanning one or more scripted calls.
+/// Clone and pass the same guard into multiple
+/// [`run_script_awaiting_published_with_guard`] calls (or call [`Self::check`]
+/// inside `Action::Hook`) to keep one uninterrupted focus lease across steps.
+#[derive(Clone, Debug, Default)]
+pub struct ActiveWindowGuard {
+    lease: Arc<std::sync::Mutex<Option<ActiveWindowLease>>>,
+}
+
+impl ActiveWindowGuard {
+    /// Create an unarmed guard that binds to the active target window on the
+    /// first guarded step.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Eagerly arm the guard on the main thread against the current active window.
+    pub fn begin(step_name: &str) -> Result<Self, String> {
+        let guard = Self::new();
+        let mtm = MainThreadMarker::new().expect("main queue");
+        let app = NSApplication::sharedApplication(mtm);
+        guard.validate_or_arm(step_name, &app, None)?;
+        Ok(guard)
+    }
+
+    /// Verify uninterrupted focus/window continuity on the main thread.
+    /// Fails with [`ACTIVE_WINDOW_INTERRUPTED_CODE`] if not yet armed or after
+    /// any blur (including transient blur-and-return) or window change.
+    pub fn check(&self, step_name: &str) -> Result<(), String> {
+        let lease = self.current_lease().ok_or_else(|| {
+            format!("{ACTIVE_WINDOW_INTERRUPTED_CODE}: {step_name} checked before guard was armed")
+        })?;
+        let mtm = MainThreadMarker::new().expect("main queue");
+        let app = NSApplication::sharedApplication(mtm);
+        let snap = snapshot_active_window(&app, Some(lease.window_number));
+        validate_active_window_snapshot(step_name, Some(lease), &snap)?;
+        let window = find_window_by_number(&app, lease.window_number)
+            .ok_or_else(|| format!("{ACTIVE_WINDOW_INTERRUPTED_CODE}: missing target window"))?;
+        check_window_theme(&window, step_name)
+    }
+
+    /// Check from a coordinator thread while the AppKit loop is running.
+    /// Do not hold a lock used by the UI. Unlike sampling the frontmost PID,
+    /// epochs also detect transient loss and restoration between checkpoints.
+    pub fn check_from_worker(&self, stage: &str) -> Result<(), String> {
+        if MainThreadMarker::new().is_some() {
+            return self.check(stage);
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let guard = self.clone();
+        let name = stage.to_owned();
+        dispatch_script_action(Action::Hook(SelftestHook(Arc::new(move || {
+            let _ = tx.send(guard.check(&name));
+        }))));
+        rx.recv_timeout(Duration::from_secs(5))
+            .map_err(|err| format!("{stage}: main-thread input check failed: {err}"))?
+    }
+
+    /// Rate-limited checkpoint for domain-specific polling loops. Call with
+    /// terminal=true before accepting a sample or reporting its timeout.
+    pub fn poll_check(&self) -> impl FnMut(&str, bool) -> Result<(), String> + '_ {
+        let mut last = std::time::Instant::now();
+        move |stage, terminal| {
+            if terminal || last.elapsed() >= Duration::from_millis(350) {
+                self.check_from_worker(stage)?;
+                last = std::time::Instant::now();
+            }
+            Ok(())
+        }
+    }
+
+    fn end_hover(&self) {
+        if let Some(lease) = self.lease.lock().expect("input lease").as_mut() {
+            lease.pointer_epoch = None;
+        }
+    }
+
+    fn dispatch_hover(&self, action: Action, lease: ActiveWindowLease) -> Result<(), String> {
+        let shared = find_shared_for_window(lease.window_number)
+            .ok_or_else(|| format!("{ACTIVE_WINDOW_INTERRUPTED_CODE}: hover target retired"))?;
+        let before = shared.pointer_epoch.get();
+        run_step_inner(action);
+        let after = shared.pointer_epoch.get();
+        if after == before {
+            return Err(format!(
+                "selftest: pointer event was not delivered to window {}",
+                lease.window_number
+            ));
+        }
+        self.lease
+            .lock()
+            .expect("input lease")
+            .as_mut()
+            .expect("armed")
+            .pointer_epoch = Some(after);
+        Ok(())
+    }
+
+    fn capture(&self, path: &str) -> Result<(), String> {
+        self.check_from_worker(&format!("before capture {path}"))?;
+        let lease = self.current_lease().expect("checked lease");
+        run_screencapture_window(lease.window_number, path);
+        self.check_from_worker(&format!("after capture {path}"))
+    }
+
+    /// On a worker thread, attempt one published click. Only a timeout
+    /// looking up this exact label in the same active window is a miss.
+    /// In particular, a failed dispatch must never count as proof of absence.
+    pub fn try_click_published(
+        &self,
+        label: &'static str,
+        timeout: Duration,
+    ) -> Result<bool, String> {
+        let result = run_script_awaiting_published_with_guard(
+            vec![(
+                0,
+                Action::ClickPublished {
+                    label,
+                    secondary: false,
+                },
+            )],
+            timeout,
+            PublishedTimeoutBehavior::ContinueUntilScriptStops,
+            self.clone(),
+        )
+        .wait();
+        match result {
+            Ok(()) => Ok(true),
+            Err(err) if err == published_label_timeout(label, timeout) => {
+                self.check_from_worker("published click lookup")?;
+                Ok(false)
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    fn current_lease(&self) -> Option<ActiveWindowLease> {
+        self.lease.lock().ok().and_then(|g| *g)
+    }
+
+    fn validate_or_arm(
+        &self,
+        step_name: &str,
+        app: &NSApplication,
+        target_window: Option<isize>,
+    ) -> Result<ActiveWindowLease, String> {
+        let existing = self.current_lease();
+        let lookup = existing.map(|l| l.window_number).or(target_window);
+        let snap = snapshot_active_window(app, lookup);
+        let lease = validate_active_window_snapshot(step_name, existing, &snap)?;
+        if existing.is_none()
+            && let Ok(mut slot) = self.lease.lock()
+        {
+            slot.get_or_insert(lease);
+        }
+        Ok(lease)
+    }
+
+    fn check_if_armed(&self, step_name: &str, app: &NSApplication) -> Result<(), String> {
+        let Some(lease) = self.current_lease() else {
+            return Ok(());
+        };
+        let snap = snapshot_active_window(app, Some(lease.window_number));
+        validate_active_window_snapshot(step_name, Some(lease), &snap).map(|_| ())
+    }
+}
+
+fn find_shared_for_window(window_number: isize) -> Option<std::rc::Rc<crate::shared::Shared>> {
+    crate::app::windows().into_iter().find(|shared| {
+        shared
+            .objects()
+            .is_some_and(|objects| objects.window.windowNumber() == window_number)
+    })
+}
+
+fn snapshot_active_window(
+    app: &NSApplication,
+    target_window: Option<isize>,
+) -> ActiveWindowSnapshot {
+    let app_active = app.isActive();
+    let front = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication();
+    let front_pid = front.as_ref().map(|a| a.processIdentifier());
+    let frontmost =
+        front.as_ref() == Some(&objc2_app_kit::NSRunningApplication::currentApplication());
+    let key_window_number = app.keyWindow().map(|w| w.windowNumber());
+    let win = match target_window {
+        Some(num) => find_window_by_number(app, num),
+        None => active_selftest_window(app),
+    };
+    let Some(w) = win else {
+        return ActiveWindowSnapshot {
+            window_number: target_window,
+            key_window_number,
+            process_id: std::process::id(),
+            front_pid,
+            frontmost,
+            app_active,
+            window_key: false,
+            window_visible: false,
+            window_closed_or_dormant: true,
+            focus_loss_epoch: None,
+            pointer_epoch: None,
+        };
+    };
+    let window_number = w.windowNumber();
+    let (window_closed_or_dormant, focus_loss_epoch, pointer_epoch) =
+        find_shared_for_window(window_number).map_or((false, None, None), |shared| {
+            (
+                shared.is_inactive_surface(),
+                Some(shared.focus_loss_epoch.get()),
+                Some(shared.pointer_epoch.get()),
+            )
+        });
+    ActiveWindowSnapshot {
+        window_number: Some(window_number),
+        key_window_number,
+        process_id: std::process::id(),
+        front_pid,
+        frontmost,
+        app_active,
+        window_key: w.isKeyWindow(),
+        window_visible: w.isVisible(),
+        window_closed_or_dormant,
+        focus_loss_epoch,
+        pointer_epoch,
+    }
+}
+
+fn validate_active_window_snapshot(
+    step_name: &str,
+    lease: Option<ActiveWindowLease>,
+    snap: &ActiveWindowSnapshot,
+) -> Result<ActiveWindowLease, String> {
+    let mut reasons = Vec::new();
+    if !snap.app_active {
+        reasons.push("application is not active");
+    }
+    if !snap.frontmost {
+        reasons.push("application is not frontmost");
+    }
+    if snap.window_closed_or_dormant {
+        reasons.push("target window is closed or dormant");
+    }
+    if !snap.window_visible {
+        reasons.push("target window is not visible");
+    }
+    if !snap.window_key {
+        reasons.push("target window is not keyWindow");
+    }
+    let expected_window = lease.map(|l| l.window_number).or(snap.window_number);
+    match (expected_window, snap.window_number) {
+        (Some(expected), Some(actual)) if expected == actual => {}
+        (Some(_), _) => reasons.push("target window disappeared or changed"),
+        (None, _) => reasons.push("no target window"),
+    }
+    if let Some(expected) = expected_window {
+        if snap.key_window_number != Some(expected) {
+            reasons.push("keyWindow does not match target window");
+        }
+    } else if snap.key_window_number.is_none() {
+        reasons.push("no keyWindow");
+    }
+    let epoch = match (lease, snap.focus_loss_epoch) {
+        (Some(expected), Some(actual)) => {
+            if actual != expected.focus_loss_epoch {
+                reasons.push("transient focus loss or close event occurred");
+            }
+            Some(expected.focus_loss_epoch)
+        }
+        (Some(expected), None) => {
+            reasons.push("target window focus-loss epoch unavailable");
+            Some(expected.focus_loss_epoch)
+        }
+        (None, Some(actual)) => Some(actual),
+        (None, None) => {
+            reasons.push("target window focus-loss epoch unavailable");
+            None
+        }
+    };
+    if reasons.is_empty()
+        && let (Some(window_number), Some(focus_loss_epoch)) = (snap.window_number, epoch)
+    {
+        let pointer_epoch = lease.and_then(|l| l.pointer_epoch);
+        if let Some(expected) = pointer_epoch
+            && snap.pointer_epoch != Some(expected)
+        {
+            return Err(format!(
+                "{POINTER_INTERRUPTED_CODE}: {step_name} window={window_number} expected pointer epoch={expected}, actual={:?}",
+                snap.pointer_epoch
+            ));
+        }
+        return Ok(ActiveWindowLease {
+            window_number,
+            focus_loss_epoch,
+            pointer_epoch,
+        });
+    }
+    Err(format!(
+        "{ACTIVE_WINDOW_INTERRUPTED_CODE}: {step_name} interrupted ({}); expected [app_active=true frontmost=true window={expected_window:?} key_window={expected_window:?} window_key=true window_visible=true closed_or_dormant=false focus_loss_epoch={:?}], actual [app_active={} frontmost={} front_pid={:?} process_id={} window={:?} key_window={:?} window_key={} window_visible={} closed_or_dormant={} focus_loss_epoch={:?}]",
+        reasons.join("; "),
+        lease.map(|l| l.focus_loss_epoch),
+        snap.app_active,
+        snap.frontmost,
+        snap.front_pid,
+        snap.process_id,
+        snap.window_number,
+        snap.key_window_number,
+        snap.window_key,
+        snap.window_visible,
+        snap.window_closed_or_dormant,
+        snap.focus_loss_epoch,
+    ))
+}
+
+fn step_arms_active_window_guard(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::ClickPublished { .. }
+            | Action::MouseMove { .. }
+            | Action::MouseExit
+            | Action::Click { .. }
+            | Action::ScrollWheel { .. }
+            | Action::KeyCharactersModified { .. }
+            | Action::ExpectPublishedLabel { .. }
+            | Action::InspectPublishedNodes(_)
+            | Action::WakeRedraw
+            | Action::Key { .. }
+            | Action::KeyCharacters { .. }
+            | Action::AXPressPublished { .. }
+    )
+}
+
+fn run_guarded_key_action(
+    app: &NSApplication,
+    action: &Action,
+    guard: &ActiveWindowGuard,
+    lease: ActiveWindowLease,
+) -> Result<bool, String> {
+    let (key_code, chars) = match action {
+        Action::Key { key_code } => (*key_code, ""),
+        Action::KeyCharacters { key_code, chars } => (*key_code, *chars),
+        _ => return Ok(false),
+    };
+    eprintln!("selftest: {action:?}");
+    let w = find_window_by_number(app, lease.window_number).ok_or_else(|| {
+        format!(
+            "{ACTIVE_WINDOW_INTERRUPTED_CODE}: target window {} disappeared before dispatch",
+            lease.window_number
+        )
+    })?;
+    for ty in [NSEventType::KeyDown, NSEventType::KeyUp] {
+        let phase = if ty == NSEventType::KeyDown {
+            "Key (KeyDown)"
+        } else {
+            "Key (KeyUp)"
+        };
+        guard.check_if_armed(phase, app)?;
+        let e = key_event(&w, ty, key_code, chars)
+            .ok_or_else(|| format!("failed to construct native key event for {phase}"))?;
+        app.sendEvent(&e);
+    }
+    Ok(true)
+}
+
+/// A main-thread sample of the actual foreground owner and File > Close state.
+/// Window numbers are local evidence only. Another instance can have the same bundle ID.
+#[derive(Clone, Copy, Debug)]
+pub struct PrimaryWindowActivity {
+    pub process_id: u32,
+    pub front_pid: Option<i32>,
+    pub frontmost: bool,
+    pub app_active: bool,
+    pub primary_window: Option<isize>,
+    pub key_window: Option<isize>,
+    pub close_enabled: Option<bool>,
+}
+
+impl PrimaryWindowActivity {
+    /// Read in a selftest hook. Refresh the menu before sampling, as AX may cache
+    /// its enabled state from before a focus transition.
+    pub fn capture() -> Self {
+        let mtm = MainThreadMarker::new().expect("main queue");
+        let app = NSApplication::sharedApplication(mtm);
+        update_selftest_menus(&app);
+        let front = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication();
+        Self {
+            process_id: std::process::id(),
+            front_pid: front.as_ref().map(|app| app.processIdentifier()),
+            frontmost: front.as_ref()
+                == Some(&objc2_app_kit::NSRunningApplication::currentApplication()),
+            app_active: app.isActive(),
+            primary_window: crate::app::primary_window_shared()
+                .and_then(|s| s.objects().map(|o| o.window.windowNumber())),
+            key_window: app.keyWindow().map(|window| window.windowNumber()),
+            close_enabled: crate::menu_build::find_action_item(
+                mtm,
+                crate::menu_build::close_shortcut_action(),
+            )
+            .map(|item| item.isEnabled()),
+        }
+    }
+
+    pub fn primary_is_active(&self) -> bool {
+        self.app_active
+            && self.frontmost
+            && self.primary_window.is_some()
+            && self.primary_window == self.key_window
+    }
+
+    pub fn another_process_is_active(&self) -> bool {
+        !self.app_active
+            && !self.frontmost
+            && self
+                .front_pid
+                .is_some_and(|pid| pid > 0 && pid != self.process_id as i32)
+    }
+}
+
+fn update_selftest_menus(app: &NSApplication) {
+    if let Some(main_menu) = app.mainMenu() {
+        main_menu.update();
+        for top in main_menu.itemArray().iter() {
+            if let Some(sub) = top.submenu() {
+                sub.update();
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn validate_expect_lifecycle(
     app: &NSApplication,
@@ -1664,14 +2258,7 @@ fn validate_expect_lifecycle(
     new_window_enabled: Option<bool>,
     redraws_delta_zero_since: Option<&'static str>,
 ) -> Result<(), String> {
-    if let Some(main_menu) = app.mainMenu() {
-        main_menu.update();
-        for top in main_menu.itemArray().iter() {
-            if let Some(sub) = top.submenu() {
-                sub.update();
-            }
-        }
-    }
+    update_selftest_menus(app);
     let primary = crate::app::primary_window_shared();
     if let Some(expected) = primary_visible {
         let actual = primary
@@ -1974,9 +2561,13 @@ fn dispatch_published_click_in_window(
     label: &str,
     expected_key: Option<crate::AccessibilityKey>,
     secondary: bool,
+    focus_guard: Option<&ActiveWindowGuard>,
     mtm: MainThreadMarker,
 ) -> Result<(isize, Option<ActiveTextTarget>), String> {
-    if !is_window_active_for_selftest(app, w) {
+    if let Some(guard) = focus_guard {
+        guard.check_if_armed("ClickPublished", app)?;
+        guard.end_hover();
+    } else if !is_window_active_for_selftest(app, w) {
         return Err(format!(
             "published click aborted because window {} is inactive or not key for `{label}` (app_active={}, window_key={}, window_visible={})",
             w.windowNumber(),
@@ -2026,6 +2617,15 @@ fn dispatch_published_click_in_window(
         [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp]
     };
     for ty in phases {
+        if let Some(guard) = focus_guard {
+            let phase = match ty {
+                NSEventType::LeftMouseDown => "ClickPublished (LeftMouseDown)",
+                NSEventType::LeftMouseUp => "ClickPublished (LeftMouseUp)",
+                NSEventType::RightMouseDown => "ClickPublished (RightMouseDown)",
+                _ => "ClickPublished (RightMouseUp)",
+            };
+            guard.check_if_armed(phase, app)?;
+        }
         let factory = mouse_event(w, ty, x, y, 1)
             .ok_or_else(|| format!("failed to build native mouse event for `{label}`"))?;
         eprintln!(
@@ -2262,23 +2862,33 @@ struct PublishedStep {
     window: isize,
     action: Action,
     click_key: Option<crate::AccessibilityKey>,
+    focus_guard: Option<ActiveWindowGuard>,
     complete: std::sync::mpsc::Sender<PublishedStepSignal>,
 }
 thread_local! {
     static PUBLISHED_STEP: std::cell::RefCell<Option<PublishedStep>> = const { std::cell::RefCell::new(None) };
 }
+type AwaitPublishedStepPayload = (
+    Arc<PublishedWaitGate>,
+    Action,
+    Option<crate::AccessibilityKey>,
+    Option<isize>,
+    Option<ActiveWindowGuard>,
+    std::sync::mpsc::Sender<PublishedStepSignal>,
+);
 extern "C" fn await_published_step(ctx: *mut c_void) {
     crate::ffi_boundary("selftest::await_published_step", || {
         // SAFETY: the opted-in script allocates one tuple for this main-queue call.
-        let (gate, action, click_key, complete) = *unsafe {
-            Box::from_raw(ctx.cast::<(
-                Arc<PublishedWaitGate>,
-                Action,
-                Option<crate::AccessibilityKey>,
-                std::sync::mpsc::Sender<PublishedStepSignal>,
-            )>())
-        };
-        await_published_step_inner(gate, action, click_key, complete);
+        let (gate, action, click_key, expected_window, focus_guard, complete) =
+            *unsafe { Box::from_raw(ctx.cast::<AwaitPublishedStepPayload>()) };
+        await_published_step_inner(
+            gate,
+            action,
+            click_key,
+            expected_window,
+            focus_guard,
+            complete,
+        );
     });
 }
 
@@ -2342,6 +2952,8 @@ fn await_published_step_inner(
     gate: Arc<PublishedWaitGate>,
     action: Action,
     click_key: Option<crate::AccessibilityKey>,
+    expected_window: Option<isize>,
+    focus_guard: Option<ActiveWindowGuard>,
     complete: std::sync::mpsc::Sender<PublishedStepSignal>,
 ) {
     use objc2::DefinedClass;
@@ -2377,25 +2989,71 @@ fn await_published_step_inner(
         ),
     }
     let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
-    let Some(window) = active_selftest_window(&app) else {
-        let _ = gate.try_abandon();
-        eprintln!("SELFTEST PUBLISHED_STEP_NO_WINDOW id={}", gate.id);
-        let _ = complete.send(PublishedStepSignal::NoWindow);
-        return;
+    let target_window_number = if let Some(guard) = &focus_guard {
+        let step_name = match &action {
+            Action::ClickPublished { label, .. } => format!("ClickPublished({label})"),
+            Action::ExpectPublishedLabel { label, .. } => {
+                format!("ExpectPublishedLabel({label})")
+            }
+            other => format!("{other:?}"),
+        };
+        match guard.validate_or_arm(&step_name, &app, expected_window) {
+            Ok(lease) => lease.window_number,
+            Err(err) => {
+                let _ = gate.try_abandon();
+                eprintln!(
+                    "SELFTEST {} {err}",
+                    if is_active_window_interrupted_error(&err) {
+                        "ACTIVE_WINDOW_INTERRUPTED"
+                    } else {
+                        "POINTER_INTERRUPTED"
+                    }
+                );
+                eprintln!("SELFTEST STEP_FAILED {err}");
+                let _ = complete.send(PublishedStepSignal::Failed(err));
+                return;
+            }
+        }
+    } else {
+        let Some(window) = active_selftest_window(&app) else {
+            let _ = gate.try_abandon();
+            eprintln!("SELFTEST PUBLISHED_STEP_NO_WINDOW id={}", gate.id);
+            let _ = complete.send(PublishedStepSignal::NoWindow);
+            return;
+        };
+        window.windowNumber()
     };
-    let Some(content) = window.contentView() else {
+    let shared = find_shared_for_window(target_window_number).or_else(|| {
+        let window = find_window_by_number(&app, target_window_number)?;
+        let content = window.contentView()?;
+        let view = content.downcast_ref::<crate::view::TekesView>()?;
+        view.ivars().shared.upgrade()
+    });
+    if shared.is_none() {
         let _ = gate.try_abandon();
-        eprintln!(
-            "SELFTEST PUBLISHED_STEP_NO_WINDOW id={} window={}",
-            gate.id,
-            window.windowNumber()
-        );
-        let _ = complete.send(PublishedStepSignal::NoWindow);
+        if focus_guard.is_some() {
+            let err = format!(
+                "{ACTIVE_WINDOW_INTERRUPTED_CODE}: target window {target_window_number} shared state unavailable"
+            );
+            eprintln!(
+                "SELFTEST {} {err}",
+                if is_active_window_interrupted_error(&err) {
+                    "ACTIVE_WINDOW_INTERRUPTED"
+                } else {
+                    "POINTER_INTERRUPTED"
+                }
+            );
+            eprintln!("SELFTEST STEP_FAILED {err}");
+            let _ = complete.send(PublishedStepSignal::Failed(err));
+        } else {
+            eprintln!(
+                "SELFTEST PUBLISHED_STEP_NO_WINDOW id={} window={target_window_number}",
+                gate.id
+            );
+            let _ = complete.send(PublishedStepSignal::NoWindow);
+        }
         return;
-    };
-    let view = content
-        .downcast_ref::<crate::view::TekesView>()
-        .expect("TekesView");
+    }
     PUBLISHED_STEP.with(|pending| {
         let mut pending = pending.borrow_mut();
         if let Some(prev) = pending.as_ref()
@@ -2406,14 +3064,15 @@ fn await_published_step_inner(
         assert!(pending.is_none(), "two selftest publication steps overlap");
         *pending = Some(PublishedStep {
             gate,
-            window: window.windowNumber(),
+            window: target_window_number,
             action,
             click_key,
+            focus_guard,
             complete,
         });
     });
     let gate_id = PUBLISHED_STEP.with(|p| p.borrow().as_ref().map(|s| s.gate.id));
-    if let Some(shared) = view.ivars().shared.upgrade() {
+    if let Some(shared) = shared {
         run_published_step(&shared);
         let still_waiting_label = PUBLISHED_STEP.with(|p| {
             p.borrow().as_ref().is_some_and(|s| {
@@ -2463,16 +3122,71 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
             }
         });
         if let Some(step) = closed_step {
-            eprintln!(
-                "SELFTEST PUBLISHED_STEP_WINDOW_CLOSED id={} window={}",
-                step.gate.id, step.window
-            );
-            let _ = step.complete.send(PublishedStepSignal::WindowClosed);
+            if step.focus_guard.is_some() {
+                let err = format!(
+                    "{ACTIVE_WINDOW_INTERRUPTED_CODE}: target window {} closed while awaiting {:?}",
+                    step.window, step.action
+                );
+                eprintln!(
+                    "SELFTEST {} {err}",
+                    if is_active_window_interrupted_error(&err) {
+                        "ACTIVE_WINDOW_INTERRUPTED"
+                    } else {
+                        "POINTER_INTERRUPTED"
+                    }
+                );
+                eprintln!("SELFTEST STEP_FAILED {err}");
+                let _ = step.complete.send(PublishedStepSignal::Failed(err));
+            } else {
+                eprintln!(
+                    "SELFTEST PUBLISHED_STEP_WINDOW_CLOSED id={} window={}",
+                    step.gate.id, step.window
+                );
+                let _ = step.complete.send(PublishedStepSignal::WindowClosed);
+            }
         }
         return;
     }
     let mtm = shared.mtm;
     let app = NSApplication::sharedApplication(mtm);
+    let interrupted = PUBLISHED_STEP.with(|pending| {
+        let mut slot = pending.borrow_mut();
+        let Some(step) = slot.as_ref() else {
+            return None;
+        };
+        if step.gate.phase() != PublishedWaitPhase::Pending {
+            return None;
+        }
+        let Some(guard) = &step.focus_guard else {
+            return None;
+        };
+        let step_name = match &step.action {
+            Action::ClickPublished { label, .. } => format!("ClickPublished({label})"),
+            Action::ExpectPublishedLabel { label, .. } => {
+                format!("ExpectPublishedLabel({label})")
+            }
+            other => format!("{other:?}"),
+        };
+        let err = guard.check_if_armed(&step_name, &app).err()?;
+        if !step.gate.try_claim() {
+            return None;
+        }
+        let step = slot.take()?;
+        Some((step, err))
+    });
+    if let Some((step, err)) = interrupted {
+        eprintln!(
+            "SELFTEST {} {err}",
+            if is_active_window_interrupted_error(&err) {
+                "ACTIVE_WINDOW_INTERRUPTED"
+            } else {
+                "POINTER_INTERRUPTED"
+            }
+        );
+        eprintln!("SELFTEST STEP_FAILED {err}");
+        let _ = step.complete.send(PublishedStepSignal::Failed(err));
+        return;
+    }
     enum ReadyDispatch {
         ClickPublished {
             step: PublishedStep,
@@ -2485,7 +3199,9 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
         let matched_key = slot.as_ref().and_then(|step| {
             let is_expect_label = matches!(step.action, Action::ExpectPublishedLabel { .. });
             let window_matches = step.window == objects.window.windowNumber()
-                || (is_expect_label && is_window_active_for_selftest(&app, &objects.window));
+                || (step.focus_guard.is_none()
+                    && is_expect_label
+                    && is_window_active_for_selftest(&app, &objects.window));
             if !window_matches || step.gate.phase() != PublishedWaitPhase::Pending {
                 return None;
             }
@@ -2579,6 +3295,7 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
                     label,
                     Some(key),
                     *secondary,
+                    step.focus_guard.as_ref(),
                     mtm,
                 ) {
                     Ok((window_number, text_target)) => {
@@ -2588,8 +3305,21 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
                         });
                     }
                     Err(err) => {
+                        let interrupted = is_input_interrupted_error(&err);
+                        if interrupted {
+                            eprintln!(
+                                "SELFTEST {} {err}",
+                                if is_active_window_interrupted_error(&err) {
+                                    "ACTIVE_WINDOW_INTERRUPTED"
+                                } else {
+                                    "POINTER_INTERRUPTED"
+                                }
+                            );
+                        }
                         eprintln!("SELFTEST STEP_FAILED {err}");
-                        stop_app_run_loop(&app);
+                        if !interrupted {
+                            stop_app_run_loop(&app);
+                        }
                         let _ = step.complete.send(PublishedStepSignal::Failed(err));
                     }
                 }
@@ -2624,6 +3354,7 @@ struct CheckedStepPayload {
     step_desc: String,
     target_window: Option<isize>,
     expected_text_target: Option<ActiveTextTarget>,
+    focus_guard: Option<ActiveWindowGuard>,
     action: Action,
     complete: std::sync::mpsc::Sender<Result<(), String>>,
 }
@@ -2677,13 +3408,27 @@ extern "C" fn run_checked_step(ctx: *mut c_void) {
                 payload.action,
                 payload.target_window,
                 payload.expected_text_target.as_ref(),
+                payload.focus_guard.as_ref(),
             ) {
                 Ok(()) => {
                     let _ = payload.complete.send(Ok(()));
                 }
                 Err(err) => {
+                    let interrupted = is_input_interrupted_error(&err);
+                    if interrupted {
+                        eprintln!(
+                            "SELFTEST {} {err}",
+                            if is_active_window_interrupted_error(&err) {
+                                "ACTIVE_WINDOW_INTERRUPTED"
+                            } else {
+                                "POINTER_INTERRUPTED"
+                            }
+                        );
+                    }
                     eprintln!("SELFTEST STEP_FAILED {err}");
-                    stop_app_run_loop(&app);
+                    if !interrupted {
+                        stop_app_run_loop(&app);
+                    }
                     let _ = payload.complete.send(Err(err));
                 }
             }
@@ -2744,9 +3489,34 @@ fn run_step_checked_inner(
     action: Action,
     expected_window: Option<isize>,
     expected_text_target: Option<&ActiveTextTarget>,
+    focus_guard: Option<&ActiveWindowGuard>,
 ) -> Result<(), String> {
     let mtm = MainThreadMarker::new().expect("main queue");
     let app = NSApplication::sharedApplication(mtm);
+    let step_desc = format!("{action:?}");
+    let active_lease = if let Some(guard) = focus_guard {
+        if guard.current_lease().is_some() {
+            Some(guard.validate_or_arm(&step_desc, &app, None)?)
+        } else if step_arms_active_window_guard(&action) {
+            Some(guard.validate_or_arm(&step_desc, &app, expected_window)?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    if let (Some(guard), Some(lease)) = (focus_guard, active_lease) {
+        match action {
+            Action::MouseMove { .. } | Action::MouseExit => {
+                return guard.dispatch_hover(action, lease);
+            }
+            Action::Click { .. } | Action::Resize { .. } | Action::ScrollWheel { .. } => {
+                guard.end_hover()
+            }
+            _ => {}
+        }
+    }
+    let effective_window = active_lease.map(|l| l.window_number).or(expected_window);
     if matches!(
         action,
         Action::ExpectLifecycle { .. }
@@ -2763,6 +3533,11 @@ fn run_step_checked_inner(
             | Action::ExpectNoText
     ) {
         eprintln!("selftest: {action:?}");
+    }
+    if let (Some(guard), Some(lease)) = (focus_guard, active_lease)
+        && run_guarded_key_action(&app, &action, guard, lease)?
+    {
+        return Ok(());
     }
     match action {
         Action::ExpectLifecycle {
@@ -2789,11 +3564,14 @@ fn run_step_checked_inner(
         Action::TypeAscii(text) => with_checked_text_view(
             &app,
             "TypeAscii",
-            expected_window,
+            effective_window,
             expected_text_target,
             &format!("; pending_text={text:?}"),
             |w, _| {
                 for c in text.chars() {
+                    if let Some(guard) = focus_guard {
+                        guard.check_if_armed("TypeAscii", &app)?;
+                    }
                     let string = NSString::from_str(&c.to_string());
                     if let Some(e) = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
                         NSEventType::KeyDown,
@@ -2824,7 +3602,7 @@ fn run_step_checked_inner(
             with_checked_text_view(
                 &app,
                 "Text",
-                expected_window,
+                effective_window,
                 expected_text_target,
                 &format!("; pending_text={text:?}"),
                 |w, view| {
@@ -2849,7 +3627,7 @@ fn run_step_checked_inner(
             with_checked_text_view(
                 &app,
                 "TextRange",
-                expected_window,
+                effective_window,
                 expected_text_target,
                 &format!("; pending_text={text:?} replacement={replacement:?}"),
                 |w, view| {
@@ -2874,7 +3652,7 @@ fn run_step_checked_inner(
             with_checked_text_view(
                 &app,
                 "Preedit",
-                expected_window,
+                effective_window,
                 expected_text_target,
                 &format!("; pending_preedit={text:?}"),
                 |w, view| {
@@ -2904,7 +3682,7 @@ fn run_step_checked_inner(
             with_checked_text_view(
                 &app,
                 "PreeditRange",
-                expected_window,
+                effective_window,
                 expected_text_target,
                 &format!("; pending_preedit={text:?} selection={selection:?}"),
                 |w, view| {
@@ -2935,7 +3713,7 @@ fn run_step_checked_inner(
             with_checked_text_view(
                 &app,
                 "Unmark",
-                expected_window,
+                effective_window,
                 expected_text_target,
                 "",
                 |w, view| {
@@ -2953,7 +3731,7 @@ fn run_step_checked_inner(
             with_checked_text_view(
                 &app,
                 "TextCommand",
-                expected_window,
+                effective_window,
                 expected_text_target,
                 &format!("; command={command:?}"),
                 |w, view| {
@@ -2979,7 +3757,7 @@ fn run_step_checked_inner(
         } => with_checked_text_view(
             &app,
             "ExpectTextState",
-            expected_window,
+            effective_window,
             expected_text_target,
             &format!(
                 "; expected_text={text:?} expected_selection={selection:?} expected_marked={marked:?}"
@@ -2995,7 +3773,7 @@ fn run_step_checked_inner(
         } => with_checked_text_view(
             &app,
             "ExpectTextRect",
-            expected_window,
+            effective_window,
             expected_text_target,
             &format!(
                 "; expected_range={range:?} expected_actual={actual:?} nonzero_width={nonzero_width}"
@@ -3008,7 +3786,7 @@ fn run_step_checked_inner(
             with_checked_text_view(
                 &app,
                 "ExpectText",
-                expected_window,
+                effective_window,
                 expected_text_target,
                 &format!("; expected_text={text:?} expected_marked={marked}"),
                 |_, view| {
@@ -3048,7 +3826,7 @@ fn run_step_checked_inner(
         Action::ExpectNoText => {
             let win_num = expected_text_target
                 .map(|t| t.window_number)
-                .or(expected_window);
+                .or(effective_window);
             let w = match win_num {
                 Some(num) => find_window_by_number(&app, num),
                 None => active_selftest_window(&app),
@@ -3061,6 +3839,14 @@ fn run_step_checked_inner(
                 .downcast_ref::<crate::view::TekesView>()
                 .ok_or_else(|| "ExpectNoText: contentView is not TekesView".to_owned())?;
             validate_expect_no_text(view)
+        }
+        Action::WindowLight | Action::WindowDark(_) => {
+            let window = match effective_window {
+                Some(id) => find_window_by_number(&app, id),
+                None => active_selftest_window(&app),
+            }
+            .ok_or_else(|| format!("{THEME_MISMATCH}: no window for {action:?}"))?;
+            apply_window_theme(&window, &action)
         }
         other => {
             run_step_inner(other);
@@ -3096,6 +3882,56 @@ pub fn run_script_awaiting_published_with_options(
     timeout: Duration,
     on_timeout: PublishedTimeoutBehavior,
 ) -> PublishedScriptHandle {
+    run_script_awaiting_published_inner(steps, timeout, on_timeout, None, false)
+}
+
+/// Like [`run_script_awaiting_published_with_options`] with a reusable opt-in
+/// [`ActiveWindowGuard`]. Pass clones of the same guard across multiple calls
+/// to preserve one uninterrupted active-window lease (detecting sustained blur,
+/// transient blur-and-return, key-window switch, or window close/dormancy)
+/// across guarded steps. MouseMove and MouseExit also track intervening pointer
+/// events until another scripted pointer action or resize. Captures use the
+/// leased window and validate both ends of the capture. On focus loss, returns
+/// [`ACTIVE_WINDOW_INTERRUPTED_CODE`], sends no further events, never retries,
+/// and leaves the AppKit runloop alive for caller diagnostics and clean exit.
+pub fn run_script_awaiting_published_with_guard(
+    steps: Vec<(u64, Action)>,
+    timeout: Duration,
+    on_timeout: PublishedTimeoutBehavior,
+    guard: ActiveWindowGuard,
+) -> PublishedScriptHandle {
+    run_script_awaiting_published_inner(steps, timeout, on_timeout, Some(guard), false)
+}
+
+fn published_label_timeout(label: &str, timeout: Duration) -> String {
+    format!(
+        "timed out after {timeout:?} waiting for active-window published accessibility node `{label}`"
+    )
+}
+
+/// Run a single-window scenario, stopping its event loop on failure so the
+/// coordinator can collect the error via PublishedScriptHandle::finish.
+/// Use separate guards instead for intentional window/lifecycle transitions.
+pub fn run_single_window_script(
+    steps: Vec<(u64, Action)>,
+    timeout: Duration,
+) -> PublishedScriptHandle {
+    run_script_awaiting_published_inner(
+        steps,
+        timeout,
+        PublishedTimeoutBehavior::StopRunLoop,
+        Some(ActiveWindowGuard::new()),
+        true,
+    )
+}
+
+fn run_script_awaiting_published_inner(
+    steps: Vec<(u64, Action)>,
+    timeout: Duration,
+    on_timeout: PublishedTimeoutBehavior,
+    focus_guard: Option<ActiveWindowGuard>,
+    stop_on_failure: bool,
+) -> PublishedScriptHandle {
     if let Ok(mut global) = LAST_PUBLISHED_SCRIPT_FAILURE.lock() {
         *global = None;
     }
@@ -3105,11 +3941,13 @@ pub fn run_script_awaiting_published_with_options(
     let stop_bg = std::sync::Arc::clone(&stop);
     let thread = std::thread::spawn(move || {
         let mut last = 0u64;
+        let mut capture_elapsed = Duration::ZERO;
         let mut recorded_err: Option<String> = None;
         let mut target_window: Option<isize> = None;
         let mut active_text_target: Option<ActiveTextTarget> = None;
         for (t, action) in steps {
-            let delay = Duration::from_millis(t.saturating_sub(last));
+            let delay =
+                Duration::from_millis(t.saturating_sub(last)).saturating_sub(capture_elapsed);
             if !delay.is_zero() {
                 let (lock, cv) = &*stop_bg;
                 if let Ok(guard) = lock.lock() {
@@ -3123,6 +3961,22 @@ pub fn run_script_awaiting_published_with_options(
                 }
             }
             last = t;
+            capture_elapsed = Duration::ZERO;
+            if let Action::Capture { path } = action {
+                let started = std::time::Instant::now();
+                let result = match &focus_guard {
+                    Some(guard) if guard.current_lease().is_some() => guard.capture(&path),
+                    _ => capture_script_window(&path),
+                };
+                if let Err(err) = result {
+                    eprintln!("SELFTEST STEP_FAILED {err}");
+                    record_published_script_failure(&failure_bg, &err);
+                    recorded_err = Some(err);
+                    break;
+                }
+                capture_elapsed = started.elapsed();
+                continue;
+            }
             let published_label = match &action {
                 Action::ClickPublished { label, .. }
                 | Action::ExpectPublishedLabel { label, .. } => Some(*label),
@@ -3136,6 +3990,8 @@ pub fn run_script_awaiting_published_with_options(
                     Arc::clone(&gate),
                     action.clone(),
                     None::<crate::AccessibilityKey>,
+                    target_window,
+                    focus_guard.clone(),
                     complete,
                 )))
                 .cast::<c_void>();
@@ -3196,10 +4052,7 @@ pub fn run_script_awaiting_published_with_options(
                                         timeout
                                     )
                                 } else {
-                                    format!(
-                                        "timed out after {:?} waiting for active-window published accessibility node `{label}`",
-                                        timeout
-                                    )
+                                    published_label_timeout(label, timeout)
                                 };
                                 eprintln!("SELFTEST CLICK_PUBLISHED_SCRIPT_ERROR {msg}");
                                 record_published_script_failure(&failure_bg, &msg);
@@ -3272,6 +4125,7 @@ pub fn run_script_awaiting_published_with_options(
                     step_desc: step_desc.clone(),
                     target_window,
                     expected_text_target: active_text_target.clone(),
+                    focus_guard: focus_guard.clone(),
                     action,
                     complete,
                 }))
@@ -3358,6 +4212,13 @@ pub fn run_script_awaiting_published_with_options(
                 }
             }
         }
+        if stop_on_failure && recorded_err.is_some() {
+            dispatch_script_action(Action::Hook(SelftestHook(Arc::new(|| {
+                let app =
+                    NSApplication::sharedApplication(MainThreadMarker::new().expect("main queue"));
+                stop_app_run_loop(&app);
+            }))));
+        }
         match recorded_err {
             Some(err) => Err(err),
             None => Ok(()),
@@ -3397,8 +4258,15 @@ pub fn run_script_published_state(
             {
                 let gate = PublishedWaitGate::new();
                 let (complete, completed) = std::sync::mpsc::channel::<PublishedStepSignal>();
-                let ctx =
-                    Box::into_raw(Box::new((gate, action, click_key, complete))).cast::<c_void>();
+                let ctx = Box::into_raw(Box::new((
+                    gate,
+                    action,
+                    click_key,
+                    None::<isize>,
+                    None::<ActiveWindowGuard>,
+                    complete,
+                )))
+                .cast::<c_void>();
                 // SAFETY: the main callback consumes this exact boxed tuple.
                 unsafe { dispatch_async_f(&raw const _dispatch_main_q, ctx, await_published_step) };
                 match completed.recv() {
@@ -5621,6 +6489,7 @@ mod published_wait_tests {
                     secondary: false,
                 },
                 click_key: None,
+                focus_guard: None,
                 complete: tx,
             });
             if let Some(step) = slot.as_ref()
@@ -5920,5 +6789,223 @@ mod text_focus_guard_tests {
             !log.lock().unwrap().contains(&"delayed"),
             "finish() must cancel pending delayed steps after App::run exits"
         );
+    }
+}
+
+#[cfg(test)]
+mod active_window_guard_tests {
+    #[test]
+    fn fixed_theme_never_reverts_to_system_and_unmatched_appearance_fails() {
+        assert!(matches!(
+            Action::fixed_window_theme(false),
+            Action::WindowLight
+        ));
+        assert!(matches!(
+            Action::fixed_window_theme(true),
+            Action::WindowDark(true)
+        ));
+        for dark in [false, true] {
+            assert!(check_theme_match(dark, Some(dark)).is_ok());
+            for actual in [None, Some(!dark)] {
+                assert!(
+                    check_theme_match(dark, actual)
+                        .unwrap_err()
+                        .contains(THEME_MISMATCH)
+                );
+            }
+        }
+    }
+
+    use super::*;
+
+    fn active_snapshot(window_number: isize, epoch: u64) -> ActiveWindowSnapshot {
+        ActiveWindowSnapshot {
+            window_number: Some(window_number),
+            key_window_number: Some(window_number),
+            process_id: 4242,
+            front_pid: Some(4242),
+            frontmost: true,
+            app_active: true,
+            window_key: true,
+            window_visible: true,
+            window_closed_or_dormant: false,
+            focus_loss_epoch: Some(epoch),
+            pointer_epoch: Some(0),
+        }
+    }
+
+    #[test]
+    fn active_frontmost_key_window_arms_and_revalidates_lease() {
+        let snap = active_snapshot(77, 3);
+        let lease = validate_active_window_snapshot("ClickPublished(Model)", None, &snap)
+            .expect("active window must arm lease");
+        assert_eq!(
+            lease,
+            ActiveWindowLease {
+                window_number: 77,
+                focus_loss_epoch: 3,
+                pointer_epoch: None,
+            }
+        );
+        assert_eq!(
+            validate_active_window_snapshot("Key(Down)", Some(lease), &snap),
+            Ok(lease)
+        );
+        let guard = ActiveWindowGuard::new();
+        let cloned = guard.clone();
+        *guard.lease.lock().unwrap() = Some(lease);
+        assert_eq!(cloned.current_lease(), Some(lease));
+    }
+
+    #[test]
+    fn sustained_blur_reports_distinct_interrupted_error_code() {
+        let lease = ActiveWindowLease {
+            window_number: 77,
+            focus_loss_epoch: 3,
+            pointer_epoch: None,
+        };
+        let mut snap = active_snapshot(77, 4);
+        snap.app_active = false;
+        snap.frontmost = false;
+        snap.front_pid = Some(9999);
+        snap.window_key = false;
+        snap.key_window_number = None;
+        let err = validate_active_window_snapshot("Key(Down)", Some(lease), &snap)
+            .expect_err("blurred window must abort immediately");
+        assert!(is_active_window_interrupted_error(&err), "{err}");
+        assert!(err.contains(ACTIVE_WINDOW_INTERRUPTED_CODE), "{err}");
+        assert!(err.contains("application is not active"), "{err}");
+        assert!(err.contains("application is not frontmost"), "{err}");
+        assert!(err.contains("target window is not keyWindow"), "{err}");
+        assert!(
+            err.contains("transient focus loss or close event occurred"),
+            "{err}"
+        );
+        assert!(err.contains("front_pid=Some(9999)"), "{err}");
+    }
+
+    #[test]
+    fn transient_blur_and_return_to_same_window_still_interrupts() {
+        let lease = ActiveWindowLease {
+            window_number: 77,
+            focus_loss_epoch: 3,
+            pointer_epoch: None,
+        };
+        // Window is active, frontmost, key, and visible again, but epoch advanced.
+        let snap = active_snapshot(77, 4);
+        let err = validate_active_window_snapshot("Key(Return)", Some(lease), &snap)
+            .expect_err("transient blur-and-return must not continue silently");
+        assert!(is_active_window_interrupted_error(&err), "{err}");
+        assert!(
+            err.contains("transient focus loss or close event occurred"),
+            "{err}"
+        );
+        assert!(err.contains("focus_loss_epoch=Some(3)"), "{err}");
+        assert!(err.contains("focus_loss_epoch=Some(4)"), "{err}");
+    }
+
+    #[test]
+    fn window_switch_or_missing_epoch_or_closed_window_interrupts() {
+        let lease = ActiveWindowLease {
+            window_number: 77,
+            focus_loss_epoch: 3,
+            pointer_epoch: None,
+        };
+        let mut switched = active_snapshot(88, 3);
+        switched.key_window_number = Some(88);
+        let err = validate_active_window_snapshot("ExpectPublishedLabel", Some(lease), &switched)
+            .expect_err("different window must interrupt");
+        assert!(is_active_window_interrupted_error(&err), "{err}");
+        assert!(
+            err.contains("target window disappeared or changed"),
+            "{err}"
+        );
+
+        let mut other_key = active_snapshot(77, 3);
+        other_key.key_window_number = Some(99);
+        other_key.window_key = false;
+        let err = validate_active_window_snapshot("Click", Some(lease), &other_key)
+            .expect_err("key-window switch must interrupt");
+        assert!(is_active_window_interrupted_error(&err), "{err}");
+        assert!(
+            err.contains("keyWindow does not match target window"),
+            "{err}"
+        );
+
+        let mut closed = active_snapshot(77, 3);
+        closed.window_closed_or_dormant = true;
+        closed.window_visible = false;
+        let err = validate_active_window_snapshot("InspectPublishedNodes", Some(lease), &closed)
+            .expect_err("closed/dormant window must interrupt");
+        assert!(is_active_window_interrupted_error(&err), "{err}");
+        assert!(err.contains("target window is closed or dormant"), "{err}");
+
+        let mut missing_epoch = active_snapshot(77, 3);
+        missing_epoch.focus_loss_epoch = None;
+        let err = validate_active_window_snapshot("ClickPublished", None, &missing_epoch)
+            .expect_err("missing shared focus epoch must refuse to arm lease");
+        assert!(is_active_window_interrupted_error(&err), "{err}");
+        assert!(
+            err.contains("target window focus-loss epoch unavailable"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn hover_guard_rejects_intervening_motion_even_after_return() {
+        let mut snap = active_snapshot(77, 3);
+        let mut lease = validate_active_window_snapshot("move", None, &snap).unwrap();
+        lease.pointer_epoch = snap.pointer_epoch;
+        assert_eq!(
+            validate_active_window_snapshot("no drift", Some(lease), &snap),
+            Ok(lease)
+        );
+        snap.pointer_epoch = Some(2);
+        let err = validate_active_window_snapshot("capture", Some(lease), &snap).unwrap_err();
+        assert!(err.contains(POINTER_INTERRUPTED_CODE));
+        assert!(!is_active_window_interrupted_error(&err));
+        assert!(is_input_interrupted_error(&err));
+        snap.focus_loss_epoch = Some(4);
+        let err = validate_active_window_snapshot("blur", Some(lease), &snap).unwrap_err();
+        assert!(is_active_window_interrupted_error(&err));
+        lease.pointer_epoch = None;
+        snap.focus_loss_epoch = Some(3);
+        assert!(validate_active_window_snapshot("after click", Some(lease), &snap).is_ok());
+        assert!(step_arms_active_window_guard(&Action::MouseMove {
+            x: 1.,
+            y: 2.
+        }));
+        assert!(step_arms_active_window_guard(&Action::MouseExit));
+    }
+
+    #[test]
+    fn menu_steps_arm_guard_while_setup_and_quit_do_not() {
+        assert!(!step_arms_active_window_guard(&Action::ActivateApp));
+        assert!(!step_arms_active_window_guard(&Action::Log("start".into())));
+        assert!(!step_arms_active_window_guard(&Action::Capture {
+            path: "/tmp/a.png".into(),
+        }));
+        assert!(!step_arms_active_window_guard(&Action::Quit));
+        assert!(step_arms_active_window_guard(&Action::ClickPublished {
+            label: "Model",
+            secondary: false,
+        }));
+        assert!(step_arms_active_window_guard(&Action::Key {
+            key_code: 125
+        }));
+        assert!(step_arms_active_window_guard(&Action::KeyCharacters {
+            key_code: 36,
+            chars: "\r",
+        }));
+        assert!(step_arms_active_window_guard(
+            &Action::ExpectPublishedLabel {
+                label: "Item",
+                present: true,
+            }
+        ));
+        assert!(step_arms_active_window_guard(
+            &Action::InspectPublishedNodes(PublishedNodesHook(Arc::new(|_| {})),)
+        ));
+        assert!(step_arms_active_window_guard(&Action::WakeRedraw));
     }
 }

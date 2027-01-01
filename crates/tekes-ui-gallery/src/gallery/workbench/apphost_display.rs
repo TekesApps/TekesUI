@@ -158,7 +158,11 @@ pub(super) fn children(renderer: &str, state: &StoryState, variants: bool) -> Ve
                     "Deterministic line-based LCS fixture; large inputs fall back to delete/add blocks."
                 }
             };
-            let mut items = vec![
+            let mut items = Vec::new();
+            if !variants && renderer == "markdown" {
+                items.push(super::apphost_text_reveal::section());
+            }
+            items.extend([
                 Content::new(
                     ComponentId(96020),
                     ReadingSpecimen {
@@ -169,7 +173,7 @@ pub(super) fn children(renderer: &str, state: &StoryState, variants: bool) -> Ve
                     },
                 ),
                 text(96021, footer),
-            ];
+            ]);
             if !variants && renderer == "markdown" {
                 items.push(text(
                     96029,
@@ -286,6 +290,12 @@ pub(super) fn children(renderer: &str, state: &StoryState, variants: bool) -> Ve
         }
         _ => unreachable!("display story"),
     }
+}
+pub(super) fn handle_action(renderer: &str, host: &mut ContentHost, target: ComponentId) -> bool {
+    if renderer == "markdown" {
+        return super::apphost_text_reveal::handle_action(host, target);
+    }
+    false
 }
 pub(super) fn after_action(renderer: &str, state: &StoryState, host: &mut ContentHost) {
     if renderer == "progress" {

@@ -76,7 +76,7 @@ fn menu_follows_the_bottom_of_measured_tall_anchors() {
     for height in [36., 64., 100.] {
         let anchor = Rect::new(20., 20., 180., height);
         let (_, _, l) = layout(anchor, Rect::new(0., 0., 360., 480.), 2);
-        let gap = proposal::metric("spacing", "space-micro").unwrap();
+        let gap = proposal::metric("spacing", "space-popup-anchor-gap").unwrap();
         assert!(
             l.popup.min_y() >= anchor.max_y() + gap - 0.01,
             "{height}: {:?}",
@@ -312,5 +312,38 @@ fn production_popup_geometry_and_lookup_observations_are_bounded() {
     assert_eq!(cases.len(), 192);
     if let Ok(path) = std::env::var("TEKESUI_POPUP_AUDIT_OUT") {
         std::fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"format":"tekesui-runtime-token-observation/1","complete":false,"scope":"Public production popup geometry only; four existing consumers x four scenarios x four themes x three brands. No required-state coverage or native acceptance inferred.","excluded":["complete state profiles","native input/AX","font backend internals","unexecuted paths"],"cases":cases})).unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn floating_surface_matches_anchor_and_menu_gap_even_in_a_short_viewport() {
+    use tekes_ui_controls::composition::*;
+    let mut panel = Content::new(
+        ComponentId(1),
+        FloatingSurface::new(Content::new(ComponentId(2), TextContent::new("Choose")))
+            .with_viewport_margin(8.),
+    );
+    let viewport = Rect::new(12., 20., 400., 240.);
+    let gap = FloatingSurface::anchor_gap();
+    assert_eq!(gap, 2.);
+    for y in [200., 48., 20.] {
+        let anchor = Rect::new(60., y, 260., 40.);
+        FloatingSurface::arrange_above(&mut panel, &mut Labels, anchor, viewport);
+        let rect = panel.frame();
+        assert_eq!(
+            rect,
+            panel
+                .component::<FloatingSurface>()
+                .unwrap()
+                .arranged_frame()
+        );
+        assert_eq!(rect.min_x(), anchor.min_x());
+        assert_eq!(rect.max_x(), anchor.max_x());
+        assert!(rect.min_y() >= 28.);
+        if y == 20. {
+            assert_eq!(rect.min_y(), anchor.max_y() + gap);
+        } else {
+            assert_eq!(rect.max_y(), anchor.min_y() - gap);
+        }
     }
 }

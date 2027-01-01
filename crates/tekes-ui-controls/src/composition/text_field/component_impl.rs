@@ -423,6 +423,21 @@ impl Component for TextFieldContent {
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
         self.editor_measure(text, available)
     }
+    fn min_inline_width(&mut self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        let scale = crate::button_typography_scale(text, proposal::TextRole::UiBody);
+        let base = if self.surface.presentation == TextSurfacePresentation::Field
+            || self.inline_width_em.is_some()
+        {
+            160.0
+        } else {
+            120.0
+        };
+        let min_w = base * scale;
+        match self.max_width {
+            Some(max_w) => min_w.min(max_w.max(0.0)),
+            None => min_w,
+        }
+    }
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
         // The original editor owns the entire input chrome. Its text/selection/

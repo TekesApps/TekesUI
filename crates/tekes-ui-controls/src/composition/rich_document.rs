@@ -266,6 +266,38 @@ impl RichDocument {
         }
     }
 
+    /// For a pure source append (`self.source` starts with `prev_source`), return
+    /// the newly introduced visible display UTF-16 range, omitting syntax tokens
+    /// such as closing Markdown delimiters that produce no visible glyphs.
+    pub(super) fn appended_display_range(&self, prev_source: &str) -> Option<Range<usize>> {
+        if !self.source.starts_with(prev_source) || prev_source.len() == self.source.len() {
+            return None;
+        }
+        let offset = prev_source.encode_utf16().count();
+        let total_display = self.text.encode_utf16().count();
+        let start = self.map.iter().find_map(|span| {
+            if span.source.is_empty() {
+                return None;
+            }
+            if span.source.start >= offset {
+                Some(span.display.start)
+            } else if span.source.start < offset && offset < span.source.end {
+                let src_len = span.source.end - span.source.start;
+                let dsp_len = span.display.end - span.display.start;
+                if src_len == dsp_len && grapheme_boundary(&self.source, offset) {
+                    Some(span.display.start + (offset - span.source.start))
+                } else if grapheme_boundary(&self.source, offset) {
+                    Some(span.display.start)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        })?;
+        (start < total_display).then_some(start..total_display)
+    }
+
     fn display_start_to_source(&self, offset: usize) -> Option<usize> {
         if offset == self.text.encode_utf16().count() {
             return self.blocks.last().map(|b| b.source.end).or(Some(0));

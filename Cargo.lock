@@ -636,6 +636,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.2",
+ "libc",
  "objc2",
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -1138,7 +1139,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-3d"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "png 0.17.16",
  "serde_json",
@@ -1155,7 +1156,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-a2ui"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "objc2",
  "objc2-foundation",
@@ -1192,7 +1193,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-app-host"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "resvg",
@@ -1232,7 +1233,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-app-protocol"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1253,7 +1254,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-city"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1261,7 +1262,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-compare"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "png 0.17.16",
  "serde",
@@ -1291,7 +1292,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-controls"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "resvg",
  "serde_json",
@@ -1308,7 +1309,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-design-export"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "serde_json",
  "sha2",
@@ -1316,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-dynamic"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "tekes-ui-controls",
  "tekes-ui-scene",
@@ -1326,7 +1327,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-gallery"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "png 0.17.16",
@@ -1376,7 +1377,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-icons"
-version = "1.0.1"
+version = "1.1.0"
 
 [[package]]
 name = "tekes-ui-issue82-panel-consumer"
@@ -1396,7 +1397,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-macos-bridge"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -1429,7 +1430,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-module-runtime"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "mach2",
@@ -1450,7 +1451,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-motion"
-version = "1.0.1"
+version = "1.1.0"
 
 [[package]]
 name = "tekes-ui-panel-module-demo"
@@ -1468,7 +1469,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-platform-macos"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "block2",
  "objc2",
@@ -1500,7 +1501,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-render"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1520,14 +1521,14 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-scene"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "tekes-ui-tokens",
 ]
 
 [[package]]
 name = "tekes-ui-scene3d"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "bytemuck",
  "glam",
@@ -1542,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-settings"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "serde",
  "tekes-ui-controls",
@@ -1554,7 +1555,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-text"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
@@ -1580,7 +1581,7 @@ dependencies = [
 
 [[package]]
 name = "tekes-ui-tokens"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "serde_json",
  "tekes-ui-design-export",

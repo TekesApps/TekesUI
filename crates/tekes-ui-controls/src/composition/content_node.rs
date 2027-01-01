@@ -466,6 +466,13 @@ impl Content {
     pub fn frame(&self) -> Rect {
         self.frame
     }
+    /// Current layout bounds of a mounted, active anchor in this subtree.
+    /// Query after arranging the subtree, before arranging a sibling overlay.
+    pub fn anchor_frame(&self, id: ComponentId) -> Option<Rect> {
+        self.find_active(id)
+            .map(Self::frame)
+            .filter(|r| !r.is_empty())
+    }
     pub fn visible(&self) -> Option<Rect> {
         self.frame.intersection(&self.clip)
     }
@@ -528,6 +535,20 @@ impl Content {
     ) -> MeasuredChild {
         self.measure_content(text, available, true)
     }
+    pub fn min_inline_width(&mut self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        let measured = if let Some(label) = &mut self.label {
+            label.clear_failure();
+            let mut text = label::LabelRenderer::new(text, label, self.clip);
+            self.component.min_inline_width(&mut text)
+        } else {
+            self.component.min_inline_width(text)
+        };
+        if measured.is_finite() {
+            measured.max(0.)
+        } else {
+            0.
+        }
+    }
     pub(super) fn measure_content(
         &mut self,
         text: &mut dyn ButtonTextRenderer,
@@ -547,7 +568,11 @@ impl Content {
         let mut measured = if let Some(label) = &mut self.label {
             label.clear_failure();
             let mut text = label::LabelRenderer::new(text, label, self.clip);
-            if intrinsic {
+            if let Some(text_node) =
+                (self.component.as_mut() as &mut dyn Any).downcast_mut::<TextContent>()
+            {
+                text_node.measure_with_label(&mut text, clean_size(available))
+            } else if intrinsic {
                 self.component
                     .measure_intrinsic(&mut text, clean_size(available))
             } else {
@@ -602,7 +627,13 @@ impl Content {
                 .arrange_with_distribution(text, frame, clip, distribution);
         } else if let Some(label) = &mut self.label {
             let mut renderer = label::LabelRenderer::new(text, label, self.clip);
-            self.component.measure(&mut renderer, self.frame.size);
+            if let Some(text_node) =
+                (self.component.as_mut() as &mut dyn Any).downcast_mut::<TextContent>()
+            {
+                text_node.measure_with_label(&mut renderer, self.frame.size);
+            } else {
+                self.component.measure(&mut renderer, self.frame.size);
+            }
             self.component.arrange(&mut renderer, self.frame, self.clip);
         } else {
             self.component.arrange(text, self.frame, self.clip);
@@ -705,17 +736,27 @@ impl Content {
         text: &mut dyn ButtonTextRenderer,
         theme: ContentTheme,
     ) {
-        let is_text = self.label.is_some() && self.component::<TextContent>().is_some();
         if let Some(label) = &mut self.label {
-            self.component.paint(
-                scene,
-                &mut label::LabelRenderer::new(text, label, self.clip)
+            if let Some(text_node) =
+                (self.component.as_mut() as &mut dyn Any).downcast_mut::<TextContent>()
+            {
+                let reveal = text_node.text_reveal().cloned();
+                let mut renderer = label::LabelRenderer::new(text, label, self.clip)
                     .with_theme(theme)
-                    .with_text_content(is_text),
-                self.frame,
-                self.clip,
-                theme,
-            );
+                    .with_text_content(true)
+                    .with_text_reveal(reveal);
+                text_node.paint_with_label(scene, &mut renderer, self.frame, theme);
+            } else {
+                self.component.paint(
+                    scene,
+                    &mut label::LabelRenderer::new(text, label, self.clip)
+                        .with_theme(theme)
+                        .with_text_content(false),
+                    self.frame,
+                    self.clip,
+                    theme,
+                );
+            }
         } else {
             self.component
                 .paint(scene, text, self.frame, self.clip, theme);

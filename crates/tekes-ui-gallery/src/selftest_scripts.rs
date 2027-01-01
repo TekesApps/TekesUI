@@ -90,6 +90,8 @@ fn gallery_script(out: &str) -> Vec<(u64, Action)> {
         t += dt;
         steps.push((t, action));
     };
+    // Exercise Gallery's own palette overrides, leaving the native window
+    // on the system appearance throughout both light and dark captures.
     at(0, Action::WindowDark(false));
     at(0, Action::MenuCommand(CMD_APPEARANCE_LIGHT));
     at(0, Action::MenuCommand(CMD_CONTRAST_STANDARD));

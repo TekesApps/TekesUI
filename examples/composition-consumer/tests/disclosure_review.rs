@@ -120,7 +120,8 @@ fn original_native_phase_script_reaches_all_checkpoints_with_normal_and_reduced_
                     tree.event(&ContentEvent::Unmark);
                 }
                 Action::Resize { w, .. } => width = w,
-                Action::WindowDark(dark) => theme = if dark { Theme::DARK } else { Theme::LIGHT },
+                Action::WindowDark(true) => theme = Theme::DARK,
+                Action::WindowLight => theme = Theme::LIGHT,
                 Action::Capture { path } => captures.push(path),
                 Action::Close => break,
                 _ => panic!("unhandled action in fixed Disclosure script"),

@@ -1843,7 +1843,7 @@ fn main() {
                             actual: 17..19,
                         };
                         self.selftest_script = Some(vec![
-                            (200, Action::WindowDark(false)),
+                            (200, Action::WindowLight),
                             (
                                 400,
                                 Action::Click {
@@ -1911,7 +1911,7 @@ fn main() {
                         let composer = self.tree.get(COMPOSER).unwrap().visible().unwrap().center();
                         let text = "Keep A😀B拼音";
                         self.selftest_script = Some(vec![
-                            (300, Action::WindowDark(false)),
+                            (300, Action::WindowLight),
                             (
                                 400,
                                 Action::Click {

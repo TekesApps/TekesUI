@@ -133,6 +133,7 @@ pub struct LocalToolbarMenu {
     pub icon: Option<String>,
     pub tooltip: Option<String>,
     pub enabled: bool,
+    pub read_only: bool,
     pub selected: bool,
     pub dropdown_indicator: bool,
     pub entries: Vec<MenuEntry>,
@@ -149,6 +150,7 @@ impl LocalToolbarMenu {
             icon: None,
             tooltip: None,
             enabled: true,
+            read_only: false,
             selected: false,
             dropdown_indicator: true,
             entries,
@@ -172,6 +174,12 @@ impl LocalToolbarMenu {
     /// Set whether the menu trigger button is interactive.
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+
+    /// Show menu entries for read-only inspection while keeping the trigger expandable.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
         self
     }
 
@@ -320,12 +328,70 @@ impl LocalToolbarGroup {
     }
 }
 
-/// A button, dropdown menu, or grouped capsule contributed by a [`crate::LocalContainer`].
+fn normalize_progress_fraction(fraction: f32) -> f32 {
+    if !fraction.is_finite() {
+        return 0.0;
+    }
+    let clamped = fraction.clamp(0.0, 1.0);
+    if clamped == 0.0 { 0.0 } else { clamped }
+}
+
+/// A passive, read-only circular progress indicator declared by a [`crate::LocalContainer`].
+#[derive(Clone, Debug)]
+pub struct LocalToolbarProgressRing {
+    pub id: u64,
+    fraction: f32,
+    pub tooltip: Option<String>,
+    pub overflow_priority: i32,
+}
+
+impl PartialEq for LocalToolbarProgressRing {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && self.fraction.to_bits() == other.fraction.to_bits()
+            && self.tooltip == other.tooltip
+            && self.overflow_priority == other.overflow_priority
+    }
+}
+
+impl Eq for LocalToolbarProgressRing {}
+
+impl LocalToolbarProgressRing {
+    /// Construct a read-only toolbar progress ring with `fraction` normalized to `0..=1`.
+    pub fn new(id: u64, fraction: f32, tooltip: impl Into<String>) -> Self {
+        let tooltip = tooltip.into();
+        Self {
+            id,
+            fraction: normalize_progress_fraction(fraction),
+            tooltip: (!tooltip.trim().is_empty()).then_some(tooltip),
+            overflow_priority: 0,
+        }
+    }
+
+    /// Return the normalized progress fraction in `0..=1`.
+    pub fn fraction(&self) -> f32 {
+        self.fraction
+    }
+
+    /// Return the rounded display percentage in `0..=100`.
+    pub fn percent(&self) -> u32 {
+        (self.fraction * 100.0).round().clamp(0.0, 100.0) as u32
+    }
+
+    /// Set overflow retention priority (higher values stay visible longer; default `0`).
+    pub fn overflow_priority(mut self, priority: i32) -> Self {
+        self.overflow_priority = priority;
+        self
+    }
+}
+
+/// A button, dropdown menu, grouped capsule, or read-only progress ring contributed by a [`crate::LocalContainer`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LocalToolbarItem {
     Button(LocalToolbarButton),
     Menu(LocalToolbarMenu),
     Group(LocalToolbarGroup),
+    ProgressRing(LocalToolbarProgressRing),
 }
 
 impl LocalToolbarItem {
@@ -344,16 +410,22 @@ impl LocalToolbarItem {
         Self::Group(LocalToolbarGroup::new(id, items))
     }
 
+    /// Shorthand for constructing a read-only [`LocalToolbarItem::ProgressRing`].
+    pub fn progress_ring(id: u64, fraction: f32, tooltip: impl Into<String>) -> Self {
+        Self::ProgressRing(LocalToolbarProgressRing::new(id, fraction, tooltip))
+    }
+
     /// Return the stable item identifier within the owning container.
     pub fn id(&self) -> u64 {
         match self {
             Self::Button(button) => button.id,
             Self::Menu(menu) => menu.id,
             Self::Group(group) => group.id,
+            Self::ProgressRing(ring) => ring.id,
         }
     }
 
-    /// Return the trigger or group title.
+    /// Return the trigger, group, or progress ring tooltip title.
     pub fn title(&self) -> &str {
         match self {
             Self::Button(button) => &button.title,
@@ -363,6 +435,7 @@ impl LocalToolbarItem {
                 .as_deref()
                 .or(group.tooltip.as_deref())
                 .unwrap_or(""),
+            Self::ProgressRing(ring) => ring.tooltip.as_deref().unwrap_or(""),
         }
     }
 
@@ -372,6 +445,7 @@ impl LocalToolbarItem {
             Self::Button(button) => button.enabled,
             Self::Menu(menu) => menu.enabled,
             Self::Group(group) => group.items.iter().any(Self::enabled),
+            Self::ProgressRing(_) => false,
         }
     }
 
@@ -381,6 +455,7 @@ impl LocalToolbarItem {
             Self::Button(button) => button.overflow_priority,
             Self::Menu(menu) => menu.overflow_priority,
             Self::Group(group) => group.overflow_priority,
+            Self::ProgressRing(ring) => ring.overflow_priority,
         }
     }
 }
@@ -406,6 +481,12 @@ impl From<LocalToolbarMenu> for LocalToolbarItem {
 impl From<LocalToolbarGroup> for LocalToolbarItem {
     fn from(group: LocalToolbarGroup) -> Self {
         Self::Group(group)
+    }
+}
+
+impl From<LocalToolbarProgressRing> for LocalToolbarItem {
+    fn from(ring: LocalToolbarProgressRing) -> Self {
+        Self::ProgressRing(ring)
     }
 }
 
@@ -476,11 +557,13 @@ pub(crate) fn find_member(items: &[LocalToolbarItem], id: u64) -> Option<&LocalT
         match item {
             LocalToolbarItem::Button(b) if b.id == id => return Some(item),
             LocalToolbarItem::Menu(m) if m.id == id => return Some(item),
+            LocalToolbarItem::ProgressRing(r) if r.id == id => return Some(item),
             LocalToolbarItem::Group(group) => {
                 for member in &group.items {
                     match member {
                         LocalToolbarItem::Button(b) if b.id == id => return Some(member),
                         LocalToolbarItem::Menu(m) if m.id == id => return Some(member),
+                        LocalToolbarItem::ProgressRing(r) if r.id == id => return Some(member),
                         _ => {}
                     }
                 }
@@ -496,7 +579,7 @@ pub(crate) fn collect_protocol_buttons(items: &[LocalToolbarItem]) -> Vec<Toolba
     for item in items {
         match item {
             LocalToolbarItem::Button(button) => out.push(button.to_protocol_item()),
-            LocalToolbarItem::Menu(_) => {}
+            LocalToolbarItem::Menu(_) | LocalToolbarItem::ProgressRing(_) => {}
             LocalToolbarItem::Group(group) => {
                 for member in &group.items {
                     if let LocalToolbarItem::Button(button) = member {
@@ -713,5 +796,51 @@ mod tests {
         let proto = collect_protocol_buttons(&items);
         let ids: Vec<u64> = proto.into_iter().map(|b| b.id).collect();
         assert_eq!(ids, vec![1, 102]);
+    }
+
+    #[test]
+    fn menu_read_only_defaults_false_and_preserves_enabled() {
+        let menu = LocalToolbarMenu::new(7, "State", vec![MenuEntry::item("a", "A")]);
+        assert!(!menu.read_only);
+        assert!(menu.enabled);
+        let ro = menu.read_only(true);
+        assert!(ro.read_only);
+        assert!(ro.enabled);
+    }
+
+    #[test]
+    fn progress_ring_normalizes_fraction_validates_ids_and_stays_non_protocol() {
+        let neg_zero = LocalToolbarItem::progress_ring(50, -0.0, "Quota usage");
+        let nan = LocalToolbarItem::progress_ring(50, f32::NAN, "Quota usage");
+        let clamped_low = LocalToolbarItem::progress_ring(50, -0.4, "Quota usage");
+        let clamped_high = LocalToolbarItem::progress_ring(51, 1.8, "   ");
+        assert_eq!(neg_zero, nan);
+        assert_eq!(neg_zero, clamped_low);
+        assert_eq!(neg_zero.id(), 50);
+        assert_eq!(neg_zero.title(), "Quota usage");
+        assert!(!neg_zero.enabled());
+        assert_eq!(clamped_high.title(), "");
+        match &clamped_high {
+            LocalToolbarItem::ProgressRing(ring) => {
+                assert_eq!(ring.fraction(), 1.0);
+                assert_eq!(ring.percent(), 100);
+                assert_eq!(ring.tooltip, None);
+            }
+            _ => unreachable!(),
+        }
+        let items = vec![
+            LocalToolbarItem::button(1, "Run"),
+            LocalToolbarItem::progress_ring(2, 0.42, "Sync progress"),
+            LocalToolbarItem::group(10, vec![LocalToolbarItem::progress_ring(11, 0.75, "Stage")]),
+        ];
+        assert!(validate_unique_ids("c", &items).is_ok());
+        assert!(
+            validate_unique_ids("c", &[LocalToolbarItem::progress_ring(0, 0.5, "Zero")]).is_err()
+        );
+        assert_eq!(find_member(&items, 2).unwrap().id(), 2);
+        assert_eq!(find_member(&items, 11).unwrap().id(), 11);
+        let proto = collect_protocol_buttons(&items);
+        let ids: Vec<u64> = proto.into_iter().map(|b| b.id).collect();
+        assert_eq!(ids, vec![1]);
     }
 }

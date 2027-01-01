@@ -4,6 +4,19 @@ use crate::ButtonTextRenderer;
 use tekes_ui_scene::{CornerRadii, Quad, Rect, Scene, Size};
 use tekes_ui_tokens::{Spacing, proposal};
 
+/// Layout strategy for a [`GroupedFormRowContent`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GroupedFormRowLayout {
+    /// Two columns when both label and value fit comfortably; stacks value
+    /// below label when the label would be squeezed or the value cannot fit.
+    #[default]
+    Adaptive,
+    /// Always keep two columns (strict inline layout).
+    InlineOnly,
+    /// Always place value below label on its own line.
+    Stacked,
+}
+
 /// Paired two-column form row sharing a single passive group card background,
 /// corner rounding, inset separator and unified intrinsic-width column allocation.
 #[derive(Debug)]
@@ -11,6 +24,8 @@ pub struct GroupedFormRowContent {
     name: String,
     children: Vec<Content>,
     group_edges: (bool, bool),
+    layout_mode: GroupedFormRowLayout,
+    stacked_arranged: bool,
     child_ids: [ComponentId; 2],
     arranged_mounts: Option<[u64; 2]>,
 }
@@ -22,6 +37,8 @@ impl GroupedFormRowContent {
             child_ids: [label.id(), value.id()],
             children: vec![label, value],
             group_edges: (true, true),
+            layout_mode: GroupedFormRowLayout::Adaptive,
+            stacked_arranged: false,
             arranged_mounts: None,
         }
     }
@@ -29,6 +46,34 @@ impl GroupedFormRowContent {
     pub fn in_group(mut self, first: bool, last: bool) -> Self {
         self.group_edges = (first, last);
         self
+    }
+
+    pub fn set_group_edges(&mut self, first: bool, last: bool) {
+        self.group_edges = (first, last);
+    }
+
+    pub fn group_edges(&self) -> (bool, bool) {
+        self.group_edges
+    }
+
+    pub fn with_layout(mut self, layout: GroupedFormRowLayout) -> Self {
+        self.layout_mode = layout;
+        self
+    }
+
+    pub fn set_layout(&mut self, layout: GroupedFormRowLayout) {
+        if self.layout_mode != layout {
+            self.layout_mode = layout;
+            self.arranged_mounts = None;
+        }
+    }
+
+    pub fn layout_mode(&self) -> GroupedFormRowLayout {
+        self.layout_mode
+    }
+
+    pub fn is_stacked(&self) -> bool {
+        self.stacked_arranged
     }
 
     pub fn label(&self) -> &Content {
@@ -55,55 +100,98 @@ impl GroupedFormRowContent {
         ((usable - values).max(0.), values)
     }
 
-    fn widths_for(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> (f32, f32) {
-        let (mut labels, mut values) = Self::widths(available.width);
+    fn plan_layout(
+        &mut self,
+        text: &mut dyn ButtonTextRenderer,
+        available: Size,
+    ) -> (bool, [Size; 2], (f32, f32)) {
         if self.children.len() != 2 {
-            return (labels, values);
+            return (false, [Size::default(); 2], (0., 0.));
         }
+        let inner_w = available.width.max(0.);
+        let (mut labels, mut values) = Self::widths(inner_w);
         let usable = labels + values;
         let probe_w = 1e6_f32;
+        let scale = crate::button_typography_scale(text, proposal::TextRole::UiBody);
+        let label_natural = self.children[0]
+            .measure_intrinsic(text, Size::new(usable, available.height))
+            .size
+            .width;
+        let label_natural = if label_natural.is_finite() {
+            label_natural.max(0.)
+        } else {
+            0.
+        };
         let value_intrinsic = self.children[1]
             .measure_intrinsic(text, Size::new(probe_w, available.height))
             .size
             .width;
-        if value_intrinsic.is_finite()
-            && value_intrinsic < probe_w * 0.5
-            && value_intrinsic > values
-        {
-            let label_natural = self.children[0]
-                .measure_intrinsic(text, Size::new(usable, available.height))
-                .size
-                .width;
-            let label_min = if label_natural.is_finite() {
-                label_natural.max(0.).min(labels)
+        let value_intrinsic_finite = value_intrinsic.is_finite() && value_intrinsic < probe_w * 0.5;
+        let value_min = self.children[1].min_inline_width(text);
+
+        if self.layout_mode == GroupedFormRowLayout::Stacked {
+            let ls = self.children[0]
+                .measure(text, Size::new(inner_w, available.height))
+                .size;
+            let vs = self.children[1]
+                .measure(text, Size::new(inner_w, available.height))
+                .size;
+            return (true, [ls, vs], (inner_w, inner_w));
+        }
+
+        // Empty label hands the whole row width to the value control.
+        if label_natural <= 0.01 && self.layout_mode == GroupedFormRowLayout::Adaptive {
+            let vs = self.children[1]
+                .measure(text, Size::new(inner_w, available.height))
+                .size;
+            return (false, [Size::default(), vs], (0., inner_w));
+        }
+
+        let protected_label = label_natural.min(120.0 * scale).min(usable);
+        let target_value = if value_intrinsic_finite {
+            value_intrinsic.max(value_min)
+        } else {
+            value_min
+        };
+        if target_value > values {
+            let label_floor = if self.layout_mode == GroupedFormRowLayout::Adaptive {
+                protected_label
             } else {
-                labels
+                label_natural.min(labels)
             };
-            values = values
-                .max(value_intrinsic)
-                .min((usable - label_min).max(0.));
+            values = values.max(target_value).min((usable - label_floor).max(0.));
             labels = (usable - values).max(0.);
         }
-        (labels, values)
-    }
 
-    fn measured(
-        &mut self,
-        text: &mut dyn ButtonTextRenderer,
-        available: Size,
-    ) -> ([Size; 2], (f32, f32)) {
-        let (labels, values) = self.widths_for(text, available);
-        (
-            [
-                self.children[0]
-                    .measure(text, Size::new(labels, available.height))
-                    .size,
-                self.children[1]
-                    .measure(text, Size::new(values, available.height))
-                    .size,
-            ],
-            (labels, values),
-        )
+        let must_stack = self.layout_mode == GroupedFormRowLayout::Adaptive
+            && value_min > 0.0
+            && value_min > (usable - protected_label).max(0.) + 0.5;
+        if must_stack {
+            let ls = self.children[0]
+                .measure(text, Size::new(inner_w, available.height))
+                .size;
+            let vs = self.children[1]
+                .measure(text, Size::new(inner_w, available.height))
+                .size;
+            return (true, [ls, vs], (inner_w, inner_w));
+        }
+
+        let ls = self.children[0]
+            .measure(text, Size::new(labels, available.height))
+            .size;
+        let vs = self.children[1]
+            .measure(text, Size::new(values, available.height))
+            .size;
+        if self.layout_mode == GroupedFormRowLayout::Adaptive && vs.width > values + 0.5 {
+            let ls = self.children[0]
+                .measure(text, Size::new(inner_w, available.height))
+                .size;
+            let vs = self.children[1]
+                .measure(text, Size::new(inner_w, available.height))
+                .size;
+            return (true, [ls, vs], (inner_w, inner_w));
+        }
+        (false, [ls, vs], (labels, values))
     }
 }
 
@@ -175,12 +263,21 @@ impl Component for GroupedFormRowContent {
             (available.width - padding.width * 2.).max(0.),
             (available.height - padding.height * 2.).max(0.),
         );
-        let ([labels, value], _) = self.measured(text, inner);
+        let (stacked, [labels, value], _) = self.plan_layout(text, inner);
         let min_content = proposal::metric("size", "c-row-min-height").expect("shared row minimum");
-        MeasuredChild::new(Size::new(
-            available.width,
-            labels.height.max(value.height).max(min_content) + padding.height * 2.,
-        ))
+        let content_h = if stacked {
+            let stack_gap = Spacing::Regular.value();
+            (labels.height
+                + if value.height > 0. {
+                    stack_gap + value.height
+                } else {
+                    0.
+                })
+            .max(min_content)
+        } else {
+            labels.height.max(value.height).max(min_content)
+        };
+        MeasuredChild::new(Size::new(available.width, content_h + padding.height * 2.))
     }
 
     fn paint(
@@ -348,40 +445,102 @@ impl Component for GroupedFormRowContent {
             frame.size.width - 2. * x,
             frame.size.height - 2. * y,
         );
-        let ([labels, value], (label_width, value_width)) = self.measured(text, frame.size);
-        let control_width = value.width.min(value_width);
-        let height = frame.size.height.max(labels.height.max(value.height));
-        self.children[1].arrange(
-            text,
-            Rect::new(
-                frame.max_x() - control_width,
-                frame.min_y() + (height - value.height) * 0.5,
-                control_width,
-                value.height,
-            ),
-            clip,
-        );
-        let value_center = self.children[1]
-            .component::<TextFieldContent>()
-            .map(|field| field.surface.outer())
-            .filter(|rect| !rect.is_empty())
-            .map(|rect| rect.center().y)
-            .or_else(|| {
-                self.children[1]
-                    .component::<RadioGroupContent>()
-                    .and_then(|radio| radio.view().layout().rows.first())
-                    .map(|row| row.frame().center().y)
-            })
-            .unwrap_or_else(|| self.children[1].frame().center().y);
-        let label_y = (value_center - labels.height * 0.5).clamp(
-            frame.min_y(),
-            frame.min_y() + (height - labels.height).max(0.),
-        );
-        self.children[0].arrange(
-            text,
-            Rect::new(frame.min_x(), label_y, label_width, labels.height),
-            clip,
-        );
+        let (stacked, [labels, value], (label_width, value_width)) =
+            self.plan_layout(text, frame.size);
+        self.stacked_arranged = stacked;
+        let rtl = text.layout_direction().is_rtl();
+        if stacked {
+            let stack_gap = Spacing::Regular.value();
+            self.children[0].arrange(
+                text,
+                Rect::new(frame.min_x(), frame.min_y(), label_width, labels.height),
+                clip,
+            );
+            let control_width = value.width.min(value_width);
+            let value_x = if rtl {
+                frame.min_x()
+            } else {
+                frame.max_x() - control_width
+            };
+            self.children[1].arrange(
+                text,
+                Rect::new(
+                    value_x,
+                    frame.min_y() + labels.height + stack_gap,
+                    control_width,
+                    value.height,
+                ),
+                clip,
+            );
+        } else {
+            let control_width = value.width.min(value_width);
+            let height = frame.size.height.max(labels.height.max(value.height));
+            let value_x = if rtl {
+                frame.min_x()
+            } else {
+                frame.max_x() - control_width
+            };
+            self.children[1].arrange(
+                text,
+                Rect::new(
+                    value_x,
+                    frame.min_y() + (height - value.height) * 0.5,
+                    control_width,
+                    value.height,
+                ),
+                clip,
+            );
+            let value_center = self.children[1]
+                .component::<FieldActionRowContent>()
+                .and_then(FieldActionRowContent::first_line_center_y)
+                .or_else(|| {
+                    self.children[1]
+                        .component::<FlowRowContent>()
+                        .map(FlowRowContent::first_line_height)
+                        .filter(|h| *h > 0.)
+                        .map(|h| self.children[1].frame().min_y() + h * 0.5)
+                })
+                .or_else(|| {
+                    self.children[1]
+                        .component::<TextFieldContent>()
+                        .map(|field| field.surface.outer())
+                        .filter(|rect| !rect.is_empty())
+                        .map(|rect| rect.center().y)
+                })
+                .or_else(|| {
+                    self.children[1]
+                        .component::<RadioGroupContent>()
+                        .and_then(|radio| radio.view().layout().rows.first())
+                        .map(|row| row.frame().center().y)
+                })
+                .or_else(|| {
+                    self.children[1]
+                        .component::<StackContent>()
+                        .filter(|stack| stack.axis() == crate::extended::Axis::Vertical)
+                        .and_then(|stack| {
+                            stack
+                                .children()
+                                .iter()
+                                .find(|child| !child.frame().is_empty())
+                        })
+                        .map(|child| child.frame().center().y)
+                })
+                .unwrap_or_else(|| self.children[1].frame().center().y);
+            let label_y = (value_center - labels.height * 0.5).clamp(
+                frame.min_y(),
+                frame.min_y() + (height - labels.height).max(0.),
+            );
+            let label_x = if rtl {
+                frame.max_x() - label_width
+            } else {
+                frame.min_x()
+            };
+            self.children[0].arrange(
+                text,
+                Rect::new(label_x, label_y, label_width, labels.height),
+                clip,
+            );
+        }
         if self.children.iter().map(Content::id).eq(self.child_ids) {
             self.arranged_mounts = Some([
                 self.children[0].mount_identity(),

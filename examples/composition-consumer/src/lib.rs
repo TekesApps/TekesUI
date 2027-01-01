@@ -248,4 +248,5 @@ pub mod search_field;
 
 pub mod datatable_content;
 pub mod selectable_list_content;
+pub mod text_reveal;
 pub mod tree_content;

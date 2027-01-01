@@ -51,6 +51,16 @@ python3 scripts/component-review.py finish slider-current-round --discard
 同时校验唯一进程、签名二进制、源码身份及外接屏。依赖前一步焦点的链若出现 `Focus(false)`，
 保留中断证据并拒绝该链；不能仅凭选中值不变或后来重新激活就认定通过。
 
+macOS 的 `selftest` 提供以下入口。
+
+- 固定主题使用 `Action::fixed_window_theme(is_dark)`。单一主题也可直接用 `WindowLight` 或 `WindowDark(true)`。每个新窗口都要单独设置。`WindowDark(false)` 恢复跟随系统，不能表示指定浅色。测试应用内主题菜单时保留系统外观，独立检查应用画面。
+- 设置固定主题后以及截图前后，框架检查目标内容视图的实际外观。无法匹配或不一致时报告 `SELFTEST_WINDOW_THEME_MISMATCH` 并停止。外观检查只覆盖 AppKit，消费者仍需按具体画面验证已绘制像素。
+
+- 单窗口定时脚本用 `run_single_window_script`，应用循环返回后检查 `handle.finish()`。按业务状态推进的脚本用同一个 `ActiveWindowGuard` 调用 `run_script_awaiting_published_with_guard`，每次都检查结果。预期切换窗口的步骤结束后，针对新窗口建立新的检查范围并验证其特有内容。
+- 等待应用状态时用 `guard.poll_check()`。循环内传入阶段名与 `false`，返回成功或超时前传入 `true` 强制检查。在工作线程检查前释放界面线程可能需要的锁。只在需要查找滚动区域内可点击项时使用 `try_click_published`。验证控件不存在时直接用 `ExpectPublishedLabel { present: false, .. }`。
+- 鼠标移动与移出由同一脚本驱动。悬停期间额外进入目标视图的指针事件会触发 `SELFTEST_POINTER_INTERRUPTED`。检查发生在事件合并前，可以识别移开后又移回的情况。截图锁定目标窗口，截图前后都检查。原有 `run_script` 也会检查鼠标悬停片段。普通生命周期脚本可按原计划执行失焦、关窗和重开。
+- 遇到 `SELFTEST_ACTIVE_WINDOW_INTERRUPTED` 或指针中断，保留日志并中止本轮，不自动抢回焦点、续跑或延长业务超时。指针计数只证明目标视图收到额外事件，不能识别事件来源。焦点与指针保持稳定时的控件断言失败仍按原失败处理。
+
 证据完整时可以在操作后读取事件历史，不要求用户为读取日志一直保持测试窗口在前台。
 这不允许修改原生活动标志、补造输入或跳过失败步骤。工具驱动的键鼠/AX、物理输入和 VoiceOver
 分别记录，互不替代。当前实例见 `design/reviews/segmented-focus-order-20261020/record-native-batch.py`。

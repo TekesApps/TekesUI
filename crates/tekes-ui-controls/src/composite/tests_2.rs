@@ -1067,13 +1067,14 @@ mod overlay_presence_tests {
     #[test]
     fn menu_popup_geometry_handles_negative_or_nan_viewport_without_panicking() {
         for vh in [-20.0, f32::NAN] {
-            let (popup, _, _) = menu_popup_geometry(
+            let (popup, _, _, _) = menu_popup_geometry(
                 Rect::new(10.0, 20.0, 120.0, 28.0),
                 Size::new(120.0, 60.0),
                 Rect::new(0.0, 0.0, 320.0, vh),
                 4.0,
                 &[28.0, 28.0],
                 false,
+                super::menu::SubmenuDirection::Right,
                 None,
             );
             assert!(popup.size.height.is_finite() || vh.is_nan());

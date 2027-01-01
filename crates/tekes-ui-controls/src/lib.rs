@@ -2,7 +2,9 @@
 pub mod collections_view;
 mod composite;
 pub mod composition;
-pub use composition::{Button, ButtonActivationPhase, ButtonContents, ButtonImagePosition};
+pub use composition::{
+    Button, ButtonActivationPhase, ButtonContents, ButtonImagePosition, TextRevealState,
+};
 mod control_motion;
 mod draft;
 pub mod feedback_view;

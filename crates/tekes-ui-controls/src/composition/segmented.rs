@@ -364,6 +364,17 @@ impl Component for SegmentedControlContent {
             self.compact,
         ))
     }
+    fn min_inline_width(&mut self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        let labels = self.labels.iter().map(String::as_str).collect::<Vec<_>>();
+        SegmentedControlView::measure(
+            &mut TextAdapter(text),
+            &labels,
+            Size::new(1e6, 1e6),
+            proposal::TextRole::UiBody,
+            self.compact,
+        )
+        .width
+    }
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
         let labels = self.labels.iter().map(String::as_str).collect::<Vec<_>>();
         self.view.arrange(

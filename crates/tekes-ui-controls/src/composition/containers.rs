@@ -231,6 +231,23 @@ impl StackContent {
         content
     }
 
+    fn measured_is_non_empty(measured: &MeasuredChild) -> bool {
+        finite(measured.size.width) > 0.0 || finite(measured.size.height) > 0.0
+    }
+
+    fn baseline_aligned_horizontal(measured: &[MeasuredChild]) -> bool {
+        let mut has_participating = false;
+        for m in measured {
+            if Self::measured_is_non_empty(m) {
+                has_participating = true;
+                if m.first_baseline.is_none() {
+                    return false;
+                }
+            }
+        }
+        has_participating
+    }
+
     pub(super) fn arrange_with_distribution(
         &mut self,
         text: &mut dyn ButtonTextRenderer,
@@ -240,7 +257,7 @@ impl StackContent {
     ) {
         let measured = self.measurements(text, frame.size, false);
         let policy = if self.model.axis == Axis::Horizontal {
-            if !measured.is_empty() && measured.iter().all(|m| m.first_baseline.is_some()) {
+            if Self::baseline_aligned_horizontal(&measured) {
                 proposal::layout::TEXT_ROW
             } else {
                 proposal::layout::ROW
@@ -327,9 +344,7 @@ impl StackContent {
     ) -> MeasuredChild {
         let horizontal = self.model.axis == Axis::Horizontal;
         let measured = self.measurements(text, available, intrinsic);
-        let baseline_aligned = horizontal
-            && !measured.is_empty()
-            && measured.iter().all(|m| m.first_baseline.is_some());
+        let baseline_aligned = horizontal && Self::baseline_aligned_horizontal(&measured);
         let mut main = 0_f32;
         let mut cross = 0_f32;
         let mut max_ascent = 0_f32;
@@ -369,7 +384,10 @@ impl StackContent {
         if baseline_aligned {
             out = out.with_first_baseline(max_ascent);
         } else if !horizontal
-            && let Some(first_baseline) = measured.first().and_then(|m| m.first_baseline)
+            && let Some(first_baseline) = measured
+                .iter()
+                .find(|m| finite(m.size.height) > 0.0)
+                .and_then(|m| m.first_baseline)
         {
             out = out.with_first_baseline(first_baseline);
         }
@@ -404,6 +422,28 @@ impl Component for StackContent {
         available: Size,
     ) -> MeasuredChild {
         self.measure_content(text, available, true)
+    }
+
+    fn min_inline_width(&mut self, text: &mut dyn ButtonTextRenderer) -> f32 {
+        match self.model.axis {
+            Axis::Vertical => self
+                .children
+                .iter_mut()
+                .map(|child| child.min_inline_width(text))
+                .fold(0.0_f32, f32::max),
+            Axis::Horizontal => {
+                let mut total = 0.0_f32;
+                let mut count = 0usize;
+                for child in &mut self.children {
+                    let w = child.min_inline_width(text);
+                    if w > 0.0 {
+                        total += w;
+                        count += 1;
+                    }
+                }
+                total + finite(self.model.gap) * count.saturating_sub(1) as f32
+            }
+        }
     }
 
     fn arrange(&mut self, text: &mut dyn ButtonTextRenderer, frame: Rect, clip: Rect) {
@@ -544,6 +584,8 @@ pub struct ScrollContent {
     pub(super) reveal_horizontal: Option<Rect>,
     pub(crate) scroll: ScrollArea,
     pub(crate) viewport_height: Option<f32>,
+    fit_content_height: bool,
+    initial_reveal: Option<ComponentId>,
     pub(super) backing_scale: f32,
     pub(super) children: Vec<Content>,
     pub(super) viewport: Rect,
@@ -615,6 +657,8 @@ impl ScrollContent {
             compact_toolbar_tabs_leading: false,
             reveal_horizontal: None,
             viewport_height: None,
+            fit_content_height: false,
+            initial_reveal: None,
             backing_scale: 1.,
             children: vec![child],
             viewport: Rect::default(),
@@ -666,6 +710,17 @@ impl ScrollContent {
                 crate::ScrollPolicy::Auto
             },
         );
+        self
+    }
+    /// Shrink a vertical viewport to its document until it needs to scroll.
+    /// An explicit viewport height takes precedence.
+    pub fn fit_content_height(mut self) -> Self {
+        self.fit_content_height = true;
+        self
+    }
+    /// Reveal a preselected row once, without taking focus or overriding later wheel input.
+    pub fn with_initial_reveal(mut self, id: Option<ComponentId>) -> Self {
+        self.initial_reveal = id;
         self
     }
     /// Reveal a document-local horizontal range on the next layout.
@@ -969,6 +1024,12 @@ impl ScrollContent {
     pub fn compact_toolbar_tabs_leading(mut self, enabled: bool) -> Self {
         self.compact_toolbar_tabs_leading = enabled;
         self
+    }
+    /// Standalone navigation list. The first action uses the same top and
+    /// side inset as a fixed navigation action above a scrolling region.
+    pub fn navigation_list(self) -> Self {
+        let inset = NavigationMetrics::current().pane_inset;
+        self.navigation_gutter_insets(crate::layout::Insets::new(inset, inset, inset, inset))
     }
     /// Opt-in navigation pane gutter: absorbs horizontal focus bleed (`>= bleed`)
     /// inside `horizontal_inset` (`8pt` default) so fixed headers and scrolling rows
@@ -1295,6 +1356,15 @@ impl Component for ScrollContent {
         };
         let height = if let Some(h) = self.viewport_height {
             finite(h).min(available.height)
+        } else if self.fit_content_height && !self.horizontal {
+            let (_, insets) = self.document_gutter(text);
+            let width = (available.width - insets.left - insets.right).max(0.);
+            let height: f32 = self
+                .children
+                .iter_mut()
+                .map(|child| child.measure(text, Size::new(width, 1e8)).size.height)
+                .sum();
+            (insets.top + height + insets.bottom).min(available.height)
         } else if self.horizontal && self.scroll.scroll_policy().1 == crate::ScrollPolicy::Disabled
         {
             let (_, insets) = self.document_gutter(text);
@@ -1482,6 +1552,15 @@ impl Component for ScrollContent {
             reading.prepare(&mut self.scroll);
         }
         let visible = self.arrange_content(text, frame, clip, insets, width, &child_heights);
+        if let Some(id) = self.initial_reveal.take()
+            && let Some(row) = self
+                .children
+                .iter()
+                .find_map(|child| child.anchor_frame(id))
+            && self.reveal(row) != row
+        {
+            self.arrange_content(text, frame, clip, insets, width, &child_heights);
+        }
         let (restored, collected) = self.reading.as_mut().map_or((false, None), |reading| {
             reading.restore_and_collect(&mut self.scroll, &self.children, visible, reading_anchor)
         });
@@ -1687,6 +1766,9 @@ impl ButtonTextRenderer for FrameTextAdapter<'_> {
     fn layout_direction(&self) -> LayoutDirection {
         self.0.layout_direction()
     }
+    fn ui_locale(&self) -> Option<&str> {
+        self.0.ui_locale()
+    }
     fn animation_frames_allowed(&self) -> bool {
         self.2 && self.0.animation_frames_allowed()
     }
@@ -1760,6 +1842,9 @@ impl ButtonTextRenderer for TextAdapter<'_> {
     }
     fn layout_direction(&self) -> LayoutDirection {
         self.0.layout_direction()
+    }
+    fn ui_locale(&self) -> Option<&str> {
+        self.0.ui_locale()
     }
     fn animation_frames_allowed(&self) -> bool {
         self.0.animation_frames_allowed()
@@ -1836,6 +1921,9 @@ impl ButtonTextRenderer for DirectionTextAdapter<'_> {
             self.0.layout_direction()
         }
     }
+    fn ui_locale(&self) -> Option<&str> {
+        self.0.ui_locale()
+    }
     fn animation_frames_allowed(&self) -> bool {
         self.0.animation_frames_allowed()
     }
@@ -1870,33 +1958,182 @@ impl ButtonTextRenderer for DirectionTextAdapter<'_> {
     }
 }
 #[derive(Debug)]
+struct CachedRevealParagraph {
+    text: String,
+    role: proposal::TextRole,
+    width_bits: Option<u32>,
+    type_scale_bits: u32,
+    paragraph: std::rc::Rc<tekes_ui_text::Paragraph>,
+}
+
+#[derive(Debug)]
 pub struct TextContent {
+    secondary_ink: bool,
+    collapse_when_blank: bool,
+    text_reveal: Option<crate::TextRevealState>,
+    reveal_paragraph: Option<CachedRevealParagraph>,
     pub(crate) text: String,
     pub(crate) role: proposal::TextRole,
 }
 impl TextContent {
+    /// Retain body metrics while using the surface's secondary label ink.
+    pub fn section_label(text: impl Into<String>) -> Self {
+        Self {
+            secondary_ink: true,
+            ..Self::new(text)
+        }
+    }
     pub fn new(text: impl Into<String>) -> Self {
         Self {
+            secondary_ink: false,
+            collapse_when_blank: false,
+            text_reveal: None,
+            reveal_paragraph: None,
             text: text.into(),
             role: proposal::TextRole::UiBody,
         }
+    }
+    /// Opt in to arrival-based text reveal using a shared, cloneable state handle.
+    /// Static text remains off by default.
+    pub fn with_text_reveal(mut self, state: crate::TextRevealState) -> Self {
+        self.text_reveal = Some(state);
+        self
+    }
+    /// Attach, replace, or disable arrival-based text reveal on this text node.
+    pub fn set_text_reveal(&mut self, state: Option<crate::TextRevealState>) {
+        self.text_reveal = state;
+        if self.text_reveal.is_none() {
+            self.reveal_paragraph = None;
+        }
+    }
+    /// Read the currently attached arrival-reveal state handle, if any.
+    pub fn text_reveal(&self) -> Option<&crate::TextRevealState> {
+        self.text_reveal.as_ref()
+    }
+    /// Opt in to collapsing to zero geometry, zero baseline, skipped paint,
+    /// and hidden accessibility semantics when the text is empty or contains
+    /// only whitespace. Defaults to `false`.
+    pub fn with_collapse_when_blank(mut self, collapse: bool) -> Self {
+        self.collapse_when_blank = collapse;
+        self
+    }
+    /// Toggle blank/whitespace collapsing on this text node.
+    pub fn set_collapse_when_blank(&mut self, collapse: bool) {
+        self.collapse_when_blank = collapse;
+    }
+    /// Whether this text node collapses when empty or whitespace-only.
+    pub fn collapse_when_blank(&self) -> bool {
+        self.collapse_when_blank
+    }
+    fn is_collapsed(&self) -> bool {
+        self.collapse_when_blank && self.text.trim().is_empty()
     }
     pub fn text(&self) -> &str {
         &self.text
     }
     pub fn set_text(&mut self, text: impl Into<String>) {
-        self.text = text.into();
+        let next = text.into();
+        if self.text != next {
+            self.text = next;
+            self.reveal_paragraph = None;
+        }
     }
     pub fn role(&self) -> proposal::TextRole {
         self.role
     }
     pub fn set_role(&mut self, role: proposal::TextRole) {
-        self.role = role;
+        if self.role != role {
+            self.role = role;
+            self.reveal_paragraph = None;
+        }
     }
     /// Override the typographic role on this text node.
     pub fn with_role(mut self, role: proposal::TextRole) -> Self {
-        self.role = role;
+        self.set_role(role);
         self
+    }
+    fn resolve_ink(&self, theme: ContentTheme) -> Rgba {
+        theme.foreground.unwrap_or_else(|| {
+            let usage = match self.role {
+                _ if self.secondary_ink => "data-category-label",
+                proposal::TextRole::UiSecondary | proposal::TextRole::UiCaption => {
+                    "data-category-label"
+                }
+                _ => "content",
+            };
+            tekes_ui_tokens::surface_palette::resolve_surface(
+                theme.palette,
+                theme.surface(),
+                usage,
+                "rest",
+            )
+            .expect("validated TextContent Surface packet")
+            .text
+        })
+    }
+    fn cached_reveal_paragraph(
+        &mut self,
+        host: &mut dyn crate::TextSurfaceHost,
+        width: f32,
+    ) -> std::rc::Rc<tekes_ui_text::Paragraph> {
+        let wrap_width = width.is_finite().then_some(width.max(1.0));
+        let width_bits = wrap_width.map(f32::to_bits);
+        let type_scale_bits = host.type_scale().to_bits();
+        if let Some(cached) = self.reveal_paragraph.as_ref().filter(|c| {
+            c.text == self.text
+                && c.role == self.role
+                && c.type_scale_bits == type_scale_bits
+                && (c.width_bits == width_bits
+                    || (c.paragraph.lines.len() <= 1
+                        && (c.paragraph.width as f32) <= width + 0.5
+                        && c.width_bits
+                            .is_none_or(|w| f32::from_bits(w) >= width - 0.5)))
+        }) {
+            return cached.paragraph.clone();
+        }
+        let paragraph = host.shape_surface(&self.text, self.role, wrap_width);
+        self.reveal_paragraph = Some(CachedRevealParagraph {
+            text: self.text.clone(),
+            role: self.role,
+            width_bits,
+            type_scale_bits,
+            paragraph: paragraph.clone(),
+        });
+        paragraph
+    }
+    pub(super) fn measure_with_label(
+        &mut self,
+        text: &mut dyn ButtonTextRenderer,
+        available: Size,
+    ) -> MeasuredChild {
+        if self.is_collapsed() {
+            return MeasuredChild::new(Size::default());
+        }
+        let mut child = MeasuredChild::new(text.measure(&self.text, self.role, available.width));
+        if let Some(baseline) = text.first_baseline(&self.text, self.role, available.width) {
+            child = child.with_first_baseline(baseline);
+        }
+        child
+    }
+    pub(super) fn paint_with_label(
+        &mut self,
+        scene: &mut Scene,
+        text: &mut dyn ButtonTextRenderer,
+        frame: Rect,
+        theme: ContentTheme,
+    ) {
+        if self.is_collapsed() {
+            return;
+        }
+        let ink = self.resolve_ink(theme);
+        text.draw(
+            scene,
+            &self.text,
+            self.role,
+            frame,
+            ButtonTextAlign::Leading,
+            ink,
+        );
     }
     /// Construct heading text (`TextRole::UiHeading`).
     pub fn heading(text: impl Into<String>) -> Self {
@@ -1935,45 +2172,106 @@ impl Component for TextContent {
     fn supports_prepared_lifecycle(&self) -> bool {
         true
     }
+    fn semantic_hidden(&self) -> bool {
+        self.is_collapsed()
+    }
     fn measure(&mut self, text: &mut dyn ButtonTextRenderer, available: Size) -> MeasuredChild {
-        let mut child = MeasuredChild::new(text.measure(&self.text, self.role, available.width));
-        if let Some(baseline) = text.first_baseline(&self.text, self.role, available.width) {
-            child = child.with_first_baseline(baseline);
+        if self.is_collapsed() {
+            return MeasuredChild::new(Size::default());
         }
-        child
+        if self.text_reveal.is_some()
+            && let Some(host) = text.text_surface_host()
+        {
+            let paragraph = self.cached_reveal_paragraph(host, available.width);
+            let measured_width = ((paragraph.width * 64.0).ceil() / 64.0) as f32;
+            let mut child = MeasuredChild::new(Size::new(
+                measured_width.min(available.width),
+                paragraph.height as f32,
+            ));
+            if let Some(baseline) = paragraph
+                .lines
+                .first()
+                .map(|line| line.baseline_y as f32)
+                .filter(|v| v.is_finite())
+            {
+                child = child.with_first_baseline(baseline);
+            }
+            return child;
+        }
+        self.measure_with_label(text, available)
     }
     fn paint(
         &mut self,
         scene: &mut Scene,
         text: &mut dyn ButtonTextRenderer,
         frame: Rect,
-        _clip: Rect,
+        clip: Rect,
         theme: ContentTheme,
     ) {
-        let ink = theme.foreground.unwrap_or_else(|| {
-            let usage = match self.role {
-                proposal::TextRole::UiSecondary | proposal::TextRole::UiCaption => {
-                    "data-category-label"
-                }
-                _ => "content",
-            };
-            tekes_ui_tokens::surface_palette::resolve_surface(
-                theme.palette,
-                theme.surface(),
-                usage,
-                "rest",
-            )
-            .expect("validated TextContent Surface packet")
-            .text
-        });
-        text.draw(
-            scene,
+        if self.is_collapsed() {
+            return;
+        }
+        let ink = self.resolve_ink(theme);
+        let Some(reveal_state) = self.text_reveal.clone() else {
+            text.draw(
+                scene,
+                &self.text,
+                self.role,
+                frame,
+                ButtonTextAlign::Leading,
+                ink,
+            );
+            return;
+        };
+        let reveal_frame = reveal_state.sync_and_sample(
             &self.text,
-            self.role,
-            frame,
-            ButtonTextAlign::Leading,
-            ink,
-        )
+            text.motion_context(),
+            text.animation_frames_allowed(),
+        );
+        if reveal_frame.needs_frame() {
+            text.request_animation_frame();
+        }
+        if let Some(host) = text.text_surface_host() {
+            let paragraph = self.cached_reveal_paragraph(host, frame.size.width);
+            let y = if !frame.size.height.is_finite() {
+                frame.min_y()
+            } else {
+                frame.min_y() + (frame.size.height - paragraph.height as f32) * 0.5
+            };
+            let origin = Point::new(frame.min_x().round(), y.round());
+            let finite_clip = frame.size.width.is_finite() && frame.size.height.is_finite();
+            let draw_clip = if finite_clip {
+                let Some(visible) = frame.intersection(&clip) else {
+                    return;
+                };
+                scene.push_clip(visible);
+                visible
+            } else {
+                clip
+            };
+            text_reveal::push_paragraph_revealed(
+                host,
+                scene,
+                &paragraph,
+                origin,
+                ink,
+                draw_clip,
+                &reveal_frame,
+            );
+            if finite_clip {
+                scene.pop_clip();
+            }
+        } else {
+            let alpha = reveal_frame.fallback_alpha();
+            text.draw(
+                scene,
+                &self.text,
+                self.role,
+                frame,
+                ButtonTextAlign::Leading,
+                ink.with_alpha((ink.a * alpha).clamp(0.0, 1.0)),
+            );
+        }
     }
     fn semantics(&self) -> ContentSemantics {
         ContentSemantics::new(ContentRole::Text, &self.text)

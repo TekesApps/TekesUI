@@ -207,6 +207,12 @@ pub(crate) struct Shared {
     /// 其中作为 `AnimationFrame` 投递给引擎的次数。
     pub animation_frames: Cell<u64>,
     pub(crate) ax_publish_timing: Cell<AccessibilityPublishTiming>,
+    #[cfg(feature = "selftest")]
+    pub(crate) focus_loss_epoch: Cell<u64>,
+    #[cfg(feature = "selftest")]
+    pub(crate) pointer_epoch: Cell<u64>,
+    #[cfg(feature = "selftest")]
+    pub(crate) expected_window_dark: Cell<Option<bool>>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -276,6 +282,12 @@ impl Shared {
             metal_reentrant_queued: Cell::new(0),
             animation_frames: Cell::new(0),
             ax_publish_timing: Cell::new(AccessibilityPublishTiming::default()),
+            #[cfg(feature = "selftest")]
+            focus_loss_epoch: Cell::new(0),
+            #[cfg(feature = "selftest")]
+            pointer_epoch: Cell::new(0),
+            #[cfg(feature = "selftest")]
+            expected_window_dark: Cell::new(None),
         })
     }
 
@@ -378,6 +390,9 @@ impl Shared {
     /// 投递一个事件。重入时在当前 handler 返回后按顺序处理。
     pub fn dispatch(self: &Rc<Self>, event: Event) {
         if matches!(event, Event::Focus(false) | Event::CloseRequested) {
+            #[cfg(feature = "selftest")]
+            self.focus_loss_epoch
+                .set(self.focus_loss_epoch.get().wrapping_add(1));
             self.titlebar_drag_origin.borrow_mut().take();
             self.pending_titlebar_zoom.set(false);
         }
@@ -1407,6 +1422,12 @@ impl Window {
             .max(bounds.map_or(0., |r| (r.origin.y + r.size.height).clamp(0., size_height)));
         let leading = bounds.map_or(0., |r| (r.origin.x + r.size.width).clamp(0., size_width));
         (height, leading)
+    }
+
+    /// Distance from the content edge to the first visible traffic light.
+    /// Unlike the safe-area extent, this excludes the buttons themselves.
+    pub fn titlebar_control_edge_inset(&self) -> Option<f64> {
+        self.titlebar_controls_bounds().map(|r| r.origin.x.max(0.))
     }
 
     /// Vertical alignment reference for controls in the native window toolbar,

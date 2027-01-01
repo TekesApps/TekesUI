@@ -11,6 +11,24 @@ mod settings;
 pub mod settings_undo;
 #[cfg(target_os = "macos")]
 pub use settings::{SettingsDisplayMode, SettingsOptions, SettingsOwner, SettingsWindow};
+/// Re-exported declarative Settings composition builders and helpers for `ContentHost`s.
+#[cfg(target_os = "macos")]
+pub mod settings_ui {
+    pub use tekes_ui_controls::extended::{Axis, NoticeTone};
+    pub use tekes_ui_settings::*;
+
+    /// Wrap a Settings header and detail body in `WindowHeaderContent`.
+    pub fn settings_detail_shell(
+        window_header_id: tekes_ui_controls::composition::ComponentId,
+        header: tekes_ui_controls::composition::Content,
+        body: tekes_ui_controls::composition::Content,
+    ) -> tekes_ui_controls::composition::Content {
+        tekes_ui_controls::composition::Content::new(
+            window_header_id,
+            crate::WindowHeaderContent::new(header, body),
+        )
+    }
+}
 #[cfg(target_os = "macos")]
 mod columns;
 #[cfg(target_os = "macos")]
@@ -51,7 +69,7 @@ pub use columns::{
 #[cfg(target_os = "macos")]
 pub use local_toolbar::{
     LocalToolbarAction, LocalToolbarButton, LocalToolbarGroup, LocalToolbarGroupOverflow,
-    LocalToolbarItem, LocalToolbarMenu, LocalToolbarTone,
+    LocalToolbarItem, LocalToolbarMenu, LocalToolbarProgressRing, LocalToolbarTone,
 };
 #[cfg(target_os = "macos")]
 pub use presentation::{
@@ -481,6 +499,31 @@ impl AppWindow {
     ) -> anyhow::Result<Self> {
         Self::from_containers_inner(containers, presentation, Vec::new(), false)
     }
+    /// Assemble a standard two-pane Settings window (`sidebar` + `detail`) from
+    /// caller-owned containers, deriving presentation routing from their IDs and
+    /// applying Settings defaults (list-owned sidebar insets, `0pt`
+    /// detail padding, `240pt` nav width) via [`Self::from_containers`].
+    /// Generic container defaults remain unchanged. Callers keep `retain_button`,
+    /// `search_entry`, `window_header`, and other business bindings on each container.
+    pub fn from_settings_containers(
+        mut sidebar: Container,
+        mut detail: Container,
+    ) -> anyhow::Result<Self> {
+        let sidebar_id = sidebar.id().to_owned();
+        let detail_id = detail.id().to_owned();
+        if let Container::Local(ref mut local) = sidebar {
+            // The standard navigation list owns its insets, including when the
+            // supplied container carries generic content padding from an adapter.
+            local.options.content_padding = Some(0.0);
+        }
+        if let Container::Local(ref mut local) = detail {
+            local.options.content_padding.get_or_insert(0.0);
+        }
+        let mut options = PresentationOptions::new(detail_id).nav_bar(sidebar_id);
+        options.nav_width = 240.0;
+        Self::from_containers(vec![sidebar, detail], options)
+    }
+
     /// Assemble presentation containers with host-registered extension icons validated upfront.
     ///
     /// Canonical core glyphs and legacy compatibility aliases take precedence over
@@ -1398,9 +1441,11 @@ mod hosted_window_tests {
                     icon_slot: true,
                     tooltip: None,
                     enabled: true,
+                    read_only: false,
                     selected: false,
                     tone: tekes_ui_controls::ButtonTone::Default,
                     entries: vec![],
+                    read_only_submenus: Vec::new(),
                 },
             ),
             source: crate::window_toolbar::Source::Title,
@@ -1478,5 +1523,134 @@ mod hosted_window_tests {
                     .any(|p| matches!(p, tekes_ui_scene::Primitive::Image(_)))
             );
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn settings_ui_optional_caption_reexport_collapses_when_blank_and_updates_in_place() {
+        use crate::settings_ui::{SettingsRow, settings_items, settings_optional_caption};
+        use tekes_ui_controls::{
+            ButtonTextRenderer,
+            composition::{
+                ComponentId, Content, ContentHost, SelectContent, StackContent, TextContent,
+            },
+        };
+        use tekes_ui_scene::{Rect, Scene};
+        use tekes_ui_tokens::{Palette, Theme, proposal};
+
+        let mut text = crate::text::Text::new();
+        let palette = Palette::from(Theme::LIGHT);
+        let gap = StackContent::SECTION_HEADER_GAP;
+        let vp = Rect::new(0.0, 0.0, 560.0, 400.0);
+
+        let proto_with_note = SettingsRow::new(
+            ComponentId(10),
+            ComponentId(11),
+            "Protocol",
+            settings_items(
+                ComponentId(12),
+                vec![
+                    Content::new(
+                        ComponentId(13),
+                        SelectContent::new("Protocol", vec!["Responses".into(), "Messages".into()]),
+                    ),
+                    settings_optional_caption(ComponentId(14), ""),
+                ],
+            ),
+        );
+        let proto_plain = SettingsRow::new(
+            ComponentId(20),
+            ComponentId(21),
+            "Protocol",
+            Content::new(
+                ComponentId(22),
+                SelectContent::new("Protocol", vec!["Responses".into(), "Messages".into()]),
+            ),
+        );
+        let root = Content::new(
+            ComponentId(1),
+            StackContent::vertical(0.0, vec![proto_with_note, proto_plain]),
+        );
+        let mut host = ContentHost::with_actions(root).unwrap();
+        let initial_mount = host.get(ComponentId(14)).unwrap().mount_identity();
+
+        for blank in ["", "   \t\n"] {
+            host.get_mut(ComponentId(14))
+                .unwrap()
+                .component_mut::<TextContent>()
+                .unwrap()
+                .set_text(blank);
+            host.render(&mut Scene::new(), &mut text, vp, vp, palette)
+                .unwrap();
+            let with_note = host.get(ComponentId(10)).unwrap().frame();
+            let plain = host.get(ComponentId(20)).unwrap().frame();
+            let label = host.get(ComponentId(11)).unwrap().frame();
+            let select = host.get(ComponentId(13)).unwrap().frame();
+            assert!(
+                (with_note.size.height - plain.size.height).abs() < 0.01,
+                "blank={blank:?} with_note={with_note:?} plain={plain:?}"
+            );
+            assert!((label.center().y - select.center().y).abs() < 0.5);
+            assert!(host.get(ComponentId(14)).unwrap().frame().is_empty());
+            assert!(!host.semantics().iter().any(|n| n.id == ComponentId(14)));
+        }
+
+        let note_text =
+            "Protocol changes apply only to the selected connection and preserve custom profiles.";
+        host.get_mut(ComponentId(14))
+            .unwrap()
+            .component_mut::<TextContent>()
+            .unwrap()
+            .set_text(note_text);
+        host.render(&mut Scene::new(), &mut text, vp, vp, palette)
+            .unwrap();
+        let expanded_row = host.get(ComponentId(10)).unwrap().frame();
+        let plain = host.get(ComponentId(20)).unwrap().frame();
+        let select_expanded = host.get(ComponentId(13)).unwrap().frame();
+        let note_frame = host.get(ComponentId(14)).unwrap().frame();
+        let measured_note = text.measure(
+            note_text,
+            proposal::TextRole::UiCaption,
+            note_frame.size.width,
+        );
+        assert!(
+            measured_note.height > 0.0,
+            "CoreText measured non-positive caption height: {measured_note:?}"
+        );
+        assert!(
+            (note_frame.size.height - measured_note.height).abs() < 0.01,
+            "note_frame={note_frame:?} measured_note={measured_note:?}"
+        );
+        assert!(
+            (note_frame.min_y() - select_expanded.max_y() - gap).abs() < 0.5,
+            "note_frame={note_frame:?} select_expanded={select_expanded:?} gap={gap}"
+        );
+        assert!(
+            expanded_row.size.height >= plain.size.height + gap + measured_note.height - 0.5,
+            "expanded_row={expanded_row:?} plain={plain:?} measured_note={measured_note:?} gap={gap}"
+        );
+        assert!(host.semantics().iter().any(|n| n.id == ComponentId(14)));
+        assert_eq!(
+            host.get(ComponentId(14)).unwrap().mount_identity(),
+            initial_mount
+        );
+
+        host.get_mut(ComponentId(14))
+            .unwrap()
+            .component_mut::<TextContent>()
+            .unwrap()
+            .set_text("");
+        host.render(&mut Scene::new(), &mut text, vp, vp, palette)
+            .unwrap();
+        assert!(
+            (host.get(ComponentId(10)).unwrap().frame().size.height - plain.size.height).abs()
+                < 0.01
+        );
+        assert!(host.get(ComponentId(14)).unwrap().frame().is_empty());
+        assert!(!host.semantics().iter().any(|n| n.id == ComponentId(14)));
+        assert_eq!(
+            host.get(ComponentId(14)).unwrap().mount_identity(),
+            initial_mount
+        );
     }
 }

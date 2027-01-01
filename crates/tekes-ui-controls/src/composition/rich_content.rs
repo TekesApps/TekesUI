@@ -407,6 +407,7 @@ pub struct RichContent {
     document: RichDocument,
     identity: String,
     revision: u64,
+    text_reveal: Option<crate::TextRevealState>,
     links: Vec<RichLinkAction>,
     pressed_link: Option<(usize, Point)>,
     link_part_base: usize,
@@ -453,6 +454,7 @@ impl RichContent {
             document,
             identity,
             revision,
+            text_reveal: None,
             links: Vec::new(),
             pressed_link: None,
             link_part_base: 0,
@@ -479,6 +481,24 @@ impl RichContent {
         self.preferences = Some(preferences::STYLE.with_borrow(Clone::clone));
         self.field.surface.invalidate_text_layout();
         self
+    }
+
+    /// Opt in to arrival-based text reveal using a shared, cloneable state handle.
+    /// Static documents remain off by default. For restored history, call
+    /// `state.set_baseline(document.text())` before rendering.
+    pub fn with_text_reveal(mut self, state: crate::TextRevealState) -> Self {
+        self.text_reveal = Some(state);
+        self
+    }
+
+    /// Attach, replace, or disable arrival-based text reveal on this reader.
+    pub fn set_text_reveal(&mut self, state: Option<crate::TextRevealState>) {
+        self.text_reveal = state;
+    }
+
+    /// Read the currently attached arrival-reveal state handle, if any.
+    pub fn text_reveal(&self) -> Option<&crate::TextRevealState> {
+        self.text_reveal.as_ref()
     }
 
     fn specs(&mut self) -> Vec<ShapedBlockSpec> {
@@ -715,6 +735,18 @@ impl Component for RichContent {
         // Prepare the same retained layout before painting surfaces. TextSurface
         // paints selection before glyphs, so backgrounds must precede its paint.
         self.prepare_text_input(t, f, c);
+        let reveal_frame = self.text_reveal.as_ref().map(|state| {
+            let frame = state.sync_rich_and_sample(
+                &self.document,
+                t.motion_context(),
+                t.animation_frames_allowed(),
+            );
+            if frame.needs_frame() {
+                t.request_animation_frame();
+            }
+            frame
+        });
+        let active_reveal = reveal_frame.as_ref().filter(|frame| !frame.is_settled());
         let geometry = self.block_geometry();
         self.paint_markdown_decorations(s, t, theme, &geometry);
         if !self.paint_decorated_code_containers(s, theme, &geometry) {
@@ -752,7 +784,8 @@ impl Component for RichContent {
                 self.paint_cache.as_ref(),
                 Some(theme.palette),
             )
-            .with_style(self.preferences.as_ref()),
+            .with_style(self.preferences.as_ref())
+            .with_text_reveal(active_reveal),
             f,
             c,
             theme,
@@ -768,7 +801,7 @@ impl Component for RichContent {
             })
             .map(|b| (b.display.clone(), b.kind))
             .collect();
-        paint_code_line_numbers(
+        paint_code_line_numbers_with_reveal(
             s,
             t,
             &self.field.surface,
@@ -776,15 +809,24 @@ impl Component for RichContent {
             theme,
             &numbered,
             preferences.roles.code_inset,
+            active_reveal,
         );
-        paint_link_underlines(
+        paint_link_underlines_with_reveal(
             s,
             &self.field.surface,
             c,
             theme,
             self.document.links().iter().map(|link| &link.display),
+            active_reveal,
         );
-        paint_strikethrough_lines(s, &self.field.surface, c, theme, self.document.blocks());
+        paint_strikethrough_lines_with_reveal(
+            s,
+            &self.field.surface,
+            c,
+            theme,
+            self.document.blocks(),
+            active_reveal,
+        );
     }
     fn focusable(&self) -> bool {
         self.field.focusable()
@@ -1012,6 +1054,7 @@ pub(super) struct RichRenderer<'a> {
     palette: Option<Palette>,
     type_scale: f32,
     caret_visible: bool,
+    text_reveal: Option<&'a text_reveal::RevealFrame>,
 }
 impl ButtonTextRenderer for RichRenderer<'_> {
     fn measure(&mut self, text: &str, role: proposal::TextRole, width: f32) -> Size {
@@ -1074,14 +1117,18 @@ impl TextSurfaceHost for RichRenderer<'_> {
         ))
     }
 }
-impl RichRenderer<'_> {
+impl<'a> RichRenderer<'a> {
     fn with_style(mut self, style: Option<&ReaderPreferences>) -> Self {
         if let Some(style) = style {
             self.style = style.clone();
         }
         self
     }
-    pub(super) fn new<'a>(
+    pub(super) fn with_text_reveal(mut self, reveal: Option<&'a text_reveal::RevealFrame>) -> Self {
+        self.text_reveal = reveal;
+        self
+    }
+    pub(super) fn new(
         host: &'a mut dyn ButtonTextRenderer,
         specs: &'a [ShapedBlockSpec],
         block_ranges: &'a [(Range<usize>, RichBlockKind)],
@@ -1102,12 +1149,28 @@ impl RichRenderer<'_> {
             palette,
             type_scale,
             caret_visible,
+            text_reveal: None,
         }
     }
 }
 impl TextSurfaceTextRenderer for RichRenderer<'_> {
     fn push_visible(&mut self, s: &mut Scene, p: &Paragraph, origin: Point, ink: Rgba, clip: Rect) {
         let host = self.host.text_surface_host().expect("checked text service");
+        let emit = |host: &mut dyn TextSurfaceHost,
+                    s: &mut Scene,
+                    paragraph: &Paragraph,
+                    origin: Point,
+                    color: Rgba,
+                    clip: Rect,
+                    reveal: Option<&text_reveal::RevealFrame>| {
+            if let Some(reveal) = reveal.filter(|frame| !frame.is_settled()) {
+                text_reveal::push_paragraph_revealed(
+                    host, s, paragraph, origin, color, clip, reveal,
+                );
+            } else {
+                host.push_visible(s, paragraph, origin, color, clip);
+            }
+        };
         // Recolor the actual retained runs; never shape a second paint layout.
         if let Some(palette) = self.palette {
             let fallback;
@@ -1125,20 +1188,22 @@ impl TextSurfaceTextRenderer for RichRenderer<'_> {
                 &fallback
             };
             if cache.plain {
-                host.push_visible(s, p, origin, ink, clip);
+                emit(host, s, p, origin, ink, clip, self.text_reveal);
                 return;
             }
             for (rich_ink, batch) in &cache.batches {
-                host.push_visible(
+                emit(
+                    host,
                     s,
                     batch,
                     origin,
                     rich_ink.resolve(palette, ink, &self.style),
                     clip,
+                    self.text_reveal,
                 );
             }
         } else {
-            host.push_visible(s, p, origin, ink, clip);
+            emit(host, s, p, origin, ink, clip, self.text_reveal);
         }
     }
 }
@@ -1571,6 +1636,20 @@ pub(super) fn paint_code_line_numbers(
     blocks: &[(Range<usize>, RichBlockKind)],
     inset: u8,
 ) {
+    paint_code_line_numbers_with_reveal(s, t, surface, clip, theme, blocks, inset, None);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_code_line_numbers_with_reveal(
+    s: &mut Scene,
+    t: &mut dyn ButtonTextRenderer,
+    surface: &TextSurface,
+    clip: Rect,
+    theme: ContentTheme,
+    blocks: &[(Range<usize>, RichBlockKind)],
+    inset: u8,
+    reveal: Option<&text_reveal::RevealFrame>,
+) {
     if blocks.is_empty() {
         return;
     }
@@ -1637,12 +1716,15 @@ pub(super) fn paint_code_line_numbers(
                     line.height as f32,
                 );
                 if let Some(visible) = frame.intersection(&content_clip) {
+                    let line_alpha = reveal.map_or(1.0, |r| r.opacity_for_range(&line.utf16));
+                    let faded_gutter_ink =
+                        gutter_ink.with_alpha((gutter_ink.a * line_alpha).clamp(0.0, 1.0));
                     let label = number.to_string();
                     s.push_clip(visible);
                     if let Some(host) = t.text_surface_host() {
                         let num_para = host.shape_surface(&label, caption, None);
                         let num_origin = num_para.origin_in(frame, true);
-                        host.push_visible(s, &num_para, num_origin, gutter_ink, visible);
+                        host.push_visible(s, &num_para, num_origin, faded_gutter_ink, visible);
                     } else {
                         t.draw(
                             s,
@@ -1650,7 +1732,7 @@ pub(super) fn paint_code_line_numbers(
                             caption,
                             frame,
                             ButtonTextAlign::Leading,
-                            gutter_ink,
+                            faded_gutter_ink,
                         );
                     }
                     s.pop_clip();
@@ -1671,6 +1753,9 @@ pub(super) fn paint_code_line_numbers(
                     if let Some(visible) = signifier_frame.intersection(&content_clip)
                         && let Some(signifier_ink) = theme.palette.color(ink_token)
                     {
+                        let line_alpha = reveal.map_or(1.0, |r| r.opacity_for_range(&line.utf16));
+                        let signifier_ink = signifier_ink
+                            .with_alpha((signifier_ink.a * line_alpha).clamp(0.0, 1.0));
                         s.push_clip(visible);
                         if let Some(host) = t.text_surface_host() {
                             let sig_para = host.shape_surface(prefix, caption, None);
@@ -1703,8 +1788,20 @@ pub(super) fn paint_link_underlines<'a>(
     theme: ContentTheme,
     displays: impl IntoIterator<Item = &'a Range<usize>>,
 ) {
+    paint_link_underlines_with_reveal(s, surface, clip, theme, displays, None);
+}
+
+fn paint_link_underlines_with_reveal<'a>(
+    s: &mut Scene,
+    surface: &TextSurface,
+    clip: Rect,
+    theme: ContentTheme,
+    displays: impl IntoIterator<Item = &'a Range<usize>>,
+    reveal: Option<&text_reveal::RevealFrame>,
+) {
     let mut style: Option<(Rgba, f32)> = None;
     for display in displays {
+        let alpha = reveal.map_or(1.0, |r| r.opacity_for_range(display));
         for rect in surface_link_rects(surface, display) {
             let (ink, rule) = *style.get_or_insert_with(|| {
                 let ink = tekes_ui_tokens::surface_palette::resolve_surface(
@@ -1719,6 +1816,7 @@ pub(super) fn paint_link_underlines<'a>(
                     proposal::metric("stroke", "stroke-rule").expect("Link underline stroke");
                 (ink, rule)
             });
+            let ink = ink.with_alpha((ink.a * alpha).clamp(0.0, 1.0));
             s.push_clip(clip);
             let thickness = rule.min(rect.size.height);
             s.push_quad(tekes_ui_scene::Quad::new(
@@ -1735,12 +1833,13 @@ pub(super) fn paint_link_underlines<'a>(
     }
 }
 
-pub(super) fn paint_strikethrough_lines(
+fn paint_strikethrough_lines_with_reveal(
     s: &mut Scene,
     surface: &TextSurface,
     clip: Rect,
     theme: ContentTheme,
     blocks: &[RichBlock],
+    reveal: Option<&text_reveal::RevealFrame>,
 ) {
     let mut style: Option<(Rgba, f32)> = None;
     for block in blocks {
@@ -1767,6 +1866,7 @@ pub(super) fn paint_strikethrough_lines(
             }
         }
         for display in merged {
+            let alpha = reveal.map_or(1.0, |r| r.opacity_for_range(&display));
             for rect in surface_link_rects(surface, &display) {
                 let (ink, rule) = *style.get_or_insert_with(|| {
                     let ink = tekes_ui_tokens::surface_palette::resolve_surface(
@@ -1781,6 +1881,7 @@ pub(super) fn paint_strikethrough_lines(
                         proposal::metric("stroke", "stroke-rule").expect("Strikethrough stroke");
                     (ink, rule)
                 });
+                let ink = ink.with_alpha((ink.a * alpha).clamp(0.0, 1.0));
                 s.push_clip(clip);
                 let thickness = rule.min(rect.size.height);
                 let y = rect.min_y() + (rect.size.height - thickness) * 0.52;

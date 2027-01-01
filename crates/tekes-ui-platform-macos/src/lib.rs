@@ -109,6 +109,18 @@ pub fn system_accent_color() -> Option<Rgba> {
     None
 }
 
+/// Read the first preferred macOS UI language tag from `NSLocale::preferredLanguages()`.
+#[cfg(target_os = "macos")]
+pub fn preferred_ui_language() -> Option<String> {
+    appearance::preferred_ui_language()
+}
+
+/// Non-macOS stub: returns `None` so hosts fall back cleanly.
+#[cfg(not(target_os = "macos"))]
+pub fn preferred_ui_language() -> Option<String> {
+    None
+}
+
 /// Read the current macOS Reduce Transparency accessibility preference.
 #[cfg(target_os = "macos")]
 pub fn reduce_transparency() -> bool {

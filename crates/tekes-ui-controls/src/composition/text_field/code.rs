@@ -68,6 +68,7 @@ impl CodeHighlight {
         host: &'a mut dyn ButtonTextRenderer,
         surface: &TextSurface,
         palette: Palette,
+        reveal: Option<&'a crate::composition::text_reveal::RevealFrame>,
     ) -> Option<CodeRenderer<'a>> {
         if surface.input.disabled {
             return None;
@@ -83,6 +84,7 @@ impl CodeHighlight {
             base: Some(paint),
             palette,
             caret_visible,
+            reveal,
         })
     }
 }
@@ -92,6 +94,7 @@ pub(super) struct CodeRenderer<'a> {
     base: Option<&'a CachedRichPaint>,
     palette: Palette,
     pub(super) caret_visible: bool,
+    reveal: Option<&'a crate::composition::text_reveal::RevealFrame>,
 }
 
 impl TextSurfaceTextRenderer for CodeRenderer<'_> {
@@ -107,9 +110,16 @@ impl TextSurfaceTextRenderer for CodeRenderer<'_> {
         // each selection clip. Never recolor those selected-text passes.
         if let Some(paint) = self.base.take() {
             RichRenderer::new(self.host, &[], &[], &[], Some(paint), Some(self.palette))
+                .with_text_reveal(self.reveal)
                 .push_visible(scene, paragraph, origin, ink, clip);
         } else if let Some(host) = self.host.text_surface_host() {
-            host.push_visible(scene, paragraph, origin, ink, clip);
+            if let Some(reveal) = self.reveal.filter(|frame| !frame.is_settled()) {
+                crate::composition::text_reveal::push_paragraph_revealed(
+                    host, scene, paragraph, origin, ink, clip, reveal,
+                );
+            } else {
+                host.push_visible(scene, paragraph, origin, ink, clip);
+            }
         }
     }
 }

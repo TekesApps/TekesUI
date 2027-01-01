@@ -1,6 +1,8 @@
 use std::{
+    ffi::OsStr,
     ops::{Deref, DerefMut},
     rc::Rc,
+    sync::OnceLock,
 };
 use tekes_ui_controls::{ButtonTextAlign, ButtonTextRenderer, ControlMotionContext};
 use tekes_ui_macos_bridge::coretext_host::CoreTextHost;
@@ -70,6 +72,94 @@ impl Text {
     }
 }
 
+fn first_apple_language(raw: &str) -> Option<&str> {
+    raw.trim()
+        .trim_start_matches('(')
+        .trim_end_matches(')')
+        .split(',')
+        .map(|entry| entry.trim().trim_matches(['"', '\'']))
+        .find(|entry| !entry.is_empty())
+}
+
+fn resolve_ui_locale_from<'a, I>(
+    args: I,
+    lc_all: Option<&str>,
+    lc_messages: Option<&str>,
+    lang: Option<&str>,
+    system_preferred: Option<&str>,
+) -> String
+where
+    I: IntoIterator<Item = Option<&'a str>>,
+{
+    let mut cli_locale: Option<&str> = None;
+    let mut apple_languages: Option<&str> = None;
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        let Some(arg) = arg else {
+            continue;
+        };
+        if let Some(value) = arg
+            .strip_prefix("--locale=")
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            cli_locale = Some(value);
+        } else if arg == "--locale"
+            && let Some(value) = iter
+                .next()
+                .flatten()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+        {
+            cli_locale = Some(value);
+        } else if let Some(value) = arg
+            .strip_prefix("-AppleLanguages=")
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+        {
+            apple_languages = Some(value);
+        } else if arg == "-AppleLanguages"
+            && let Some(value) = iter
+                .next()
+                .flatten()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+        {
+            apple_languages = Some(value);
+        }
+    }
+    if let Some(tag) = cli_locale.or_else(|| apple_languages.and_then(first_apple_language)) {
+        return tag.to_owned();
+    }
+    for candidate in [lc_all, lc_messages, lang] {
+        if let Some(value) = candidate.map(str::trim).filter(|v| !v.is_empty()) {
+            return value.to_owned();
+        }
+    }
+    if let Some(preferred) = system_preferred.map(str::trim).filter(|v| !v.is_empty()) {
+        return preferred.to_owned();
+    }
+    "en".to_owned()
+}
+
+fn host_ui_locale() -> &'static str {
+    static HOST_UI_LOCALE: OnceLock<String> = OnceLock::new();
+    HOST_UI_LOCALE.get_or_init(|| {
+        let args = std::env::args_os().collect::<Vec<_>>();
+        let lc_all = std::env::var_os("LC_ALL");
+        let lc_messages = std::env::var_os("LC_MESSAGES");
+        let lang = std::env::var_os("LANG");
+        let system_preferred = tekes_ui_platform_macos::preferred_ui_language();
+        resolve_ui_locale_from(
+            args.iter().map(|arg| arg.to_str()),
+            lc_all.as_deref().and_then(OsStr::to_str),
+            lc_messages.as_deref().and_then(OsStr::to_str),
+            lang.as_deref().and_then(OsStr::to_str),
+            system_preferred.as_deref(),
+        )
+    })
+}
+
 impl ButtonTextRenderer for Text {
     fn text_surface_host(&mut self) -> Option<&mut dyn tekes_ui_controls::TextSurfaceHost> {
         Some(self)
@@ -94,6 +184,9 @@ impl ButtonTextRenderer for Text {
     }
     fn backing_scale(&self) -> f32 {
         self.0.backing_scale()
+    }
+    fn ui_locale(&self) -> Option<&str> {
+        self.0.ui_locale().or_else(|| Some(host_ui_locale()))
     }
     fn draw(
         &mut self,
@@ -1062,6 +1155,85 @@ mod tests {
             host.semantics()
                 .iter()
                 .any(|node| node.id == ComponentId(7003) && node.semantics.expanded == Some(true))
+        );
+    }
+
+    #[test]
+    fn host_ui_locale_prefers_cli_apple_languages_env_and_system_fallback() {
+        assert_eq!(
+            resolve_ui_locale_from([], None, None, None, Some("zh-Hans-CN")),
+            "zh-Hans-CN"
+        );
+        assert_eq!(resolve_ui_locale_from([], None, None, None, None), "en");
+        assert_eq!(
+            resolve_ui_locale_from([], None, None, Some("en_US.UTF-8"), Some("zh-Hans-CN")),
+            "en_US.UTF-8"
+        );
+        assert_eq!(
+            resolve_ui_locale_from(
+                [],
+                None,
+                Some("zh_CN.UTF-8"),
+                Some("en_US.UTF-8"),
+                Some("en-US"),
+            ),
+            "zh_CN.UTF-8"
+        );
+        assert_eq!(
+            resolve_ui_locale_from(
+                [],
+                Some("C"),
+                Some("zh_CN.UTF-8"),
+                Some("zh_CN.UTF-8"),
+                Some("zh-Hans-CN"),
+            ),
+            "C"
+        );
+        assert_eq!(
+            resolve_ui_locale_from(
+                [
+                    Some("app"),
+                    None,
+                    Some("-AppleLanguages"),
+                    Some("(zh-Hans, en-US)")
+                ],
+                Some("en_US.UTF-8"),
+                None,
+                None,
+                Some("en-US"),
+            ),
+            "zh-Hans"
+        );
+        assert_eq!(
+            resolve_ui_locale_from(
+                [
+                    Some("app"),
+                    Some("-AppleLanguages"),
+                    Some("(zh-Hans)"),
+                    Some("--locale=en_US.UTF-8"),
+                ],
+                Some("zh_CN.UTF-8"),
+                None,
+                None,
+                Some("zh-Hans-CN"),
+            ),
+            "en_US.UTF-8"
+        );
+        assert_eq!(
+            resolve_ui_locale_from(
+                [
+                    Some("app"),
+                    Some("--locale"),
+                    None,
+                    Some("-AppleLanguages"),
+                    Some("()")
+                ],
+                None,
+                None,
+                None,
+                Some("zh-Hans-CN"),
+            ),
+            "zh-Hans-CN"
         );
     }
 }

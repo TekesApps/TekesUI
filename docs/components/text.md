@@ -19,6 +19,10 @@ TextContent exposes text and role without adding editing selection. read_only_co
 
 The host supplies text shaping and reading focus; a parent supplies document scrolling. Static labels normally do not take an editing focus stop. Generic multiline inputs default to `TextRole::MultilineBody` (`"multiline-body"`) in `v0.4.13`, distinct from explicit `TextRole::ComposerBody` (`"composer-body"`). Animated integer displays use TickingNumber.
 
+## Arrival-based reveal (opt-in)
+
+Static text disables arrival reveal by default. Streaming prose can opt in with a cloneable `tekes_ui_controls::TextRevealState` (`with_text_reveal` / `set_text_reveal` / `text_reveal`) on `TextContent` (including `with_label_layout` / `with_semantic_label`) and `TextFieldContent::read_only_content`. Call `state.set_baseline(existing_display_text)` when restoring history or remounting so existing text paints at 100% immediately. Normal arrivals fade `16% -> 100%` over `230ms` with a bounded intra-batch stagger (`10ms`/cluster, capped at `85ms`); Reduced Motion uses `60% -> 100%` over `80ms` with `0ms` stagger. See [Text Reveal Design](../design/text-reveal.md).
+
 ## Related APIs
 
-[Ticking Number](ticking-number.md)
+[Ticking Number](ticking-number.md) · [Text Reveal Design](../design/text-reveal.md)
