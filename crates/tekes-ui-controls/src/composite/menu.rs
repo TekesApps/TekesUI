@@ -242,9 +242,7 @@ fn place_beside_overlay(
         SubmenuDirection::Right => {
             if right_fits {
                 (right_x, SubmenuDirection::Right)
-            } else if left_fits {
-                (left_x, SubmenuDirection::Left)
-            } else if space_left > space_right {
+            } else if left_fits || space_left > space_right {
                 (left_x, SubmenuDirection::Left)
             } else {
                 (right_x, SubmenuDirection::Right)
@@ -253,9 +251,7 @@ fn place_beside_overlay(
         SubmenuDirection::Left => {
             if left_fits {
                 (left_x, SubmenuDirection::Left)
-            } else if right_fits {
-                (right_x, SubmenuDirection::Right)
-            } else if space_right > space_left {
+            } else if right_fits || space_right > space_left {
                 (right_x, SubmenuDirection::Right)
             } else {
                 (left_x, SubmenuDirection::Left)
@@ -838,7 +834,7 @@ impl MenuView {
     pub(crate) fn set_submenu_direction(&mut self, direction: SubmenuDirection) {
         self.runtime.submenu_direction = direction;
     }
-    pub(crate) fn submenu_direction(&self) -> SubmenuDirection {
+    pub(crate) fn actual_submenu_direction(&self) -> SubmenuDirection {
         self.runtime.actual_submenu_direction
     }
     pub(crate) fn next_open_generation(&self) -> Option<u64> {

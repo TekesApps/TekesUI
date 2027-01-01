@@ -1712,7 +1712,7 @@ impl MenuContent {
                     crate::composite::SubmenuDirection::Right
                 }
             } else {
-                state.panels[level - 1].view.submenu_direction()
+                state.panels[level - 1].view.actual_submenu_direction()
             };
             state.panels[level]
                 .view

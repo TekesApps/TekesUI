@@ -626,9 +626,11 @@ mod tests {
         })
     }
 
+    type CapturedGlyph = (usize, u16, f64, f64);
+
     #[derive(Default)]
     struct CaptureRenderer {
-        calls: Vec<(Rgba, Vec<(usize, u16, f64, f64)>)>,
+        calls: Vec<(Rgba, Vec<CapturedGlyph>)>,
     }
 
     impl TextSurfaceTextRenderer for CaptureRenderer {

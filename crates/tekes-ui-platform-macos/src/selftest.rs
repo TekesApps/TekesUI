@@ -1082,10 +1082,8 @@ fn run_step_inner(action: Action) {
                 .shared
                 .upgrade()
                 .expect("selftest view shared alive");
-            dispatch_published_click_in_window(
-                &app, &w, &shared, label, None, secondary, None, mtm,
-            )
-            .unwrap_or_else(|e| panic!("{e}"));
+            dispatch_published_click_in_window(&app, &w, &shared, label, None, secondary, None)
+                .unwrap_or_else(|e| panic!("{e}"));
         }
         Action::AXPressPublished { label } => {
             use objc2::{DefinedClass, msg_send, runtime::Bool, sel};
@@ -2562,7 +2560,6 @@ fn dispatch_published_click_in_window(
     expected_key: Option<crate::AccessibilityKey>,
     secondary: bool,
     focus_guard: Option<&ActiveWindowGuard>,
-    mtm: MainThreadMarker,
 ) -> Result<(isize, Option<ActiveTextTarget>), String> {
     if let Some(guard) = focus_guard {
         guard.check_if_armed("ClickPublished", app)?;
@@ -2638,7 +2635,7 @@ fn dispatch_published_click_in_window(
             use objc2_core_foundation::CGPoint;
             use objc2_core_graphics::{CGEvent, CGEventField, CGEventType, CGMouseButton};
             let point = win_point(w, x, y);
-            let primary_height = objc2_app_kit::NSScreen::screens(mtm)
+            let primary_height = objc2_app_kit::NSScreen::screens(shared.mtm)
                 .firstObject()
                 .ok_or_else(|| "missing primary display for secondary click".to_owned())?
                 .frame()
@@ -3151,15 +3148,11 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
     let app = NSApplication::sharedApplication(mtm);
     let interrupted = PUBLISHED_STEP.with(|pending| {
         let mut slot = pending.borrow_mut();
-        let Some(step) = slot.as_ref() else {
-            return None;
-        };
+        let step = slot.as_ref()?;
         if step.gate.phase() != PublishedWaitPhase::Pending {
             return None;
         }
-        let Some(guard) = &step.focus_guard else {
-            return None;
-        };
+        let guard = step.focus_guard.as_ref()?;
         let step_name = match &step.action {
             Action::ClickPublished { label, .. } => format!("ClickPublished({label})"),
             Action::ExpectPublishedLabel { label, .. } => {
@@ -3296,7 +3289,6 @@ pub(crate) fn run_published_step(shared: &crate::shared::Shared) {
                     Some(key),
                     *secondary,
                     step.focus_guard.as_ref(),
-                    mtm,
                 ) {
                     Ok((window_number, text_target)) => {
                         let _ = step.complete.send(PublishedStepSignal::Executed {
