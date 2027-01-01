@@ -89,7 +89,6 @@ fn menu_secondary_ink(palette: Palette) -> tekes_ui_tokens::Rgba {
     )
     .ok()
     .map(|packet| packet.text)
-    .or_else(|| palette.color("secondary-text"))
     .unwrap_or_else(|| {
         paint::button_surface_colors_with_tone_and_selection_progress(
             palette,
